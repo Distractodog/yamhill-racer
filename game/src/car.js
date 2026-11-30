@@ -66,6 +66,14 @@ const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _n = new THREE.Vector3
   _vp = new THREE.Vector3(), _hp = new THREE.Vector3(), _bu = new THREE.Vector3();
 const DIST = [0, 0, 0, 0];             // syncMesh: each wheel mount's height over the road, as drawn
 const DROP = [0, 0, 0, 0];             // syncMesh: each wheel's drawn drop below its mount (0 … restLength)
+const _impactArm = new THREE.Vector3(), _impactNormal = new THREE.Vector3(), _impactSpin = new THREE.Vector3();
+const _wallPos = new THREE.Vector3(), _supportCenter = new THREE.Vector3();
+function airNudge(ang, axis, accel, dt) {
+  const rate = ang.dot(axis);
+  // Each of two axes gets 1.5 / sqrt(2), keeping their combined input rate below 1.5.
+  const room = Math.max(0, 1.5 / Math.SQRT2 - Math.sign(accel) * rate);
+  ang.addScaledVector(axis, Math.sign(accel) * Math.min(Math.abs(accel) * dt, room));
+}
 
 export class Car extends Vehicle {
   constructor(world, tuning) {
@@ -126,6 +134,25 @@ export class Car extends Vehicle {
   }
 
   recordImpact(...contact) { this.damage.impact(...contact); }
+
+  // Effective COM height above the tyre patch: suspension travel and tyre size distinguish
+  // low sports cars from lifted trucks; track width comes from the actual wheel mounts.
+  rollHeight() { return Math.max(0.35, this.t.restLength + (this.typePhysics?.radius ?? DEFAULT_RADIUS) - 0.2); }
+
+  // Unit-mass inverse inertia times r × n. The contact's effective mass limits the kick
+  // on a corner; a broad flat contact has almost no lever arm and cannot invent a tumble.
+  impactSpin(arm, normal, speed) {
+    const h = this.typeHalf || DEFAULT_HALF;
+    _q.copy(this.quat).invert();
+    _impactSpin.crossVectors(arm, normal).applyQuaternion(_q);
+    _impactSpin.set(_impactSpin.x * 3 / (h.y ** 2 + h.z ** 2),
+      _impactSpin.y * 3 / (h.x ** 2 + h.z ** 2), _impactSpin.z * 3 / (h.x ** 2 + h.y ** 2)).applyQuaternion(this.quat);
+    const effective = 1 + _impactSpin.dot(_c.crossVectors(arm, normal));
+    const impulse = Math.max(0, speed) / effective;
+    // Crush and suspension absorb the sharpest hits instead of producing helicopter spins.
+    this.ang.addScaledVector(_impactSpin, Math.min(impulse, 20 / Math.max(1e-6, _impactSpin.length())));
+    return impulse;
+  }
 
   step(dt, input) {
     this.damage.step(dt);
@@ -231,16 +258,6 @@ export class Car extends Vehicle {
     const bg = bedGrip(sub);
     for (const wh of this.wheels) if (wh.contact) drive += Math.max(wh.bed ? bg : 0, wh.plane);
 
-    // ---------------------------------------------------------------- air control
-    if (!this.grounded && this.airTime > 0.12 && !inWater) {
-      _T.addScaledVector(_lt, (input.throttle - input.brake) * t.airControl * MASS * 0.35);
-      _T.addScaledVector(_up, -input.steer * t.airControl * MASS * 0.8);
-      _v.crossVectors(_up, _n.set(0, 1, 0));
-      _T.addScaledVector(_v, t.airStabilize * MASS * 1.5);
-      _w.copy(this.ang).addScaledVector(_up, -this.ang.dot(_up));
-      _T.addScaledVector(_w, -t.airStabilize * MASS * 0.6);
-    }
-
     // ---------------------------------------------------------------- integrate forces
     this.vel.addScaledVector(_F, dt / MASS);
     _q.copy(this.quat).invert();
@@ -248,6 +265,15 @@ export class Car extends Vehicle {
     const Ix = MASS * (HALF.y ** 2 + HALF.z ** 2) / 3, Iy = MASS * (HALF.x ** 2 + HALF.z ** 2) / 3, Iz = MASS * (HALF.x ** 2 + HALF.y ** 2) / 3;
     _v.set(_v.x / Ix, _v.y / Iy, _v.z / Iz).applyQuaternion(this.quat);
     this.ang.addScaledVector(_v, dt);
+
+    // Small pitch/roll corrections, no automatic levelling or yaw steering. Limit only
+    // input's contribution: a crash can still spin faster than this. Combined accel ≤ 1.
+    if (!this.grounded && this.airTime > 0.12 && !inWater) {
+      const pitch = THREE.MathUtils.clamp(input.throttle - input.brake, -1, 1) * 0.7;
+      const roll = THREE.MathUtils.clamp(-input.steer, -1, 1) * 0.7;
+      airNudge(this.ang, _lt, pitch, dt);
+      airNudge(this.ang, _fw, roll, dt);
+    }
 
     // ---------------------------------------------------------------- steering wheel
     const target = input.steer;
@@ -338,8 +364,18 @@ export class Car extends Vehicle {
       } else _vp.addScaledVector(_hp, a * dt * k);
       const vNormal = this.vel.dot(n);                    // read before overwriting (keeps gravity/suspension motion)
       this.vel.copy(_vp).addScaledVector(n, vNormal);
-      // damp roll about the heading so the body stays flat through corners (the mesh leans for show)
-      this.ang.addScaledVector(_hp, -this.ang.dot(_hp) * Math.min(1, 6 * dt));
+      // Lateral tyre load acts below the COM. Below static stability (g × half-track / h),
+      // retain bump damping. Above it the springs unload the inside wheels and the car
+      // can tip; neither speed nor steering alone triggers a canned rollover.
+      const lateral = (this.vel.x - this._prevVel.x) * _lt.x / dt + (this.vel.z - this._prevVel.z) * _lt.z / dt;
+      const height = this.rollHeight(), halfTrack = Math.abs(this.wheels[0].mount.x);
+      const threshold = t.gravity * halfTrack / height;
+      const overload = Math.max(0, Math.abs(lateral) - threshold);
+      if (bed >= 2 && !inWater) {
+        this.ang.addScaledVector(_hp, lateral * height * MASS / Iz * dt);
+      }
+      const rollRate = this.ang.dot(_hp);
+      this.ang.addScaledVector(_hp, -rollRate * Math.min(1, (overload > 0 || Math.abs(rollRate) > 2 ? 0.6 : 6) * dt));
     } else {
       this.slip = 0;
     }
@@ -361,8 +397,6 @@ export class Car extends Vehicle {
     const am = this.ang.length();
     if (am > 1e-6) { _q.setFromAxisAngle(_v.copy(this.ang).divideScalar(am), am * dt); this.quat.premultiply(_q).normalize(); }
 
-    if (_up.y < 0.3 && speed < 4 && sub < 0.3) this.stuck += dt; else this.stuck = 0;
-    if (this.stuck > 1.0) { this.stuck = 0; this.reset(this.pos.x, this.pos.z, Math.atan2(_fw.x, _fw.z)); return; }
     // sunk (roof under for 3 s), or bogged (wheels on the bed, body deep in, not moving): back to the nearest bank
     this.underT = wlC > this.pos.y + ROOF ? this.underT + dt : 0;
     this.bogT = sub > 0.3 && bed >= 2 && hSpeed < 3 ? this.bogT + dt : 0;
@@ -394,23 +428,29 @@ export class Car extends Vehicle {
   collideGround() {
     const W = this.world;
     const width = this.typePhysics?.width ?? 1, length = this.typePhysics?.length ?? 1;
-    let worst = 0, contacts = 0;
+    let worst = 0, contacts = 0, supports = 0;
     _damageCenter.set(0, 0, 0);
+    _supportCenter.set(0, 0, 0);
     for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const sz of [-1, 1]) {
       _w.set((BOX_C.x + sx * BOX_H.x) * width, BOX_C.y + sy * BOX_H.y, (BOX_C.z + sz * BOX_H.z) * length).applyQuaternion(this.quat).add(this.pos);
       const pen = terrainLift(W, _w, W.heightAt(_w.x, _w.z, _w.y) - _w.y, this.t.restLength);
       if (pen > 0) {
         // Cosmetic contacts cover the whole touching face, including the roof on a
-        // rollover. The deepest corner below still owns the unchanged physics response.
+        // rollover. Average the touching face for the rigid-body impulse below.
         _damageCenter.add(_w); contacts++;
         W.normalAt(this.pos.x, this.pos.z, _damageNormal, this.pos.y);
         _damageArm.copy(_w).sub(this.pos);
         _damageVelocity.copy(this.ang).cross(_damageArm).add(this.vel);
         this.recordImpact?.(_w.x, _w.y, _w.z, _damageNormal.x, _damageNormal.y, _damageNormal.z, -_damageVelocity.dot(_damageNormal), 'ground');
       }
+      // Only the first/deepest face bears the impulse. Counting all penetrated corners
+      // in a fast landing would shift a side contact across the COM and self-right it.
+      if (pen > 0 && pen > worst + 0.015) { _supportCenter.copy(_w); supports = 1; }
+      else if (pen > 0 && pen >= worst - 0.015) { _supportCenter.add(_w); supports++; }
       if (pen > worst) { worst = pen; _r.copy(_w).sub(this.pos); }
     }
     if (worst > 0) {
+      if (supports > 1) _r.copy(_supportCenter).divideScalar(supports).sub(this.pos);
       W.normalAt(this.pos.x, this.pos.z, _n, this.pos.y);
       const contactX = this.pos.x + _r.x, contactY = this.pos.y + _r.y, contactZ = this.pos.z + _r.z;
       _v.copy(this.ang).cross(_r).add(this.vel);
@@ -424,9 +464,20 @@ export class Car extends Vehicle {
       this.recordImpact?.(contactX, contactY, contactZ, _n.x, _n.y, _n.z, -vn, 'ground');
       this.pos.addScaledVector(_n, worst);
       if (vn < 0) {
-        this.vel.addScaledVector(_n, -vn * 1.1);
-        this.ang.multiplyScalar(0.85);
-        this.ang.addScaledVector(_v.crossVectors(_r, _n), -vn * 0.05);
+        if (vn < -8 || _up.set(0, 1, 0).applyQuaternion(this.quat).y < 0.3) {
+          const impulse = this.impactSpin(_r, _n, -vn * 1.1);
+          this.vel.addScaledVector(_n, impulse);
+          // Body sliding friction lets a wreck settle on its roof/side, without righting it.
+          _v.copy(this.vel).addScaledVector(_n, -this.vel.dot(_n));
+          const slide = _v.length();
+          if (slide > 0) this.vel.addScaledVector(_v, -Math.min(1, impulse * 0.55 / slide));
+          this.ang.multiplyScalar(0.98);
+        } else {
+          // Suspension bottoming and ordinary road bumps retain their soft response.
+          this.vel.addScaledVector(_n, -vn * 1.1);
+          this.ang.multiplyScalar(0.85);
+          this.ang.addScaledVector(_v.crossVectors(_r, _n), -vn * 0.05);
+        }
         this.hit = Math.max(this.hit, -vn * 0.5);
       }
     }
@@ -448,7 +499,10 @@ export class Car extends Vehicle {
           if (vn < 0) {
             this.vel.x -= nx * vn * 1.3; this.vel.z -= nz * vn * 1.3;
             this.vel.multiplyScalar(0.82);
-            this.ang.y += Math.sign(zo) * (nx * _fw.z - nz * _fw.x) * vn * 0.05;
+            _impactNormal.set(nx, 0, nz);
+            _impactArm.set(0, -this.rollHeight(), zo * (this.typePhysics?.length ?? 1));
+            _impactArm.applyQuaternion(this.quat).addScaledVector(_impactNormal, -R);
+            this.impactSpin(_impactArm, _impactNormal, -vn * 1.3);
             this.hit = Math.max(this.hit, -vn); this.drifting = false;
           }
         }
@@ -456,10 +510,19 @@ export class Car extends Vehicle {
     }
   }
 
-  // walls up to the drawn roof, roofs from above (roofs.js; same wall response as before)
+  // Keep roofs.js's linear wall response; add the lower body's contact lever here.
   collideBuildings() {
     const R = 1.5 * (this.typePhysics?.width ?? 1);
-    for (const b of this.world.buildingsNear(this.pos.x, this.pos.z)) if (collideBuilding(this, b, R) > 0) this.drifting = false;
+    for (const b of this.world.buildingsNear(this.pos.x, this.pos.z)) {
+      _wallPos.copy(this.pos);
+      const speed = collideBuilding(this, b, R);
+      if (speed > 0) {
+        this.drifting = false;
+        _impactNormal.subVectors(this.pos, _wallPos).normalize();
+        _impactArm.set(0, -this.rollHeight(), 0).applyQuaternion(this.quat).addScaledVector(_impactNormal, -R);
+        this.impactSpin(_impactArm, _impactNormal, speed * 1.3);
+      }
+    }
   }
 
   keepInBounds() {

@@ -1,7 +1,7 @@
-// Shared driver for Node and browser regressions. Only steering/pedals: no pose or velocity corrections.
+// Shared driver for Node and browser regressions. Steering/pedals plus the player's F recovery.
 export function createRaceBot(race, R, track) {
   const isBike = race.vehicle === 'bike', cap = race.id === 'long-walk' ? 110 : isBike ? 90 : 260;
-  let tgt = 0, slowT = 0, backT = 0, backs = 0;
+  let tgt = 0, slowT = 0, backT = 0, backs = 0, flippedT = 0;
   return {
     get target() { return tgt; },
     get backs() { return backs; },
@@ -11,7 +11,16 @@ export function createRaceBot(race, R, track) {
       // Follow the local centreline with a speed-dependent lookahead, including car hairpins.
       tgt = track.index; let ahead = 0;
       while (R[tgt + 1] && ahead < look) { ahead += Math.hypot(R[tgt+1][0]-R[tgt][0], R[tgt+1][1]-R[tgt][1]); tgt++; }
-      const q = k.quat, heading = Math.atan2(2 * (q.x*q.z + q.w*q.y), 1 - 2 * (q.x*q.x + q.y*q.y));
+      const q = k.quat;
+      let fx = 2 * (q.x*q.z + q.w*q.y), fz = 1 - 2 * (q.x*q.x + q.y*q.y);
+      flippedT = k.kind === 'car' && 1 - 2 * (q.x*q.x + q.z*q.z) < 0.3 && sp < 4 ? flippedT + dt : 0;
+      if (flippedT > 1) {
+        // Same in-place heading and vertical-nose fallback as main.js flipUpright (F).
+        if (Math.hypot(fx, fz) < 0.2) { fx = -2 * (q.x*q.y - q.w*q.z); fz = -2 * (q.y*q.z + q.w*q.x); }
+        k.reset(k.pos.x, k.pos.z, Math.atan2(fx, fz));
+        flippedT = slowT = backT = 0;
+      }
+      const heading = Math.atan2(fx, fz);
       let d = Math.atan2(R[tgt][0] - k.pos.x, R[tgt][1] - k.pos.z) - heading; d = Math.atan2(Math.sin(d), Math.cos(d));
       i.steer = Math.max(-1, Math.min(1, -d * 2.5));
       if (isBike && sp > 4) {      // a rider asks for a lean: pure-pursuit turn rate → the lean that gives it → bars
