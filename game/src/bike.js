@@ -1,8 +1,8 @@
 // Dirt bike. Fixed 120 Hz step like the car. Local axes: +z forward, +y up, +x = left.
 //
 // The physics body has a heading (yaw) and a pitch, held up by two suspension rays (fork + shock), so it pitches
-// over bumps, wheelies, stoppies and soaks up landings through the springs. It never falls over: lean is its own
-// state, but auto-balanced.
+// over bumps, wheelies, stoppies and soaks up landings through the springs. Lean is auto-balanced until a hard
+// impact, bad landing or sustained grip overload drops it onto its side. Only reset (F) rights a fallen bike.
 //   * Lean: the bars ask for a lean (more the faster you go, none at walking pace); the bike tips in and out
 //     smoothly, and the lean is what turns it (yaw rate = g·tan(lean) / speed), so a turn tightens as you lean in.
 //     At walking pace the bars steer directly.
@@ -49,6 +49,8 @@ const GRIP = [0.9, 0.8, 1.0, 1.05, 0.95, 0.45, 1.05, 1.05];     // asphalt grips
 const LOOSE = [1, 1, 1, 0, 1, 1, 0, 0.3];                      // …but only loose ground lets the rear step out
 const DRAG = [1.4, 3.0, 0, 0, 0.3, 5, 0, 0];                   // extra rolling drag, m/s² (grass / forest are slower)
 const BUMP = [0.04, 0.06, 0.02, 0, 0.03, 0, 0, 0.01];        // bump height, m
+const CRASH_IMPACT = 40 / 3.6, LOW_SIDE_SPEED = 100 / 3.6, LOW_SIDE_TIME = 0.45;
+const TREE_OFFSETS = [-0.6, 0, 0.6];
 const MASS = 180, IPITCH = 80, LF = 0.72, LR = -0.73, WB = LF - LR, RADIUS = 0.34;
 // water (water.js): bike + rider float on two columns (under the engine, front and back) and fill nose-first
 const FLOAT = 1.3, FLOAT_H = 1.0, FLOAT_Z = 0.6, FLOAT_Y = -0.2;   // buoyancy × weight fully in; column height, m
@@ -58,7 +60,7 @@ const WADE = 3.7, SKIM_DRAG = 0.4, BODY_L = 1.2, BODY_Q = 0.04;    // drag, as t
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _n = new THREE.Vector3(), _c = new THREE.Vector3(),
   _F = new THREE.Vector3(), _up = new THREE.Vector3(), _fw = new THREE.Vector3(), _lt = new THREE.Vector3(),
   _nAvg = new THREE.Vector3(), _vp = new THREE.Vector3(), _hp = new THREE.Vector3(), _qy = new THREE.Quaternion(),
-  _qp = new THREE.Quaternion(), _X = new THREE.Vector3(1, 0, 0), _Y = new THREE.Vector3(0, 1, 0);
+  _qp = new THREE.Quaternion(), _qr = new THREE.Quaternion(), _Z = new THREE.Vector3(0, 0, 1), _X = new THREE.Vector3(1, 0, 0), _Y = new THREE.Vector3(0, 1, 0);
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 // small bumps in the ground the tyres ride over (-1..1, ~1–3 m apart); same everywhere for every ride
 const bumps = (x, z) => 0.55 * Math.sin(x * 2.3 + z * 1.1) * Math.sin(z * 2.9 - x * 0.7) + 0.45 * Math.sin(x * 4.7 - z * 3.9 + 1.3);
@@ -69,6 +71,7 @@ export class Bike extends Vehicle {
     this.name = 'Dirt bike'; this.t = tuning;
     this.yaw = 0; this.pitch = 0; this.pitchRate = 0; this.yawRate = 0; this.lean = 0; this.leanRate = 0;
     this.washout = false; this.stoppie = false;
+    this.fallen = false; this.fallSide = 1; this.gripOverload = 0;
     this.wheelie = false; this.wasGrounded = false; this.groundPitch = 0;
     this.flood = 0; this.underT = 0; this.bogT = 0; this.waterSub = 0; this.sunk = false; this.skimming = false;
     this.wheels = [LF, LR].map(z => ({ z, front: z > 0, comp: 0, prevComp: 0, contact: false, surf: 0,
@@ -81,10 +84,13 @@ export class Bike extends Vehicle {
   setQuat() {
     _qy.setFromAxisAngle(_Y, this.yaw); _qp.setFromAxisAngle(_X, -this.pitch);
     this.quat.copy(_qy).multiply(_qp);
+    if (this.fallen) this.quat.multiply(_qr.setFromAxisAngle(_Z, this.lean));
   }
 
   reset(x, z, yaw) {
     this.glide?.cancel();
+    this.fallen = false; this.gripOverload = 0;
+    this.wheelie = false; this.stoppie = false; this.washout = false; this.wasGrounded = false; this.airTime = 0;
     const h = this.world.heightAt(x, z);
     this.pos.set(x, h + 0.6, z); this.yaw = yaw; this.pitch = 0; this.pitchRate = 0; this.yawRate = 0;
     const W = this.world, hf = W.heightAt(x + Math.sin(yaw) * LF, z + Math.cos(yaw) * LF), hr = W.heightAt(x + Math.sin(yaw) * LR, z + Math.cos(yaw) * LR);
@@ -96,6 +102,7 @@ export class Bike extends Vehicle {
   }
 
   step(dt, input) {
+    if (this.fallen) { this.stepFallen(dt); return; }
     if (this.glide?.active) { this.glide.step(dt, input); return; }     // flying under the glider (glider.js)
     const t = this.t, W = this.world, g = t.gravity;
     beginTerrainStep(this, t.travel + RADIUS);
@@ -258,6 +265,12 @@ export class Bike extends Vehicle {
       let wT = (wBars * (1 - b) + wLean * b) * rainGrip;
       // grip limit: sideways acceleration the tyres can hold
       const gripA = t.cornerGrip * grip, latA = Math.abs(vf * wT);
+      // Leave normal cornering and controlled slides alone. A sustained near-full lean beyond the
+      // tyre limit at high speed can low-side; the body must be level with the ground (never a wheelie/stoppie).
+      const overloaded = !input.lean && !input.brake && Math.abs(rel) < 0.2 && vPlane > LOW_SIDE_SPEED
+        && Math.abs(this.steer) > 0.9 && latA > gripA * (loose > 0.5 ? 1.08 : 1.5);
+      this.gripOverload = overloaded ? this.gripOverload + dt : Math.max(0, this.gripOverload - dt * 2);
+      if (this.gripOverload > LOW_SIDE_TIME) { this.bail(); this.stepFallen(dt); return; }
       this.washout = false;
       if (latA > gripA && av > 4) {
         if (loose < 0.5) {                                         // asphalt: the front washes wide, speed scrubs off
@@ -306,11 +319,13 @@ export class Bike extends Vehicle {
       const vN = this.vel.dot(n);
       this.vel.copy(_vp).addScaledVector(n, vN);
     } else if (inWater) {
+      this.gripOverload = Math.max(0, this.gripOverload - dt * 2);
       // floating: no grip, the bars do nothing; sinking, it goes over on its side (the bail look)
       this.slip = 0; this.drifting = false; this.washout = false;
       this.yawRate *= 1 - Math.min(1, 3 * dt);
       leanWant = this.sunk ? (this.lean < 0 ? -1 : 1) : 0;
     } else {
+      this.gripOverload = Math.max(0, this.gripOverload - dt * 2);
       this.slip = 0; this.drifting = false; this.washout = false;
       // in the air A / D turn the bike (and lay it over a little: a scrub); the bars centre
       this.yawRate += (-input.steer * t.airYaw - this.yawRate) * Math.min(1, 3 * dt);
@@ -329,7 +344,7 @@ export class Bike extends Vehicle {
       const sink = -this._prevVel.y, rel2 = this.pitch - this.groundPitch;
       let yawOff = 0;
       if (hSpeed > 8) { yawOff = Math.atan2(this.vel.x, this.vel.z) - this.yaw; yawOff = Math.abs(Math.atan2(Math.sin(yawOff), Math.cos(yawOff))); }
-      if (Math.abs(rel2) > 1.0 || sink > 30 || yawOff > 0.8) this.bail();
+      if (Math.abs(rel2) > 1.0 || sink > 30 || yawOff > 0.8) { this.bail(); this.stepFallen(dt); return; }
       else {
         this.landing = Math.min(1, sink / 16);
         if (yawOff > 0.15) this.vel.multiplyScalar(1 - 0.4 * (yawOff - 0.15));   // landing a bit sideways scrubs speed
@@ -362,7 +377,7 @@ export class Bike extends Vehicle {
       this.pos.y += terrainLift(W, this.pos, gC + 0.25 - this.pos.y, t.travel); if (this.vel.y < 0) this.vel.y = 0;
       // on a roof, a "slope" steeper than ~55° is its edge under the wheels: tip over it rather than bail onto it
       const edge = Math.abs(this.groundPitch) >= 0.95 && W.onRoof?.();
-      if (Math.abs(this.pitch - this.groundPitch) > 0.6 && !edge) this.bail(); else this.pitchRate += (this.groundPitch - this.pitch) * 8 * dt;
+      if (Math.abs(this.pitch - this.groundPitch) > 0.6 && !edge && !inWater) this.bail(); else this.pitchRate += (this.groundPitch - this.pitch) * 8 * dt;
     }
 
     // sunk (3 s fully under), or bogged (wheels on the bed, deep in the water, not moving): back to the nearest bank
@@ -374,15 +389,16 @@ export class Bike extends Vehicle {
       return;
     }
 
-    const tr = this.collideTrees(0.45, [-0.6, 0.0, 0.6]);
+    const tr = this.collideTrees(0.45, TREE_OFFSETS);
     if (tr > 0) { this.drifting = false; this.yawRate *= 0.5; }
-    this.collideBuildings(0.7);
-    W.collideRaceBarriers?.(this, dt);
+    const buildingHit = this.collideBuildings(0.7);
+    const wallHit = W.collideRaceBarriers?.(this, dt) || 0;
+    if (Math.max(tr, buildingHit, wallHit) > CRASH_IMPACT) this.bail();
     this.keepInBounds();
 
     this.trackAccel(dt);
     for (const wh of this.wheels) wh.spin += this.vel.dot(_fw) * dt / RADIUS;
-    if (firm && speed > 3 && !this.drifting && this.slip < 0.2 && !this.onWater && !this.waterDepth && !inWater && Math.abs(this.pitch - this.groundPitch) < 0.2) this.rememberSafe();
+    if (!this.fallen && firm && speed > 3 && !this.drifting && this.slip < 0.2 && !this.onWater && !this.waterDepth && !inWater && Math.abs(this.pitch - this.groundPitch) < 0.2) this.rememberSafe();
   }
 
   // glider hooks: how far the tyres reach below the axles, and picking the bike's yaw / pitch back up from the
@@ -397,25 +413,74 @@ export class Bike extends Vehicle {
     this.setQuat();
   }
 
-  // a landing too far off the ground's angle: the rider puts a foot down, bike scrubs most of its speed
+  // The same hook is used by bad landings and the glider. No timer or input can right a wreck.
   bail() {
-    this.vel.multiplyScalar(0.35); this.pitch = this.groundPitch; this.pitchRate = 0;
+    if (this.fallen) return;
+    this.glide?.cancel();
+    this.fallen = true; this.fallSide = Math.sign(this.lean) || Math.sign(this.steer) || 1;
+    this.pitchRate = 0; this.yawRate = 0; this.leanRate = 0; this.ang.set(0, 0, 0);
+    this.wheelie = false; this.stoppie = false; this.drifting = false; this.washout = false;
     this.hit = Math.max(this.hit, 20); this.landing = 1;
+    this.setQuat();
+  }
+
+  stepFallen(dt) {
+    this.glide?.cancel(); // opening G while down cannot bypass the crash
+    const W = this.world;
+    this._prevVel.copy(this.vel); this.hit = 0;
+    this.lean += (this.fallSide * Math.PI / 2 - this.lean) * Math.min(1, 6 * dt);
+    this.vel.y -= this.t.gravity * dt;
+    const floor = W.heightAt(this.pos.x, this.pos.z, this.pos.y) + 0.4;
+    if (this.pos.y <= floor + 0.05) {
+      W.normalAt(this.pos.x, this.pos.z, _n, this.pos.y);
+      const vn = this.vel.dot(_n);
+      if (vn < 0) this.vel.addScaledVector(_n, -vn);
+      // Sliding body friction, including a static stop on gentle slopes. No tyre drive or steering.
+      const speed = this.vel.length();
+      this.vel.multiplyScalar(Math.max(0, 1 - 7 * dt / Math.max(speed, 1e-9)));
+      const hx = Math.sin(this.yaw), hz = Math.cos(this.yaw);
+      this.groundPitch = Math.atan2(W.heightAt(this.pos.x + hx * LF, this.pos.z + hz * LF, this.pos.y)
+        - W.heightAt(this.pos.x + hx * LR, this.pos.z + hz * LR, this.pos.y), WB);
+      this.pitch += (this.groundPitch - this.pitch) * Math.min(1, 6 * dt);
+    }
+    this.pos.addScaledVector(this.vel, dt);
+    const ground = W.heightAt(this.pos.x, this.pos.z, this.pos.y) + 0.4;
+    this.grounded = this.pos.y <= ground + 0.05;
+    if (this.pos.y < ground) { this.pos.y = ground; this.vel.y = Math.max(0, this.vel.y); }
+    this.airTime = this.grounded ? 0 : this.airTime + dt;
+    this.contacts = 0;
+    for (const wh of this.wheels) { wh.contact = false; wh.comp = 0; }
+    this.setQuat();
+    this.collideTrees(0.45, TREE_OFFSETS); this.collideBuildings(0.7);
+    W.collideRaceBarriers?.(this, dt);
+    this.keepInBounds(); this.trackAccel(dt);
   }
 
   hudInfo() {
+    if (this.fallen) return 'CRASHED · press F';
     return `${this.skimming ? 'SKIMMING · ' : ''}${this.wheelie ? 'WHEELIE · ' : ''}${this.stoppie ? 'STOPPIE · ' : ''}${this.drifting || this.slip > 0.25 ? 'SLIDE · ' : ''}${this.washout ? 'FRONT WASHING OUT · ' : ''}`;
   }
 
   syncMesh(dt) {
     const m = this.mesh, ud = m.userData;
     m.position.copy(this.renderPos); m.quaternion.copy(this.renderQuat);
-    ud.lean.rotation.z = this.lean;
+    ud.lean.rotation.z = this.fallen ? 0 : this.lean;
     ud.bars.rotation.y = -this.steer * 0.45;
     ud.rider.rotation.x = this.sunk ? -0.35 : clamp(-this.pitchRate * 0.05 + (this.wheelie ? -0.15 : 0.12), -0.35, 0.35);
     // the drawn lean stops short of putting a fairing or the rider's knee into the road (bodyclearance.js); a bank beside
     // the road doesn't lift it (only ground near its wheels' plane counts)
     const W = this.world, ref = this.renderPos.y + 1;
+    if (this.fallen) {
+      // Roll the whole model (including rider and wheels), so the normal lean limiter cannot right it.
+      // Suspended tyres no longer get pushed upright against the road; the body rests on its side.
+      for (let i = 0; i < ud.wheels.length; i++) {
+        ud.wheels[i].holder.position.y = ud.wheels[i].restY ?? -0.2;
+        ud.wheels[i].spin.rotation.x = this.wheels[i].spin;
+      }
+      ud.bodyLift = keepBodyAboveGround(m, ud.lean, W?.heightAt ? (x, z) => W.heightAt(x, z, ref) : null, true, dt, 0);
+      m.updateMatrixWorld(true);
+      return;
+    }
     ud.bodyLift = keepBodyAboveGround(m, ud.lean, W?.heightAt ? (x, z) => W.heightAt(x, z, ref) : null,
       Math.abs(this.vel?.dot(_v.set(0, 1, 0).applyQuaternion(this.renderQuat)) ?? 0) > 4, dt, bodyLiftCap(m));     // exactly while landing
     // Tyres on the road where the bike is drawn: the springs' compression is from the start of the step (landings, crests
