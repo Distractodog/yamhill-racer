@@ -1,3 +1,4 @@
+import { realism } from './realism.js';
 // Dirt bike. Fixed 120 Hz step like the car. Local axes: +z forward, +y up, +x = left.
 //
 // The physics body has a heading (yaw) and a pitch, held up by two suspension rays (fork + shock), so it pitches
@@ -102,6 +103,7 @@ export class Bike extends Vehicle {
   }
 
   step(dt, input) {
+    if (this.fallen && !realism.on) this.reset(this.pos.x, this.pos.z, this.yaw);
     if (this.fallen) { this.stepFallen(dt); return; }
     if (this.glide?.active) { this.glide.step(dt, input); return; }     // flying under the glider (glider.js)
     const t = this.t, W = this.world, g = t.gravity;
@@ -267,10 +269,10 @@ export class Bike extends Vehicle {
       const gripA = t.cornerGrip * grip, latA = Math.abs(vf * wT);
       // Leave normal cornering and controlled slides alone. A sustained near-full lean beyond the
       // tyre limit at high speed can low-side; the body must be level with the ground (never a wheelie/stoppie).
-      const overloaded = !input.lean && !input.brake && Math.abs(rel) < 0.2 && vPlane > LOW_SIDE_SPEED
+      const overloaded = realism.on && !input.lean && !input.brake && Math.abs(rel) < 0.2 && vPlane > LOW_SIDE_SPEED
         && Math.abs(this.steer) > 0.9 && latA > gripA * (loose > 0.5 ? 1.08 : 1.5);
       this.gripOverload = overloaded ? this.gripOverload + dt : Math.max(0, this.gripOverload - dt * 2);
-      if (this.gripOverload > LOW_SIDE_TIME) { this.bail(); this.stepFallen(dt); return; }
+      if (realism.on && this.gripOverload > LOW_SIDE_TIME) { this.bail(); this.stepFallen(dt); return; }
       this.washout = false;
       if (latA > gripA && av > 4) {
         if (loose < 0.5) {                                         // asphalt: the front washes wide, speed scrubs off
@@ -344,7 +346,7 @@ export class Bike extends Vehicle {
       const sink = -this._prevVel.y, rel2 = this.pitch - this.groundPitch;
       let yawOff = 0;
       if (hSpeed > 8) { yawOff = Math.atan2(this.vel.x, this.vel.z) - this.yaw; yawOff = Math.abs(Math.atan2(Math.sin(yawOff), Math.cos(yawOff))); }
-      if (Math.abs(rel2) > 1.0 || sink > 30 || yawOff > 0.8) { this.bail(); this.stepFallen(dt); return; }
+      if (Math.abs(rel2) > 1.0 || sink > 30 || yawOff > 0.8) { this.bail(); if (realism.on) { this.stepFallen(dt); return; } }
       else {
         this.landing = Math.min(1, sink / 16);
         if (yawOff > 0.15) this.vel.multiplyScalar(1 - 0.4 * (yawOff - 0.15));   // landing a bit sideways scrubs speed
@@ -377,7 +379,7 @@ export class Bike extends Vehicle {
       this.pos.y += terrainLift(W, this.pos, gC + 0.25 - this.pos.y, t.travel); if (this.vel.y < 0) this.vel.y = 0;
       // on a roof, a "slope" steeper than ~55° is its edge under the wheels: tip over it rather than bail onto it
       const edge = Math.abs(this.groundPitch) >= 0.95 && W.onRoof?.();
-      if (Math.abs(this.pitch - this.groundPitch) > 0.6 && !edge && !inWater) this.bail(); else this.pitchRate += (this.groundPitch - this.pitch) * 8 * dt;
+      if (Math.abs(this.pitch - this.groundPitch) > 0.6 && !edge && (!realism.on || !inWater)) this.bail(); else this.pitchRate += (this.groundPitch - this.pitch) * 8 * dt;
     }
 
     // sunk (3 s fully under), or bogged (wheels on the bed, deep in the water, not moving): back to the nearest bank
@@ -393,7 +395,7 @@ export class Bike extends Vehicle {
     if (tr > 0) { this.drifting = false; this.yawRate *= 0.5; }
     const buildingHit = this.collideBuildings(0.7);
     const wallHit = W.collideRaceBarriers?.(this, dt) || 0;
-    if (Math.max(tr, buildingHit, wallHit) > CRASH_IMPACT) this.bail();
+    if (realism.on && Math.max(tr, buildingHit, wallHit) > CRASH_IMPACT) this.bail();
     this.keepInBounds();
 
     this.trackAccel(dt);
@@ -415,6 +417,12 @@ export class Bike extends Vehicle {
 
   // The same hook is used by bad landings and the glider. No timer or input can right a wreck.
   bail() {
+    if (!realism.on) {
+      // Original forgiving landing: scrub speed and put the rider's foot down.
+      this.vel.multiplyScalar(0.35); this.pitch = this.groundPitch; this.pitchRate = 0;
+      this.hit = Math.max(this.hit, 20); this.landing = 1;
+      return;
+    }
     if (this.fallen) return;
     this.glide?.cancel();
     this.fallen = true; this.fallSide = Math.sign(this.lean) || Math.sign(this.steer) || 1;
