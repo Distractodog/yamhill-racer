@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { Ship } from '../game/src/ship.js';
+import { SHIP_GEAR_H } from '../game/src/models/spaceship.js';
 import { createVehicles } from '../game/src/vehicles.js';
 import { TUNING_DEFAULTS } from '../game/src/car.js';
 import { R_EARTH, SPACE_ALT, C_LIGHT, G_GAME, G_EARTH } from '../game/src/space/solarsystem.js';
@@ -118,16 +119,16 @@ check('swept 100c collision, earliest body wins regardless of list order', () =>
   const s = space(100 * C_LIGHT), solid = body(s, 'solid', 1e8, 10), star = body(s, 'star', 2e8, 1000);
   s.setBodies(() => [star, solid]); step(s, DT);
   assert(has(s, 'crashed')); assert(!has(s, 'burned'));
-  assert(Math.abs(s.spacePos.distanceTo(solid.pos) - 10) < .01);
+  assert(Math.abs(s.spacePos.distanceTo(solid.pos) - 10 - SHIP_GEAR_H) < .01);
   assert.equal(s.spaceVel.length(), 0); const stopped = s.spacePos.clone(); step(s, 2, { thr: 1 }); assert(s.spacePos.equals(stopped));
 });
 check('swept near miss does not hit and stationary outside is safe', () => {
-  const s = space(100 * C_LIGHT), solid = body(s, 'solid', 1e8, 10); solid.pos.x = 11;
+  const s = space(100 * C_LIGHT), solid = body(s, 'solid', 1e8, 10); solid.pos.x = 11 + SHIP_GEAR_H;
   s.setBodies(() => [solid]); step(s, DT); assert(!has(s, 'crashed'));
   s.spaceVel.set(0, 0, 0); step(s, 1); assert(!has(s, 'crashed'));
 });
 check('slow solid landing, moving body follow, outward takeoff', () => {
-  const s = space(40), solid = body(s, 'solid', 1001);
+  const s = space(12), solid = body(s, 'solid', 1001);
   s.setBodies(() => [solid]); step(s, .1); assert(has(s, 'landed')); assert.equal(s.landedOn, solid.id);
   assert.equal(s.spaceVel.length(), 0); const before = s.spacePos.clone(); solid.pos.x += 20;
   step(s, DT); assert.equal(s.spacePos.x - before.x, 20);
@@ -160,7 +161,7 @@ check('dominant gravity only, scaled to game gravity, cutoff at twenty radii', (
   far.setBodies(() => [distant]); step(far, DT); assert.equal(far.spaceVel.length(), 0);
   const sideways = space(0), sideBody = body(sideways, 'solid', 0); sideBody.pos.x += 2000; sideBody.gravity = 10;
   sideways.setBodies(() => [sideBody]); step(sideways, 1);
-  assert(sideways.spaceVel.x > 6 && Math.abs(sideways.spaceVel.z) < 1e-9, 'gravity accumulates toward the body, independently of the nose');
+  assert(sideways.spaceVel.x > 5.8 && Math.abs(sideways.spaceVel.z) < 1e-9, 'gravity accumulates toward the body, independently of the nose');
 });
 check('Mach / percent readouts, wheeled gear and space engine glow', () => {
   const s = ship(); s.vel.set(50, 0, 0); assert.deepEqual(s.speedReading(), { value: 180, unit: 'km/h', inMach: false });

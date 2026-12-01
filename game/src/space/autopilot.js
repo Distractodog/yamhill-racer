@@ -32,21 +32,11 @@ export class Autopilot {
     let body = null;
     for (const candidate of bodies) if (candidate.id === this.target) { body = candidate; break; }
     if (!body) { this.cancel(); return null; }
-    if (this.descending && input.thr < 0 && !input.pitch && !input.roll && !input.yaw) {
-      ship.spaceVel.setLength(30); return 0;
-    }
-    this.descending = false;
     if (input.manual || input.thr || input.pitch || input.roll || input.yaw) {
-      if (this.holding && input.thr) {
-        // W departs outward; S begins a slow descent from the parked position.
+      if (this.holding && input.thr < 0 && body.kind === 'star') return 0;
+      if (this.holding && input.thr > 0) {
         this.direction.copy(this.offset).normalize();
         ship.quat.setFromUnitVectors(this.forward, this.direction);
-        if (input.thr < 0 && body.kind !== 'star') {
-          this.cancel(); this.descending = true;
-          this.direction.negate(); ship.quat.setFromUnitVectors(this.forward, this.direction);
-          ship.spaceVel.copy(this.direction).multiplyScalar(30);
-          return 0;
-        }
       }
       this.cancel(); return null;
     }
@@ -64,7 +54,7 @@ export class Autopilot {
       this.direction.copy(this.offset).negate().normalize();
       ship.quat.setFromUnitVectors(this.forward, this.direction);
       this.active = false; this.holding = true; this.obstacle = null;
-      ship.say(`Arrived at ${body.name} · S to descend, W to fly`, 4);
+      ship.say(`Arrived at ${body.name} · hold S to land, W to fly`, 4);
       return 0;
     }
     if (Math.abs(remaining) <= tolerance && !this.obstacle) {

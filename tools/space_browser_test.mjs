@@ -59,19 +59,23 @@ try {
   await shot('space-guide');
   await page.waitForSelector('#space-navigation', { visible: true });
   await shot('approach');
-  // A slow descent using the real S brake input. Near a surface Ship's velocity is body-relative;
-  // no teleport or assigned landed flag is used to obtain the landing.
+  for (const height of [200000, 20000, 2000]) {
+    await page.evaluate(h => game.space.goTo('moon', h), height);
+    await new Promise(resolve => setTimeout(resolve, 500));
+    await shot(`moon-${height / 1000}km`);
+  }
+  // Hold the real S input through touchdown; releasing it now hovers.
   const landing = await page.evaluate(async () => {
     const ship = game.space.ship, deadline = performance.now() + 150000;
     while (!ship.landedOn && !ship.burning && performance.now() < deadline) {
-      if (ship.spaceVel.length() > 45) game.keys.add('KeyS'); else game.keys.delete('KeyS');
+      game.keys.add('KeyS');
       await new Promise(requestAnimationFrame);
     }
     game.keys.delete('KeyS');
     return { body: ship.landedOn, mode: ship.mode, speed: ship.spaceVel.length() };
   });
   assert.equal(landing.body, 'moon', JSON.stringify(landing));
-  await shot('landed');
+  await shot('moon-landed');
   assert(await page.evaluate(() => game.vehicles.choose('car')), 'switch to car on Moon');
   await page.waitForFunction(() => game.space.planet?.id === 'moon' && game.vehicles.current.kind === 'car');
   await shot('car');

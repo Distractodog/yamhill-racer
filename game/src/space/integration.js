@@ -55,7 +55,21 @@ export function createSpaceIntegration({ renderer, scene, world, vehicles, home,
   function planetFor(body) {
     let pw = planets.get(body.id);
     if (!pw) {
-      pw = createPlanetWorld(body); pw.mesh.material.fog = false;
+      pw = createPlanetWorld(body); pw.mesh.material.dispose();
+      // Match the sphere's linear colour and solar lighting, fading the outer
+      // kilometre into the curved surface instead of drawing a square edge.
+      const sunDirection = new THREE.Vector3();
+      pw.mesh.material = new THREE.MeshBasicMaterial({ color: body.color, transparent: true, toneMapped: false, fog: false });
+      pw.mesh.material.userData.sunDirection = sunDirection;
+      pw.mesh.material.onBeforeCompile = shader => {
+        shader.uniforms.surfaceSun = { value: sunDirection };
+        shader.vertexShader = 'varying vec3 surfacePoint, surfaceNormal;\n' + shader.vertexShader;
+        shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>',
+          '#include <begin_vertex>\nsurfacePoint = position; surfaceNormal = normal;');
+        shader.fragmentShader = 'uniform vec3 surfaceSun; varying vec3 surfacePoint, surfaceNormal;\n' + shader.fragmentShader;
+        shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>',
+          '#include <color_fragment>\ndiffuseColor.rgb *= .025 + .975 * max(0.0, dot(normalize(surfaceNormal), surfaceSun));\ndiffuseColor.a *= 1.0 - smoothstep(2000.0, 3000.0, length(surfacePoint.xz));');
+      };
       planets.set(body.id, pw);
     }
     return pw;
@@ -65,10 +79,15 @@ export function createSpaceIntegration({ renderer, scene, world, vehicles, home,
     nearGround = null; surfaceRoot.visible = false;
   }
   function prepareSurface(camera) {
-    if (planet) { clearSurface(); return planetBody.id; }
-    let nearest = null, gap = 300000;
+    if (planet) {
+      clearSurface(); planet.mesh.material.opacity = 1;
+      inverse.copy(tangent).invert();
+      planet.mesh.material.userData.sunDirection.subVectors(byId.get('sun').pos, planetBody.pos).normalize().applyQuaternion(inverse);
+      return null;
+    }
+    let nearest = null, gap = 3000;
     if (ship.inSpace) for (const body of bodies) {
-      const d = camS.distanceTo(body.pos) - body.radius;
+      const d = ship.spacePos.distanceTo(body.pos) - body.radius;
       if (body.kind === 'solid' && d < gap) { nearest = body; gap = d; }
     }
     if (!nearest) { clearSurface(); return null; }
@@ -80,14 +99,18 @@ export function createSpaceIntegration({ renderer, scene, world, vehicles, home,
     const height = surfaceUp.length() - nearest.radius; surfaceUp.normalize();
     surfaceQuat.setFromUnitVectors(up, surfaceUp);
     pw.follow(0, 0); surfaceRoot.quaternion.copy(surfaceQuat);
+    inverse.copy(surfaceQuat).invert();
+    pw.mesh.material.userData.sunDirection.subVectors(byId.get('sun').pos, nearest.pos).normalize().applyQuaternion(inverse);
     surfaceRoot.position.copy(ship.renderPos).addScaledVector(surfaceUp, -height - pw.heightAt(0, 0));
-    // Expand the distant visual footprint smoothly; the drivable patch remains true metres.
-    const reach = Math.max(1, Math.max(0, height) / 750);
-    surfaceRoot.scale.set(reach, 1, reach); surfaceRoot.visible = true;
+    // True metre-scale terrain only fades in during the final approach. Keep the
+    // curved body behind it: the foreground pass has its own depth buffer.
+    const alpha = THREE.MathUtils.smoothstep(3000 - height, 0, 2000);
+    pw.mesh.material.transparent = true; pw.mesh.material.opacity = alpha;
+    surfaceRoot.scale.setScalar(1); surfaceRoot.visible = alpha > 0;
     farBeforeSurface = camera.far;
-    camera.far = Math.max(camera.far, Math.max(0, height) + 6000 * reach);
+    camera.far = Math.max(camera.far, Math.max(0, height) + 6000);
     camera.updateProjectionMatrix();
-    return nearest.id;
+    return null;
   }
   ship.setBodies(dt => { if (dt > 0) refresh(dt); return bodies; });
 
