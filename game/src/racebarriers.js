@@ -40,15 +40,13 @@ export function makeRaceBarriers(points, world) {
     const h = car.half || { x: 1.2, front: 1.95, back: -1.95 };
     const middle = (h.front + h.back) / 2, halfLength = (h.front - h.back) / 2;
     const oldX = p.x - v.x * dt, oldZ = p.z - v.z * dt;
-    // A 45-degree funnel extends one metre out for each metre above the local wall top.
-    // Include the swept height when descending, while bounding airborne grid work.
-    const height = car.grounded ? 0 : clamp(Math.max(p.y, p.y - v.y * dt)
-      - world.groundAt(p.x, p.z) - BARRIER_HEIGHT, 0, 400);
-    const radius = height + Math.hypot(h.x, Math.max(h.front, -h.back)) + BARRIER_WIDTH / 2;
+    const radius = Math.hypot(h.x, Math.max(h.front, -h.back)) + BARRIER_WIDTH / 2;
     near.clear();
     for (let x = Math.floor((Math.min(p.x, oldX) - radius) / CELL); x <= Math.floor((Math.max(p.x, oldX) + radius) / CELL); x++)
       for (let z = Math.floor((Math.min(p.z, oldZ) - radius) / CELL); z <= Math.floor((Math.max(p.z, oldZ) + radius) / CELL); z++)
         for (const s of grid.get(`${x},${z}`) || []) near.add(s);
+    // Elevated slopes extend beyond the wall grid. Grounded driving retains the small local query.
+    if (!car.grounded) for (const s of segments) near.add(s);
     const reach = car.wheelReach?.() ?? 0.7;
     // Pitch/roll can leave a low wheel at the wall even when the centre is above its top.
     const rightY = 2 * (q.x * q.y + q.w * q.z), forwardY = 2 * (q.y * q.z - q.w * q.x);
