@@ -50,17 +50,16 @@ export function testRaceBarriers() {
       for(let i=0;i<240;i++) {
         v.step(dt,{...input,throttle}); hit ||= v.hit>0;
         assert([...v.pos,...v.vel,...v.quat,...v.ang].every(Number.isFinite),`${label}: nonfinite state`);
-        // Ethan (2026-11-30): crashes should flip cars. A severe hit (300 km/h at 45°+) may roll a car; milder ones must not.
-        if(kmh<300||angle<45) assert(up.set(0,1,0).applyQuaternion(v.quat).y>0, `${label}: flipped`);
+        assert(up.set(0,1,0).applyQuaternion(v.quat).y>0, `${label}: flipped`);
         assert(!bounds.update(v,dt),`${label}: left race`);
         for(const x of [-h.x,h.x]) for(const z of [h.back,h.front]) {
           point.set(x,0,z).applyQuaternion(v.quat).add(v.pos);
-          assert(Math.abs(point.x)<=6-BARRIER_WIDTH/2+1e-3,`${label}: footprint inside barrier at ${point.x}`);
+          assert(Math.abs(point.x)<=6-BARRIER_WIDTH/2+1e-5,`${label}: footprint inside barrier at ${point.x}`);
         }
         gain=Math.max(gain,bodyTop(v)-baseBody,...wheelBottoms(v).map((y,j)=>y-baseWheels[j]));
         // Rollover contact can raise the chassis during a scrape. It must never lift
         // the lowest tyre above the wall top, which would let the vehicle climb over.
-        if(kmh<300||angle<45) assert(Math.min(...wheelBottoms(v))<BARRIER_HEIGHT,`${label}: tyres cleared wall top`);   // a rolled car's tyres face up; footprint check above still applies
+        assert(Math.min(...wheelBottoms(v))<BARRIER_HEIGHT,`${label}: tyres cleared wall top`);
       }
       assert(hit, `${label}: test must hit wall`);
       if(!throttle) assert(v.vel.length()<kmh/3.6, `${label}: impact loses speed`);
