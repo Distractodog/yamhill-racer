@@ -429,14 +429,21 @@ export class Jet extends Vehicle {
     this.keepInBounds(false);
   }
 
-  // Turn before leaving the actual tile set, including its jagged edges and gaps.
+  // Low flight turns at internal gaps; the outer rectangle uses the sloping boundary.
   // Unloaded tiles still count as map: streaming delays must not cause false turnbacks.
   edgeTurn() {
     const W = this.world, p = this.pos, m = 8;
-    const contains = W.mapContains || ((x, z, r = 0) => {
+    this.keepInBounds(false);
+    const [ex0, ez0, ex1, ez1] = W.extent;
+    const edgeX = clamp(p.x, ex0 + 6, ex1 - 6), edgeZ = clamp(p.z, ez0 + 6, ez1 - 6);
+    if (p.x < ex0 || p.x > ex1 || p.z < ez0 || p.z > ez1 || p.y - W.heightAt(edgeX, edgeZ) >= 300) return;
+    const mapContains = W.mapContains || ((x, z, r = 0) => {
       const [x0, z0, x1, z1] = W.extent;
       return x >= x0 + r && x <= x1 - r && z >= z0 + r && z <= z1 - r;
     });
+    // Low flight still turns at gaps in the tile set; the outer edge uses the cone.
+    const contains = (x, z, r) => x < ex0 || x > ex1 || z < ez0 || z > ez1 ||
+      mapContains(clamp(x, ex0 + m, ex1 - m), clamp(z, ez0 + m, ez1 - m), r);
     const speed = Math.hypot(this.vel.x, this.vel.z), lead = 30 / (speed || 1);
     if (contains(p.x, p.z, m) && contains(p.x + this.vel.x * lead, p.z + this.vel.z * lead, m)) return;
     let turn = Math.PI;
