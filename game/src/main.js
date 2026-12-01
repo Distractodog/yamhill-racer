@@ -48,13 +48,14 @@ import { bindGraphicsSettings } from './graphicsui.js';
 
 addEventListener('keydown', protectChatKeys, true);
 let space;
-// Own T before Settings' capture listener, only during secret space navigation.
+// Own navigation keys before other capture listeners during secret space navigation.
 addEventListener('keydown', e => {
-  if (e.code !== 'KeyT' || !space?.unlock.unlocked || vehicles.current !== space.ship ||
+  if (!['KeyT', 'KeyN'].includes(e.code) || !space?.unlock.unlocked || vehicles.current !== space.ship ||
       settings.open || vehicles.open || garage.open || minimap.open || builder.open ||
       editingInput(e.target) || editingInput(document.activeElement)) return;
+  if (e.code === 'KeyN' && (!space.ship.inSpace || !space.targetId)) return;
   e.preventDefault(); e.stopImmediatePropagation();
-  if (!e.repeat) space.cycleTarget();
+  if (!e.repeat) { if (e.code === 'KeyN') space.toggleAutopilot(); else space.cycleTarget(); }
 }, true);
 
 const sessionSpawn = createSpawn();
@@ -311,6 +312,7 @@ function readInput() {
   input.lean = k('ShiftLeft') || k('ShiftRight');
   // jet: W/S throttle lever, ↑/↓ pitch (↓ = nose up, like pulling a stick), ←/→ roll, A/D rudder / nose wheel
   const J = input.jet;
+  J.manual = k('KeyW') || k('KeyS') || k('ArrowUp') || k('ArrowDown') || k('ArrowLeft') || k('ArrowRight');
   J.thr = (k('KeyW') ? 1 : 0) - (k('KeyS') ? 1 : 0);
   J.pitch = (k('ArrowDown') ? 1 : 0) - (k('ArrowUp') ? 1 : 0);
   J.roll = (k('ArrowRight') ? 1 : 0) - (k('ArrowLeft') ? 1 : 0);
