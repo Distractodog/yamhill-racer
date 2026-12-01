@@ -7,7 +7,8 @@ import { driftAir } from './wind.js';
 //     surface). ↓ (nose up) past ~230 km/h rotates the nose; once the wings make more lift than the weight it flies.
 //     Ground that drops away faster than gravity (a crest, a ramp lip, a bank) also throws it into the air.
 //   * air: lift / drag / thrust from airspeed² and angle of attack (stall above ~17°). The stick asks for g's
-//     (fly-by-wire, arcade): hands off it holds its flight path and holds height in a bank; ↓ pulls up to 8 g;
+//     (fly-by-wire, arcade): hands off it trims for steady flight; ↓ asks for up to 8 g. Body rates spool up
+//     and coast down; the nose leads the velocity, then lift bends the path (and induced drag bleeds speed).
 //     ←/→ roll, A/D rudder; too slow → it can't make the lift it's asked for → STALL, the nose drops.
 //     Touch down on the wheels gently (sink < 8 m/s, wings near level, nose not down, < 500 km/h) → ground mode;
 //     anything else (or the wing / nose / tail in the ground, trees, buildings, water) is a crash: wreck + smoke,
@@ -53,7 +54,7 @@ export const FIGHTER_AIRFRAME = {
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 
 const _up = new THREE.Vector3(), _fw = new THREE.Vector3(), _lt = new THREE.Vector3(), _v = new THREE.Vector3(),
-  _a = new THREE.Vector3(), _w = new THREE.Vector3(), _t = new THREE.Vector3(), _q = new THREE.Quaternion(),
+  _a = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Quaternion(),
   _m = new THREE.Matrix4(), _p = new THREE.Vector3(), _X = new THREE.Vector3(1, 0, 0);
 
 export class Jet extends Vehicle {
@@ -63,6 +64,7 @@ export class Jet extends Vehicle {
     this.speedBrake = 0; this.braking = false;
     this.mode = 'ground'; this.throttle = 0; this.yaw = 0; this.v = 0; this.rot = 0; this.vy = 0;
     this.alpha = 0; this.bank = 0; this.gLoad = 1; this.stall = false; this.stallT = 0; this.agl = 0;
+    this._pitchTrim = 0;
     this.pullUp = false; this.crashT = 0; this.crashReason = null; this.gear = 1; this.respawn = null;
     this.grace = 0; this.graceAir = false; this.lastRespawn = null;   // respawn crash grace (airrespawn.js)
     this._acc = new THREE.Vector3();
@@ -109,6 +111,7 @@ export class Jet extends Vehicle {
 
   // y: the height the spot was recorded at (a respawn's safe spot), so ground above it (a bridge deck) doesn't count
   reset(x, z, yaw, y) {
+    this._pitchTrim = 0;
     this.sit = this.air.tail;
     this.speedBrake = 0; this.braking = false;
     this.mesh.userData.setSpeedBrake?.(0);
@@ -164,6 +167,7 @@ export class Jet extends Vehicle {
   }
   // F: wings level and nose on the horizon (in the air), or back on the wheels where you are
   flipUpright() {
+    this._pitchTrim = 0;
     if (this.mode !== 'air') { this.reset(this.pos.x, this.pos.z, this.heading()); return; }
     const yaw = Math.atan2(this.vel.x, this.vel.z), s = this.vel.length();
     this.quat.setFromAxisAngle(_v.set(0, 1, 0), yaw); this.vel.set(Math.sin(yaw) * s, 0, Math.cos(yaw) * s); this.ang.set(0, 0, 0);
@@ -265,6 +269,7 @@ export class Jet extends Vehicle {
   }
 
   toAir() {
+    this._pitchTrim = 0;
     this.mode = 'air'; this.grounded = false; this.contacts = 0; this.airTime = 0; this.stallT = 0;
     this.ang.set(0, 0, 0);
     for (const wh of this.wheels) { wh.contact = false; wh.comp = 0; }
@@ -326,22 +331,36 @@ export class Jet extends Vehicle {
     this.stall = alpha > t.stallA || (clNeed > clMax0 && nCmd > 0.5 && alpha > aMax - 0.05 && s < Math.sqrt(g / (t.liftK * clMax0)) * 1.05);
     this.stallT = this.stall ? this.stallT + dt : 0;
     if (this.stallT > 0.6) alphaT = Math.min(alphaT, t.stallA - 0.08);           // stalled a while: the nose drops
-    // how fast the flight path itself is turning in the pitch plane (from the last step's acceleration)
+    // Pitch changes attitude first; lift must then turn the velocity. Feeding the path's turn rate straight
+    // into pitch made the nose and trajectory track each other too tightly to feel the aircraft's momentum.
     _v.copy(this.vel).divideScalar(Math.max(s, 1));
-    _w.crossVectors(_v, _lt);                                                   // "up" square to the flight path
-    const wPath = s > 5 ? this._acc.dot(_w) / s : 0;
-    let pr = wPath + 5 * (alphaT - alpha) * auth;
+    // Slow feedback trim supplies the sustained rate needed for a bank/loop, without anticipating the
+    // path's acceleration. Otherwise an AoA-only controller perpetually under-pulls in a steady turn.
+    // Slow, coordinated airframes bend their path much faster per degree of AoA; use a softer feedback
+    // loop to avoid pitch hunting on approach, while leaving their stick rates and g limits intact.
+    const alphaError = alphaT - alpha;
+    this._pitchTrim = this.stall ? this._pitchTrim * Math.exp(-3 * dt)
+      : clamp(this._pitchTrim + alphaError * auth * (A.coord ? 3.5 : 6) * dt, -1.2, 1.2);
+    let pr = (A.coord ? 3 : 8) * alphaError * auth + this._pitchTrim;
     if (this.stall && this.stallT > 0.3) pr -= 0.3 + Math.max(0, alpha - t.stallA) * 2;
     pr = clamp(pr, -2.5, 2.5);
     let rr = J.roll * t.rollRate * auth;
-    if (!J.roll && Math.abs(bank) < 1.2) rr = clamp(-bank * 0.8, -0.6, 0.6);  // gentle wings-level when you let go
+    if (!J.roll && Math.abs(bank) < 1.2) rr = clamp(-bank * 0.4, -0.3, 0.3);  // gentle wings-level when you let go
     if (this.stall && this.stallT > 0.4) rr += Math.sin(this.airTime * 7) * 0.4; // wing rock
-    let yr = -J.yaw * t.yawRate * auth + 3 * beta * Math.min(1, s / 40);
+    let yr = -J.yaw * t.yawRate * auth + beta * Math.min(1, s / 40);
     // slow airframes (coord): the nose also follows the turning flight path itself, so a banked turn doesn't slip
     // (at their turn rates the slip's side force would lift them into a climb)
     if (A.coord && s > 5) yr += _a.crossVectors(_v, this._acc).dot(_up) / s;
-    _t.set(0, 0, 0).addScaledVector(_lt, -pr).addScaledVector(_fw, rr).addScaledVector(_up, yr);
-    this.ang.lerp(_t, Math.min(1, 10 * dt));
+    // Work along body axes, but keep angular momentum in world space. Existing roll-rate tuning also
+    // sets response weight: a jumbo/Blackbird spools up more slowly; the stunt plane stays agile.
+    // Limit acceleration as well as easing the final approach, including after release or reversal.
+    const weight = clamp(Math.sqrt(JET.rollRate / t.rollRate), 0.85, 1.5);
+    const rollTime = 0.28 * weight, pitchTime = 0.38 * weight, yawTime = 0.35 * weight;
+    const pitchStep = 2.5 / pitchTime * dt, rollStep = t.rollRate / rollTime * dt, yawStep = t.yawRate / yawTime * dt;
+    const dp = clamp((-pr - this.ang.dot(_lt)) * (1 - Math.exp(-3 * dt / pitchTime)), -pitchStep, pitchStep);
+    const dr = clamp((rr - this.ang.dot(_fw)) * (1 - Math.exp(-3 * dt / rollTime)), -rollStep, rollStep);
+    const dy = clamp((yr - this.ang.dot(_up)) * (1 - Math.exp(-3 * dt / yawTime)), -yawStep, yawStep);
+    this.ang.addScaledVector(_lt, dp).addScaledVector(_fw, dr).addScaledVector(_up, dy);
 
     // ------------------------------------------------ forces
     const clMax = t.cl0 + t.clA * t.stallA;
@@ -358,7 +377,7 @@ export class Jet extends Vehicle {
       _a.addScaledVector(_v, -D - brakeDrag);
     }
     _a.addScaledVector(_fw, this.throttle * t.thrust);
-    _a.addScaledVector(_lt, -vL * 0.8);
+    _a.addScaledVector(_lt, -vL * 0.25);
     this.gLoad = L / g;
     this.vel.addScaledVector(_a, dt);
     this._acc.copy(_a);
@@ -410,14 +429,21 @@ export class Jet extends Vehicle {
     this.keepInBounds(false);
   }
 
-  // Turn before leaving the actual tile set, including its jagged edges and gaps.
+  // Low flight turns at internal gaps; the outer rectangle uses the sloping boundary.
   // Unloaded tiles still count as map: streaming delays must not cause false turnbacks.
   edgeTurn() {
     const W = this.world, p = this.pos, m = 8;
-    const contains = W.mapContains || ((x, z, r = 0) => {
+    this.keepInBounds(false);
+    const [ex0, ez0, ex1, ez1] = W.extent;
+    const edgeX = clamp(p.x, ex0 + 6, ex1 - 6), edgeZ = clamp(p.z, ez0 + 6, ez1 - 6);
+    if (p.x < ex0 || p.x > ex1 || p.z < ez0 || p.z > ez1 || p.y - W.heightAt(edgeX, edgeZ) >= 300) return;
+    const mapContains = W.mapContains || ((x, z, r = 0) => {
       const [x0, z0, x1, z1] = W.extent;
       return x >= x0 + r && x <= x1 - r && z >= z0 + r && z <= z1 - r;
     });
+    // Low flight still turns at gaps in the tile set; the outer edge uses the cone.
+    const contains = (x, z, r) => x < ex0 || x > ex1 || z < ez0 || z > ez1 ||
+      mapContains(clamp(x, ex0 + m, ex1 - m), clamp(z, ez0 + m, ez1 - m), r);
     const speed = Math.hypot(this.vel.x, this.vel.z), lead = 30 / (speed || 1);
     if (contains(p.x, p.z, m) && contains(p.x + this.vel.x * lead, p.z + this.vel.z * lead, m)) return;
     let turn = Math.PI;

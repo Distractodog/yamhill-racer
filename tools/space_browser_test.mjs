@@ -1,0 +1,110 @@
+// Controller: YR_URL=http://127.0.0.1:8173/ node tools/space_browser_test.mjs (through the heavy gate).
+// Uses an existing server only; owns/closes its Chrome instance and writes /tmp/yr-space-*.png.
+import assert from 'node:assert/strict';
+import puppeteer from 'puppeteer-core';
+import { startGame, GAME_URL } from './lib/startgame.mjs';
+
+const errors = [], shots = [];
+let browser;
+try {
+  browser = await puppeteer.launch({ executablePath: process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    headless: true, args: ['--no-sandbox', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'] });
+  const page = await browser.newPage();
+  await page.setViewport({ width: 1280, height: 800 });
+  const ignored = (text, url = '') => /cloudflareinsights|\/cdn-cgi\/rum(?:[/?\s]|$)/i.test(`${url} ${text}`) ||
+    (/favicon\.ico/i.test(url) && /404/.test(text));
+  page.on('pageerror', error => { if (!ignored(error.stack || error.message)) errors.push(error.message); });
+  page.on('console', msg => {
+    if (msg.type() === 'error' && !ignored(msg.text(), msg.location().url)) errors.push(msg.text());
+  });
+  await startGame(page, { url: process.env.YR_URL || GAME_URL, storage: { 'yr-space': '1' } });
+  await page.waitForFunction(() => game.warmup.done, { timeout: 120000 });
+  const shot = async stage => {
+    const path = `/tmp/yr-space-${stage}.png`;
+    await page.screenshot({ path }); shots.push(path);
+  };
+  assert(await page.evaluate(() => game.vehicles.choose('jet', 'ship')), 'select ship on ground');
+  await page.waitForFunction(() => game.vehicles.current === game.space.ship && game.space.ship.grounded);
+  await shot('ground');
+  assert(await page.evaluate(() => game.space.setTarget('moon')), 'set ground navigation target');
+  await page.waitForFunction(() => game.scene.getObjectByName('space-climb-guide')?.visible);
+  await shot('ground-guide');
+  const settle = () => page.evaluate(async () => { for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame); });
+  for (const altitude of [40000, 80000]) {
+    await page.evaluate(height => {
+      const p = game.sessionSpawn.point || game.world.spawn;
+      game.space.restoreWorld(); game.space.ship.placeInAir(p[0], height, p[1], 0, 0);
+      // Nose view toward Earth, so these frames actually exercise the sky fade against the globe.
+      game.space.ship.quat.set(Math.SQRT1_2, 0, 0, Math.SQRT1_2); game.space.ship.afterReset(); game.setCam(2);
+    }, altitude);
+    await settle(); await shot(`home-${altitude / 1000}km`);
+  }
+  await page.evaluate(() => game.setCam(0));
+  for (const [body, altitude] of [['jupiter', 3e8], ['saturn', 4e8], ['earth', 2e7]]) {
+    await page.evaluate((id, height) => game.space.goTo(id, height), body, altitude);
+    await settle(); await shot(body);
+  }
+  await page.evaluate(() => {
+    window.spaceFrames = { count: 0, start: performance.now(), last: performance.now(), worst: 0 };
+    const frame = now => {
+      const f = window.spaceFrames; if (!f) return;
+      f.count++; f.worst = Math.max(f.worst, now - f.last); f.last = now; requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+    game.space.goTo('moon', 2000);
+  });
+  await page.waitForFunction(() => game.space.ship.inSpace && !game.world.group.visible);
+  assert(await page.evaluate(() => game.space.setTarget('moon')), 'set space navigation target');
+  await page.waitForFunction(() => game.space.view.scene.getObjectByName('space-guide')?.visible);
+  await shot('space-guide');
+  await page.waitForSelector('#space-navigation', { visible: true });
+  await shot('approach');
+  // A slow descent using the real S brake input. Near a surface Ship's velocity is body-relative;
+  // no teleport or assigned landed flag is used to obtain the landing.
+  const landing = await page.evaluate(async () => {
+    const ship = game.space.ship, deadline = performance.now() + 150000;
+    while (!ship.landedOn && !ship.burning && performance.now() < deadline) {
+      if (ship.spaceVel.length() > 45) game.keys.add('KeyS'); else game.keys.delete('KeyS');
+      await new Promise(requestAnimationFrame);
+    }
+    game.keys.delete('KeyS');
+    return { body: ship.landedOn, mode: ship.mode, speed: ship.spaceVel.length() };
+  });
+  assert.equal(landing.body, 'moon', JSON.stringify(landing));
+  await shot('landed');
+  assert(await page.evaluate(() => game.vehicles.choose('car')), 'switch to car on Moon');
+  await page.waitForFunction(() => game.space.planet?.id === 'moon' && game.vehicles.current.kind === 'car');
+  await shot('car');
+  const driven = await page.evaluate(async () => {
+    const v = game.vehicles.current, start = v.pos.clone(), until = performance.now() + 5000;
+    game.keys.add('KeyW');
+    try { while (performance.now() < until) await new Promise(requestAnimationFrame); }
+    finally { game.keys.delete('KeyW'); }
+    return { distance: v.pos.distanceTo(start), finite: v.pos.toArray().every(Number.isFinite), gravity: v.t.gravity, worldHidden: !game.world.group.visible };
+  });
+  assert(driven.finite && driven.distance > 5 && driven.worldHidden, JSON.stringify(driven));
+  await shot('driving');
+  assert(await page.evaluate(() => game.vehicles.choose('jet', 'ship')), 'return to landed ship');
+  await page.waitForFunction(() => game.space.ship.landedOn === 'moon' && !game.space.planet);
+  await shot('ship-return');
+  // Accelerate away from Earth in open space; controller reviews the white warp
+  // lines after eight seconds of the real throttle input.
+  await page.evaluate(() => {
+    game.space.goTo('earth', 2e8);
+    game.space.ship.quat.set(0, 0, 0, 1); game.space.ship.afterReset();
+    game.space.ship.spaceVel.set(0, 0, 299792458 * .01);
+    game.setCam(2);
+  });
+  await page.keyboard.down('w');
+  try {
+    await new Promise(resolve => setTimeout(resolve, 8000));
+    assert(await page.evaluate(() => game.space.view.scene.getObjectByName('warp-streaks')?.visible), 'warp streaks visible');
+    await shot('warp');
+  } finally { await page.keyboard.up('w'); }
+  const timing = await page.evaluate(() => {
+    const f = window.spaceFrames; window.spaceFrames = null;
+    return { fps: +(1000 * f.count / (performance.now() - f.start)).toFixed(1), worstFrameMs: +f.worst.toFixed(1) };
+  });
+  console.log(JSON.stringify({ landing, driven, ...timing, shots, pageErrors: errors }, null, 2));
+  assert.equal(errors.length, 0, 'page/console errors');
+} finally { await browser?.close(); }

@@ -56,14 +56,14 @@ export function createPinGuide({ scene, world, car, minimap, challenges }) {
     depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   const ribbon = new THREE.Mesh(geo, ribbonMat);
   ribbon.frustumCulled = false; ribbon.renderOrder = 5; ribbon.visible = false;
-  scene.add(ribbon);
+  ribbon.name = 'pin-ribbon'; scene.add(ribbon);
 
   // ---- beacon at the pin
   const beacon = new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 220, 20, 1, true),
     new THREE.MeshBasicMaterial({ color: PIN_COLOR, transparent: true, opacity: 0.28, depthWrite: false, fog: false,
       side: THREE.DoubleSide }));
   beacon.renderOrder = 4; beacon.visible = false;
-  scene.add(beacon);
+  beacon.name = 'pin-beacon'; scene.add(beacon);
 
   let lastY = null, doneT = 0;
   const fw = new THREE.Vector3();

@@ -1,0 +1,43 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Space autopilot navigation preview</title>
+<style>body{margin:0;background:#000;color:white;font:14px sans-serif}#note{position:fixed;bottom:20px;left:20px}</style>
+<script type="importmap">{"imports":{"three":"../node_modules/three/build/three.module.js","three/addons/":"../node_modules/three/examples/jsm/"}}</script>
+<div id="note">Real navigation HUD · Moon off screen · autopilot engaged</div>
+<script type="module">
+import * as THREE from 'three';
+import { Ship } from '../game/src/ship.js';
+import { createSpaceIntegration } from '../game/src/space/integration.js';
+localStorage.setItem('yr-space', '1');
+const world = { spawn: [0, 0], group: new THREE.Group(), heightAt: () => 0, terrainAt: () => 0,
+  groundAt: () => 0, surfaceAt: () => 3, normalAt: (x, z, out) => out.set(0, 1, 0), waterLevelAt: () => -Infinity,
+  loadedAt: () => true, mapContains: () => true, treesNear() {}, buildingsNear: () => [] };
+const ship = new Ship(world); ship.reset(0, 0, 0);
+const vehicles = { ship, current: ship, setSwitchPlacement() {}, onTypeChange() {} };
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(innerWidth, innerHeight); document.body.append(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x000000); scene.add(world.group);
+const space = createSpaceIntegration({ renderer, scene, world, vehicles, home: () => [0, 0], respawnHold: { cancel() {} } });
+space.goTo('earth', 2e8); space.setTarget('moon'); space.toggleAutopilot();
+ship.spaceVel.set(0, 0, 100000);
+const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, .3, 2200);
+const params = new URLSearchParams(location.search), arrived = params.has('arrived');
+const onScreen = arrived || params.has('on');
+camera.position.set(0, 0, 0);
+if (arrived) {
+  space.setTarget('mars');
+  if (!ship.autopilot.active) space.toggleAutopilot();
+  for (let i = 0; i < 120 * 180 && ship.autopilot.active && !ship.burning; i++) ship.step(1 / 120, { jet: {} });
+  if (ship.autopilot.active || ship.burning || !ship.msg.includes('Arrived at Mars')) throw new Error('Mars arrival failed');
+  ship.afterReset(); space.updateCamera(camera, 0);
+  document.querySelector('#note').textContent = `${ship.msg} · ${(ship.spaceVel.length() * 3.6).toFixed(0)} km/h`;
+} else if (onScreen) {
+  const direction = ship._bodies().find(b => b.id === 'moon').pos.clone().sub(ship.spacePos).normalize();
+  camera.lookAt(direction); ship.spaceVel.copy(direction).multiplyScalar(-100000);
+  document.querySelector('#note').textContent = 'Real navigation HUD · Moon on screen · moving away';
+} else camera.lookAt(0, 1, 0);
+space.prepare(camera); space.render(camera);
+const nav = document.querySelector('#space-navigation'), marker = document.querySelector('#space-target');
+if (!nav.textContent.includes('ETA') || nav.textContent.includes('AUTOPILOT') === arrived || marker.hidden || marker.textContent !== (onScreen ? '◇' : '➤') || (onScreen && !nav.textContent.includes('ETA —'))) throw new Error('Navigation preview failed');
+console.log('PASS real HUD: ETA, AUTOPILOT, target marker');
+</script>

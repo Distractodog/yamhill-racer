@@ -6,7 +6,7 @@
 // ↑/W back · Enter chooses · Tab cycles inside. Mouse: hover a card to see its types, click to choose, click outside
 // to close. Game keys are held off while it's open (main.js readInput; single-player also pauses physics there).
 // During a race the type chips are locked, as the Garage is (switching vehicle still ends the race, like before).
-import { VEHICLE_TYPES, typeInfo } from './vehicletypes.js';
+import { vehicleTypes, typeInfo } from './vehicletypes.js';
 import { VEHICLES } from './vehicles.js';
 import { typeStats } from './vehiclestats.js';
 import { THUMB_W, THUMB_H } from './vehiclethumbs.js';
@@ -28,6 +28,12 @@ const statsText = (kind, id) => { const s = typeStats(kind, id); return [s.top, 
 // racing(): a race is on (types locked, a switch ends it); canOpen(): false while it may not open (the spawn map)
 export const RACE_LOCKED = 'Finish or leave your race to change type';      // (the Garage's race message, main.js)
 export function createVehiclePicker({ vehicles, thumbs, onOpen = () => {}, onClose = () => {}, racing = () => false, canOpen = () => true }) {
+  const types = kind => vehicleTypes(kind, { race: racing() });
+  const chipsHTML = kind => types(kind).map(t => `
+    <button type="button" class="vp-chip" data-kind="${kind}" data-type="${t.id}" data-row="types" aria-describedby="vp-desc">
+      <span class="vp-pic"><span class="vp-icon" aria-hidden="true">${ICON[t.id] || ICON[kind]}</span><canvas width="${CHIP_W}" height="${CHIP_H}" aria-hidden="true"></canvas></span>
+      <span class="vp-name" aria-hidden="true">${esc(t.name)}</span>${statsHTML(kind, t.id)}
+    </button>`).join('');
   const link = document.createElement('link'); link.rel = 'stylesheet'; link.href = new URL('./vehiclepicker.css', import.meta.url).href; document.head.append(link);
   const root = document.createElement('section');
   root.id = 'veh-menu'; root.hidden = true;
@@ -41,11 +47,7 @@ export function createVehiclePicker({ vehicles, thumbs, onOpen = () => {}, onClo
         <span class="vp-kind" aria-hidden="true">${LABEL[kind]}</span><span class="vp-name" aria-hidden="true"></span><span class="vp-card-stats"></span>
       </button>`).join('')}</div>
     <div class="vp-types">${KINDS.map(kind => `
-      <div class="vp-row" data-kind="${kind}" role="group" aria-label="${LABEL[kind]} types" hidden>${VEHICLE_TYPES[kind].map(t => `
-        <button type="button" class="vp-chip" data-kind="${kind}" data-type="${t.id}" data-row="types" aria-describedby="vp-desc">
-          <span class="vp-pic"><span class="vp-icon" aria-hidden="true">${ICON[t.id] || ICON[kind]}</span><canvas width="${CHIP_W}" height="${CHIP_H}" aria-hidden="true"></canvas></span>
-          <span class="vp-name" aria-hidden="true">${esc(t.name)}</span>${statsHTML(kind, t.id)}
-        </button>`).join('')}</div>`).join('')}
+      <div class="vp-row" data-kind="${kind}" role="group" aria-label="${LABEL[kind]} types" hidden>${chipsHTML(kind)}</div>`).join('')}
       <p class="vp-lock" id="vp-lock" role="status" hidden>🔒 ${RACE_LOCKED}</p></div>
     <p class="vp-desc" id="vp-desc"></p>
     <p class="vp-help"></p>
@@ -58,7 +60,7 @@ export function createVehiclePicker({ vehicles, thumbs, onOpen = () => {}, onClo
   let open = false, sel = 0, row = 'cards', tsel = 0, returnFocus = null, touch = false, downSel = 0;
 
   const kindAt = i => KINDS[i];
-  const typeIndex = kind => Math.max(0, VEHICLE_TYPES[kind].findIndex(t => t.id === vehicles.getType(kind)));
+  const typeIndex = kind => Math.max(0, types(kind).findIndex(t => t.id === vehicles.getType(kind)));
   function helpFor(kind, id) {
     const v = vehicles.vehicleFor(kind, id), base = VEHICLES.find(x => x.kind === kind).help;
     if (v?.help) return v.help;                               // (the helicopter brings its own)
@@ -103,12 +105,12 @@ export function createVehiclePicker({ vehicles, thumbs, onOpen = () => {}, onClo
     root.querySelector('.vp-types').classList.toggle('locked', race);
     if (!race) lockNote.classList.remove('flash');
     lockNote.hidden = !race;
-    const shown = row === 'types' ? VEHICLE_TYPES[kind][tsel] : typeInfo(kind, vehicles.getType(kind));
+    const shown = row === 'types' ? types(kind)[tsel] : typeInfo(kind, vehicles.getType(kind));
     root.querySelector('.vp-desc').innerHTML = `<strong>${esc(shown.name)}</strong> ${esc(shown.description)}`;
     root.querySelector('.vp-help').textContent = helpFor(kind, shown.id);
     root.querySelector('.vp-hint').textContent = `1–3 switch · ←/→ vehicle · ↓ types · Enter or click to choose · V or Esc to close` +
       (race ? ' · switching vehicle ends the race you\'re in' : '');
-    thumbs?.want([...KINDS.map(k => [k, vehicles.getType(k)]), ...VEHICLE_TYPES[kind].map(t => [kind, t.id])]);
+    thumbs?.want([...KINDS.map(k => [k, vehicles.getType(k)]), ...types(kind).map(t => [kind, t.id])]);
   }
   const focusSel = () => (row === 'types' ? chipsOf(kindAt(sel))[tsel] : cards[sel])?.focus({ preventScroll: true });
   function select(i, { r = row, t = null, focus = true } = {}) {
@@ -132,6 +134,7 @@ export function createVehiclePicker({ vehicles, thumbs, onOpen = () => {}, onClo
   function show(from = null) {
     if (open || !canOpen()) return;
     onOpen();
+    rows.forEach(r => { r.innerHTML = chipsHTML(r.dataset.kind); });
     returnFocus = from ? (from.closest?.('#menu-panel') ? document.getElementById('menu-button') : from) : null;
     open = true; root.hidden = false;
     sel = Math.max(0, KINDS.indexOf(vehicles.current.kind)); row = 'cards'; tsel = typeIndex(kindAt(sel));
@@ -159,7 +162,10 @@ export function createVehiclePicker({ vehicles, thumbs, onOpen = () => {}, onClo
       choose(c.dataset.kind);
     });
   });
-  root.querySelectorAll('.vp-chip').forEach(c => c.addEventListener('click', () => chooseType(c.dataset.kind, c.dataset.type)));
+  root.addEventListener('click', e => {
+    const c = e.target.closest?.('.vp-chip');
+    if (c) chooseType(c.dataset.kind, c.dataset.type);
+  });
   // Tab / click focus moves the selection with it
   root.addEventListener('focusin', e => {
     const b = e.target.closest?.('[data-row]'); if (!b) return;
@@ -184,7 +190,7 @@ export function createVehiclePicker({ vehicles, thumbs, onOpen = () => {}, onClo
     else if (step) {
       e.preventDefault();
       if (row === 'cards') select(sel + step);
-      else { const n = VEHICLE_TYPES[kindAt(sel)].length; select(sel, { t: (tsel + step + n) % n }); }
+      else { const n = types(kindAt(sel)).length; select(sel, { t: (tsel + step + n) % n }); }
     }
     else if (is('ArrowDown') || is('KeyS', 's')) { e.preventDefault(); if (row === 'cards') select(sel, { r: 'types', t: typeIndex(kindAt(sel)) }); }
     else if (is('ArrowUp') || is('KeyW', 'w')) { e.preventDefault(); if (row === 'types') select(sel, { r: 'cards' }); }
@@ -204,7 +210,7 @@ export function createVehiclePicker({ vehicles, thumbs, onOpen = () => {}, onClo
 
   vehicles.onSwitch(() => { if (open) refresh(); });
   vehicles.onTypeChange?.(() => { if (open) { refresh(); paintAll(); } });
-  const api = { show, close, keydown, get open() { return open; }, get selected() { return { kind: kindAt(sel), row, type: row === 'types' ? VEHICLE_TYPES[kindAt(sel)][tsel].id : vehicles.getType(kindAt(sel)) }; } };
+  const api = { show, close, keydown, get open() { return open; }, get selected() { return { kind: kindAt(sel), row, type: row === 'types' ? types(kindAt(sel))[tsel].id : vehicles.getType(kindAt(sel)) }; } };
   vehicles.setPicker?.(api);
   return api;
 }

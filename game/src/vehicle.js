@@ -83,13 +83,34 @@ export class Vehicle {
     return worst;
   }
 
-  // edge of the map, or (near the ground) a tile that hasn't streamed in yet: bounce back
+  // Aircraft slide along the widening map edge; ground vehicles retain the vertical bounce.
   keepInBounds(checkLoaded = true) {
     const [x0, z0, x1, z1] = this.world.extent, m = 6;
-    if (this.pos.x < x0 + m) { this.pos.x = x0 + m; this.vel.x = Math.abs(this.vel.x) * 0.3; }
-    if (this.pos.x > x1 - m) { this.pos.x = x1 - m; this.vel.x = -Math.abs(this.vel.x) * 0.3; }
-    if (this.pos.z < z0 + m) { this.pos.z = z0 + m; this.vel.z = Math.abs(this.vel.z) * 0.3; }
-    if (this.pos.z > z1 - m) { this.pos.z = z1 - m; this.vel.z = -Math.abs(this.vel.z) * 0.3; }
+    if (this.kind === 'jet') {
+      // Distance from the inset rectangle gives a 45-degree slope, rounded at corners.
+      // Sample the edge, since heightAt outside the tile set has no terrain to query.
+      const x = Math.max(x0 + m, Math.min(x1 - m, this.pos.x));
+      const z = Math.max(z0 + m, Math.min(z1 - m, this.pos.z));
+      const h = this.world.heightAt(x, z), altitude = Math.max(0, this.pos.y - h);
+      const dx = this.pos.x - x, dz = this.pos.z - z, d = Math.hypot(dx, dz);
+      if (d > altitude) {
+        const nx = -dx / d, nz = -dz / d, push = (d - altitude) / 2;
+        this.pos.x += nx * push; this.pos.z += nz * push; this.pos.y += push;
+        // Inward/up normal is (nx, 1, nz)/sqrt(2). Preserve tangent momentum.
+        const into = (this.vel.x * nx + this.vel.y + this.vel.z * nz) / 2;
+        if (into < 0) {
+          this.vel.x -= nx * into; this.vel.y -= into; this.vel.z -= nz * into;
+          this.vel.multiplyScalar(0.999);   // per 120 Hz step: ~11%/s while pressed on the slope
+        }
+      }
+      // Outside the rectangle is intentional flight; never snap back to a loaded tile.
+      if (this.pos.x < x0 || this.pos.x > x1 || this.pos.z < z0 || this.pos.z > z1 || altitude >= 300) return;
+    } else {
+      if (this.pos.x < x0 + m) { this.pos.x = x0 + m; this.vel.x = Math.abs(this.vel.x) * 0.3; }
+      if (this.pos.x > x1 - m) { this.pos.x = x1 - m; this.vel.x = -Math.abs(this.vel.x) * 0.3; }
+      if (this.pos.z < z0 + m) { this.pos.z = z0 + m; this.vel.z = Math.abs(this.vel.z) * 0.3; }
+      if (this.pos.z > z1 - m) { this.pos.z = z1 - m; this.vel.z = -Math.abs(this.vel.z) * 0.3; }
+    }
     if (!checkLoaded) { if (this.world.loadedAt(this.pos.x, this.pos.z)) this._lastLoaded = [this.pos.x, this.pos.z]; return; }
     if (!this.world.loadedAt(this.pos.x, this.pos.z) && this._lastLoaded) {
       this.pos.x = this._lastLoaded[0]; this.pos.z = this._lastLoaded[1]; this.vel.x *= -0.3; this.vel.z *= -0.3;

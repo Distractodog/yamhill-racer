@@ -12,6 +12,7 @@ import { buildStealthModel } from './models/stealth.js';
 import { PROP_AIRFRAME, buildPropPlaneModel } from './models/propplane.js';
 import { STUNT_AIRFRAME, buildStuntPlaneModel } from './models/stuntplane.js';
 import { buildHeliModel } from './models/heli.js';
+import { buildSpaceshipModel } from './models/spaceship.js';
 import { primeWheelArch } from './wheeltravel.js';
 import { buildHatchModel } from './models/hatch.js';
 import { buildRallyModel } from './models/rally.js';
@@ -19,7 +20,7 @@ import { buildTankModel } from './models/tank.js';
 import { buildSuvModel } from './models/suv.js';
 
 export const VEHICLE_TYPE_KEY = 'yr-vtype-1';
-export const VEHICLE_TYPES = {
+const TYPE_CATALOG = {
   car: [
     { id: 'race', name: 'Race car', description: 'Original open-wheel racer.', tuning: {} },
     { id: 'sports', name: 'Sports car', description: 'Low, wide and fast. Asphalt grip; limited off-road traction.',
@@ -81,32 +82,48 @@ export const VEHICLE_TYPES = {
       physics: STUNT_AIRFRAME },
     { id: 'heli', name: 'Helicopter', description: 'Hovers, lands on any flat spot. W/S up and down, A/D turn, arrows tilt to fly that way; let go to hover.',
       tuning: {}, physics: { flight: 'heli' } },
+    { id: 'ship', name: 'Spaceship', description: 'A metallic craft for exploring space.',
+      tuning: {}, secret: 'yr-space', physics: { flight: 'ship' } },
   ],
 };
 const AIRCRAFT_MODELS = {
   airliner: buildAirlinerModel,
-  stealth: buildStealthModel, blackbird: buildBlackbirdModel, prop: buildPropPlaneModel, stunt: buildStuntPlaneModel, heli: buildHeliModel };
-export const typeInfo = (kind, id) => VEHICLE_TYPES[kind]?.find(t => t.id === id) || VEHICLE_TYPES[kind]?.[0];
-export function sanitizeVehicleTypes(value) {
-  return Object.fromEntries(Object.keys(VEHICLE_TYPES).map(kind => [kind, typeInfo(kind, value?.[kind]).id]));
+  stealth: buildStealthModel, blackbird: buildBlackbirdModel, prop: buildPropPlaneModel, stunt: buildStuntPlaneModel, heli: buildHeliModel, ship: buildSpaceshipModel };
+function browserStorage() { try { return globalThis.localStorage; } catch { return null; } }
+// All public lists share this gate, including thumbnails, warm-up and multiplayer consumers.
+export function vehicleTypes(kind, { storage = browserStorage(), race = false } = {}) {
+  return TYPE_CATALOG[kind]?.filter(type => {
+    if (!type.secret) return true;
+    if (race) return false;
+    try { return storage?.getItem(type.secret) === '1'; } catch { return false; }
+  });
 }
-export function loadVehicleTypes(storage) {
-  try { return sanitizeVehicleTypes(JSON.parse(storage?.getItem(VEHICLE_TYPE_KEY) || '{}')); }
-  catch { return sanitizeVehicleTypes(null); }
+export const VEHICLE_TYPES = Object.fromEntries(Object.keys(TYPE_CATALOG).map(kind => [kind, null]));
+for (const kind of Object.keys(TYPE_CATALOG)) Object.defineProperty(VEHICLE_TYPES, kind, {
+  enumerable: true, get: () => vehicleTypes(kind),
+});
+export const typeInfo = (kind, id, storage = browserStorage()) =>
+  vehicleTypes(kind, { storage })?.find(t => t.id === id) || TYPE_CATALOG[kind]?.[0];
+export function sanitizeVehicleTypes(value, storage = browserStorage()) {
+  return Object.fromEntries(Object.keys(TYPE_CATALOG).map(kind => [kind, typeInfo(kind, value?.[kind], storage).id]));
 }
-export function buildVehicleTypeModel(kind, id) {
-  const type = typeInfo(kind, id)?.id;
-  if (kind === 'car' && type === 'hatch') return buildHatchModel(type, typeInfo(kind, type).physics, typeInfo(kind, type).tuning);
-  if (kind === 'car' && type === 'tank') return buildTankModel(type, typeInfo(kind, type).physics, typeInfo(kind, type).tuning);
-  if (kind === 'car' && type === 'rally') return buildRallyModel(type, typeInfo(kind, type).physics, typeInfo(kind, type).tuning);
-  if (kind === 'car' && type === 'suv') return buildSuvModel(type, typeInfo(kind, type).physics, typeInfo(kind, type).tuning);
-  if (kind === 'car') return type === 'race' ? buildCarModel() : buildTypeCarModel(type, typeInfo(kind, type).physics, typeInfo(kind, type).tuning);
+export function loadVehicleTypes(storage = browserStorage()) {
+  try { return sanitizeVehicleTypes(JSON.parse(storage?.getItem(VEHICLE_TYPE_KEY) || '{}'), storage); }
+  catch { return sanitizeVehicleTypes(null, storage); }
+}
+export function buildVehicleTypeModel(kind, id, storage = browserStorage()) {
+  const type = typeInfo(kind, id, storage)?.id;
+  if (kind === 'car' && type === 'hatch') return buildHatchModel(type, typeInfo(kind, type, storage).physics, typeInfo(kind, type, storage).tuning);
+  if (kind === 'car' && type === 'tank') return buildTankModel(type, typeInfo(kind, type, storage).physics, typeInfo(kind, type, storage).tuning);
+  if (kind === 'car' && type === 'rally') return buildRallyModel(type, typeInfo(kind, type, storage).physics, typeInfo(kind, type, storage).tuning);
+  if (kind === 'car' && type === 'suv') return buildSuvModel(type, typeInfo(kind, type, storage).physics, typeInfo(kind, type, storage).tuning);
+  if (kind === 'car') return type === 'race' ? buildCarModel() : buildTypeCarModel(type, typeInfo(kind, type, storage).physics, typeInfo(kind, type, storage).tuning);
   if (kind === 'bike') return type === 'dirt' ? buildBikeModel() : buildSportBikeModel();
   if (kind === 'jet') return AIRCRAFT_MODELS[type]?.() || buildJetModel();
   throw new Error(`No vehicle types for ${kind}`);
 }
-export function applyVehicleType(vehicle, id) {
-  const spec = typeInfo(vehicle.kind, id);
+export function applyVehicleType(vehicle, id, storage = browserStorage()) {
+  const spec = typeInfo(vehicle.kind, id, storage);
   if (!spec) return null;
   if (!vehicle._typeBaseTuning) {
     vehicle._typeBaseTuning = vehicle.t;
@@ -134,7 +151,7 @@ export function applyVehicleType(vehicle, id) {
   }
   if (vehicle.kind === 'jet') vehicle.setAirframe?.(spec.physics);
   // Keep the vehicle instance (challenges/camera/glider refer to it), replacing only its owned model.
-  const old = vehicle.mesh, model = typeModel(vehicle, spec.id);
+  const old = vehicle.mesh, model = typeModel(vehicle, spec.id, storage);
   vehicle.glide?.cancel();
   if (model === old) return null;
   if (vehicle.glide?.mesh) model.add(vehicle.glide.mesh);
@@ -144,13 +161,13 @@ export function applyVehicleType(vehicle, id) {
 }
 // A vehicle's model for a type, built on first use and then kept, so a type change only swaps meshes: no rebuild,
 // no disposed materials (three.js would compile their shaders again on the next use). warmup.js builds them early.
-export function typeModel(vehicle, id) {
-  const first = vehicle.kind === 'jet' && vehicle.mesh.userData.mainRotor ? 'heli' : VEHICLE_TYPES[vehicle.kind][0].id;
+export function typeModel(vehicle, id, storage = browserStorage()) {
+  const first = vehicle.mesh.name === 'jet-ship' ? 'ship' : vehicle.kind === 'jet' && vehicle.mesh.userData.mainRotor ? 'heli' : VEHICLE_TYPES[vehicle.kind][0].id;
   const models = vehicle._typeModels ||= new Map([[first, vehicle.mesh]]);     // the model it was built with
-  id = typeInfo(vehicle.kind, id).id;
+  id = typeInfo(vehicle.kind, id, storage).id;
   let model = models.get(id);
   if (!model) {
-    model = buildVehicleTypeModel(vehicle.kind, id);
+    model = buildVehicleTypeModel(vehicle.kind, id, storage);
     if (vehicle.kind !== 'jet') primeWheelArch(model);
     models.set(id, model);
   }
