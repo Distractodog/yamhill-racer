@@ -38,7 +38,7 @@ export function createSpaceIntegration({ renderer, scene, world, vehicles, home,
   spaceGuide.layers.set(1);
   if (typeof document !== 'undefined') {
     const style = document.createElement('style');
-    style.textContent = 'body.space-away #minimap, body.space-away:not(.space-map-ready) #fullmap, body.space-away #pin-hud, body.space-away .mm-route, body.space-away #ch-hud, body.space-away #ch-split { display:none !important; }';
+    style.textContent = 'body.space-away:not(.space-map-ready) #fullmap, body.space-away #pin-hud, body.space-away .mm-route, body.space-away #ch-hud, body.space-away #ch-split { display:none !important; }';
     document.head.append(style);
   }
   function hideOverlays(away) {

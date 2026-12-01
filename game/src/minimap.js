@@ -90,6 +90,9 @@ export async function createMinimap(base = './assets/') {
     #fullmap .mm-route { left:calc(3vw + 12px); right:auto; bottom:calc(3vh + 12px); max-width:min(420px,70vw); font-size:14px; }
     #minimap .mm-route[hidden], #fullmap .mm-route[hidden] { display:none; }
     #minimap .mm-route button, #fullmap .mm-route button { position:static; flex:0 0 20px; width:20px; height:20px; border:0; border-radius:4px; background:transparent; color:#fff; font:16px/1 system-ui; cursor:pointer; padding:0; }
+    #minimap .corner-space { position:absolute; inset:0; pointer-events:none; }
+    #minimap .corner-space[hidden], #minimap.space-view .mm-n { display:none; }
+    #minimap.space-view button { z-index:1; }
     #fullmap { cursor: default; } #fullmap canvas { cursor: grab; touch-action: none; }
     #fullmap canvas.drag { cursor: grabbing; }
     #fullmap .fm-tabs { position:absolute; left:calc(3vw + 12px); top:calc(3vh + 12px); display:flex; gap:4px; z-index:2; }
@@ -125,6 +128,7 @@ export async function createMinimap(base = './assets/') {
   let directionMode = false, directionBegin = null, directionChoose = null, directionClear = null, directions = null;
   let open = false, viewM = 600, spawnPicker = null;
   const normalHint = full.querySelector(".fm-hint").textContent;
+  let cornerSpaceMap = null;
   let spaceMap = null, spacePanel = null, spaceTabs = null, spaceView = false, spaceAway = false, spaceState = {};
   const spaceListeners = [];
   function selectSpace(value) {
@@ -144,6 +148,9 @@ export async function createMinimap(base = './assets/') {
     if (unlocked && !spaceMap) {
       spacePanel = document.createElement('div'); spacePanel.className = 'fm-space'; spacePanel.hidden = true;
       full.append(spacePanel);
+      cornerSpaceMap = createSpaceMap({ container: corner, compact: true });
+      cornerSpaceMap.canvas.className = 'corner-space';
+      cornerSpaceMap.canvas.hidden = true;
       spaceMap = createSpaceMap({ container: spacePanel, onPick: id => { for (const fn of spaceListeners) fn(id); } });
       spaceTabs = document.createElement('div'); spaceTabs.className = 'fm-tabs'; spaceTabs.setAttribute('role', 'tablist');
       for (const [i, name] of ['Yamhill', 'Solar system'].entries()) {
@@ -153,8 +160,11 @@ export async function createMinimap(base = './assets/') {
       full.append(spaceTabs);
     }
     if (!unlocked && spaceMap) {
+      cornerSpaceMap.canvas.remove(); cornerSpaceMap = null;
       spaceTabs.remove(); spacePanel.remove(); spaceMap = spaceTabs = spacePanel = null;
     }
+    corner.classList.toggle('space-view', unlocked && spaceAway);
+    if (cornerSpaceMap) cornerSpaceMap.canvas.hidden = !spaceAway;
     selectSpace(unlocked && spaceAway);
   }
 
@@ -359,6 +369,7 @@ export async function createMinimap(base = './assets/') {
 
   // x, z: car position (m); heading: radians on the map, 0 = north (up), clockwise; speed in m/s
   function update(x, z, heading, speed, dt) {
+    if (spaceAway && cornerSpaceMap && !open) { cornerSpaceMap.draw(spaceState); return; }
     if (open && spaceView) { spaceMap.draw(spaceState); return; }
     const [px, py] = toPx(x, z);
     if (waiters.length && !busyNow()) while (waiters.length) waiters.shift()();   // street detail parsing held meanwhile
@@ -499,6 +510,12 @@ export async function createMinimap(base = './assets/') {
     setExtraMarkers: f => { extraMarkers = f; },
     onSpaceTarget: fn => { spaceListeners.push(fn); },
     setSpaceState: state => { spaceState = state || {}; },
-    setSpaceAway: away => { spaceAway = !!away; },
+    setSpaceAway: away => {
+      const changed = spaceAway !== !!away;
+      spaceAway = !!away;
+      if (changed) refreshSpace();
+      corner.classList.toggle('space-view', spaceAway && !!cornerSpaceMap);
+      if (cornerSpaceMap) cornerSpaceMap.canvas.hidden = !spaceAway;
+    },
     get pin() { return pin; }, setPin, onPin: f => pinListeners.push(f) };
 }
