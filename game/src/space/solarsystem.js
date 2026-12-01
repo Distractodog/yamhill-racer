@@ -78,9 +78,23 @@ moon('triton','Triton','neptune',1353.4,.779,354759,5.876854,180,156.9);
 const earthHelio = new THREE.Vector3(), rotation = new THREE.Matrix3();
 function days(date) { return (Number(date) - J2000) / DAY; }
 
-// Rotation only, useful for orienting procedural surfaces and the distant star field.
-// Ecliptic -> equatorial -> local east/up/south at Yamhill; UTC is sufficient here.
+// Freeze the local sky orientation for the session: sidereal rotation at outer
+// planet distances would otherwise introduce apparent velocities near light speed.
+let frameReady = false;
+export function setFrameEpoch(date) {
+  localRotation(date, rotation);
+  frameReady = true;
+}
+
+// The same inertial rotation orients bodies, asteroids and the distant stars.
 export function eclipticRotation(date, out = new THREE.Matrix3()) {
+  if (!frameReady) setFrameEpoch(date);
+  return out.copy(rotation);
+}
+
+// Rotation only at the session epoch.
+// Ecliptic -> equatorial -> local east/up/south at Yamhill; UTC is sufficient here.
+function localRotation(date, out) {
   const d = days(date), t = d / 36525;
   const theta = ((280.46061837 + 360.98564736629 * d + .000387933 * t * t + LON) % 360) * DEG;
   const s = Math.sin(theta), c = Math.cos(theta), sp = Math.sin(LAT), cp = Math.cos(LAT);

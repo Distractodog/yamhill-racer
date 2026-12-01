@@ -204,6 +204,7 @@ export function createSpaceIntegration({ renderer, scene, world, vehicles, home,
     offset.copy(ship.renderPos).add(chaseLook); camera.lookAt(offset); camera.updateMatrixWorld();
     return true;
   }
+  const viewOptions = { velocity: null };
   function prepare(camera) {
     if (farBeforeSurface !== null) { camera.far = farBeforeSurface; camera.updateProjectionMatrix(); farBeforeSurface = null; }
     hideOverlays(!!(ship.inSpace || planet));
@@ -224,7 +225,8 @@ export function createSpaceIntegration({ renderer, scene, world, vehicles, home,
       scene.fog?.color.multiplyScalar(1 - fade);
       for (const object of skyObjects) object.material.opacity *= 1 - fade;
       const hiddenBodyId = prepareSurface(camera);
-      view.update(camS, skyQuat, camera.fov, camera.aspect, date, hiddenBodyId);
+      viewOptions.velocity = ship.inSpace ? ship.spaceVel : null;
+      view.update(camS, skyQuat, camera.fov, camera.aspect, date, hiddenBodyId, viewOptions);
     }
     if (!fade) clearSurface();
     updateNavigation(camera);

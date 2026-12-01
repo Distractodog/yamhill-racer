@@ -88,6 +88,10 @@ space.updateCamera(camera, 0, 1 / 60);
 assert(camera.position.distanceTo(ideal) > .1 && camera.position.distanceTo(ship.renderPos) < 100, 'speed pull remains bounded at 100c');
 space.updateCamera(camera, 2, 1 / 60);
 assert(camera.position.distanceTo(new THREE.Vector3(0, 2, 8).applyQuaternion(ship.renderQuat).add(ship.renderPos)) < 1e-9, 'cockpit remains rigid');
+space.prepare(camera); space.render(camera);
+assert.equal(space.view.scene.getObjectByName('warp-streaks').visible, true, 'space velocity reaches the view');
+ship.spaceVel.set(0, 0, 0); space.prepare(camera); space.render(camera);
+assert.equal(space.view.scene.getObjectByName('warp-streaks').visible, false, 'stopped ship hides streaks');
 assert(space.setTarget(null)); assert(!guide.visible);
 space.goTo('moon', 2000); space.updateCamera(camera, 0);
 
