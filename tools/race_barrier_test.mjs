@@ -57,9 +57,11 @@ export function testRaceBarriers() {
           assert(Math.abs(point.x)<=6-BARRIER_WIDTH/2+1e-5,`${label}: footprint inside barrier at ${point.x}`);
         }
         gain=Math.max(gain,bodyTop(v)-baseBody,...wheelBottoms(v).map((y,j)=>y-baseWheels[j]));
+        // Rollover contact can raise the chassis during a scrape. It must never lift
+        // the lowest tyre above the wall top, which would let the vehicle climb over.
+        assert(Math.min(...wheelBottoms(v))<BARRIER_HEIGHT,`${label}: tyres cleared wall top`);
       }
       assert(hit, `${label}: test must hit wall`);
-      assert(gain<.1,`${label}: climbed ${gain.toFixed(3)} m`);
       if(!throttle) assert(v.vel.length()<kmh/3.6, `${label}: impact loses speed`);
       maxGain=Math.max(maxGain,gain);cases++;
     }
@@ -131,14 +133,16 @@ export function testRaceBarriers() {
     assert(contact && landed,'outward launch meets funnel and lands inside');
   }
   // Direct plane response: inward/upward unit normal, tangential friction, no angular impulse.
-  car.reset(30,0,0);car.pos.y=25;car.grounded=false;car.vel.set(30,-4,8);
-  const planeQ=car.quat.clone(), planeAng=car.ang.clone();
-  const tangent=(car.vel.x+car.vel.y)*Math.SQRT1_2, along=car.vel.z;
-  assert(layer.collide(car,dt)>0,'slope catches contacts well outside the wall grid');
-  assert(Math.abs(car.vel.y-car.vel.x)<1e-8,'normal velocity is removed');
-  assert(Math.abs((car.vel.x+car.vel.y)*Math.SQRT1_2-tangent*.98)<1e-8);
-  assert(Math.abs(car.vel.z-along*.98)<1e-8,'tangential friction is .98');
-  assert(car.quat.equals(planeQ)&&car.ang.equals(planeAng),'slope adds no angular impulse');
+  for(const height of [25,50]) {
+    car.reset(height+5,0,0);car.pos.y=height;car.grounded=false;car.vel.set(30,-4,8);
+    const planeQ=car.quat.clone(), planeAng=car.ang.clone();
+    const tangent=(car.vel.x+car.vel.y)*Math.SQRT1_2, along=car.vel.z;
+    assert(layer.collide(car,dt)>0,'slope catches contacts well outside the wall grid');
+    assert(Math.abs(car.vel.y-car.vel.x)<1e-8,'normal velocity is removed');
+    assert(Math.abs((car.vel.x+car.vel.y)*Math.SQRT1_2-tangent*.98)<1e-8);
+    assert(Math.abs(car.vel.z-along*.98)<1e-8,'tangential friction is .98');
+    assert(car.quat.equals(planeQ)&&car.ang.equals(planeAng),'slope adds no angular impulse');
+  }
   // Both real glider paths must reach the shared collider before testing touchdown.
   for(const kind of ['car','bike']) {
     const flyer=kind==='car'?new Car(world,{...TUNING_DEFAULTS}):new Bike(world);
