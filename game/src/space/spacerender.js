@@ -1,7 +1,18 @@
 import * as THREE from 'three';
-import { BODIES, bodyPositions, asteroidField, eclipticRotation, C_LIGHT } from './solarsystem.js';
+import { BODIES, bodyPositions, asteroidField, eclipticRotation, C_LIGHT, R_EARTH } from './solarsystem.js';
 
 const DEG = Math.PI / 180;
+// SphereGeometry's u=(longitude+180)/360, v=(latitude+90)/180 gives
+// (cos(lat) cos(lon), sin(lat), -cos(lat) sin(lon). Rows are local east/up/south.
+export function earthTextureRotation(out = new THREE.Quaternion()) {
+  const lat = 45.2 * DEG, lon = -123.2 * DEG;
+  const s = Math.sin(lat), c = Math.cos(lat), sl = Math.sin(lon), cl = Math.cos(lon);
+  return out.setFromRotationMatrix(new THREE.Matrix4().set(
+    -sl, 0, -cl, 0,
+    c * cl, s, -c * sl, 0,
+    s * cl, -c, -s * sl, 0,
+    0, 0, 0, 1));
+}
 const vertexShader = `
   varying vec3 vPoint;
 
@@ -67,7 +78,7 @@ function renderScale(distance, radius) {
 
 /** Standalone pass: call update then render before the world/ship foreground.
  * render preserves renderer.autoClear and clears only depth; the caller owns the
- * colour clear and sky blend. No UI, DOM, asset requests, or game integration.
+ * colour clear and sky blend. Earth's photo is requested only above the sky fade.
  */
 export function createSpaceView({ renderer }) {
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 1, 1, 1e7);
@@ -106,6 +117,30 @@ export function createSpaceView({ renderer }) {
   const rings = new THREE.Mesh(ringGeometry, ringMaterial); rings.name = 'saturn-rings'; saturn.root.add(rings);
 
   const earth = entries.find(e => e.body.id === 'earth');
+  const earthGeometry = new THREE.SphereGeometry(1, 256, 128);
+  const earthRotation = earthTextureRotation();
+  const earthPhotoMaterial = new THREE.MeshLambertMaterial({ toneMapped: false });
+  earth.mesh.geometry = earthGeometry;
+  let earthRequested = false, earthTexture = null;
+  function loadEarthTexture() {
+    if (earthRequested || disposed) return;
+    earthRequested = true;
+    // NASA Blue Marble Next Generation, July 2004, topography/bathymetry.
+    try {
+      new THREE.TextureLoader().load(new URL('../../assets/space/earth.jpg', import.meta.url).href, texture => {
+        if (disposed) { texture.dispose(); return; }
+        texture.colorSpace = THREE.SRGBColorSpace;
+        texture.anisotropy = renderer.capabilities?.getMaxAnisotropy() ?? 1;
+        texture.generateMipmaps = true;
+        texture.minFilter = THREE.LinearMipmapLinearFilter;
+        earthTexture = texture;
+        earthPhotoMaterial.map = texture;
+        earthPhotoMaterial.needsUpdate = true;
+        earth.mesh.material = earthPhotoMaterial;
+        earth.root.quaternion.copy(earthRotation);
+      }, undefined, () => {});
+    } catch { /* No image support (e.g. Node), retain the procedural fallback. */ }
+  }
   const atmosphereMaterial = new THREE.ShaderMaterial({
     vertexShader: `varying vec3 n, eye;
       void main() { vec4 p = modelViewMatrix * vec4(position, 1.0);
@@ -177,6 +212,7 @@ export function createSpaceView({ renderer }) {
 
   function update(camPosS, camQuat, fovDeg, aspect, nowDate, hiddenBodyId = null, opts = null) {
     if (disposed) return;
+    if (skyFade(camPosS.length() - R_EARTH) > 0) loadEarthTexture();
     const time = performance.now() / 1000;
     const dt = Math.max(0, Math.min(.1, opts?.dt ?? (Number.isFinite(lastTime) ? time - lastTime : 1 / 60)));
     lastTime = time;
@@ -228,10 +264,13 @@ export function createSpaceView({ renderer }) {
       e.root.quaternion.copy(frameQuat).multiply(e.tilt);
       // Earth is fixed to the local map frame; procedural geography must not slide
       // under a stationary ship as the sidereal rotation changes.
-      if (e.body.id === 'earth') e.root.quaternion.setFromAxisAngle(axis, -(90 - 45.2) * DEG);
+      if (e.body.id === 'earth') {
+        if (earthTexture) e.root.quaternion.copy(earthRotation);
+        else e.root.quaternion.setFromAxisAngle(axis, -(90 - 45.2) * DEG);
+      }
       inverse.copy(e.root.quaternion).invert();
       e.material.uniforms.sunDirection.value.subVectors(sun, p).normalize().applyQuaternion(inverse);
-      e.mesh.geometry = j === nearest && closest < e.body.radius * 4 ? high : low;
+      e.mesh.geometry = e === earth ? earthGeometry : j === nearest && closest < e.body.radius * 4 ? high : low;
       // At a giant's surface its true-scale centre can be > 10 Mm away. Expand
       // far only then; near also adapts to surface clearance to retain precision.
       far = Math.max(far, (d + e.body.radius * (e.body.id === 'saturn' ? 2.4 : 1.02)) * scale * 1.1);
@@ -271,6 +310,7 @@ export function createSpaceView({ renderer }) {
   function dispose() {
     if (disposed) return;
     disposed = true;
+    earthTexture?.dispose(); earthPhotoMaterial.dispose(); earthGeometry.dispose();
     low.dispose(); high.dispose(); ringGeometry.dispose(); glowGeometry.dispose(); starGeometry.dispose(); streakGeometry.dispose(); rockGeometry.dispose();
     for (let j = 0; j < entries.length; j++) entries[j].material.dispose();
     ringMaterial.dispose(); atmosphereMaterial.dispose(); glowMaterial.dispose(); starMaterial.dispose(); streakMaterial.dispose(); rockMaterial.dispose();
