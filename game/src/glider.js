@@ -194,7 +194,6 @@ export class Glider {
 
     // ------------------------------------------------ touchdown, trees, buildings, map edge
     c.hit = 0;
-    W.collideRaceBarriers?.(c, dt);
     this.agl = this.heightAbove();
     if (this.t > 0.3 && this.agl < 0.05) {
       const sink = -c.vel.y, upY = _up.set(0, 1, 0).applyQuaternion(c.quat).y;

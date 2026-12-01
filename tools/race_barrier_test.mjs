@@ -4,7 +4,6 @@ import * as THREE from 'three';
 import { Car, TUNING_DEFAULTS } from '../game/src/car.js';
 import { applyVehicleType } from '../game/src/vehicletypes.js';
 import { makeWorld } from '../game/src/data.js';
-import { Glider } from '../game/src/glider.js';
 import { Bike } from '../game/src/bike.js';
 import { makeTrack } from '../game/src/track.js';
 import { makeRaceBarriers, raceBounds, BARRIER_WIDTH, BARRIER_HEIGHT } from '../game/src/racebarriers.js';
@@ -34,7 +33,7 @@ export function testRaceBarriers() {
     });
   }
   let cases=0, maxGain=0;
-  for (const [kind,type] of (process.argv.includes('--funnel') ? [] : types)) {
+  for (const [kind,type] of types) {
     const v=kind==='car'?new Car(world,{...TUNING_DEFAULTS}):new Bike(world);
     applyVehicleType(v,type);
     for (const kmh of [60,150,300]) for (const angle of [5,15,30,45,60,85,90]) for (const side of [-1,1]) for(const throttle of [0,1]) {
@@ -64,7 +63,7 @@ export function testRaceBarriers() {
       maxGain=Math.max(maxGain,gain);cases++;
     }
   }
-  if(cases) console.log(`PASS ${cases} barrier impacts: race/SUV/truck/dirt/sport, 60/150/300 km/h × 5/15/30/45/60/85/90° from parallel × both sides × coast/throttle; max body/wheel rise ${maxGain.toFixed(4)} m`);
+  console.log(`PASS ${cases} barrier impacts: race/SUV/truck/dirt/sport, 60/150/300 km/h × 5/15/30/45/60/85/90° from parallel × both sides × coast/throttle; max body/wheel rise ${maxGain.toFixed(4)} m`);
   // Exercise the real world query layer: race barriers must never become wheel/ground support.
   const realWorld=makeWorld({tile:2000,hstep:1,tiles:[[0,0]],extent:[-1000,-1000,1000,1000],spawn:[0,0]});
   realWorld.add({...world,tx:0,tz:0,x0:-1000,z0:-1000,buildings:[],treeCount:0});
@@ -95,9 +94,9 @@ export function testRaceBarriers() {
       }
       dnf=bounds.update(jumper,dt);
     }
-    assert(launched && !dnf,`${kind}: ramp-launched jump recovers inside the funnel`);
+    assert(crossed&&dnf,`${kind}: ramp-launched jump clears barrier and triggers out-of-bounds`);
   }
-  console.log('PASS real world height/normal isolation and car/bike ramp-launched funnel recovery');
+  console.log('PASS real world height/normal isolation and car/bike ramp-launched out-of-bounds');
   // A full-wall crossing in one step still hits, with no changes to height, vertical speed or rotation.
   layer=makeRaceBarriers(points,world);
   const fast=new Car(world,{...TUNING_DEFAULTS});fast.reset(0,0,Math.PI/2);
@@ -118,44 +117,14 @@ export function testRaceBarriers() {
   }
   layer=makeRaceBarriers(points,world);
   const car=new Car(world,{...TUNING_DEFAULTS}); car.reset(0,0,Math.PI/2);
-  // Launch outwards from 1 m inside either wall at 30 m/s and 20 degrees up.
-  for (const side of [-1,1]) {
-    car.reset(side*5,0,side*Math.PI/2); car.pos.y=car.wheelReach()+BARRIER_HEIGHT+.1;
-    car.grounded=false; car.vel.set(side*30*Math.cos(Math.PI/9),30*Math.sin(Math.PI/9),0);
-    const bounds=raceBounds(makeTrack(points)); let contact=false, landed=false;
-    for(let i=0;i<720;i++) {
-      car.step(dt,input); contact ||= car.hit>0;
-      assert(!bounds.update(car,dt),'funnel launch never DNFs or grounds outside');
-      if(i>10 && car.grounded) { landed=true; break; }
-    }
-    assert(contact && landed,'outward launch meets funnel and lands inside');
-  }
-  // Direct plane response: inward/upward unit normal, tangential friction, no angular impulse.
-  car.reset(30,0,0);car.pos.y=25;car.grounded=false;car.vel.set(30,-4,8);
-  const planeQ=car.quat.clone(), planeAng=car.ang.clone();
-  const tangent=(car.vel.x+car.vel.y)*Math.SQRT1_2, along=car.vel.z;
-  assert(layer.collide(car,dt)>0,'slope catches contacts well outside the wall grid');
-  assert(Math.abs(car.vel.y-car.vel.x)<1e-8,'normal velocity is removed');
-  assert(Math.abs((car.vel.x+car.vel.y)*Math.SQRT1_2-tangent*.98)<1e-8);
-  assert(Math.abs(car.vel.z-along*.98)<1e-8,'tangential friction is .98');
-  assert(car.quat.equals(planeQ)&&car.ang.equals(planeAng),'slope adds no angular impulse');
-  // Both real glider paths must reach the shared collider before testing touchdown.
-  for(const kind of ['car','bike']) {
-    const flyer=kind==='car'?new Car(world,{...TUNING_DEFAULTS}):new Bike(world);
-    const wing=new Glider(flyer);
-    flyer.reset(30,0,Math.PI/2);flyer.pos.y=25;flyer.grounded=false;flyer.vel.set(30,0,0);
-    wing.deploy();flyer.step(dt,input);
-    assert(flyer.hit>0 && flyer.pos.x<30 && flyer.pos.y>25,`${kind} glider meets funnel`);
-  }
-  const hairpin=makeRaceBarriers([[0,-50,6],[0,50,6],[100,50,6],[100,-50,6]],world);
-  car.reset(0,0,0);car.pos.y=4;car.grounded=false;car.vel.set(0,0,20);
-  const hairpinPos=car.pos.clone();assert.equal(hairpin.collide(car,dt),0);
-  assert(car.pos.equals(hairpinPos),'distant hairpin leg cannot pull a flyer off its own road');
+  car.pos.y=8; car.vel.set(30,0,0);
+  const bounds=raceBounds(makeTrack(points)); let dnf=false;
+  for(let i=0;i<180&&!dnf;i++){car.step(dt,input);dnf=bounds.update(car,dt);}
+  assert(dnf && car.pos.x>8, 'jump clears low barrier and ends race');
   const hover={pos:new THREE.Vector3(20,100,0),grounded:false}; const timer=raceBounds(makeTrack(points));
-  for(let i=0;i<360;i++)assert.equal(timer.update(hover,dt),false,'3 s airborne inside funnel is allowed');
-  let dnf=false;
-  for(let i=0;i<122;i++)dnf=timer.update(hover,dt);
-  assert(dnf,'airborne outside for four seconds reaches safety timeout');
+  for(let i=0;i<119;i++)assert.equal(timer.update(hover,dt),false);
+  for(let i=0;i<3;i++)dnf=timer.update(hover,dt);
+  assert(dnf,'airborne outside for one second ends race');
   const parked={pos:new THREE.Vector3(7.1,.6,2),quat:new THREE.Quaternion(),grounded:true};
   assert(raceBounds(makeTrack(points)).update(parked,dt),'parked parallel just fully outside must DNF');
   parked.pos.x=6.5;assert(!raceBounds(makeTrack(points)).update(parked,dt),'partially inside is not DNF');
@@ -164,15 +133,6 @@ export function testRaceBarriers() {
   car.reset(0,-105,0);car.vel.set(0,0,10);const p=car.pos.clone();layer.collide(car,dt);
   assert(car.pos.equals(p),'start is physically open');
   car.reset(0,2005,0);const end=car.pos.clone();layer.collide(car,dt);assert(car.pos.equals(end),'finish is physically open');
-  // The elevated slopes have no caps either, including outside the low-wall grid.
-  for(const z of [-105,2005]) {
-    car.reset(20,z,0);car.pos.y=10;car.grounded=false;car.vel.set(0,0,0);
-    const before=car.pos.clone();layer.collide(car,dt);
-    assert(car.pos.equals(before),'elevated course ends stay open');
-  }
-  car.reset(6-BARRIER_WIDTH/2-footprint(car).x-.3,0,0);car.vel.set(0,0,30);car.grounded=true;
-  const parallel=car.pos.clone();assert.equal(layer.collide(car,dt),0);
-  assert(car.pos.equals(parallel) && car.vel.z===30,'parallel driving .3 m from low wall is unaffected');
   // Real baked courses repeat their final point: neither side may collapse onto
   // the centreline and form a V-shaped cap. Include duplicate starts/interior points.
   const repeated=makeRaceBarriers([[0,0,6],[0,0,6],[0,10,6],[0,10,6],[0,20,6],[0,20,6]],world);
@@ -197,6 +157,6 @@ export function testRaceBarriers() {
   loaded=true;streamed.update();assert.equal(geometry.attributes.position,attribute,'streaming reuses GPU buffers');
   assert.equal(geometry.drawRange.count,120);assert(Math.abs(geometry.boundingSphere.center.y-12.285)<.001);
   streamed.dispose();
-  console.log('PASS barriers: no escape/flip/NaN/climb; funnel recovery/hover timeout/landing DNF; open ends; one low mesh');
+  console.log('PASS barriers: no escape/flip/NaN/climb; jump/hover/landing DNF; open ends; one low mesh');
 }
 if (process.argv[1]?.endsWith('race_barrier_test.mjs')) testRaceBarriers();
