@@ -1,0 +1,139 @@
+// Pure Node, fake bodies and flat world: no solar ephemerides or tile loads.
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { Ship } from '../game/src/ship.js';
+import { R_EARTH, SPACE_ALT, C_LIGHT, G_GAME, G_EARTH } from '../game/src/space/solarsystem.js';
+
+const DT = 1 / 120, ZERO = new THREE.Vector3(), results = [];
+const flat = () => ({ spawn: [0, 0], extent: [-1e6, -1e6, 1e6, 1e6], heightAt: () => 0, terrainAt: () => 0,
+  groundAt: () => 0, surfaceAt: () => 3, normalAt: (x, z, out) => out.set(0, 1, 0), waterLevelAt: () => -Infinity,
+  loadedAt: () => true, mapContains: () => true, treesNear() {}, buildingsNear: () => [] });
+function ship(world = flat()) {
+  const s = new Ship(world); s.reset(0, 0, 0); s.events = [];
+  s.onEvent = (type, info) => s.events.push({ type, ...info }); return s;
+}
+function step(s, seconds, controls = {}) {
+  for (let i = 0; i < Math.round(seconds / DT); i++) {
+    s.savePrev(); s.step(DT, { jet: controls }); s.interpolate(1); s.syncMesh(DT);
+    assert([...s.pos, ...s.vel, ...s.spacePos, ...s.spaceVel, ...s.quat].every(Number.isFinite));
+  }
+}
+function space(speed = 300) {
+  const s = ship(); s.inSpace = true; s.grounded = false; s.mode = 'space';
+  s.spacePos.set(0, R_EARTH + SPACE_ALT + 1e6, 0); s.spaceVel.set(0, 0, speed); return s;
+}
+function body(s, kind, distance, radius = 1000, id = kind) {
+  return { id, name: id === 'gas' ? 'Jupiter' : id, kind, radius, gravity: 0, pos: s.spacePos.clone().add(new THREE.Vector3(0, 0, distance)) };
+}
+function has(s, type) { return s.events.some(e => e.type === type); }
+function check(name, fn) {
+  try { fn(); console.log(`PASS ${name}`); results.push(true); }
+  catch (e) { console.error(`FAIL ${name}: ${e.stack}`); results.push(false); }
+}
+
+check('VTOL lift, hold, S descent and gentle touchdown', () => {
+  const s = ship(); step(s, 1, { thr: 1 });
+  assert(!s.grounded && s.pos.y > 7 && s.vel.y > 8); assert(has(s, 'takeoff'));
+  step(s, 2); assert(Math.abs(s.vel.y) < .1);
+  step(s, 15, { thr: -1 }); assert(s.grounded); assert(has(s, 'landed')); assert(!has(s, 'crashed'));
+  assert(s.wheels.every(w => w.contact));
+});
+check('nose-up control, atmosphere speed cap and air brake', () => {
+  const s = ship(); s.placeInAir(0, 1000, 0, 0, 25000);
+  step(s, .25, { pitch: 1 }); assert(new THREE.Vector3(0, 0, 1).applyQuaternion(s.quat).y > 0);
+  step(s, .25, { thr: 1 }); assert(s.vel.length() <= 25000 / 3.6 + 1e-6);
+  const speed = s.vel.length(); step(s, 1, { brake: true }); assert(s.vel.length() < speed * .6);
+});
+check('hard atmosphere impact crashes once and wreck stops', () => {
+  const s = ship(); s.placeInAir(0, 8, 0, 0, 0); s.vel.y = -40;
+  step(s, .25); assert(has(s, 'crashed')); step(s, 5);
+  assert.equal(s.events.filter(e => e.type === 'crashed').length, 1); assert.equal(s.vel.length(), 0);
+  s.reset(0, 0, 0); assert(!s.burning && s.grounded);
+});
+check('atmosphere obstacles: trees, buildings, water and fast terrain crossing', () => {
+  const treeWorld = flat(); treeWorld.treesNear = (x, z, r, cb) => cb(0, 30, .4, 25, 1);
+  const buildingWorld = flat(); buildingWorld.buildingsNear = () => [{ pts: [[-20, 30], [20, 30], [20, 50], [-20, 50]], h: 30, top: 30 }];
+  const terrainWorld = flat(); terrainWorld.heightAt = (x, z) => z > 25 && z < 30 ? 20 : 0;
+  for (const world of [treeWorld, buildingWorld, terrainWorld]) {
+    const s = ship(world); s.placeInAir(0, 10, 0, 0, 25000); step(s, DT); assert(has(s, 'crashed'));
+  }
+  const waterWorld = flat(); waterWorld.waterLevelAt = () => 1;
+  const wet = ship(waterWorld); wet.placeInAir(0, 8, 0, 0, 0); step(wet, 10, { thr: -1 });
+  assert(has(wet, 'crashed')); assert.equal(wet.events.at(-1).reason, 'water');
+});
+check('100 km transition fires once and freezes game-world position', () => {
+  const s = ship(); s.placeInAir(0, SPACE_ALT - 1, 0, 0, 0); s.vel.y = 200;
+  step(s, .05, { thr: 1 }); assert(s.inSpace); assert(has(s, 'space-enter'));
+  const frozen = s.pos.clone(); step(s, 2, { thr: 1 }); assert(s.pos.equals(frozen));
+  assert.equal(s.events.filter(e => e.type === 'space-enter').length, 1);
+});
+check('space exponential acceleration, hold, deceleration and 100c cap', () => {
+  const s = space(); step(s, 10, { thr: 1 });
+  assert(Math.abs(s.spaceVel.length() / (300 * Math.exp(7)) - 1) < 1e-10);
+  const speed = s.spaceVel.length(); step(s, 2); assert.equal(s.spaceVel.length(), speed);
+  step(s, 10, { thr: -1 }); assert(Math.abs(s.spaceVel.length() - 300) < 1e-6);
+  step(s, 2, { thr: -1 }); assert.equal(s.spaceVel.length(), 0);
+  step(s, DT, { thr: 1 }); assert(s.spaceVel.length() >= 300);
+  step(s, 30, { thr: 1 }); assert(Math.abs(s.spaceVel.length() / (100 * C_LIGHT) - 1) < 1e-12);
+  assert(s.spaceVel.length() <= 100 * C_LIGHT);
+});
+check('swept 100c collision, earliest body wins regardless of list order', () => {
+  const s = space(100 * C_LIGHT), solid = body(s, 'solid', 1e8, 10), star = body(s, 'star', 2e8, 1000);
+  s.setBodies(() => [star, solid]); step(s, DT);
+  assert(has(s, 'crashed')); assert(!has(s, 'burned'));
+  assert(Math.abs(s.spacePos.distanceTo(solid.pos) - 10) < .01);
+  assert.equal(s.spaceVel.length(), 0); const stopped = s.spacePos.clone(); step(s, 2, { thr: 1 }); assert(s.spacePos.equals(stopped));
+});
+check('swept near miss does not hit and stationary outside is safe', () => {
+  const s = space(100 * C_LIGHT), solid = body(s, 'solid', 1e8, 10); solid.pos.x = 11;
+  s.setBodies(() => [solid]); step(s, DT); assert(!has(s, 'crashed'));
+  s.spaceVel.set(0, 0, 0); step(s, 1); assert(!has(s, 'crashed'));
+});
+check('slow solid landing, moving body follow, outward takeoff', () => {
+  const s = space(40), solid = body(s, 'solid', 1001);
+  s.setBodies(() => [solid]); step(s, .1); assert(has(s, 'landed')); assert.equal(s.landedOn, solid.id);
+  assert.equal(s.spaceVel.length(), 0); const before = s.spacePos.clone(); solid.pos.x += 20;
+  step(s, DT); assert.equal(s.spacePos.x - before.x, 20);
+  step(s, .1, { thr: 1 }); assert(has(s, 'takeoff')); assert.equal(s.landedOn, null); assert(!has(s, 'crashed'));
+  assert(s.spacePos.distanceTo(solid.pos) > solid.radius + 10);
+});
+check('gas captures fast entry in clouds, then crushes after four seconds', () => {
+  const s = space(100 * C_LIGHT), gas = body(s, 'gas', 1e8);
+  s.setBodies(() => [gas]); step(s, DT); assert.equal(s.mode, 'sinking'); assert(s.hudInfo().includes("JUPITER'S CLOUDS"));
+  step(s, 3.9); assert(!has(s, 'crushed')); assert(s.spacePos.distanceTo(gas.pos) < gas.radius);
+  step(s, .2); assert(has(s, 'crushed')); assert.equal(s.spaceVel.length(), 0);
+});
+check('star burns at three radii, including start inside', () => {
+  const s = space(100 * C_LIGHT), star = body(s, 'star', 1e8);
+  s.setBodies(() => [star]); step(s, DT); assert(has(s, 'burned'));
+  assert(Math.abs(s.spacePos.distanceTo(star.pos) - 3 * star.radius) < .01);
+  const inside = space(0), star2 = body(inside, 'star', 0); inside.setBodies(() => [star2]); step(inside, DT); assert(has(inside, 'burned'));
+});
+for (const speed of [10000, 30000, 100 * C_LIGHT]) check(`Earth return at ${speed} m/s`, () => {
+  const s = space(speed), earth = { id: 'earth', name: 'Earth', kind: 'earth', radius: R_EARTH, gravity: 0, pos: ZERO };
+  s.spacePos.set(0, 0, -(R_EARTH + SPACE_ALT + 10)); s.setBodies(() => [earth]);
+  step(s, DT); assert(has(s, speed < 15000 ? 'reentry' : 'burned'));
+  assert.equal(s.inSpace, speed >= 15000);
+});
+check('dominant gravity only, scaled to game gravity, cutoff at twenty radii', () => {
+  const s = space(0), strong = body(s, 'solid', 2000), weak = body(s, 'solid', -2000);
+  strong.gravity = 10; weak.gravity = 2; s.setBodies(() => [strong, weak]); step(s, DT);
+  assert(Math.abs(s.spaceVel.z - 10 / 4 * G_GAME / G_EARTH * DT) < 1e-10);
+  const far = space(0), distant = body(far, 'solid', 21000); distant.gravity = 100;
+  far.setBodies(() => [distant]); step(far, DT); assert.equal(far.spaceVel.length(), 0);
+  const sideways = space(0), sideBody = body(sideways, 'solid', 0); sideBody.pos.x += 2000; sideBody.gravity = 10;
+  sideways.setBodies(() => [sideBody]); step(sideways, 1);
+  assert(sideways.spaceVel.x > 6 && Math.abs(sideways.spaceVel.z) < 1e-9, 'gravity accumulates toward the body, independently of the nose');
+});
+check('readouts, low-poly model, engine glow and retracting skids', () => {
+  const s = ship(); s.vel.set(950, 0, 0); assert.equal(s.speedReading(), '3,420 km/h');
+  s.inSpace = true; s.grounded = false; s.spaceVel.set(.031 * C_LIGHT, 0, 0); assert.equal(s.speedReading(), '0.031c');
+  s.spaceVel.set(42 * C_LIGHT, 0, 0); assert.equal(s.speedReading(), '42.0c');
+  assert.equal(s.mesh.name, 'jet-ship'); const box = new THREE.Box3().setFromObject(s.mesh);
+  assert(box.max.z - box.min.z > 24 && box.max.z - box.min.z < 26);
+  let triangles = 0; s.mesh.traverse(m => { if (m.isMesh) { assert(!m.material.map); triangles += (m.geometry.index?.count ?? m.geometry.attributes.position.count) / 3; } });
+  assert(triangles < 1500); s.throttle = 1; s.syncMesh(1); assert(s.mesh.userData.glow.emissiveIntensity > 4); assert(s.gear < .02);
+});
+
+console.log(`${results.filter(Boolean).length}/${results.length} ship checks passed`);
+if (results.includes(false)) process.exitCode = 1;

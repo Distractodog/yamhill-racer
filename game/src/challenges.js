@@ -195,7 +195,7 @@ export async function createChallenges({ scene, world, car, minimap, vehicles = 
   const menuUI = () => raceMenu ||= createRaceMenu({ list, best: () => best, medals, rewards, fmtTime, base, racing: () => state !== 'idle',
     onStart: i => start(i), onInvite: i => mpHook?.pick?.(i), canInvite: () => !!mpHook?.canInvite?.(), onClose: () => menuClosed() });
 
-  const group = new THREE.Group(); scene.add(group);
+  const group = new THREE.Group(); group.name = 'challenge-markers'; scene.add(group);
   const beam = new THREE.Mesh(BEAM, MAT.beam); beam.visible = false; beam.renderOrder = 5; beam.frustumCulled = false;
   group.add(beam);
   const markers = createRaceMarkers({ scene, world, list, car,

@@ -8,6 +8,7 @@ import { Car } from './car.js';
 import { Bike, BIKE } from './bike.js';
 import { Jet, JET } from './jet.js';
 import { Heli } from './heli.js';
+import { Ship } from './ship.js';
 import { typeInfo } from './vehicletypes.js';
 import { activeProxy } from './vehicle.js';
 import { createVehicleTypeSelector } from './vehicletypeselector.js';
@@ -25,18 +26,23 @@ export function createVehicles({ scene, world, tuning, bikeTuning = { ...BIKE },
   // Obsolete saved selections no longer choose a vehicle on startup.
   try { globalThis.localStorage?.removeItem('yr-vehicle-1'); } catch {}
   // a jet type with its own flight model (vehicletypes.js physics.flight) flies its own vehicle in the jet's slot
-  const heli = new Heli(world), flights = { heli };
+  const heli = new Heli(world), ship = new Ship(world), flights = { heli, ship };
   const jetFor = id => flights[typeInfo('jet', id)?.physics?.flight] || jet;
-  const types = createVehicleTypeSelector(all, { canSwitch, vehicleFor: (kind, id) => kind === 'jet' ? jetFor(id) : all[kind], onSelect: kind => switchTo(kind) });
+  const types = createVehicleTypeSelector(all, { canSwitch, vehicleFor: (kind, id) => kind === 'jet' ? jetFor(id) : all[kind], onSelect: kind => switchVehicle(kind) });
   all.jet = jetFor(types.getType('jet'));
   let cur = car;
   scene.add(car.mesh);
   const player = activeProxy(() => cur);
   const listeners = [];
+  let placeSwitch = () => false;
 
   // put `next` where the current vehicle is, facing the same way (a jet switched to in the air keeps flying)
   // air: an aircraft type swap in flight keeps flying at exactly this height, however low
-  function switchTo(kind, { place = true, air = false } = {}) {
+  function switchTo(kind, options) {
+    return canSwitch(kind, types.getType(kind)) && switchVehicle(kind, options);
+  }
+  // Type selection already checked the policy; internal swaps must not quit a race twice.
+  function switchVehicle(kind, { place = true, air = false } = {}) {
     const next = all[kind]; if (!next) return false;
     if (next === cur) return true;
     const p = cur.pos.clone(), yaw = cur.heading(), sp = cur.vel.length();
@@ -44,7 +50,7 @@ export function createVehicles({ scene, world, tuning, bikeTuning = { ...BIKE },
     cur.glide?.cancel?.();
     next.safe = cur.safe.slice();
     next._lastLoaded = cur._lastLoaded;
-    if (place) {
+    if (place && !placeSwitch(next, cur)) {
       if (kind === 'jet' && air) keepFlying(next, p, cur.vel, yaw);
       else if (kind === 'jet' && agl > 30) next.placeInAir(p.x, p.y, p.z, Math.atan2(cur.vel.x, cur.vel.z) || yaw, Math.max(400, sp * 3.6));
       else {
@@ -102,7 +108,7 @@ export function createVehicles({ scene, world, tuning, bikeTuning = { ...BIKE },
     const next = jetFor(types.getType('jet')), was = all.jet;
     if (next !== was) {
       all.jet = next; next.respawn = was.respawn; was.respawn = null;
-      if (cur === was) switchTo('jet', { air: was.mode === 'air' });
+      if (cur === was) switchVehicle('jet', { air: was.mode === 'air' });
     } else if (flight && cur === next) keepFlying(next, flight.p, flight.vel, flight.yaw);
   });
 
@@ -113,14 +119,16 @@ export function createVehicles({ scene, world, tuning, bikeTuning = { ...BIKE },
   // vehicle + type in one go (picker): the type first (setType keeps an aircraft flying), then the switch
   function choose(kind, id = null) {
     if (!all[kind]) return false;
-    if (id && id !== types.getType(kind) && !api.setType(kind, id)) return false;
-    if (kind !== cur.kind) { if (!canSwitch(kind)) return false; return switchTo(kind); }
+    const changingType = id && id !== types.getType(kind);
+    if (changingType && !api.setType(kind, id)) return false;
+    if (kind !== cur.kind) return changingType ? switchVehicle(kind) : switchTo(kind);
     return true;
   }
 
   const api = {
     setRoadHold(fn) { roadHold = fn; },
-    player, all, car, bike, get jet() { return all.jet; }, heli, aircraft: [jet, heli], switchTo, choose, ...types,
+    setSwitchPlacement(fn) { placeSwitch = fn; },
+    player, all, car, bike, get jet() { return all.jet; }, heli, ship, aircraft: [jet, heli, ship], switchTo, choose, ...types,
     vehicleFor: (kind, id) => kind === 'jet' ? jetFor(id) : all[kind],     // the vehicle that drives a type
     get current() { return cur; },
     onSwitch(f) { listeners.push(f); },
