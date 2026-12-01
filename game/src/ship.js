@@ -12,6 +12,7 @@ export const SHIP_TUNING = { ...JET, thrust: 30, cd0: .001732, cdK: .02, maxG: 6
   cl0: 0, stallA: .38, clA: 4, rollRate: 1.2, yawRate: .3, rotateKmh: 300, landKmh: 600 };
 const EMPTY = Object.freeze([]), IDLE = Object.freeze({ thr: 0, pitch: 0, roll: 0, yaw: 0 });
 const noBodies = () => EMPTY;
+const ZERO = new THREE.Vector3();
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
 const fw = new THREE.Vector3(), point = new THREE.Vector3(), delta = new THREE.Vector3();
 const axis = new THREE.Vector3(), rotation = new THREE.Quaternion(), euler = new THREE.Euler(0, 0, 0, 'YXZ');
@@ -46,6 +47,8 @@ export class Ship extends Jet {
     this.autopilot = new Autopilot();
     this.spacePos = new THREE.Vector3(); this.spaceVel = new THREE.Vector3();
     this._oldSpace = new THREE.Vector3();
+    this._spaceFrame = null; this._frameReady = false;
+    this._framePos = new THREE.Vector3(); this._frameVelocity = new THREE.Vector3();
     this._surfaceNormal = new THREE.Vector3(); this._bodyOffset = new THREE.Vector3();
     this._rollingDeparture = false;
     this._bodies = noBodies; this.onEvent = null;
@@ -53,10 +56,41 @@ export class Ship extends Jet {
     this._climbInput = { thr: 0, pitch: 0, roll: 0, yaw: 0 };
   }
   setAirframe(physics) { super.setAirframe({ ...physics, ...SHIP_AIRFRAME }); }
-  setBodies(fn) { this._bodies = fn || noBodies; }
+  setBodies(fn) { this._bodies = fn || noBodies; this._frameReady = false; }
+  velocityRelativeTo(body, out) {
+    return out.copy(this.spaceVel).add(this._frameVelocity).sub(body.velocity || ZERO);
+  }
+  setSpaceFrame(body) {
+    this._spaceFrame = body; this._frameReady = true;
+    this._framePos.copy(body?.pos || ZERO); this._frameVelocity.copy(body?.velocity || ZERO);
+  }
+  carrySpaceFrame() {
+    if (this._frameReady && this._spaceFrame) {
+      this.spacePos.add(delta.subVectors(this._spaceFrame.pos, this._framePos));
+      this._frameVelocity.copy(this._spaceFrame.velocity || ZERO);
+      this._framePos.copy(this._spaceFrame.pos);
+    }
+  }
+  updateSpaceFrame(bodies) {
+    // Relative velocity stays constant within a frame; switching preserves the
+    // velocity measured in S. Choose before advancing the bodies for this step.
+    this.carrySpaceFrame();
+    let nearest = null, strength = -1; // Outside every sphere of influence, use S.
+    for (const body of bodies) {
+      const d = this.spacePos.distanceTo(body.pos) / body.radius;
+      if (d > 50) continue;
+      const g = Math.max(body.gravity, 1e-9) / Math.max(d * d, 1e-12);
+      if (g > strength) { nearest = body; strength = g; }
+    }
+    if (this._frameReady && nearest !== this._spaceFrame) {
+      this.spaceVel.add(this._frameVelocity).sub(nearest?.velocity || ZERO);
+    }
+    this.setSpaceFrame(nearest);
+  }
   emit(type, body = null, reason = '') { this.onEvent?.(type, { body: body?.id ?? null, name: body?.name ?? null, reason }); }
   reset(x, z, yaw = 0, y) {
     this._rollingDeparture = false;
+    this._frameReady = false; this._spaceFrame = null; this._frameVelocity.set(0, 0, 0);
     this.autopilot.cancel();
     this.inSpace = false; this.landedOn = null; this._sinkBody = null; this.sinkT = 0;
     super.reset(x, z, yaw, y);
@@ -160,7 +194,10 @@ export class Ship extends Jet {
   }
 
   stepSpace(dt, J) {
-    const bodies = this._bodies();
+    const bodies = this._bodies(0);
+    this.updateSpaceFrame(bodies);
+    this._bodies(dt); // Integration advances ephemerides at the physics timestep.
+    this.carrySpaceFrame();
     if (this.mode === 'sinking') {
       this.sinkT += dt; this.spaceVel.multiplyScalar(Math.exp(-6 * dt));
       // Stay just inside the clouds, even if entry was at 100c; never cross the planet.
@@ -217,7 +254,7 @@ export class Ship extends Jet {
     }
     if (!hit) return;
     this.spacePos.lerpVectors(this._oldSpace, this.spacePos, first);
-    speed = this.spaceVel.length();
+    speed = this.velocityRelativeTo(hit, delta).length();
     this._surfaceNormal.copy(this.spacePos).sub(hit.pos).normalize();
     if (!this._surfaceNormal.lengthSq()) this._surfaceNormal.copy(fw).negate();
     if (hit.kind === 'star') this.stop('burned', hit);
@@ -229,6 +266,7 @@ export class Ship extends Jet {
       this.say(`SINKING INTO ${hit.name.toUpperCase()}'S CLOUDS`, 4);
     } else if (speed > 60) this.stop('crashed', hit);
     else {
+      this.setSpaceFrame(hit);
       this.landedOn = hit.id; this.mode = 'landed'; this.grounded = true;
       this._bodyOffset.copy(this._surfaceNormal).multiplyScalar(hit.radius + SHIP_GEAR_H);
       this.spacePos.copy(hit.pos).add(this._bodyOffset); this.spaceVel.set(0, 0, 0);

@@ -5,16 +5,17 @@ import { createSpaceView } from './spacerender.js';
 import { createPlanetWorld, usePlanetWorld } from './planetworld.js';
 import { createSpaceUnlock } from '../spaceunlock.js';
 import { applyVehicleType } from '../vehicletypes.js';
+import { formatETA } from './autopilot.js';
 
 export function createSpaceIntegration({ renderer, scene, world, vehicles, home, respawnHold }) {
   const ship = vehicles.ship, view = createSpaceView({ renderer }), unlock = createSpaceUnlock();
   const date = new Date(), positions = bodyPositions(date);
-  const bodies = BODIES.map(b => ({ ...b, pos: positions.get(b.id) }));
+  const bodies = BODIES.map(b => ({ ...b, pos: positions.get(b.id), velocity: new THREE.Vector3(), previousPos: new THREE.Vector3() }));
   const byId = new Map(bodies.map(b => [b.id, b])), planets = new Map();
   const targets = bodies.filter(b => b.parent === null || b.parent === 'sun' || b.id === 'moon');
   const up = new THREE.Vector3(0, 1, 0), forward = new THREE.Vector3(0, 0, 1);
   const radial = new THREE.Vector3(), camS = new THREE.Vector3(), offset = new THREE.Vector3(), projected = new THREE.Vector3();
-  const bodyMotion = new THREE.Vector3(), clearColor = new THREE.Color();
+  const relativeVelocity = new THREE.Vector3(), clearColor = new THREE.Color();
   const tangent = new THREE.Quaternion(), skyQuat = new THREE.Quaternion(), inverse = new THREE.Quaternion();
   let planet = null, planetBody = null, stamp = date.getTime(), dying = 0, fade = 0, target = null;
   let nav = null, marker = null, nearGround = null, farBeforeSurface = null;
@@ -88,7 +89,7 @@ export function createSpaceIntegration({ renderer, scene, world, vehicles, home,
     camera.updateProjectionMatrix();
     return nearest.id;
   }
-  ship.setBodies(() => bodies);
+  ship.setBodies(dt => { if (dt > 0) refresh(dt); return bodies; });
 
   // Blend the existing sky over space, so even the first stars fade in rather than popping in at 15 km.
   const veilMaterial = new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false,
@@ -100,19 +101,16 @@ export function createSpaceIntegration({ renderer, scene, world, vehicles, home,
   veil.frustumCulled = false; veil.renderOrder = 10000; view.scene.add(veil);
   const skyObjects = ['night-stars', 'sky-sun-halo', 'sky-sun', 'sky-moon'].map(n => scene.getObjectByName(n)).filter(Boolean);
 
-  function refresh() {
-    const now = Date.now();
-    if (now - stamp < 1000) return;
-    // The flight model measures near-surface velocity relative to the body. Carry that
-    // frame with the ephemeris, otherwise a moon moves kilometres between landing steps.
-    let carried = null, gap = 100000;
-    if (ship.inSpace && !ship.landedOn && !planet) for (const body of bodies) {
-      const distance = ship.spacePos.distanceTo(body.pos) - body.radius;
-      if (body.kind === 'solid' && distance >= 0 && distance < gap) { carried = body; gap = distance; }
-    }
-    if (carried) bodyMotion.copy(carried.pos);
-    date.setTime(now); bodyPositions(date, positions); stamp = now;
-    if (carried) ship.spacePos.add(bodyMotion.subVectors(carried.pos, bodyMotion));
+  function refresh(dt = 0) {
+    // Active space flight advances at 120 Hz, including several physics steps per
+    // drawn frame. Render calls must not advance bodies again or jump on unpause.
+    if (!dt && ship.inSpace && !planet) return;
+    const now = dt > 0 ? stamp + dt * 1000 : Date.now();
+    const elapsed = (now - stamp) / 1000;
+    if (!(elapsed > 0)) return;
+    for (const body of bodies) body.previousPos.copy(body.pos);
+    bodyPositions(now, positions); date.setTime(now); stamp = now;
+    for (const body of bodies) body.velocity.subVectors(body.pos, body.previousPos).divideScalar(elapsed);
   }
   function leavePlanet() {
     if (!planet) return;
@@ -295,9 +293,8 @@ export function createSpaceIntegration({ renderer, scene, world, vehicles, home,
     if (!nav) return;
     const distance = metres >= AU * .1 ? `${(metres / AU).toFixed(2)} AU` : metres >= 1e9 ? `${(metres / 1e9).toFixed(2)} million km` : `${Math.round(metres / 1000).toLocaleString('en-US')} km`;
     guideDirection.subVectors(body.pos, ship.spacePos).normalize();
-    const closing = ship.inSpace ? ship.spaceVel.dot(guideDirection) : 0;
-    const seconds = closing > 0 ? Math.ceil(metres / closing) : -1;
-    const eta = seconds >= 0 ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}` : '—';
+    const closing = ship.inSpace ? ship.velocityRelativeTo(body, relativeVelocity).dot(guideDirection) : 0;
+    const eta = formatETA(metres, closing);
     const label = `${body.name} · ${distance} · ETA ${eta}${ship.autopilot.active ? ' · AUTOPILOT' : ''}`;
     if (nav.textContent !== label) nav.textContent = label;
     // On Earth project the real sky direction through the main camera, even

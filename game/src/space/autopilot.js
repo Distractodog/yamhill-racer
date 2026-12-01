@@ -5,6 +5,13 @@ export function stoppingDistance(speed) {
   return speed > 300 ? (speed - 300) / .7 + 300 * 300 / 420 : speed * speed / 420;
 }
 
+export function formatETA(metres, closing) {
+  const seconds = Math.ceil(metres / closing);
+  if (closing < 1 || !Number.isFinite(seconds) || seconds < 0 || seconds > 99 * 3600) return '—';
+  const tail = `${String(Math.floor(seconds / 60) % 60).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+  return seconds >= 3600 ? `${Math.floor(seconds / 3600)}:${tail}` : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
 export class Autopilot {
   constructor() {
     this.descending = false; this.target = null; this.active = false; this.holding = false; this.obstacle = null;
@@ -44,19 +51,28 @@ export class Autopilot {
       this.cancel(); return null;
     }
     if (this.holding) {
-      ship.spacePos.copy(body.pos).add(this.offset); ship.spaceVel.set(0, 0, 0);
+      // The ship's local frame carries the parked ship, including curved orbits.
       return 0;
     }
     if (!this.active) return null;
-    const radius = body.radius * (body.kind === 'star' ? 10 : 4);
+    const radius = body.radius * (body.kind === 'star' ? 10 : 3);
     const distance = ship.spacePos.distanceTo(body.pos), remaining = distance - radius;
-    const speed = ship.spaceVel.length(), tolerance = Math.max(10, body.radius * .001);
-    if (Math.abs(remaining) <= tolerance && speed < 30) {
-      this.offset.subVectors(ship.spacePos, body.pos).setLength(radius);
-      ship.spacePos.copy(body.pos).add(this.offset); ship.spaceVel.set(0, 0, 0);
+    const speed = ship.spaceVel.length(), tolerance = radius * .1;
+    if (Math.abs(remaining) <= tolerance && ship.velocityRelativeTo(body, this.relative).length() < 50) {
+      this.offset.subVectors(ship.spacePos, body.pos);
+      ship.spaceVel.set(0, 0, 0);
+      this.direction.copy(this.offset).negate().normalize();
+      ship.quat.setFromUnitVectors(this.forward, this.direction);
       this.active = false; this.holding = true; this.obstacle = null;
       ship.say(`Arrived at ${body.name} · S to descend, W to fly`, 4);
       return 0;
+    }
+    if (Math.abs(remaining) <= tolerance && !this.obstacle) {
+      // Brake facing the planet even if the last step crossed the intended radius.
+      this.direction.subVectors(body.pos, ship.spacePos).normalize();
+      this.pose.setFromUnitVectors(this.forward, this.direction);
+      ship.quat.rotateTowards(this.pose, dt);
+      return -1;
     }
     this.direction.subVectors(ship.spacePos, body.pos).normalize();
     this.aim.copy(body.pos).addScaledVector(this.direction, radius);

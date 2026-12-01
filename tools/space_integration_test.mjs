@@ -136,5 +136,26 @@ space.goTo('sun', 2000); ship.onEvent('burned', { name: 'Sun' });
 space.update(2.9); assert(ship.inSpace); space.update(.2);
 assert(!ship.inSpace && ship.grounded && world.group.visible); assert.equal(requests.at(-1), ship);
 assert.deepEqual([ship.pos.x, ship.pos.z], [123, 456]);
+// The same Earth → Mars route as the browser report, using live ephemerides at
+// fixed physics steps. A render/update must not advance the orbital clock twice.
+space.goTo('earth', 2e8); space.setTarget('mars'); assert(space.toggleAutopilot());
+const mars = ship._bodies().find(b => b.id === 'mars');
+let flightSteps = 0;
+for (; flightSteps < 120 * 180 && ship.autopilot.active && !ship.burning; flightSteps++) ship.step(1 / 120, { jet: {} });
+assert(!ship.burning && !ship.autopilot.active && ship.autopilot.holding, 'Earth → Mars arrives');
+assert.match(ship.msg, /Arrived at Mars/);
+assert(Math.abs(ship.spacePos.distanceTo(mars.pos) / mars.radius - 3) < .3);
+assert(new THREE.Vector3(0, 0, 1).applyQuaternion(ship.quat).dot(mars.pos.clone().sub(ship.spacePos).normalize()) > .999);
+const parked = ship.spacePos.clone().sub(mars.pos), previousMars = mars.pos.clone();
+space.update(1 / 60); space.prepare(camera); space.render(camera);
+assert(mars.pos.equals(previousMars), 'render/update does not advance space physics');
+for (let i = 0; i < 120 * 30; i++) {
+  previousMars.copy(mars.pos); ship.step(1 / 120, { jet: {} });
+  const movement = mars.pos.distanceTo(previousMars);
+  assert(movement > 1 && movement < 1000, 'body moves smoothly every physics step');
+  assert(ship.spaceVel.length() < 1e-6);
+}
+assert(ship.spacePos.clone().sub(mars.pos).distanceTo(parked) < .01);
+console.log(`PASS real Earth → Mars arrival in ${(flightSteps / 120).toFixed(1)} s, smooth orbital carry and 30 s hold`);
 space.view.dispose();
 console.log('PASS space integration: garage guards/model consumers, real landing, planet driving/type changes, takeoff, render ordering, reentry and held ground respawn.');
