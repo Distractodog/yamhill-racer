@@ -1,0 +1,93 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+const ROOT = new URL('..', import.meta.url).pathname;
+const meta = JSON.parse(fs.readFileSync(ROOT + 'game/assets/minimap.json', 'utf8'));
+const world = JSON.parse(fs.readFileSync(ROOT + 'game/assets/world.json', 'utf8'));
+let clock = 1000;
+Object.defineProperty(globalThis, 'performance', { value: { now: () => clock }, configurable: true });
+globalThis.devicePixelRatio = 2;
+const CSS_W = 1200, CSS_H = 700;
+const canvases = [], elements = [], labels = [];
+let unlocked = false;
+const fakeCtx = canvas => new Proxy({ canvas }, { get(t, k) { if (k in t) return t[k]; if (k === 'fillText') return (name, x, y) => labels.push({ name, x, y }); if (k === 'measureText') return () => ({ width: 10 }); return () => {}; }, set(t, k, v) { t[k] = v; return true; } });
+function el(tag = 'div') {
+  const kids = new Map(), listeners = {}, children = [];
+  const e = { tag, style: {}, dataset: {}, hidden: false, disabled: false, textContent: '', innerHTML: '', width: 300, height: 150,
+    classList: { set: new Set(), toggle(c, v) { (v ?? !this.set.has(c)) ? this.set.add(c) : this.set.delete(c); }, add(c) { this.set.add(c); }, remove(c) { this.set.delete(c); } },
+    children, attrs: {}, listeners, addEventListener(t, f) { (listeners[t] ||= []).push(f); }, dispatch(t, ev) { for (const f of listeners[t] || []) f(ev); },
+    insertAdjacentHTML() {}, append(...nodes) { children.push(...nodes); for (const node of nodes) node.parent = e; }, setAttribute(k, v) { e.attrs[k] = v; }, setPointerCapture() {}, remove() { this.parent.children.splice(this.parent.children.indexOf(this), 1); },
+    querySelector(sel) { if (!kids.has(sel)) kids.set(sel, el(sel === 'canvas' ? 'canvas' : 'div')); return kids.get(sel); },
+    querySelectorAll(sel) { return children.filter(c => c.tag === sel); },
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: CSS_W, height: CSS_H }),
+    get clientWidth() { return CSS_W; }, get clientHeight() { return CSS_H; } };
+  if (tag === 'canvas') { const c = fakeCtx(e); e.getContext = () => c; canvases.push(e); }
+  elements.push(e); return e;
+}
+globalThis.document = { createElement: el, head: el(), body: el() };
+globalThis.addEventListener = () => {};
+globalThis.localStorage = { getItem: key => key === 'yr-space' && unlocked ? '1' : null, setItem() {} };
+URL.createObjectURL = () => 'blob:x';
+globalThis.Image = class { constructor() { this.width = meta.size[0]; this.height = meta.size[1]; this.naturalWidth = this.width; this.naturalHeight = this.height; } decode() { return Promise.resolve(); } };
+globalThis.fetch = async url => ({ ok: true, json: async () => url.endsWith('minimap.json') ? meta : world, blob: async () => ({}), arrayBuffer: async () => new ArrayBuffer(0) });
+const { createMinimap } = await import(ROOT + 'game/src/minimap.js');
+const { createSpaceMap } = await import('../game/src/space/spacemap.js');
+const { BODIES } = await import('../game/src/space/solarsystem.js');
+const m = await createMinimap('./assets/');
+const full = elements.find(e => e.id === 'fullmap');
+m.toggle(true);
+assert(!full.children.some(e => e.className === 'fm-tabs'), 'locked: no tabs');
+unlocked = true; m.toggle(false); m.toggle(true);
+const tabs = full.children.find(e => e.className === 'fm-tabs');
+assert.deepEqual(tabs.children.map(e => e.textContent), ['Yamhill', 'Solar system']);
+assert.equal(tabs.children[0].attrs['aria-selected'], 'true');
+m.setSpaceAway(true); m.toggle(false); m.toggle(true);
+assert(full.classList.set.has('space-view'), 'away: open solar system by default');
+let target = null; m.onSpaceTarget(id => { target = id; });
+const panel = full.children.find(e => e.className === 'fm-space');
+const canvas = panel.children[0];
+const ev = (x, y, extra = {}) => ({ clientX: x, clientY: y, button: 0, pointerId: 1, preventDefault() {}, ...extra });
+const at = b => {
+  const label = labels.findLast(l => l.name === b.name);
+  assert(label, b.name + ' label drawn');
+  const r = b.id === 'sun' ? 10 : b.kind === 'gas' ? 7 : ['ceres', 'vesta'].includes(b.id) ? 3 : 5;
+  return [label.x - r - 7, label.y + 10];
+};
+const neptune = BODIES.find(b => b.id === 'neptune');
+const [nx, ny] = at(neptune);
+canvas.dispatch('pointerdown', ev(nx, ny)); canvas.dispatch('pointerup', ev(nx, ny));
+assert.equal(target, 'neptune', 'body click invokes navigation hook');
+assert.equal(m.pin, null, 'space pick never drops a ground pin');
+tabs.children[0].dispatch('click', {});
+assert(!full.classList.set.has('space-view'), 'Yamhill tab returns to ground map');
+tabs.children[1].dispatch('click', {});
+assert(full.classList.set.has('space-view'));
+unlocked = false; m.toggle(false); m.toggle(true);
+assert(!full.children.some(e => e.className === 'fm-tabs'), 'recheck storage on open');
+assert(!full.classList.set.has('space-view'));
+
+labels.length = 0;
+const container = el();
+const map = createSpaceMap({ container }); map.draw({});
+for (const body of BODIES.filter(b => b.parent === 'sun' || b.id === 'sun')) {
+  const [x, y] = at(body);
+  assert(x > 0 && x < CSS_W && y > 0 && y < CSS_H, body.name + ' fits default canvas');
+  assert.equal(map.pick(x, y), body.id, body.name + ' hit test');
+}
+assert.equal(map.pick(-100, -100), null);
+const sc = container.children[0];
+const [jx, jy] = at(BODIES.find(b => b.id === 'jupiter'));
+sc.dispatch('wheel', ev(jx, jy, { deltaY: -600 }));
+assert.equal(map.pick(jx, jy), 'jupiter', 'zoom anchored to cursor');
+sc.dispatch('pointerdown', ev(jx, jy));
+sc.dispatch('pointermove', ev(jx + 60, jy + 30));
+sc.dispatch('pointerup', ev(jx + 60, jy + 30));
+assert.equal(map.pick(jx + 60, jy + 30), 'jupiter', 'drag follows CSS pixels');
+sc.dispatch('pointerdown', ev(jx + 60, jy + 30)); sc.dispatch('pointercancel', ev(jx + 60, jy + 30));
+map.reset();
+const before = labels.length;
+map.draw(); assert.equal(labels.length, before, 'unchanged state reuses drawing');
+const state = { shipPos: { x: 1, y: 2, z: 3 }, targetId: 'mars' };
+map.draw(state); const after = labels.length;
+state.shipPos.x = 4; map.draw(state);
+assert(labels.length > after, 'mutable ship position redraws');
+console.log('PASS: locked secrecy, unlock tabs, away default, target hook, all planets fit/pick, anchored zoom, cached and mutable state');

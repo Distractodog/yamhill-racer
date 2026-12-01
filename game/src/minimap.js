@@ -1,3 +1,4 @@
+import { createSpaceMap } from './space/spacemap.js';
 import { drawMapImage, prepareMapImage, mapImageRevision, mapImageReady, warmMapImage } from './mapimage.js';
 import { createMapDetail, mapDetailLevel } from './mapdetail.js';
 import { createMapDetail as createMapImagery } from './minimapdetail.js';
@@ -91,6 +92,17 @@ export async function createMinimap(base = './assets/') {
     #minimap .mm-route button, #fullmap .mm-route button { position:static; flex:0 0 20px; width:20px; height:20px; border:0; border-radius:4px; background:transparent; color:#fff; font:16px/1 system-ui; cursor:pointer; padding:0; }
     #fullmap { cursor: default; } #fullmap canvas { cursor: grab; touch-action: none; }
     #fullmap canvas.drag { cursor: grabbing; }
+    #fullmap .fm-tabs { position:absolute; left:calc(3vw + 12px); top:calc(3vh + 12px); display:flex; gap:4px; z-index:2; }
+    #fullmap .fm-tabs button { border:1px solid #ffffff30; border-radius:8px; background:#10251fee; color:#fff; padding:8px 12px; font:600 13px system-ui; cursor:pointer; }
+    #fullmap .fm-tabs button[aria-selected="true"] { background:#36705b; border-color:#83ffcf; }
+    #fullmap .fm-space { position:absolute; inset:3vh 3vw; }
+    #fullmap .fm-tabs[hidden], #fullmap .fm-space[hidden], #fullmap.space-view > canvas, #fullmap.space-view .fm-hint,
+    #fullmap.space-view .fm-status, #fullmap.space-view .fm-scale, #fullmap.space-view .mm-route,
+    #fullmap.space-view [data-z="car"], #fullmap.space-view [data-z="directions"], #fullmap.space-view [data-z="unpin"] { display:none; }
+    #fullmap.space-view .fm-zoom { z-index:2; }
+    #fullmap.space-view .space-map { border-radius:8px; }
+    #fullmap .fm-space canvas { width:100%; height:100%; }
+    #fullmap .fm-space { padding-top:50px; box-sizing:border-box; background:#14201e; border-radius:8px; }
     #fullmap .fm-status { position:absolute; left:calc(3vw + 12px); bottom:calc(3vh + 12px); color:#f2f5e9; background:#14291ed9; border-radius:8px; padding:6px 10px; font:12px system-ui,sans-serif; pointer-events:none; }
     #fullmap .fm-scale { position:absolute; right:calc(3vw + 16px); bottom:calc(3vh + 16px); border:solid #fff; border-width:0 2px 2px; height:18px; color:white; font:11px system-ui,sans-serif; text-align:center; text-shadow:0 1px 3px #000; pointer-events:none; }
     #fullmap.spawn-picker .fm-hint { top: 20px; padding: 12px 20px; border-radius: 12px; background: #10251fee; font-size: 18px; font-weight: 700; text-align: center; width: min(700px, 75vw); }
@@ -113,6 +125,39 @@ export async function createMinimap(base = './assets/') {
   let directionMode = false, directionBegin = null, directionChoose = null, directionClear = null, directions = null;
   let open = false, viewM = 600, spawnPicker = null;
   const normalHint = full.querySelector(".fm-hint").textContent;
+  let spaceMap = null, spacePanel = null, spaceTabs = null, spaceView = false, spaceAway = false, spaceState = {};
+  const spaceListeners = [];
+  function selectSpace(value) {
+    spaceView = value && !!spaceMap && !spawnPicker;
+    full.classList.toggle('space-view', spaceView);
+    if (spacePanel) spacePanel.hidden = !spaceView;
+    if (spaceTabs) {
+      spaceTabs.hidden = !!spawnPicker;
+      spaceTabs.querySelectorAll('button').forEach((button, i) => button.setAttribute('aria-selected', String(i === (spaceView ? 1 : 0))));
+    }
+    moving = false; goal = null; quiet.reset();
+    if (spaceView) { zoomIn.disabled = zoomOut.disabled = false; spaceMap.draw(spaceState); }
+  }
+  function refreshSpace() {
+    let unlocked = false;
+    try { unlocked = localStorage.getItem('yr-space') === '1'; } catch {}
+    if (unlocked && !spaceMap) {
+      spacePanel = document.createElement('div'); spacePanel.className = 'fm-space'; spacePanel.hidden = true;
+      full.append(spacePanel);
+      spaceMap = createSpaceMap({ container: spacePanel, onPick: id => { for (const fn of spaceListeners) fn(id); } });
+      spaceTabs = document.createElement('div'); spaceTabs.className = 'fm-tabs'; spaceTabs.setAttribute('role', 'tablist');
+      for (const [i, name] of ['Yamhill', 'Solar system'].entries()) {
+        const button = document.createElement('button'); button.textContent = name; button.type = 'button';
+        button.setAttribute('role', 'tab'); button.addEventListener('click', () => selectSpace(i === 1)); spaceTabs.append(button);
+      }
+      full.append(spaceTabs);
+    }
+    if (!unlocked && spaceMap) {
+      spaceTabs.remove(); spacePanel.remove(); spaceMap = spaceTabs = spacePanel = null;
+    }
+    selectSpace(unlocked && spaceAway);
+  }
+
   // full map view: zoom 1 = whole map fits; (vx, vy) = image pixel at the centre of the canvas
   const MAX_ZOOM = 1024;         // vector detail remains crisp down to individual metres
   let zoom = 1, vx = img.width / 2, vy = img.height / 2, carPx = [vx, vy];
@@ -120,7 +165,7 @@ export async function createMinimap(base = './assets/') {
     if (spawnPicker && v !== true) return;
     open = v ?? !open; full.classList.toggle('open', open); corner.classList.toggle('hidden', open);
     if (!open) { detail.update([0,0,0,0],0); moving = false; }
-    if (open) { zoom = 1; vx = img.width / 2; vy = img.height / 2; settle.reset(); }       // always opens on the whole map
+    if (open) { refreshSpace(); zoom = 1; vx = img.width / 2; vy = img.height / 2; settle.reset(); }       // always opens on the whole map
     goal = null; quiet.reset();
   };
   for (const panel of [corner, full]) panel.querySelector('.mm-route button').addEventListener('click', e => { e.stopPropagation(); directionClear?.(); });
@@ -221,6 +266,12 @@ export async function createMinimap(base = './assets/') {
   fc.addEventListener('lostpointercapture', e => { if (pointers.has(e.pointerId)) endPointer(e); });
   const ZOOM_STEP = 1.6;
   function zoomCmd(z) {
+    if (spaceView) {
+      if (z === 'close') toggle(false);
+      else if (z === 'in' || z === 'out') spaceMap.zoomBy(z === 'in' ? ZOOM_STEP : 1 / ZOOM_STEP);
+      else if (z === 'fit') spaceMap.reset();
+      return;
+    }
     if (['in', 'out', 'fit', 'car'].includes(z)) quiet.touch(performance.now());
     if (z === 'directions' && !spawnPicker) directionBegin?.();
     else if (z === 'in') easeTo(ZOOM_STEP);
@@ -308,6 +359,7 @@ export async function createMinimap(base = './assets/') {
 
   // x, z: car position (m); heading: radians on the map, 0 = north (up), clockwise; speed in m/s
   function update(x, z, heading, speed, dt) {
+    if (open && spaceView) { spaceMap.draw(spaceState); return; }
     const [px, py] = toPx(x, z);
     if (waiters.length && !busyNow()) while (waiters.length) waiters.shift()();   // street detail parsing held meanwhile
     if (!open) {
@@ -411,7 +463,7 @@ export async function createMinimap(base = './assets/') {
     if (e.gameUI) return;
     if (e.code === 'KeyM') toggle();
     if (e.code === 'Escape' && open) toggle(false);
-    if (e.code === 'KeyP' && pin && !spawnPicker) setPin(null);
+    if (e.code === 'KeyP' && pin && !spawnPicker && !spaceView) setPin(null);
     if (!open) return;
     if (e.code === 'Equal' || e.code === 'NumpadAdd') zoomCmd('in');
     if (e.code === 'Minus' || e.code === 'NumpadSubtract') zoomCmd('out');
@@ -438,11 +490,15 @@ export async function createMinimap(base = './assets/') {
     },
     pickSpawn(callback, message = 'Where do you want to start? Click a point on the map · scroll to zoom · drag to move') {
       spawnPicker = callback;
+      if (spaceTabs) selectSpace(false);
       full.classList.toggle('spawn-picker', !!callback);
       full.querySelector('.fm-hint').textContent = callback ? message : normalHint;
       for (const command of ['close', 'unpin', 'car', 'directions']) full.querySelector(`[data-z="${command}"]`).hidden = !!callback;
       if (callback && !open) toggle(true);
     }, setOverlay: o => { overlay = o; }, get open() { return open; },
     setExtraMarkers: f => { extraMarkers = f; },
+    onSpaceTarget: fn => { spaceListeners.push(fn); },
+    setSpaceState: state => { spaceState = state || {}; },
+    setSpaceAway: away => { spaceAway = !!away; },
     get pin() { return pin; }, setPin, onPin: f => pinListeners.push(f) };
 }
