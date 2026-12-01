@@ -53,7 +53,7 @@ for (const [sx, sz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [Math.SQRT1_2, Math.SQ
   const d = Math.hypot(Math.max(0, Math.abs(jet.pos.x) - 994), Math.max(0, Math.abs(jet.pos.z) - 994));
   assert(Math.abs(d - (jet.pos.y - 100)) < 1e-8, '50 m altitude meets boundary about 50 m out');
   assert(Math.abs(-sx * jet.vel.x + jet.vel.y - sz * jet.vel.z) < 1e-8, 'no velocity into slope');
-  assert(Math.abs(sx * jet.vel.x + jet.vel.y + sz * jet.vel.z - 9.8) < 1e-8, 'tangent retained with 0.98 friction');
+  assert(Math.abs(sx * jet.vel.x + jet.vel.y + sz * jet.vel.z - 9.99) < 1e-8, 'tangent retained with 0.999 per-step friction');
 }
 
 // A descending aircraft slides toward the map. Gravity drives descent throughout;

@@ -100,7 +100,7 @@ export class Vehicle {
         const into = (this.vel.x * nx + this.vel.y + this.vel.z * nz) / 2;
         if (into < 0) {
           this.vel.x -= nx * into; this.vel.y -= into; this.vel.z -= nz * into;
-          this.vel.multiplyScalar(0.98);
+          this.vel.multiplyScalar(0.999);   // per 120 Hz step: ~11%/s while pressed on the slope
         }
       }
       // Outside the rectangle is intentional flight; never snap back to a loaded tile.
