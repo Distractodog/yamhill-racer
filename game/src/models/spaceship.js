@@ -6,8 +6,8 @@ export const SHIP_SKIDS = [[-1.2, 5], [1.2, 5], [-2.5, -6], [2.5, -6]];
 
 export function buildSpaceshipModel() {
   const root = new THREE.Group(); root.name = 'jet-ship';
-  const metal = new THREE.MeshStandardMaterial({ color: '#c6d4df', metalness: .9, roughness: .25, flatShading: true });
-  const trim = new THREE.MeshStandardMaterial({ color: '#364853', metalness: .9, roughness: .3, flatShading: true });
+  const metal = new THREE.MeshStandardMaterial({ color: '#c8ccd3', metalness: .5, roughness: .3, flatShading: true });
+  const trim = new THREE.MeshStandardMaterial({ color: '#364853', metalness: .5, roughness: .3, flatShading: true });
   const glass = new THREE.MeshStandardMaterial({ color: '#071e2b', metalness: .65, roughness: .15, flatShading: true });
   const glow = new THREE.MeshStandardMaterial({ color: '#baffff', emissive: '#58eaff', emissiveIntensity: 2 });
   const add = (parent, geometry, material, x = 0, y = 0, z = 0) => {
@@ -56,7 +56,7 @@ export function buildSpaceshipModel() {
   let wrecked = false;
   const wreck = on => {
     if (on === wrecked) return; wrecked = on;
-    metal.color.set(on ? '#24292d' : '#c6d4df'); canopy.visible = !on;
+    metal.color.set(on ? '#24292d' : '#c8ccd3'); canopy.visible = !on;
   };
   function syncMesh(dt) {
     const m = this.mesh, ud = m.userData;

@@ -13,6 +13,8 @@ const world = { spawn: [0, 0], group: new THREE.Group(), heightAt: () => 0, terr
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0x99bbdd); scene.fog = new THREE.Fog(0x99bbdd, 250, 1500);
 const renders = [], renderer = { autoClear: true, getClearAlpha: () => 1, getClearColor: c => c.set(0), setClearColor() {}, clear() { renders.push('clear'); }, clearDepth() { renders.push('depth'); }, render(s) { renders.push(s); } };
 const requests = [];
+const markers = new THREE.Group(), pin = new THREE.Group();
+markers.name = 'race-markers'; pin.name = 'pin-ribbon'; pin.visible = false; scene.add(markers, pin);
 let space;
 const vehicles = createVehicles({ scene, world, tuning: { ...TUNING_DEFAULTS }, roadPlacementAllowed: () => false,
   canSwitch: (k, id) => !space || space.canSwitch(k, id) });
@@ -35,12 +37,20 @@ assert(space.updateCamera(camera, 0)); space.prepare(camera); space.render(camer
 assert.equal(renderer.autoClear, true); assert(scene.background.isColor);
 assert.deepEqual(renders, ['clear', 'depth', space.view.scene, 'depth', scene]);
 assert(camera.position.toArray().every(Number.isFinite));
+const approachGround = scene.getObjectByName('planet-ground-moon');
+assert(approachGround && scene.getObjectByName('space-surface').visible, 'approach shows terrain');
+assert.equal(space.view.scene.getObjectByName('moon').visible, false, 'near sphere suppressed');
+assert.equal(camera.far, 2200, 'foreground clipping restored after rendering');
+assert.equal(markers.visible, false); assert.equal(pin.visible, false);
+space.goTo('moon', 400000); space.updateCamera(camera, 0); space.prepare(camera); space.render(camera);
+assert.equal(space.view.scene.getObjectByName('moon').visible, true, 'distant sphere restored');
+assert.equal(scene.getObjectByName('space-surface').visible, false);
 // Land using the real Ship collision and event path, not an assigned landed flag.
 space.goTo('moon', 30); ship.spaceVel.set(0, -10, 0);
 for (let i = 0; i < 600 && !ship.landedOn; i++) ship.step(1 / 120, { jet: {} });
 assert.equal(ship.landedOn, 'moon'); assert.match(ship.msg, /Landed on Moon/);
 const savedS = ship.spacePos.clone();
-assert(vehicles.choose('car')); assert(space.planet); assert(!scene.children.includes(ship.mesh));
+assert(vehicles.choose('car')); assert(space.planet); assert.equal(space.planet.mesh, approachGround, 'reuse approach terrain for driving'); assert(!scene.children.includes(ship.mesh));
 assert.equal(vehicles.car.world.gravity, 1.62); assert.equal(vehicles.car.t.gravity, 24 * 1.62 / 9.81);
 assert.equal(vehicles.choose('jet', 'fighter'), false);
 assert.equal(vehicles.getType('jet'), 'ship');
@@ -51,14 +61,19 @@ assert(vehicles.choose('bike', 'sport')); assert.equal(vehicles.bike.t.gravity, 
 assert(vehicles.choose('car', 'rally')); assert.equal(vehicles.car.t.gravity, 24 * 1.62 / 9.81);
 const planet = space.planet;
 camera.position.set(0, 10, 20); space.prepare(camera); assert(space.view.camera.matrixWorld.elements.every(Number.isFinite));
+assert.equal(space.view.scene.getObjectByName('moon').visible, false, 'no sphere beneath driving terrain');
 assert(vehicles.choose('jet', 'ship')); assert.equal(space.planet, null); assert(!scene.children.includes(planet.mesh));
 assert.equal(ship.landedOn, 'moon'); assert(ship.spacePos.equals(savedS));
 assert.equal(vehicles.car.t.gravity, TUNING_DEFAULTS.gravity);
+space.updateCamera(camera, 0); space.prepare(camera); space.render(camera);
+assert.equal(scene.getObjectByName('planet-ground-moon'), approachGround, 'landed ship retains terrain');
+assert.equal(space.view.scene.getObjectByName('moon').visible, false);
 ship.step(1 / 120, { jet: { thr: 1 } }); assert.equal(ship.landedOn, null); assert(ship.inSpace);
 // Events must use the saved home and a ground hold, rather than an aircraft air respawn.
 ship.spaceVel.set(0, 0, 10000); ship.onEvent('reentry', { body: 'earth', name: 'Earth' });
 assert.equal(ship.pos.y, 95000); assert.equal(ship.pos.x, 123); assert.equal(ship.pos.z, 456);
 assert(ship.vel.length() * 3.6 <= 20000.001); assert.equal(ship.msg, 'Welcome home'); assert(world.group.visible);
+assert(markers.visible && !pin.visible, 'restore exact overlay visibility on return');
 space.goTo('sun', 2000); ship.onEvent('burned', { name: 'Sun' });
 space.update(2.9); assert(ship.inSpace); space.update(.2);
 assert(!ship.inSpace && ship.grounded && world.group.visible); assert.equal(requests.at(-1), ship);

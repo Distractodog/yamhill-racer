@@ -4,17 +4,17 @@ import { BODIES, bodyPositions, asteroidField, eclipticRotation } from './solars
 const DEG = Math.PI / 180;
 const vertexShader = `
   varying vec3 vPoint;
-  varying float vShade;
+
   void main() {
     vPoint = position;
-    vShade = 0.93 + 0.07 * sin(dot(position, vec3(29.0, 37.0, 41.0)));
+
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }`;
 const surfaceFragment = `
   uniform vec3 baseColor, landColor, sandColor, spotColor, sunDirection;
-  uniform float style, redSpot;
+  uniform float style, redSpot, smoothSurface;
   varying vec3 vPoint;
-  varying float vShade;
+
   float noise(vec3 p) {
     return sin(p.x * 7.0 + sin(p.z * 5.0)) * sin(p.y * 8.0 - p.z * 3.0)
       + 0.35 * sin(dot(p, vec3(19.0, 13.0, 23.0)));
@@ -32,9 +32,10 @@ const surfaceFragment = `
       vec3 land = mix(landColor, sandColor, smoothstep(0.15, 0.8, abs(p.y)));
       col = mix(col, land, smoothstep(0.12, 0.20, continent));
       col = mix(col, vec3(0.82, 0.88, 0.90), smoothstep(0.88, 0.97, abs(p.y)));
-    } else if (style > 0.5) col *= vShade;
+    }
     vec3 n = normalize(cross(dFdx(vPoint), dFdy(vPoint)));
     if (dot(n, p) < 0.0) n = -n;
+    n = smoothSurface >= .999 ? p : normalize(mix(n, p, smoothSurface));
     float light = style < 0.5 ? 1.0 : 0.025 + 0.975 * max(0.0, dot(n, sunDirection));
     gl_FragColor = vec4(col * light, 1.0);
     #include <tonemapping_fragment>
@@ -48,7 +49,7 @@ function surfaceMaterial(body) {
       landColor: { value: new THREE.Color(0x63845b) }, sandColor: { value: new THREE.Color(0xb9a373) },
       spotColor: { value: new THREE.Color(0xaa4e35) }, sunDirection: { value: new THREE.Vector3(1, 0, 0) },
       style: { value: body.kind === 'star' ? 0 : body.kind === 'gas' ? 2 : body.kind === 'earth' ? 3 : 1 },
-      redSpot: { value: body.id === 'jupiter' ? 1 : 0 },
+      redSpot: { value: body.id === 'jupiter' ? 1 : 0 }, smoothSurface: { value: 0 },
     }, toneMapped: false });
 }
 
@@ -153,7 +154,7 @@ export function createSpaceView({ renderer }) {
   rocks.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(rocks);
   let lastDate = NaN, disposed = false;
 
-  function update(camPosS, camQuat, fovDeg, aspect, nowDate) {
+  function update(camPosS, camQuat, fovDeg, aspect, nowDate, hiddenBodyId = null) {
     if (disposed) return;
     const stamp = Number(nowDate);
     if (stamp !== lastDate) {
@@ -172,6 +173,10 @@ export function createSpaceView({ renderer }) {
     let far = 1e7;
     for (let j = 0; j < entries.length; j++) {
       const e = entries[j], p = positions.get(e.body.id);
+      e.root.visible = e.body.id !== hiddenBodyId;
+      if (!e.root.visible) continue;
+      const clearance = camPosS.distanceTo(p) - e.body.radius;
+      e.material.uniforms.smoothSurface.value = Math.max(0, Math.min(1, (500000 - clearance) / 200000));
       delta.subVectors(p, camPosS);
       const d = delta.length(), scale = renderScale(d, e.body.radius);
       e.root.position.copy(delta).multiplyScalar(scale);

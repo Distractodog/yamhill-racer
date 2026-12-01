@@ -560,6 +560,7 @@ function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   readInput();
   space.update(dt);
+  if (space.away && minimap.open) minimap.toggle(false);
   challenges.holdInput(input);
   respawnHold.update(dt);
   combat.update(dt);
@@ -569,7 +570,7 @@ function frame(now) {
   if (challenges.blocked) acc = 0;
   acc += sessionSpawn.blocked || frozen || respawnHold.blocked || challenges.blocked ? 0 : dt;
   while (acc >= STEP && !challenges.blocked && !respawnHold.blocked && !builder.open) { car.savePrev(); if (!combat.stopped) { car.step(STEP, input); if (!space.away) { builder.step(vehicles.current); mpCollisions.step(STEP); challenges.constrain(); rim?.constrain(car); } } acc -= STEP; }
-  challenges.update(picking || builder.open ? 0 : dt);
+  if (!space.away) challenges.update(picking || builder.open ? 0 : dt);
   car.interpolate(acc / STEP);          // draw the car between physics steps so motion is smooth
   car.input = input;
   car.syncMesh(dt);
@@ -604,8 +605,7 @@ function frame(now) {
   if (!space.away) world.updateShadows(car.renderPos);
   sun.position.copy(car.renderPos).addScaledVector(SUN_DIR, 160);   // shadow camera spans 60..260 m from the sun
   sun.target.position.copy(car.renderPos);
-  pinGuide.update(dt);
-  directions.update(dt);
+  if (!space.away) { pinGuide.update(dt); directions.update(dt); }
   rimRing?.update(car.renderPos);
   remotes.update(dt);
   // vehicle shader warm-up / pictures: not while the full map is open (a shader compile is a long frame), except while
@@ -618,7 +618,7 @@ function frame(now) {
   if (raceLoading || draw3D({ open: minimap.open, drawn: drawn3D, multiplayer: mp.inGame, spawn: sessionSpawn.blocked, busy: mapBusy, now, last: last3D })) {
     space.render(camera); drawn3D = true; last3D = now;
   }
-  minimap.update(car.renderPos.x, car.renderPos.z, Math.atan2(fw.set(0, 0, 1).applyQuaternion(car.renderQuat).x, -fw.z), car.vel.length(), dt);
+  if (!space.away) minimap.update(car.renderPos.x, car.renderPos.z, Math.atan2(fw.set(0, 0, 1).applyQuaternion(car.renderQuat).x, -fw.z), car.vel.length(), dt);
   frames++; fpsT += dt;
   if (fpsT > 0.5) { fps = frames / fpsT; frames = 0; fpsT = 0; }
   const v = vehicles.current;

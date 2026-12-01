@@ -2,7 +2,7 @@
 // Uses an existing server only; owns/closes its Chrome instance and writes /tmp/yr-space-*.png.
 import assert from 'node:assert/strict';
 import puppeteer from 'puppeteer-core';
-import { startGame, watchErrors, GAME_URL } from './lib/startgame.mjs';
+import { startGame, GAME_URL } from './lib/startgame.mjs';
 
 const errors = [], shots = [];
 let browser;
@@ -11,8 +11,12 @@ try {
     headless: true, args: ['--no-sandbox', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'] });
   const page = await browser.newPage();
   await page.setViewport({ width: 1280, height: 800 });
-  watchErrors(page, 'space', errors);
-  page.on('console', msg => { if (msg.type() === 'error') errors.push(msg.text()); });
+  const ignored = (text, url = '') => /cloudflareinsights|\/cdn-cgi\/rum(?:[/?\s]|$)/i.test(`${url} ${text}`) ||
+    (/favicon\.ico/i.test(url) && /404/.test(text));
+  page.on('pageerror', error => { if (!ignored(error.stack || error.message)) errors.push(error.message); });
+  page.on('console', msg => {
+    if (msg.type() === 'error' && !ignored(msg.text(), msg.location().url)) errors.push(msg.text());
+  });
   await startGame(page, { url: process.env.YR_URL || GAME_URL, storage: { 'yr-space': '1' } });
   await page.waitForFunction(() => game.warmup.done, { timeout: 120000 });
   const shot = async stage => {
@@ -22,6 +26,21 @@ try {
   assert(await page.evaluate(() => game.vehicles.choose('jet', 'ship')), 'select ship on ground');
   await page.waitForFunction(() => game.vehicles.current === game.space.ship && game.space.ship.grounded);
   await shot('ground');
+  const settle = () => page.evaluate(async () => { for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame); });
+  for (const altitude of [40000, 80000]) {
+    await page.evaluate(height => {
+      const p = game.sessionSpawn.point || game.world.spawn;
+      game.space.restoreWorld(); game.space.ship.placeInAir(p[0], height, p[1], 0, 0);
+      // Nose view toward Earth, so these frames actually exercise the sky fade against the globe.
+      game.space.ship.quat.set(Math.SQRT1_2, 0, 0, Math.SQRT1_2); game.space.ship.afterReset(); game.setCam(2);
+    }, altitude);
+    await settle(); await shot(`home-${altitude / 1000}km`);
+  }
+  await page.evaluate(() => game.setCam(0));
+  for (const [body, altitude] of [['jupiter', 3e8], ['saturn', 4e8], ['earth', 2e7]]) {
+    await page.evaluate((id, height) => game.space.goTo(id, height), body, altitude);
+    await settle(); await shot(body);
+  }
   await page.evaluate(() => {
     window.spaceFrames = { count: 0, start: performance.now(), last: performance.now(), worst: 0 };
     const frame = now => {

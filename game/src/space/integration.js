@@ -17,7 +17,64 @@ export function createSpaceIntegration({ renderer, scene, world, vehicles, home,
   const bodyMotion = new THREE.Vector3(), clearColor = new THREE.Color();
   const tangent = new THREE.Quaternion(), skyQuat = new THREE.Quaternion(), inverse = new THREE.Quaternion();
   let planet = null, planetBody = null, stamp = date.getTime(), dying = 0, fade = 0, target = -1;
-  let nav = null, marker = null;
+  let nav = null, marker = null, nearGround = null, farBeforeSurface = null;
+  const surfaceRoot = new THREE.Group(); surfaceRoot.name = 'space-surface'; surfaceRoot.visible = false; scene.add(surfaceRoot);
+  const surfaceUp = new THREE.Vector3(), surfaceQuat = new THREE.Quaternion();
+  const awayObjects = ['race-markers', 'challenge-markers', 'pin-ribbon', 'pin-beacon'].map(n => scene.getObjectByName(n)).filter(Boolean);
+  const savedVisibility = new Map();
+  let overlaysHidden = false;
+  if (typeof document !== 'undefined') {
+    const style = document.createElement('style');
+    style.textContent = 'body.space-away #minimap, body.space-away #fullmap, body.space-away #pin-hud, body.space-away .mm-route, body.space-away #ch-hud, body.space-away #ch-split { display:none !important; }';
+    document.head.append(style);
+  }
+  function hideOverlays(away) {
+    if (away === overlaysHidden) return;
+    overlaysHidden = away;
+    if (typeof document !== 'undefined') document.body.classList.toggle('space-away', away);
+    for (const object of awayObjects) {
+      if (away) { savedVisibility.set(object, object.visible); object.visible = false; }
+      else object.visible = savedVisibility.get(object);
+    }
+    if (!away) savedVisibility.clear();
+  }
+  function planetFor(body) {
+    let pw = planets.get(body.id);
+    if (!pw) {
+      pw = createPlanetWorld(body); pw.mesh.material.fog = false;
+      planets.set(body.id, pw);
+    }
+    return pw;
+  }
+  function clearSurface() {
+    if (nearGround?.mesh.parent === surfaceRoot) surfaceRoot.remove(nearGround.mesh);
+    nearGround = null; surfaceRoot.visible = false;
+  }
+  function prepareSurface(camera) {
+    if (planet) { clearSurface(); return planetBody.id; }
+    let nearest = null, gap = 300000;
+    if (ship.inSpace) for (const body of bodies) {
+      const d = camS.distanceTo(body.pos) - body.radius;
+      if (body.kind === 'solid' && d < gap) { nearest = body; gap = d; }
+    }
+    if (!nearest) { clearSurface(); return null; }
+    const pw = planetFor(nearest);
+    if (nearGround !== pw) { clearSurface(); nearGround = pw; surfaceRoot.add(pw.mesh); }
+    // The tangent patch follows the ship's sub-point. Its parent transforms only small
+    // local coordinates into the frozen game frame; S never enters a vertex buffer.
+    surfaceUp.subVectors(ship.spacePos, nearest.pos);
+    const height = surfaceUp.length() - nearest.radius; surfaceUp.normalize();
+    surfaceQuat.setFromUnitVectors(up, surfaceUp);
+    pw.follow(0, 0); surfaceRoot.quaternion.copy(surfaceQuat);
+    surfaceRoot.position.copy(ship.renderPos).addScaledVector(surfaceUp, -height - pw.heightAt(0, 0));
+    // Expand the distant visual footprint smoothly; the drivable patch remains true metres.
+    const reach = Math.max(1, Math.max(0, height) / 750);
+    surfaceRoot.scale.set(reach, 1, reach); surfaceRoot.visible = true;
+    farBeforeSurface = camera.far;
+    camera.far = Math.max(camera.far, Math.max(0, height) + 6000 * reach);
+    camera.updateProjectionMatrix();
+    return nearest.id;
+  }
   ship.setBodies(() => bodies);
 
   // Blend the existing sky over space, so even the first stars fade in rather than popping in at 15 km.
@@ -51,7 +108,7 @@ export function createSpaceIntegration({ renderer, scene, world, vehicles, home,
     for (const v of [vehicles.car, vehicles.bike]) applyVehicleType(v, vehicles.getType(v.kind));
   }
   function restoreWorld() {
-    leavePlanet(); dying = 0; ship.inSpace = false; ship.landedOn = null; world.group.visible = true;
+    leavePlanet(); clearSurface(); hideOverlays(false); dying = 0; ship.inSpace = false; ship.landedOn = null; world.group.visible = true;
     if (nav) nav.hidden = marker.hidden = true;
   }
   function respawn() {
@@ -92,8 +149,7 @@ export function createSpaceIntegration({ renderer, scene, world, vehicles, home,
       planetBody = byId.get(ship.landedOn);
       if (!planetBody || planetBody.kind !== 'solid') return false;
       radial.subVectors(ship.spacePos, planetBody.pos).normalize(); tangent.setFromUnitVectors(up, radial);
-      planet = planets.get(planetBody.id);
-      if (!planet) { planet = createPlanetWorld(planetBody); planets.set(planetBody.id, planet); }
+      clearSurface(); planet = planetFor(planetBody);
       // Establish garage tuning baselines before the planet adds its gravity override.
       for (const v of [vehicles.car, vehicles.bike]) applyVehicleType(v, vehicles.getType(v.kind));
       scene.add(planet.mesh);
@@ -110,6 +166,7 @@ export function createSpaceIntegration({ renderer, scene, world, vehicles, home,
     if (ship.inSpace || planet) refresh();
     if (dying > 0) { dying -= dt; if (dying <= 0) respawn(); }
     world.group.visible = !(ship.inSpace || planet);
+    hideOverlays(!!(ship.inSpace || planet));
     if (planet) planet.follow(vehicles.current.pos.x, vehicles.current.pos.z);
   }
   function updateCamera(camera, mode) {
@@ -123,6 +180,8 @@ export function createSpaceIntegration({ renderer, scene, world, vehicles, home,
     return true;
   }
   function prepare(camera) {
+    if (farBeforeSurface !== null) { camera.far = farBeforeSurface; camera.updateProjectionMatrix(); farBeforeSurface = null; }
+    hideOverlays(!!(ship.inSpace || planet));
     if (planet) {
       camS.copy(camera.position).applyQuaternion(tangent).addScaledVector(radial, planetBody.radius).add(planetBody.pos);
       skyQuat.copy(tangent).multiply(camera.quaternion); fade = 1;
@@ -139,8 +198,10 @@ export function createSpaceIntegration({ renderer, scene, world, vehicles, home,
       scene.background.multiplyScalar(1 - fade);
       scene.fog?.color.multiplyScalar(1 - fade);
       for (const object of skyObjects) object.material.opacity *= 1 - fade;
-      view.update(camS, skyQuat, camera.fov, camera.aspect, date);
+      const hiddenBodyId = prepareSurface(camera);
+      view.update(camS, skyQuat, camera.fov, camera.aspect, date, hiddenBodyId);
     }
+    if (!fade) clearSurface();
     updateNavigation();
   }
   function render(camera) {
@@ -150,17 +211,19 @@ export function createSpaceIntegration({ renderer, scene, world, vehicles, home,
     try {
       renderer.autoClear = false; renderer.setClearColor(0, 1); renderer.clear(); view.render(); renderer.clearDepth();
       scene.background = null; renderer.render(scene, camera);
-    } finally { scene.background = background; renderer.autoClear = auto; renderer.setClearColor(clearColor, alpha); }
+    } finally { scene.background = background; renderer.autoClear = auto; renderer.setClearColor(clearColor, alpha);
+      if (farBeforeSurface !== null) { camera.far = farBeforeSurface; camera.updateProjectionMatrix(); farBeforeSurface = null; }
+    }
   }
   function cycleTarget() {
     if (vehicles.current !== ship || !ship.inSpace) return false;
     target = (target + 1) % targets.length;
     if (!nav) {
       nav = document.createElement('div'); nav.id = 'space-navigation';
-      nav.style.cssText = 'position:absolute;top:18%;left:0;width:100%;text-align:center;color:white;font:14px sans-serif;pointer-events:none;';
+      nav.style.cssText = 'position:fixed;top:16px;left:50%;transform:translateX(-50%);text-align:center;color:white;font:14px sans-serif;text-shadow:0 1px 3px #000;pointer-events:none;z-index:10;';
       marker = document.createElement('div'); marker.id = 'space-target'; marker.textContent = '◇';
-      marker.style.cssText = 'position:absolute;color:white;font:24px sans-serif;transform:translate(-50%,-50%);pointer-events:none;';
-      document.getElementById('hud').append(nav, marker);
+      marker.style.cssText = 'position:fixed;color:white;font:24px sans-serif;transform:translate(-50%,-50%);pointer-events:none;';
+      document.body.append(nav, marker);
     }
     return true;
   }
