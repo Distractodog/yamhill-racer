@@ -294,12 +294,17 @@ export function createSpaceIntegration({ renderer, scene, world, vehicles, home,
     const active = unlock.unlocked && target !== null;
     spaceGuide.visible = active && (ship.inSpace || !!planet);
     climbGuide.visible = active && !spaceGuide.visible;
-    if (nav) nav.hidden = marker.hidden = !active;
+    if (nav) nav.hidden = !active;
     if (!active) return;
     const body = byId.get(target);
     if (ship.inSpace || planet) guideStart.copy(ship.spacePos);
     else worldToSpace(vehicles.current.renderPos, guideStart);
     const metres = guideStart.distanceTo(body.pos);
+    const surfaceMetres = Math.max(0, metres - body.radius);
+    const nearSurface = surfaceMetres <= 1000.01;
+    spaceGuide.visible = active && !nearSurface && (ship.inSpace || !!planet);
+    climbGuide.visible = active && !nearSurface && !spaceGuide.visible;
+    if (marker) marker.hidden = !active || nearSurface;
     if (spaceGuide.visible) {
       guideDirection.subVectors(body.pos, guideStart).normalize();
       // Only a short camera-relative segment goes to Float32. Never upload S.
@@ -314,10 +319,10 @@ export function createSpaceIntegration({ renderer, scene, world, vehicles, home,
       positions.setXYZ(0, 0, 3, 0); positions.setXYZ(1, 0, Math.min(1500, camera.far * .85), 0); positions.needsUpdate = true;
     }
     if (!nav) return;
-    const distance = metres >= AU * .1 ? `${(metres / AU).toFixed(2)} AU` : metres >= 1e9 ? `${(metres / 1e9).toFixed(2)} million km` : `${Math.round(metres / 1000).toLocaleString('en-US')} km`;
+    const distance = surfaceMetres >= AU * .1 ? `${(surfaceMetres / AU).toFixed(2)} AU` : surfaceMetres >= 1e9 ? `${(surfaceMetres / 1e9).toFixed(2)} million km` : `${Math.round(surfaceMetres / 1000).toLocaleString('en-US')} km`;
     guideDirection.subVectors(body.pos, ship.spacePos).normalize();
     const closing = ship.inSpace ? ship.velocityRelativeTo(body, relativeVelocity).dot(guideDirection) : 0;
-    const eta = formatETA(metres, closing);
+    const eta = formatETA(surfaceMetres, closing);
     const label = `${body.name} · ${distance} · ETA ${eta}${ship.autopilot.active ? ' · AUTOPILOT' : ''}`;
     if (nav.textContent !== label) nav.textContent = label;
     // On Earth project the real sky direction through the main camera, even
