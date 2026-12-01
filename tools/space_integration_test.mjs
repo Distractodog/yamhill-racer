@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
 import * as THREE from 'three';
 import { createVehicles } from '../game/src/vehicles.js';
 import { TUNING_DEFAULTS } from '../game/src/car.js';
 import { createSpaceIntegration } from '../game/src/space/integration.js';
+import { BODIES, C_LIGHT } from '../game/src/space/solarsystem.js';
 import { createCosmetics } from '../game/src/cosmetics.js';
 
 const values = new Map([['yr-space', '1']]);
@@ -27,6 +30,37 @@ assert.equal(vehicles.getType('jet'), 'fighter', 'refusal precedes changing sele
 vehicles.car.grounded = true;
 assert(vehicles.choose('jet', 'ship')); assert.equal(vehicles.current, ship);
 assert.equal(ship.mesh.name, 'jet-ship');
+assert(ship.cam.jet && ship.cam.chaseDistance < 2 && ship.cam.chaseHeight < 2, 'jet camera uses scale multipliers');
+assert.equal(space.updateCamera(camera, 0), false, 'atmosphere delegates to the jet camera');
+// Exercise main.js's real atmospheric chase with the ship's actual camera scales.
+{
+  const source = fs.readFileSync(new URL('../game/src/main.js', import.meta.url), 'utf8');
+  const cameraCode = source.slice(source.indexOf('let camMode = 0;'), source.indexOf('function updateCamera(dt)'));
+  const pose = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 3);
+  const climber = { cam: ship.cam, renderPos: new THREE.Vector3(0, 1000, 0), renderQuat: pose,
+    vel: new THREE.Vector3(0, 0, 800).applyQuaternion(pose), mode: 'air', hit: 0, landing: 0 };
+  const chaseCamera = new THREE.PerspectiveCamera(68, 1.6, .1, 10000);
+  const ctx = vm.createContext({ THREE, vehicles: { current: climber }, world, camera: chaseCamera });
+  vm.runInContext(cameraCode + '\nthis.tick = updateJetCamera;', ctx);
+  for (let i = 0; i < 120; i++) {
+    climber.renderPos.addScaledVector(climber.vel, 1 / 60); ctx.tick(1 / 60);
+    assert(chaseCamera.position.distanceTo(climber.renderPos) < 50, 'ship stays framed during steep climbs');
+  }
+  assert(chaseCamera.position.y > 2300, 'atmospheric chase follows the climb');
+}
+assert.equal(space.setTarget('not-a-body'), false);
+assert(space.setTarget('moon')); assert.equal(space.targetId, 'moon');
+space.prepare(camera);
+const climbGuide = scene.getObjectByName('space-climb-guide'), guide = space.view.scene.getObjectByName('space-guide');
+assert(climbGuide.visible && !guide.visible, 'ground target has a climb guide');
+assert(climbGuide.geometry.attributes.position.getY(1) > 1000);
+assert(space.setTarget('triton'), 'map can target a moon beyond the T cycle');
+assert(space.setTarget(null)); assert(!climbGuide.visible && !guide.visible);
+const cycle = BODIES.filter(b => b.parent === null || b.parent === 'sun' || b.id === 'moon');
+for (const b of cycle) { assert(space.cycleTarget()); assert.equal(space.targetId, b.id); }
+assert(space.cycleTarget()); assert.equal(space.targetId, null, 'cycling past the last body clears');
+assert(space.setTarget('moon'));
+
 for (const wheel of ship.mesh.userData.wheels) assert(wheel.holder.isObject3D && wheel.spin.isObject3D && wheel.r > 0);
 const cosmetics = createCosmetics(vehicles); cosmetics.prepare('jet', ship.mesh);
 space.goTo('moon', 2000);
@@ -34,9 +68,29 @@ assert(ship.inSpace && !ship.grounded && !world.group.visible);
 assert.equal(vehicles.choose('car'), false); assert.equal(vehicles.switchTo('bike'), false);
 assert.equal(vehicles.setType('jet', 'fighter'), false);
 assert(space.updateCamera(camera, 0)); space.prepare(camera); space.render(camera);
+assert.equal(space.view.camera.layers.mask, 1, 'guide overlay restores camera layers');
 assert.equal(renderer.autoClear, true); assert(scene.background.isColor);
-assert.deepEqual(renders, ['clear', 'depth', space.view.scene, 'depth', scene]);
+assert.deepEqual(renders, ['clear', 'depth', space.view.scene, 'depth', scene, space.view.scene]);
 assert(camera.position.toArray().every(Number.isFinite));
+assert(guide.visible && !climbGuide.visible, 'space target has a camera-relative guide');
+assert([...guide.geometry.attributes.position.array].every(n => Number.isFinite(n) && Math.abs(n) < 100200), 'no raw astronomical positions in GPU buffer');
+const previousCamera = camera.position.clone(), previousUp = camera.up.clone(), previousAim = camera.getWorldDirection(new THREE.Vector3());
+ship.quat.setFromEuler(new THREE.Euler(.4, Math.PI / 2, .5)); ship.afterReset();
+const ideal = new THREE.Vector3(0, 12, -42).applyQuaternion(ship.renderQuat).add(ship.renderPos);
+space.updateCamera(camera, 0, 1 / 60);
+assert(camera.position.distanceTo(previousCamera) > 0 && camera.position.distanceTo(ideal) > 10, 'chase eases instead of snapping on turns');
+assert(camera.up.distanceTo(previousUp) > 0 && camera.up.distanceTo(new THREE.Vector3(0, 1, 0).applyQuaternion(ship.quat)) > .1);
+assert(camera.getWorldDirection(new THREE.Vector3()).distanceTo(previousAim) < .5, 'look target also eases');
+for (let i = 0; i < 120; i++) space.updateCamera(camera, 0, 1 / 60);
+assert(camera.position.distanceTo(ideal) < .02, 'chase settles in the expected direction');
+ship.spaceVel.set(100 * C_LIGHT, 0, 0);
+space.updateCamera(camera, 0, 1 / 60);
+assert(camera.position.distanceTo(ideal) > .1 && camera.position.distanceTo(ship.renderPos) < 100, 'speed pull remains bounded at 100c');
+space.updateCamera(camera, 2, 1 / 60);
+assert(camera.position.distanceTo(new THREE.Vector3(0, 2, 8).applyQuaternion(ship.renderQuat).add(ship.renderPos)) < 1e-9, 'cockpit remains rigid');
+assert(space.setTarget(null)); assert(!guide.visible);
+space.goTo('moon', 2000); space.updateCamera(camera, 0);
+
 const approachGround = scene.getObjectByName('planet-ground-moon');
 assert(approachGround && scene.getObjectByName('space-surface').visible, 'approach shows terrain');
 assert.equal(space.view.scene.getObjectByName('moon').visible, false, 'near sphere suppressed');

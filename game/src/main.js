@@ -50,7 +50,7 @@ addEventListener('keydown', protectChatKeys, true);
 let space;
 // Own T before Settings' capture listener, only during secret space navigation.
 addEventListener('keydown', e => {
-  if (e.code !== 'KeyT' || !space?.ship.inSpace || vehicles.current !== space.ship ||
+  if (e.code !== 'KeyT' || !space?.unlock.unlocked || vehicles.current !== space.ship ||
       settings.open || vehicles.open || garage.open || minimap.open || builder.open ||
       editingInput(e.target) || editingInput(document.activeElement)) return;
   e.preventDefault(); e.stopImmediatePropagation();
@@ -174,6 +174,10 @@ const warmup = createWarmup({ renderer, scene, camera, vehicles, cosmetics, ligh
 const respawnHold = createRespawnHold({ world, vehicles: [vehicles.car, vehicles.bike, ...vehicles.aircraft], current: () => vehicles.current });
 vehicles.setRoadHold(v => respawnHold.request(v));
 space = createSpaceIntegration({ renderer, scene, world, vehicles, home: () => sessionSpawn.point, respawnHold });
+minimap.onSpaceTarget?.(bodyId => space.setTarget(bodyId));
+document.body.classList.toggle('space-map-ready', typeof minimap.setSpaceAway === 'function');
+const spaceMapState = { shipPos: new THREE.Vector3(), targetId: null };
+let spaceMapElapsed = .25;
 mp.setVehicleSource(() => space.away ? null : ({ vehicle: car, kind: vehicles.current.kind,
   colors: cosmetics.get(vehicles.current.kind), glider: gliderColors.get(vehicles.current.kind) || {} }));
 const garage = createGarage({ cosmetics, vehicles, gliderColors, rewards: challenges.rewards,
@@ -560,7 +564,8 @@ function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   readInput();
   space.update(dt);
-  if (space.away && minimap.open) minimap.toggle(false);
+  minimap.setSpaceAway?.(space.away);
+  if (space.away && !minimap.setSpaceAway && minimap.open) minimap.toggle(false);
   challenges.holdInput(input);
   respawnHold.update(dt);
   combat.update(dt);
@@ -592,7 +597,7 @@ function frame(now) {
   audio.update(car, input, dt, atmosphere);
   if (camMode === 2 && !builder.open && !isTank(vehicles.current)) ensureGroundInterior(vehicles.current.mesh, vehicles.current.kind, vehicles.current.type);
   cockpitView(vehicles.current.mesh, camMode === 2 && !builder.open && !isTank(vehicles.current), vehicles.current);
-  if (builder.open) builder.update(dt); else if (!space.updateCamera(camera, camMode)) updateCamera(dt);
+  if (builder.open) builder.update(dt); else if (!space.updateCamera(camera, camMode, dt)) updateCamera(dt);
   weapons.shakeCamera(dt);
   combat.draw();
   space.prepare(camera);
@@ -617,6 +622,13 @@ function frame(now) {
   // drawn if there is none yet: the spawn map opens before the first frame); in multiplayer ~4 times a second (mapview.js)
   if (raceLoading || draw3D({ open: minimap.open, drawn: drawn3D, multiplayer: mp.inGame, spawn: sessionSpawn.blocked, busy: mapBusy, now, last: last3D })) {
     space.render(camera); drawn3D = true; last3D = now;
+  }
+  spaceMapElapsed += dt;
+  if (spaceMapElapsed >= .25) {
+    spaceMapElapsed = 0;
+    if (space.ship.inSpace) spaceMapState.shipPos.copy(space.ship.spacePos); else spaceMapState.shipPos.set(0, 0, 0);
+    spaceMapState.targetId = space.targetId;
+    minimap.setSpaceState?.(spaceMapState);
   }
   if (!space.away) minimap.update(car.renderPos.x, car.renderPos.z, Math.atan2(fw.set(0, 0, 1).applyQuaternion(car.renderQuat).x, -fw.z), car.vel.length(), dt);
   frames++; fpsT += dt;

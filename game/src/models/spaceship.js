@@ -7,7 +7,7 @@ export const SHIP_AIRFRAME = {
   body: [[0, 0, 13], [0, -.7, -11], [-9, 0, -8.5], [9, 0, -8.5], [0, -.9, 0]],
   half: { x: 9, front: 13, back: -12 }, rotMax: .22, scrapeZ: -6,
   treeR: 1.8, treeZ: [-9, -6, -3, 0, 3, 6, 9, 12], wing: 9, buildingR: 3,
-  authV: 90, maxStepDistance: 2, chaseDistance: 38, chaseHeight: 12, eye: [1.5, 5],
+  authV: 90, maxStepDistance: 2, chaseDistance: 1.7, chaseHeight: 1.8, eye: [1.5, 5],
 };
 
 export function buildSpaceshipModel() {

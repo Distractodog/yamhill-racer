@@ -1,6 +1,6 @@
 // Owns the boundary between Yamhill coordinates, camera-relative space and a planet's tangent patch.
 import * as THREE from 'three';
-import { BODIES, AU, bodyPositions, worldToSpace, altitude } from './solarsystem.js';
+import { BODIES, AU, C_LIGHT, bodyPositions, worldToSpace, altitude } from './solarsystem.js';
 import { createSpaceView } from './spacerender.js';
 import { createPlanetWorld, usePlanetWorld } from './planetworld.js';
 import { createSpaceUnlock } from '../spaceunlock.js';
@@ -16,16 +16,29 @@ export function createSpaceIntegration({ renderer, scene, world, vehicles, home,
   const radial = new THREE.Vector3(), camS = new THREE.Vector3(), offset = new THREE.Vector3(), projected = new THREE.Vector3();
   const bodyMotion = new THREE.Vector3(), clearColor = new THREE.Color();
   const tangent = new THREE.Quaternion(), skyQuat = new THREE.Quaternion(), inverse = new THREE.Quaternion();
-  let planet = null, planetBody = null, stamp = date.getTime(), dying = 0, fade = 0, target = -1;
+  let planet = null, planetBody = null, stamp = date.getTime(), dying = 0, fade = 0, target = null;
   let nav = null, marker = null, nearGround = null, farBeforeSurface = null;
   const surfaceRoot = new THREE.Group(); surfaceRoot.name = 'space-surface'; surfaceRoot.visible = false; scene.add(surfaceRoot);
   const surfaceUp = new THREE.Vector3(), surfaceQuat = new THREE.Quaternion();
   const awayObjects = ['race-markers', 'challenge-markers', 'pin-ribbon', 'pin-beacon'].map(n => scene.getObjectByName(n)).filter(Boolean);
   const savedVisibility = new Map();
-  let overlaysHidden = false;
+  let overlaysHidden = false, chaseMode = -1;
+  const chaseOffset = new THREE.Vector3(), chaseLook = new THREE.Vector3(), chaseUp = new THREE.Vector3();
+  const idealLook = new THREE.Vector3(), idealUp = new THREE.Vector3(), guideStart = new THREE.Vector3(), guideDirection = new THREE.Vector3();
+  const guideMaterial = new THREE.LineBasicMaterial({ color: '#83edff', toneMapped: false, fog: false, depthWrite: false, depthTest: false });
+  function makeGuide(parent, name) {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3).setUsage(THREE.DynamicDrawUsage));
+    const line = new THREE.Line(geometry, guideMaterial);
+    line.name = name; line.frustumCulled = false; line.visible = false; parent.add(line); return line;
+  }
+  const spaceGuide = makeGuide(view.scene, 'space-guide'), climbGuide = makeGuide(scene, 'space-climb-guide');
+  // Draw the guide as a navigation overlay after foreground terrain, which lives
+  // in a separate depth buffer and would otherwise cover the approach direction.
+  spaceGuide.layers.set(1);
   if (typeof document !== 'undefined') {
     const style = document.createElement('style');
-    style.textContent = 'body.space-away #minimap, body.space-away #fullmap, body.space-away #pin-hud, body.space-away .mm-route, body.space-away #ch-hud, body.space-away #ch-split { display:none !important; }';
+    style.textContent = 'body.space-away:not(.space-map-ready) #minimap, body.space-away:not(.space-map-ready) #fullmap, body.space-away #pin-hud, body.space-away .mm-route, body.space-away #ch-hud, body.space-away #ch-split { display:none !important; }';
     document.head.append(style);
   }
   function hideOverlays(away) {
@@ -163,20 +176,32 @@ export function createSpaceIntegration({ renderer, scene, world, vehicles, home,
 
   function update(dt) {
     unlock.update(vehicles.current, dt);
-    if (ship.inSpace || planet) refresh();
+    if (ship.inSpace || planet || target) refresh();
     if (dying > 0) { dying -= dt; if (dying <= 0) respawn(); }
     world.group.visible = !(ship.inSpace || planet);
     hideOverlays(!!(ship.inSpace || planet));
     if (planet) planet.follow(vehicles.current.pos.x, vehicles.current.pos.z);
   }
-  function updateCamera(camera, mode) {
-    if (vehicles.current !== ship || !ship.inSpace) return false;
-    // The ship's game-world position is frozen in space; only its camera offset reaches S.
-    offset.set(0, mode === 2 ? 2 : 12, mode === 2 ? 8 : -42).applyQuaternion(ship.renderQuat);
-    camera.position.copy(ship.renderPos).add(offset);
-    camera.up.copy(up).applyQuaternion(ship.renderQuat);
-    offset.copy(forward).applyQuaternion(ship.renderQuat).multiplyScalar(35).add(ship.renderPos);
-    camera.lookAt(offset); camera.updateMatrixWorld();
+  function updateCamera(camera, mode, dt = 1 / 60) {
+    if (vehicles.current !== ship || !ship.inSpace) { chaseMode = -1; return false; }
+    // Ease small offsets, not astronomical translations: even at 100c the ship
+    // stays in frame while turns, rolls and changes in speed have a little lag.
+    const speedPull = Math.min(24, Math.log1p(ship.spaceVel.length() / C_LIGHT) * 5);
+    offset.set(0, mode === 2 ? 2 : mode === 1 ? 20 : 12, mode === 2 ? 8 : -(mode === 1 ? 80 : 42) - speedPull).applyQuaternion(ship.renderQuat);
+    idealLook.copy(forward).applyQuaternion(ship.renderQuat).multiplyScalar(35);
+    idealUp.copy(up).applyQuaternion(ship.renderQuat);
+    if (mode === 2 || chaseMode !== mode) {
+      chaseOffset.copy(offset); chaseLook.copy(idealLook); chaseUp.copy(idealUp);
+    } else {
+      const ease = 1 - Math.exp(-Math.max(0, dt) / .22);
+      chaseOffset.lerp(offset, ease); chaseLook.lerp(idealLook, ease); chaseUp.lerp(idealUp, ease);
+      if (chaseUp.lengthSq() < 1e-8) chaseUp.copy(idealUp);
+      chaseUp.normalize();
+    }
+    chaseMode = mode;
+    camera.position.copy(ship.renderPos).add(chaseOffset);
+    camera.up.copy(chaseUp);
+    offset.copy(ship.renderPos).add(chaseLook); camera.lookAt(offset); camera.updateMatrixWorld();
     return true;
   }
   function prepare(camera) {
@@ -202,7 +227,7 @@ export function createSpaceIntegration({ renderer, scene, world, vehicles, home,
       view.update(camS, skyQuat, camera.fov, camera.aspect, date, hiddenBodyId);
     }
     if (!fade) clearSurface();
-    updateNavigation();
+    updateNavigation(camera);
   }
   function render(camera) {
     if (!fade) { renderer.render(scene, camera); return; }
@@ -211,36 +236,70 @@ export function createSpaceIntegration({ renderer, scene, world, vehicles, home,
     try {
       renderer.autoClear = false; renderer.setClearColor(0, 1); renderer.clear(); view.render(); renderer.clearDepth();
       scene.background = null; renderer.render(scene, camera);
+      if (spaceGuide.visible) {
+        const mask = view.camera.layers.mask;
+        try { view.camera.layers.set(1); renderer.render(view.scene, view.camera); }
+        finally { view.camera.layers.mask = mask; }
+      }
     } finally { scene.background = background; renderer.autoClear = auto; renderer.setClearColor(clearColor, alpha);
       if (farBeforeSurface !== null) { camera.far = farBeforeSurface; camera.updateProjectionMatrix(); farBeforeSurface = null; }
     }
   }
-  function cycleTarget() {
-    if (vehicles.current !== ship || !ship.inSpace) return false;
-    target = (target + 1) % targets.length;
-    if (!nav) {
+  function setTarget(id) {
+    if (!unlock.unlocked || (id !== null && !byId.has(id))) return false;
+    target = id;
+    if (id !== null && !nav && typeof document !== 'undefined') {
       nav = document.createElement('div'); nav.id = 'space-navigation';
       nav.style.cssText = 'position:fixed;top:16px;left:50%;transform:translateX(-50%);text-align:center;color:white;font:14px sans-serif;text-shadow:0 1px 3px #000;pointer-events:none;z-index:10;';
       marker = document.createElement('div'); marker.id = 'space-target'; marker.textContent = '◇';
       marker.style.cssText = 'position:fixed;color:white;font:24px sans-serif;transform:translate(-50%,-50%);pointer-events:none;';
       document.body.append(nav, marker);
     }
+    if (id === null) {
+      spaceGuide.visible = climbGuide.visible = false;
+      if (nav) nav.hidden = marker.hidden = true;
+    }
     return true;
   }
-  function updateNavigation() {
-    if (!nav) return;
-    const active = vehicles.current === ship && ship.inSpace;
-    nav.hidden = marker.hidden = !active;
+  function cycleTarget() {
+    if (vehicles.current !== ship || !unlock.unlocked) return false;
+    const next = targets.findIndex(b => b.id === target) + 1;
+    return setTarget(next < targets.length ? targets[next].id : null);
+  }
+  function updateNavigation(camera) {
+    const active = unlock.unlocked && target !== null;
+    spaceGuide.visible = active && (ship.inSpace || !!planet);
+    climbGuide.visible = active && !spaceGuide.visible;
+    if (nav) nav.hidden = marker.hidden = !active;
     if (!active) return;
-    const body = targets[target], metres = ship.spacePos.distanceTo(body.pos);
+    const body = byId.get(target);
+    if (ship.inSpace || planet) guideStart.copy(ship.spacePos);
+    else worldToSpace(vehicles.current.renderPos, guideStart);
+    const metres = guideStart.distanceTo(body.pos);
+    if (spaceGuide.visible) {
+      guideDirection.subVectors(body.pos, guideStart).normalize();
+      // Only a short camera-relative segment goes to Float32. Never upload S.
+      guideStart.sub(camS).addScaledVector(offset.copy(forward).applyQuaternion(ship.renderQuat), 16);
+      const positions = spaceGuide.geometry.attributes.position;
+      positions.setXYZ(0, guideStart.x, guideStart.y, guideStart.z);
+      guideStart.addScaledVector(guideDirection, Math.min(metres, 1e5));
+      positions.setXYZ(1, guideStart.x, guideStart.y, guideStart.z); positions.needsUpdate = true;
+    } else {
+      climbGuide.position.copy(vehicles.current.renderPos);
+      const positions = climbGuide.geometry.attributes.position;
+      positions.setXYZ(0, 0, 3, 0); positions.setXYZ(1, 0, Math.min(1500, camera.far * .85), 0); positions.needsUpdate = true;
+    }
+    if (!nav) return;
     const distance = metres >= AU * .1 ? `${(metres / AU).toFixed(2)} AU` : metres >= 1e9 ? `${(metres / 1e9).toFixed(2)} million km` : `${Math.round(metres / 1000).toLocaleString('en-US')} km`;
     const label = `${body.name} · ${distance}`;
     if (nav.textContent !== label) nav.textContent = label;
-    // Project a normalized camera-relative direction, never astronomical values through float matrices.
-    projected.subVectors(body.pos, camS).normalize().applyQuaternion(inverse.copy(view.camera.quaternion).invert());
+    // On Earth project the real sky direction through the main camera, even
+    // below the altitude at which the separate space pass starts rendering.
+    const projectionCamera = fade ? view.camera : camera;
+    projected.subVectors(body.pos, camS).normalize().applyQuaternion(inverse.copy(projectionCamera.quaternion).invert());
     marker.hidden = projected.z >= 0;
     if (marker.hidden) return;
-    projected.applyMatrix4(view.camera.projectionMatrix);
+    projected.applyMatrix4(projectionCamera.projectionMatrix);
     marker.hidden = Math.abs(projected.x) > 1 || Math.abs(projected.y) > 1;
     marker.style.left = `${(projected.x + 1) * 50}%`; marker.style.top = `${(1 - projected.y) * 50}%`;
   }
@@ -248,13 +307,14 @@ export function createSpaceIntegration({ renderer, scene, world, vehicles, home,
     const body = byId.get(bodyId);
     if (!body || !Number.isFinite(altitudeM) || altitudeM < 0) throw new Error('Invalid space destination');
     if (vehicles.current !== ship) throw new Error('Select the ship on the ground first');
-    leavePlanet(); respawnHold.cancel(); refresh(); dying = 0;
+    leavePlanet(); respawnHold.cancel(); refresh(); dying = 0; chaseMode = -1;
     ship.reset(ship.pos.x, ship.pos.z, 0);
     ship.inSpace = true; ship.mode = 'space'; ship.grounded = false; ship.contacts = 0;
     ship.spacePos.copy(body.pos).addScaledVector(up, body.radius + altitudeM);
     ship.spaceVel.set(0, 0, 0); ship.quat.setFromUnitVectors(forward, offset.copy(up).negate()); ship.afterReset();
     world.group.visible = false;
   }
-  return { ship, view, unlock, goTo, canSwitch, update, updateCamera, prepare, render, cycleTarget, restoreWorld,
+  return { ship, view, unlock, goTo, canSwitch, update, updateCamera, prepare, render, cycleTarget, setTarget, restoreWorld,
+    get targetId() { return target; },
     get away() { return !!(ship.inSpace || planet); }, get planet() { return planet; } };
 }
