@@ -121,6 +121,7 @@ export function createSpaceIntegration({ renderer, scene, world, vehicles, home,
     for (const v of [vehicles.car, vehicles.bike]) applyVehicleType(v, vehicles.getType(v.kind));
   }
   function restoreWorld() {
+    ship.autopilot.cancel();
     leavePlanet(); clearSurface(); hideOverlays(false); dying = 0; ship.inSpace = false; ship.landedOn = null; world.group.visible = true;
     if (nav) nav.hidden = marker.hidden = true;
   }
@@ -249,7 +250,7 @@ export function createSpaceIntegration({ renderer, scene, world, vehicles, home,
   }
   function setTarget(id) {
     if (!unlock.unlocked || (id !== null && !byId.has(id))) return false;
-    target = id;
+    target = id; ship.autopilot.setTarget(id);
     if (id !== null && !nav && typeof document !== 'undefined') {
       nav = document.createElement('div'); nav.id = 'space-navigation';
       nav.style.cssText = 'position:fixed;top:16px;left:50%;transform:translateX(-50%);text-align:center;color:white;font:14px sans-serif;text-shadow:0 1px 3px #000;pointer-events:none;z-index:10;';
@@ -293,17 +294,31 @@ export function createSpaceIntegration({ renderer, scene, world, vehicles, home,
     }
     if (!nav) return;
     const distance = metres >= AU * .1 ? `${(metres / AU).toFixed(2)} AU` : metres >= 1e9 ? `${(metres / 1e9).toFixed(2)} million km` : `${Math.round(metres / 1000).toLocaleString('en-US')} km`;
-    const label = `${body.name} · ${distance}`;
+    guideDirection.subVectors(body.pos, ship.spacePos).normalize();
+    const closing = ship.inSpace ? ship.spaceVel.dot(guideDirection) : 0;
+    const seconds = closing > 0 ? Math.ceil(metres / closing) : -1;
+    const eta = seconds >= 0 ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}` : '—';
+    const label = `${body.name} · ${distance} · ETA ${eta}${ship.autopilot.active ? ' · AUTOPILOT' : ''}`;
     if (nav.textContent !== label) nav.textContent = label;
     // On Earth project the real sky direction through the main camera, even
     // below the altitude at which the separate space pass starts rendering.
     const projectionCamera = fade ? view.camera : camera;
     projected.subVectors(body.pos, camS).normalize().applyQuaternion(inverse.copy(projectionCamera.quaternion).invert());
-    marker.hidden = projected.z >= 0;
-    if (marker.hidden) return;
-    projected.applyMatrix4(projectionCamera.projectionMatrix);
-    marker.hidden = Math.abs(projected.x) > 1 || Math.abs(projected.y) > 1;
-    marker.style.left = `${(projected.x + 1) * 50}%`; marker.style.top = `${(1 - projected.y) * 50}%`;
+    const behind = projected.z >= 0;
+    // Project direction without flipping arrows for targets behind the camera.
+    const depth = Math.max(1e-6, Math.abs(projected.z));
+    let x = projected.x * projectionCamera.projectionMatrix.elements[0] / depth;
+    let y = -projected.y * projectionCamera.projectionMatrix.elements[5] / depth;
+    const edge = behind || Math.abs(x) > .9 || Math.abs(y) > .86;
+    if (edge) {
+      if (Math.abs(x) + Math.abs(y) < 1e-6) y = .86;
+      const scale = Math.min(.9 / Math.max(1e-9, Math.abs(x)), .86 / Math.max(1e-9, Math.abs(y)));
+      x *= scale; y *= scale;
+    }
+    marker.textContent = edge ? '➤' : '◇';
+    const angle = Math.atan2(y / projectionCamera.aspect, x);
+    marker.style.transform = `translate(-50%,-50%) rotate(${edge ? angle : 0}rad)`;
+    marker.style.left = `${(x + 1) * 50}%`; marker.style.top = `${(y + 1) * 50}%`;
   }
   function goTo(bodyId, altitudeM = 2000) {
     const body = byId.get(bodyId);
@@ -317,6 +332,7 @@ export function createSpaceIntegration({ renderer, scene, world, vehicles, home,
     world.group.visible = false;
   }
   return { ship, view, unlock, goTo, canSwitch, update, updateCamera, prepare, render, cycleTarget, setTarget, restoreWorld,
+    toggleAutopilot: () => vehicles.current === ship && ship.autopilot.toggle(ship),
     get targetId() { return target; },
     get away() { return !!(ship.inSpace || planet); }, get planet() { return planet; } };
 }

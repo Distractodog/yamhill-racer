@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { Autopilot } from './space/autopilot.js';
 import { Jet, JET } from './jet.js';
 import { aircraftSpeed } from './units.js';
 import { buildSpaceshipModel, SHIP_AIRFRAME, SHIP_GEAR_H } from './models/spaceship.js';
@@ -36,12 +37,13 @@ export class Ship extends Jet {
   constructor(world) {
     super(world, { ...SHIP_TUNING });
     this.type = 'ship'; this.name = 'Spaceship';
-    this.help = 'W/S throttle · arrows pitch/roll · A/D rudder · Space air brake';
+    this.help = 'W/S throttle · arrows pitch/roll · A/D rudder · Space air brake · N space autopilot';
     // Jet owns the physics; the ship supplies only its airframe, tuning and model.
     const materials = new Set();
     this.mesh.traverse(m => { if (m.isMesh) { m.geometry.dispose(); materials.add(m.material); } });
     for (const material of materials) material.dispose();
     this.mesh = buildSpaceshipModel();
+    this.autopilot = new Autopilot();
     this.spacePos = new THREE.Vector3(); this.spaceVel = new THREE.Vector3();
     this._oldSpace = new THREE.Vector3();
     this._surfaceNormal = new THREE.Vector3(); this._bodyOffset = new THREE.Vector3();
@@ -55,6 +57,7 @@ export class Ship extends Jet {
   emit(type, body = null, reason = '') { this.onEvent?.(type, { body: body?.id ?? null, name: body?.name ?? null, reason }); }
   reset(x, z, yaw = 0, y) {
     this._rollingDeparture = false;
+    this.autopilot.cancel();
     this.inSpace = false; this.landedOn = null; this._sinkBody = null; this.sinkT = 0;
     super.reset(x, z, yaw, y);
     this.spaceVel.set(0, 0, 0); worldToSpace(this.pos, this.spacePos);
@@ -178,9 +181,11 @@ export class Ship extends Jet {
       this.quat.setFromUnitVectors(axis.set(0, 0, 1), this._surfaceNormal);
       this.spaceVel.copy(this._surfaceNormal).multiplyScalar(300); this.emit('takeoff', body);
     }
-    this.steerPose(dt, J);
+    const auto = this.autopilot.step(this, bodies, dt, J);
+    if (this.autopilot.holding) return;
+    if (auto === null) this.steerPose(dt, J);
     fw.set(0, 0, 1).applyQuaternion(this.quat);
-    let speed = this.spaceVel.length(), thr = J.hold ? 0 : (J.thr || 0);
+    let speed = this.spaceVel.length(), thr = auto ?? (J.hold ? 0 : (J.thr || 0));
     if (thr > 0) speed = Math.max(300, speed) * Math.exp(.7 * thr * dt);
     else if (thr < 0) {
       // Integrate the threshold crossing exactly, including a large dt.
@@ -190,7 +195,7 @@ export class Ship extends Jet {
     speed = Math.min(MAX_SPACE, speed);
     // Steering carries velocity with the nose. Hands off preserves gravitational
     // drift; replacing velocity with the nose every tick would erase that pull.
-    if (J.pitch || J.roll || J.yaw || !this.spaceVel.lengthSq()) this.spaceVel.copy(fw).multiplyScalar(speed);
+    if (auto !== null || J.pitch || J.roll || J.yaw || !this.spaceVel.lengthSq()) this.spaceVel.copy(fw).multiplyScalar(speed);
     else this.spaceVel.setLength(speed);
     let dominant = null, gravity = 0;
     for (const body of bodies) {
@@ -232,6 +237,7 @@ export class Ship extends Jet {
     }
   }
   stop(type, body) {
+    this.autopilot.cancel();
     this.mode = type; this.burning = true; this.throttle = 0; this.grounded = false; this.landedOn = null;
     this.spaceVel.set(0, 0, 0); this.vel.set(0, 0, 0); this.ang.set(0, 0, 0);
     this.mesh.userData.wreck(true); this.say(type.toUpperCase()); this.emit(type, body);
