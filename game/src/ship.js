@@ -45,6 +45,7 @@ export class Ship extends Jet {
     this.spacePos = new THREE.Vector3(); this.spaceVel = new THREE.Vector3();
     this._oldSpace = new THREE.Vector3();
     this._surfaceNormal = new THREE.Vector3(); this._bodyOffset = new THREE.Vector3();
+    this._rollingDeparture = false;
     this._bodies = noBodies; this.onEvent = null;
     this.inSpace = false; this.landedOn = null; this.sinkT = 0; this._sinkBody = null;
     this._climbInput = { thr: 0, pitch: 0, roll: 0, yaw: 0 };
@@ -53,6 +54,7 @@ export class Ship extends Jet {
   setBodies(fn) { this._bodies = fn || noBodies; }
   emit(type, body = null, reason = '') { this.onEvent?.(type, { body: body?.id ?? null, name: body?.name ?? null, reason }); }
   reset(x, z, yaw = 0, y) {
+    this._rollingDeparture = false;
     this.inSpace = false; this.landedOn = null; this._sinkBody = null; this.sinkT = 0;
     super.reset(x, z, yaw, y);
     this.spaceVel.set(0, 0, 0); worldToSpace(this.pos, this.spacePos);
@@ -60,6 +62,7 @@ export class Ship extends Jet {
     this.updateWheels();
   }
   placeInAir(x, y, z, yaw = 0, kmh = 450) {
+    this._rollingDeparture = false;
     super.placeInAir(x, y, z, yaw, kmh);
     this.grounded = false; this.contacts = 0; this.updateWheels();
   }
@@ -92,6 +95,9 @@ export class Ship extends Jet {
     }
   }
   stepAir(dt, J, input) {
+    // A true flight clears the runway-contact allowance. The low-lift ship can
+    // briefly leave a downhill road and touch it again before gaining clearance.
+    if (this._rollingDeparture && this.wheelsAGL() > this.air.gearH) this._rollingDeparture = false;
     // Keep a held pull in a steep climb instead of repeating loops. Below this
     // climb angle the jet's stick-to-g response, stall and forces are unchanged.
     const path = Math.atan2(this.vel.y, Math.hypot(this.vel.x, this.vel.z));
@@ -102,9 +108,41 @@ export class Ship extends Jet {
     }
     super.stepAir(dt, J, input);
   }
-  toAir() { super.toAir(); this.emit('takeoff'); }
-  land(sink) { super.land(sink); this.emit('landed'); }
+  toAir() {
+    this._rollingDeparture = this.mode === 'ground' && this.rot === 0;
+    super.toAir(); this.emit('takeoff');
+  }
+  land(sink) { this._rollingDeparture = false; super.land(sink); this.emit('landed'); }
+  rollingContact() {
+    if (!this._rollingDeparture || this.mode !== 'air' || this.gear <= .8 || this.vel.length() * 3.6 >= this.t.landKmh) return false;
+    const W = this.world, A = this.air;
+    // Never excuse a nose, belly or wing strike, or a water landing.
+    for (const [x, y, z] of A.body) {
+      point.set(x, y, z).applyQuaternion(this.quat).add(this.pos);
+      if (W.heightAt(point.x, point.z, point.y) - .1 > point.y) return false;
+    }
+    let contact = false;
+    for (const wh of this.wheels) {
+      point.set(wh.x, -wh.h, wh.z).applyQuaternion(this.quat).add(this.pos);
+      const h = W.heightAt(point.x, point.z, point.y);
+      if (point.y >= h) continue;
+      if (W.waterLevelAt(point.x, point.z) > h) return false;
+      W.normalAt(point.x, point.z, this._surfaceNormal);
+      // Landing limits measured into the road, rather than vertically: rolling
+      // down a slope is not a hard landing just because its vertical speed is high.
+      axis.set(0, 1, 0).applyQuaternion(this.quat);
+      fw.set(0, 0, 1).applyQuaternion(this.quat);
+      delta.set(1, 0, 0).applyQuaternion(this.quat);
+      if (axis.dot(this._surfaceNormal) <= this.t.landUp || fw.dot(this._surfaceNormal) <= -.12 ||
+          -this.vel.dot(this._surfaceNormal) >= this.t.landSink || Math.abs(this.vel.dot(delta)) >= 12) return false;
+      contact = true;
+    }
+    return contact;
+  }
   crash(reason) {
+    if ((reason === 'hard' || reason === 'impact') && this.rollingContact()) {
+      this.land(Math.max(0, -this.vel.dot(this._surfaceNormal))); return;
+    }
     const wasCrashed = this.mode === 'crashed';
     super.crash(reason);
     if (!wasCrashed && this.mode === 'crashed') this.emit('crashed', null, reason);

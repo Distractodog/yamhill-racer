@@ -1,9 +1,10 @@
 // Local +z is the nose. All geometry is local, in metres; no textures or lights.
 import * as THREE from 'three';
 
-export const SHIP_GEAR_H = 2.1;
+// Keep the long tail clear when the wheels leave a downhill road crest.
+export const SHIP_GEAR_H = 2.4;
 export const SHIP_AIRFRAME = {
-  gear: [[0, 6], [2.5, -3], [-2.5, -3]], gearH: SHIP_GEAR_H, wb: 9, poseK: 1 / 3,
+  gear: [[0, 6], [2.5, -2], [-2.5, -2]], gearH: SHIP_GEAR_H, wb: 8, poseK: 2 / 8,
   body: [[0, 0, 13], [0, -.7, -11], [-9, 0, -8.5], [9, 0, -8.5], [0, -.9, 0]],
   half: { x: 9, front: 13, back: -12 }, rotMax: .22, scrapeZ: -6,
   treeR: 1.8, treeZ: [-9, -6, -3, 0, 3, 6, 9, 12], wing: 9, buildingR: 3,
@@ -54,7 +55,7 @@ export function buildSpaceshipModel() {
   const wheels = [];
   const rubber = new THREE.MeshStandardMaterial({ color: '#15191d', roughness: .9, flatShading: true });
   for (const [x, z] of SHIP_AIRFRAME.gear) {
-    add(gear, new THREE.BoxGeometry(.18, 1.3, .22), trim, x, -1.1, z);
+    add(gear, new THREE.BoxGeometry(.18, SHIP_GEAR_H - .85, .22), trim, x, -(SHIP_GEAR_H + .05) / 2, z);
     const holder = new THREE.Group(); holder.position.set(x, -SHIP_GEAR_H + .4, z); gear.add(holder);
     const spin = new THREE.Group(); holder.add(spin);
     add(spin, new THREE.CylinderGeometry(.4, .4, .36, 10).rotateZ(Math.PI / 2), rubber);
