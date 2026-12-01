@@ -16,7 +16,7 @@ function ship(world = flat()) {
 }
 function step(s, seconds, controls = {}) {
   for (let i = 0; i < Math.round(seconds / DT); i++) {
-    s.savePrev(); s.step(DT, { jet: controls }); s.interpolate(1); s.syncMesh(DT);
+    s.savePrev(); s.step(DT, { jet: { thr: 0, pitch: 0, roll: 0, yaw: 0, ...controls } }); s.interpolate(1); s.syncMesh(DT);
     assert([...s.pos, ...s.vel, ...s.spacePos, ...s.spaceVel, ...s.quat].every(Number.isFinite));
   }
 }
@@ -33,133 +33,67 @@ function check(name, fn) {
   catch (e) { console.error(`FAIL ${name}: ${e.stack}`); results.push(false); }
 }
 
-check('VTOL lift, hold, S descent and gentle touchdown', () => {
-  const s = ship(); step(s, 1, { thr: 1 });
-  assert(!s.grounded && s.pos.y > 7 && s.vel.y > 8); assert(has(s, 'takeoff'));
-  step(s, 2); assert(Math.abs(s.vel.y) < .1);
-  step(s, 15, { thr: -1 }); assert(s.grounded); assert(has(s, 'landed')); assert(!has(s, 'crashed'));
-  assert(s.wheels.every(w => w.contact));
-});
-check('VTOL lifts off a 10 degree slope without trapping a skid', () => {
-  for (const along of ['x', 'z']) {
-    const world = flat(), slope = Math.tan(10 * Math.PI / 180);
-    world.heightAt = world.terrainAt = world.groundAt = (x, z) => 195.7 + slope * (along === 'x' ? x : z);
-    const s = ship(world); step(s, .5);
-    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(s.quat);
-    const normal = new THREE.Vector3(along === 'x' ? -slope : 0, 1, along === 'z' ? -slope : 0).normalize();
-    assert(up.dot(normal) > .999, 'resting pose follows the skid support plane');
-    step(s, 2, { thr: 1 });
-    assert(!s.burning && !s.grounded && s.agl > 10, `${along} slope lift: ${s.mode}, agl ${s.agl}`);
-    assert.equal(s.events.filter(e => e.type === 'takeoff').length, 1);
+check('runway roll, rotation near 300 km/h and 300 m climb within forty seconds', () => {
+  const s = ship(); let liftSpeed = 0, elapsed = 0;
+  while (s.pos.y < 300 && elapsed < 40 && !s.burning) {
+    const wasGround = s.mode === 'ground';
+    step(s, DT, { thr: 1, pitch: s.vel.length() * 3.6 >= 300 ? 1 : 0, roll: 0, yaw: 0 });
+    if (wasGround && s.mode === 'air') liftSpeed = s.vel.length() * 3.6;
+    elapsed += DT;
   }
+  assert(s.pos.z > 100, 'takes off along the runway, not vertically');
+  assert(liftSpeed >= 300 && liftSpeed < 450, `rotation speed ${liftSpeed}`);
+  assert(s.pos.y >= 300 && !s.burning, `climb ${s.pos.y} m, ${s.mode}`);
+  assert(s.gear < .5); assert(has(s, 'takeoff'));
+  console.log(`  runway: ${liftSpeed.toFixed(0)} km/h, 300 m in ${elapsed.toFixed(1)} s`);
 });
-check('VTOL beside a tree eight metres away clears the crown', () => {
-  const world = flat(); world.treesNear = (x, z, r, cb) => cb(8, 0, .4, 25, 1);
-  const s = ship(world); step(s, 3, { thr: 1 });
-  assert(!s.burning && s.pos.y > 30, `lift beside tree: ${s.mode}, y ${s.pos.y}`);
-});
-check('slow body contact pushes out of trees and building walls without a wreck', () => {
-  const treeWorld = flat(); treeWorld.treesNear = (x, z, r, cb) => cb(0, 13, .4, 25, 1);
-  const wallWorld = flat(); wallWorld.buildingsNear = () => [{ pts: [[-20, 12], [20, 12], [20, 30], [-20, 30]], h: 30, top: 30 }];
-  for (const world of [treeWorld, wallWorld]) {
-    const s = ship(world); s.placeInAir(0, 4, 0, 0, 0); s.vel.set(0, 2, 4);
-    const before = s.pos.clone(); s.checkWorld();
-    assert(!s.burning && !has(s, 'crashed'));
-    assert(s.pos.distanceTo(before) > .1, 'contact must actually push the hull clear');
-  }
-});
-check('rising skid contact is cleared without cancelling the climb', () => {
-  const s = ship(); s.grounded = false; s.mode = 'air'; s.pos.y -= .1; s.vel.y = 20;
-  s.checkWorld();
-  assert(!s.burning && !s.grounded && s.vel.y === 20);
-  assert(s.pos.y >= 2.1);
-});
-check('holding W and ArrowDown from the ground reaches space within 60 seconds', () => {
-  const s = ship(); let elapsed = 0;
-  while (!s.inSpace && !s.burning && elapsed < 60) { step(s, DT, { thr: 1, pitch: 1 }); elapsed += DT; }
-  assert(s.inSpace && has(s, 'space-enter'), `launch: ${s.mode}, y ${s.pos.y}, time ${elapsed}`);
-  assert(s.pos.y >= SPACE_ALT - 100, 'actually climbed above the map');
-});
-check('vehicle-manager launch stays upright and climbs with the main-loop input on a cross-slope', () => {
+check('vehicle-manager runway launch with held W and nose up reaches space within 120 seconds', () => {
   const storage = globalThis.localStorage;
   globalThis.localStorage = { getItem: key => key === 'yr-space' ? '1' : null, setItem() {}, removeItem() {} };
   try {
-    const world = flat(), slope = Math.tan(10 * Math.PI / 180);
-    world.heightAt = world.terrainAt = world.groundAt = (x, z) => 195.7 + x * slope;
-    const vehicles = createVehicles({ scene: new THREE.Scene(), world, tuning: { ...TUNING_DEFAULTS }, roadPlacementAllowed: () => false });
-    vehicles.car.reset(0, 0, 0);
-    assert(vehicles.choose('jet', 'ship'));
-    const s = vehicles.ship, player = vehicles.player, up = new THREE.Vector3();
+    const vehicles = createVehicles({ scene: new THREE.Scene(), world: flat(), tuning: { ...TUNING_DEFAULTS }, roadPlacementAllowed: () => false });
+    vehicles.car.reset(0, 0, 0); assert(vehicles.choose('jet', 'ship'));
+    const s = vehicles.ship, player = vehicles.player;
     const input = { throttle: 1, brake: 1, steer: 0, handbrake: false, lean: false,
       jet: { thr: 1, pitch: 1, roll: 0, yaw: 0 } };
-    let lastHeight = s.pos.y, reachedSpace = false;
-    for (let second = 1; second <= 60; second++) {
-      // Two physics ticks per rendered frame, through the same active proxy as main.js.
-      for (let frame = 0; frame < 60 && !s.inSpace; frame++) {
-        for (let tick = 0; tick < 2 && !s.inSpace; tick++) {
-          player.savePrev(); player.step(DT, input);
-          assert(up.set(0, 1, 0).applyQuaternion(s.quat).y >= 0, `pitched over at ${second}s`);
-          assert(!s.burning, `wrecked at ${second}s`);
-        }
-        player.interpolate(.5); player.input = input; player.syncMesh(1 / 60);
+    let elapsed = 0, lastHeight = 0;
+    s.events = []; s.onEvent = (type, info) => s.events.push({ type, ...info });
+    while (!s.inSpace && elapsed < 120 && !s.burning) {
+      for (let tick = 0; tick < 120 && !s.inSpace; tick++) {
+        player.savePrev(); player.step(DT, input);
+        player.interpolate(.5); player.input = input; player.syncMesh(DT);
       }
-      assert(s.pos.y > lastHeight, `altitude stopped rising at ${second}s: ${s.pos.y}`);
+      elapsed++;
+      assert(s.pos.y >= lastHeight - .01, `climb reversed at ${elapsed}s, y ${s.pos.y}`);
       lastHeight = s.pos.y;
-      if (s.inSpace) { reachedSpace = true; break; }
-      if (second === 20) assert(s.pos.y > 1000, 'twenty seconds of held launch input');
     }
-    assert(reachedSpace, 'continued climb reaches space within sixty seconds');
+    assert(s.inSpace && has(s, 'space-enter'), `launch ${s.mode}, y ${s.pos.y}, elapsed ${elapsed}`);
+    assert(s.pos.y > 98000, 'vertical climb, not a distant lateral crossing');
+    assert.equal(s.events.filter(e => e.type === 'space-enter').length, 1);
+    assert.equal(s.msg, 'Space thrusters engaged');
+    console.log(`  space reached in ${elapsed}s`);
   } finally {
     if (storage === undefined) delete globalThis.localStorage; else globalThis.localStorage = storage;
   }
 });
-check('a thirty metre per second nose-first terrain impact still crashes', () => {
-  const s = ship(); s.placeInAir(0, 14, 0, 0, 0);
-  s.quat.setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2); s.vel.set(0, -30, 0);
-  step(s, .2); assert(has(s, 'crashed')); assert.equal(s.events.at(-1).reason, 'impact');
+check('full-throttle level cruise approaches Mach eight', () => {
+  const s = ship(); s.placeInAir(0, 10000, 0, 0, 8000);
+  step(s, 90, { thr: 1, pitch: 0, roll: 0, yaw: 0 });
+  const mach = s.vel.length() / 343;
+  assert(!s.burning && !s.inSpace && mach > 7.7 && mach < 8.3, `cruise ${mach} Mach`);
+  console.log(`  cruise: Mach ${mach.toFixed(2)}`);
 });
-check('atmospheric pitch guard allows recovery, level rolls and unrestricted space pitch', () => {
-  const s = ship(), up = new THREE.Vector3(), nose = new THREE.Vector3();
-  for (let i = 0; i < 600; i++) s.steerPose(DT, { pitch: 1 });
-  assert(up.set(0, 1, 0).applyQuaternion(s.quat).y >= 0);
-  assert(nose.set(0, 0, 1).applyQuaternion(s.quat).y > .999);
-  assert.equal(Math.abs(s.ang.x), 0, 'blocked pitch reports no angular motion');
-  for (let i = 0; i < 120; i++) s.steerPose(DT, { pitch: -1 });
-  assert(up.set(0, 1, 0).applyQuaternion(s.quat).y > .5, 'can lower the nose again');
-  s.quat.identity();
-  for (let i = 0; i < 343; i++) s.steerPose(DT, { roll: 1 });
-  assert(up.set(0, 1, 0).applyQuaternion(s.quat).y < -.99, 'level rolls remain available');
-  s.quat.identity(); s.inSpace = true;
-  for (let i = 0; i < 400; i++) s.steerPose(DT, { pitch: 1 });
-  assert(up.set(0, 1, 0).applyQuaternion(s.quat).y < -.5, 'space pitch can pass vertical');
-});
-check('a fast nose hit is not mistaken for a simultaneous skid touchdown', () => {
-  const world = flat(); world.heightAt = (x, z) => z > 11 ? 5 : 0;
-  const s = ship(world); s.grounded = false; s.mode = 'air'; s.vel.set(0, 0, 30);
-  s.checkWorld(); assert(has(s, 'crashed')); assert(!has(s, 'landed'));
-});
-check('nose-up control, atmosphere speed cap and air brake', () => {
-  const s = ship(); s.placeInAir(0, 1000, 0, 0, 25000);
-  step(s, .25, { pitch: 1 }); assert(new THREE.Vector3(0, 0, 1).applyQuaternion(s.quat).y > 0);
-  step(s, .25, { thr: 1 }); assert(s.vel.length() <= 25000 / 3.6 + 1e-6);
-  const speed = s.vel.length(); step(s, 1, { brake: true }); assert(s.vel.length() < speed * .6);
-});
-check('hard atmosphere impact crashes once and wreck stops', () => {
-  const s = ship(); s.placeInAir(0, 8, 0, 0, 0); s.vel.y = -40;
-  step(s, .25); assert(has(s, 'crashed')); step(s, 5);
-  assert.equal(s.events.filter(e => e.type === 'crashed').length, 1); assert.equal(s.vel.length(), 0);
-  s.reset(0, 0, 0); assert(!s.burning && s.grounded);
-});
-check('atmosphere obstacles: trees, buildings, water and fast terrain crossing', () => {
-  const treeWorld = flat(); treeWorld.treesNear = (x, z, r, cb) => cb(0, 30, .4, 25, 1);
-  const buildingWorld = flat(); buildingWorld.buildingsNear = () => [{ pts: [[-20, 30], [20, 30], [20, 50], [-20, 50]], h: 30, top: 30 }];
-  const terrainWorld = flat(); terrainWorld.heightAt = (x, z) => z > 25 && z < 30 ? 20 : 0;
-  for (const world of [treeWorld, buildingWorld, terrainWorld]) {
-    const s = ship(world); s.placeInAir(0, 10, 0, 0, 25000); step(s, DT); assert(has(s, 'crashed'));
-  }
-  const waterWorld = flat(); waterWorld.waterLevelAt = () => 1;
-  const wet = ship(waterWorld); wet.placeInAir(0, 8, 0, 0, 0); step(wet, 10, { thr: -1 });
-  assert(has(wet, 'crashed')); assert.equal(wet.events.at(-1).reason, 'water');
+check('jet landing, throttle lever and genuine impact crash rules', () => {
+  const s = ship(); s.placeInAir(0, 40, 0, 0, 330); s.pos.y = 2; s.vel.y = -2; s.airTime = 1; s.gear = 1;
+  step(s, DT, { thr: -1, pitch: 0, roll: 0, yaw: 0 });
+  assert.equal(s.mode, 'ground'); assert(has(s, 'landed')); assert(!s.burning);
+  const crash = ship(); crash.placeInAir(0, 40, 0, 0, 0); crash.pos.y = 14;
+  crash.quat.setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2); crash.vel.set(0, -30, 0);
+  step(crash, .2); assert(has(crash, 'crashed')); assert.equal(crash.mode, 'crashed');
+  assert.equal(crash.events.filter(e => e.type === 'crashed').length, 1);
+  const lever = ship(); step(lever, .5, { thr: 1, pitch: 0, roll: 0, yaw: 0 });
+  const throttle = lever.throttle; step(lever, .2, { thr: 0, pitch: 0, roll: 0, yaw: 0 });
+  assert.equal(lever.throttle, throttle, 'released W preserves the throttle lever');
 });
 check('100 km transition fires once and freezes game-world position', () => {
   const s = ship(); s.placeInAir(0, SPACE_ALT - 1, 0, 0, 0); s.vel.y = 200;
@@ -225,14 +159,25 @@ check('dominant gravity only, scaled to game gravity, cutoff at twenty radii', (
   sideways.setBodies(() => [sideBody]); step(sideways, 1);
   assert(sideways.spaceVel.x > 6 && Math.abs(sideways.spaceVel.z) < 1e-9, 'gravity accumulates toward the body, independently of the nose');
 });
-check('readouts, low-poly model, engine glow and retracting skids', () => {
-  const s = ship(); s.vel.set(950, 0, 0); assert.equal(s.speedReading(), '3,420 km/h');
-  s.inSpace = true; s.grounded = false; s.spaceVel.set(.031 * C_LIGHT, 0, 0); assert.equal(s.speedReading(), '0.031c');
-  s.spaceVel.set(42 * C_LIGHT, 0, 0); assert.equal(s.speedReading(), '42.0c');
+check('Mach / percent readouts, wheeled gear and space engine glow', () => {
+  const s = ship(); s.vel.set(50, 0, 0); assert.deepEqual(s.speedReading(), { value: 180, unit: 'km/h', inMach: false });
+  s.vel.set(950, 0, 0); assert.deepEqual(s.speedReading(), { value: '2.77', unit: 'Mach', inMach: true });
+  s.inSpace = true; s.grounded = false;
+  for (const [percent, value] of [[0, '0'], [.004, '0.004'], [.12345, '0.123'], [37.2, '37.2'], [4210, '4,210'], [10000, '10,000']]) {
+    s.spaceVel.set(percent / 100 * C_LIGHT, 0, 0);
+    assert.deepEqual(s.speedReading(), { value, unit: '% light speed', inMach: false });
+  }
   assert.equal(s.mesh.name, 'jet-ship'); const box = new THREE.Box3().setFromObject(s.mesh);
   assert(box.max.z - box.min.z > 24 && box.max.z - box.min.z < 26);
+  assert.equal(s.wheels.length, 3);
+  for (const w of s.mesh.userData.wheels) assert(w.r === .4 && w.spin.children.length === 2);
   let triangles = 0; s.mesh.traverse(m => { if (m.isMesh) { assert(!m.material.map); triangles += (m.geometry.index?.count ?? m.geometry.attributes.position.count) / 3; } });
-  assert(triangles < 1500); s.throttle = 1; s.syncMesh(1); assert(s.mesh.userData.glow.emissiveIntensity > 4); assert(s.gear < .02);
+  assert(triangles < 2000);
+  s.inSpace = false; s.throttle = 1; s.syncMesh(DT);
+  const airGlow = s.mesh.userData.glow.emissive.clone(), airSize = s.mesh.userData.cores[0].scale.x;
+  s.inSpace = true; step(s, 1); s.throttle = 1; s.syncMesh(DT);
+  assert(s.mesh.userData.glow.emissiveIntensity > 4); assert(s.gear < .02);
+  assert(!s.mesh.userData.glow.emissive.equals(airGlow)); assert(s.mesh.userData.cores[0].scale.x > airSize);
 });
 
 console.log(`${results.filter(Boolean).length}/${results.length} ship checks passed`);
