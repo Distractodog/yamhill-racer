@@ -87,6 +87,20 @@ try {
   assert(await page.evaluate(() => game.vehicles.choose('jet', 'ship')), 'return to landed ship');
   await page.waitForFunction(() => game.space.ship.landedOn === 'moon' && !game.space.planet);
   await shot('ship-return');
+  // Accelerate away from Earth in open space; controller reviews the white warp
+  // lines after eight seconds of the real throttle input.
+  await page.evaluate(() => {
+    game.space.goTo('earth', 2e8);
+    game.space.ship.quat.set(0, 0, 0, 1); game.space.ship.afterReset();
+    game.space.ship.spaceVel.set(0, 0, 299792458 * .01);
+    game.setCam(2);
+  });
+  await page.keyboard.down('w');
+  try {
+    await new Promise(resolve => setTimeout(resolve, 8000));
+    assert(await page.evaluate(() => game.space.view.scene.getObjectByName('warp-streaks')?.visible), 'warp streaks visible');
+    await shot('warp');
+  } finally { await page.keyboard.up('w'); }
   const timing = await page.evaluate(() => {
     const f = window.spaceFrames; window.spaceFrames = null;
     return { fps: +(1000 * f.count / (performance.now() - f.start)).toFixed(1), worstFrameMs: +f.worst.toFixed(1) };
