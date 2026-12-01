@@ -11,6 +11,7 @@ const BODY = [[0, 0, 13], [0, -.7, -11], [-9, 0, -8.5], [9, 0, -8.5], [0, -.9, 0
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
 const fw = new THREE.Vector3(), up = new THREE.Vector3(), point = new THREE.Vector3(), delta = new THREE.Vector3();
 const axis = new THREE.Vector3(), rotation = new THREE.Quaternion(), euler = new THREE.Euler(0, 0, 0, 'YXZ');
+const pitchPose = new THREE.Quaternion();
 
 // Segment entry, using the perpendicular distance instead of subtracting two huge
 // squared distances: small moons must still be hit on a 100c step. Starts inside count.
@@ -124,15 +125,19 @@ export class Ship extends Vehicle {
   steerPose(dt, J) {
     // Positive pitch is Down/nose up, matching the jet input contract.
     let pitchStep = (J.pitch || 0) * dt * .65;
-    if (!this.inSpace) {
-      // Holding nose-up should climb toward space, not loop back into the terrain.
-      const elevation = Math.asin(clamp(fw.set(0, 0, 1).applyQuaternion(this.quat).y, -1, 1));
-      const limit = Math.PI / 2 - .01;
-      pitchStep = clamp(elevation + pitchStep, -limit, limit) - elevation;
+    if (!this.inSpace && pitchStep) {
+      // Test the actual pitch-only pose: asin(nose.y) folds back after vertical,
+      // and a banked launch can pitch over without ever reaching that angle.
+      // Keep yaw/roll independent so this guard does not prevent deliberate rolls.
+      rotation.setFromAxisAngle(axis.set(1, 0, 0), -pitchStep);
+      pitchPose.copy(this.quat).multiply(rotation).normalize();
+      fw.set(0, 0, 1).applyQuaternion(pitchPose);
+      up.set(0, 1, 0).applyQuaternion(pitchPose);
+      if (fw.y > 0 && up.y < 0) pitchStep = 0;
     }
     euler.set(-pitchStep, -(J.yaw || 0) * dt * .65, (J.roll || 0) * dt * 1.1, 'YXZ');
     rotation.setFromEuler(euler); this.quat.multiply(rotation).normalize();
-    this.ang.set(-(J.pitch || 0) * .65, -(J.yaw || 0) * .65, (J.roll || 0) * 1.1);
+    this.ang.set(-pitchStep / dt, -(J.yaw || 0) * .65, (J.roll || 0) * 1.1);
     euler.setFromQuaternion(this.quat, 'YXZ'); this.pitch = euler.x; this.yaw = euler.y; this.roll = euler.z;
   }
   step(dt, input = {}) {

@@ -2,6 +2,8 @@
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { Ship } from '../game/src/ship.js';
+import { createVehicles } from '../game/src/vehicles.js';
+import { TUNING_DEFAULTS } from '../game/src/car.js';
 import { R_EARTH, SPACE_ALT, C_LIGHT, G_GAME, G_EARTH } from '../game/src/space/solarsystem.js';
 
 const DT = 1 / 120, ZERO = new THREE.Vector3(), results = [];
@@ -78,10 +80,58 @@ check('holding W and ArrowDown from the ground reaches space within 60 seconds',
   assert(s.inSpace && has(s, 'space-enter'), `launch: ${s.mode}, y ${s.pos.y}, time ${elapsed}`);
   assert(s.pos.y >= SPACE_ALT - 100, 'actually climbed above the map');
 });
+check('vehicle-manager launch stays upright and climbs with the main-loop input on a cross-slope', () => {
+  const storage = globalThis.localStorage;
+  globalThis.localStorage = { getItem: key => key === 'yr-space' ? '1' : null, setItem() {}, removeItem() {} };
+  try {
+    const world = flat(), slope = Math.tan(10 * Math.PI / 180);
+    world.heightAt = world.terrainAt = world.groundAt = (x, z) => 195.7 + x * slope;
+    const vehicles = createVehicles({ scene: new THREE.Scene(), world, tuning: { ...TUNING_DEFAULTS }, roadPlacementAllowed: () => false });
+    vehicles.car.reset(0, 0, 0);
+    assert(vehicles.choose('jet', 'ship'));
+    const s = vehicles.ship, player = vehicles.player, up = new THREE.Vector3();
+    const input = { throttle: 1, brake: 1, steer: 0, handbrake: false, lean: false,
+      jet: { thr: 1, pitch: 1, roll: 0, yaw: 0 } };
+    let lastHeight = s.pos.y, reachedSpace = false;
+    for (let second = 1; second <= 60; second++) {
+      // Two physics ticks per rendered frame, through the same active proxy as main.js.
+      for (let frame = 0; frame < 60 && !s.inSpace; frame++) {
+        for (let tick = 0; tick < 2 && !s.inSpace; tick++) {
+          player.savePrev(); player.step(DT, input);
+          assert(up.set(0, 1, 0).applyQuaternion(s.quat).y >= 0, `pitched over at ${second}s`);
+          assert(!s.burning, `wrecked at ${second}s`);
+        }
+        player.interpolate(.5); player.input = input; player.syncMesh(1 / 60);
+      }
+      assert(s.pos.y > lastHeight, `altitude stopped rising at ${second}s: ${s.pos.y}`);
+      lastHeight = s.pos.y;
+      if (s.inSpace) { reachedSpace = true; break; }
+      if (second === 20) assert(s.pos.y > 1000, 'twenty seconds of held launch input');
+    }
+    assert(reachedSpace, 'continued climb reaches space within sixty seconds');
+  } finally {
+    if (storage === undefined) delete globalThis.localStorage; else globalThis.localStorage = storage;
+  }
+});
 check('a thirty metre per second nose-first terrain impact still crashes', () => {
   const s = ship(); s.placeInAir(0, 14, 0, 0, 0);
   s.quat.setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2); s.vel.set(0, -30, 0);
   step(s, .2); assert(has(s, 'crashed')); assert.equal(s.events.at(-1).reason, 'impact');
+});
+check('atmospheric pitch guard allows recovery, level rolls and unrestricted space pitch', () => {
+  const s = ship(), up = new THREE.Vector3(), nose = new THREE.Vector3();
+  for (let i = 0; i < 600; i++) s.steerPose(DT, { pitch: 1 });
+  assert(up.set(0, 1, 0).applyQuaternion(s.quat).y >= 0);
+  assert(nose.set(0, 0, 1).applyQuaternion(s.quat).y > .999);
+  assert.equal(Math.abs(s.ang.x), 0, 'blocked pitch reports no angular motion');
+  for (let i = 0; i < 120; i++) s.steerPose(DT, { pitch: -1 });
+  assert(up.set(0, 1, 0).applyQuaternion(s.quat).y > .5, 'can lower the nose again');
+  s.quat.identity();
+  for (let i = 0; i < 343; i++) s.steerPose(DT, { roll: 1 });
+  assert(up.set(0, 1, 0).applyQuaternion(s.quat).y < -.99, 'level rolls remain available');
+  s.quat.identity(); s.inSpace = true;
+  for (let i = 0; i < 400; i++) s.steerPose(DT, { pitch: 1 });
+  assert(up.set(0, 1, 0).applyQuaternion(s.quat).y < -.5, 'space pitch can pass vertical');
 });
 check('a fast nose hit is not mistaken for a simultaneous skid touchdown', () => {
   const world = flat(); world.heightAt = (x, z) => z > 11 ? 5 : 0;
