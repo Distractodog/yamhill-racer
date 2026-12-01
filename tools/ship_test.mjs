@@ -38,6 +38,56 @@ check('VTOL lift, hold, S descent and gentle touchdown', () => {
   step(s, 15, { thr: -1 }); assert(s.grounded); assert(has(s, 'landed')); assert(!has(s, 'crashed'));
   assert(s.wheels.every(w => w.contact));
 });
+check('VTOL lifts off a 10 degree slope without trapping a skid', () => {
+  for (const along of ['x', 'z']) {
+    const world = flat(), slope = Math.tan(10 * Math.PI / 180);
+    world.heightAt = world.terrainAt = world.groundAt = (x, z) => 195.7 + slope * (along === 'x' ? x : z);
+    const s = ship(world); step(s, .5);
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(s.quat);
+    const normal = new THREE.Vector3(along === 'x' ? -slope : 0, 1, along === 'z' ? -slope : 0).normalize();
+    assert(up.dot(normal) > .999, 'resting pose follows the skid support plane');
+    step(s, 2, { thr: 1 });
+    assert(!s.burning && !s.grounded && s.agl > 10, `${along} slope lift: ${s.mode}, agl ${s.agl}`);
+    assert.equal(s.events.filter(e => e.type === 'takeoff').length, 1);
+  }
+});
+check('VTOL beside a tree eight metres away clears the crown', () => {
+  const world = flat(); world.treesNear = (x, z, r, cb) => cb(8, 0, .4, 25, 1);
+  const s = ship(world); step(s, 3, { thr: 1 });
+  assert(!s.burning && s.pos.y > 30, `lift beside tree: ${s.mode}, y ${s.pos.y}`);
+});
+check('slow body contact pushes out of trees and building walls without a wreck', () => {
+  const treeWorld = flat(); treeWorld.treesNear = (x, z, r, cb) => cb(0, 13, .4, 25, 1);
+  const wallWorld = flat(); wallWorld.buildingsNear = () => [{ pts: [[-20, 12], [20, 12], [20, 30], [-20, 30]], h: 30, top: 30 }];
+  for (const world of [treeWorld, wallWorld]) {
+    const s = ship(world); s.placeInAir(0, 4, 0, 0, 0); s.vel.set(0, 2, 4);
+    const before = s.pos.clone(); s.checkWorld();
+    assert(!s.burning && !has(s, 'crashed'));
+    assert(s.pos.distanceTo(before) > .1, 'contact must actually push the hull clear');
+  }
+});
+check('rising skid contact is cleared without cancelling the climb', () => {
+  const s = ship(); s.grounded = false; s.mode = 'air'; s.pos.y -= .1; s.vel.y = 20;
+  s.checkWorld();
+  assert(!s.burning && !s.grounded && s.vel.y === 20);
+  assert(s.pos.y >= 2.1);
+});
+check('holding W and ArrowDown from the ground reaches space within 60 seconds', () => {
+  const s = ship(); let elapsed = 0;
+  while (!s.inSpace && !s.burning && elapsed < 60) { step(s, DT, { thr: 1, pitch: 1 }); elapsed += DT; }
+  assert(s.inSpace && has(s, 'space-enter'), `launch: ${s.mode}, y ${s.pos.y}, time ${elapsed}`);
+  assert(s.pos.y >= SPACE_ALT - 100, 'actually climbed above the map');
+});
+check('a thirty metre per second nose-first terrain impact still crashes', () => {
+  const s = ship(); s.placeInAir(0, 14, 0, 0, 0);
+  s.quat.setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2); s.vel.set(0, -30, 0);
+  step(s, .2); assert(has(s, 'crashed')); assert.equal(s.events.at(-1).reason, 'impact');
+});
+check('a fast nose hit is not mistaken for a simultaneous skid touchdown', () => {
+  const world = flat(); world.heightAt = (x, z) => z > 11 ? 5 : 0;
+  const s = ship(world); s.grounded = false; s.mode = 'air'; s.vel.set(0, 0, 30);
+  s.checkWorld(); assert(has(s, 'crashed')); assert(!has(s, 'landed'));
+});
 check('nose-up control, atmosphere speed cap and air brake', () => {
   const s = ship(); s.placeInAir(0, 1000, 0, 0, 25000);
   step(s, .25, { pitch: 1 }); assert(new THREE.Vector3(0, 0, 1).applyQuaternion(s.quat).y > 0);
