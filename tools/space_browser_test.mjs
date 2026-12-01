@@ -26,6 +26,9 @@ try {
   assert(await page.evaluate(() => game.vehicles.choose('jet', 'ship')), 'select ship on ground');
   await page.waitForFunction(() => game.vehicles.current === game.space.ship && game.space.ship.grounded);
   await shot('ground');
+  assert(await page.evaluate(() => game.space.setTarget('moon')), 'set ground navigation target');
+  await page.waitForFunction(() => game.scene.getObjectByName('space-climb-guide')?.visible);
+  await shot('ground-guide');
   const settle = () => page.evaluate(async () => { for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame); });
   for (const altitude of [40000, 80000]) {
     await page.evaluate(height => {
@@ -51,7 +54,9 @@ try {
     game.space.goTo('moon', 2000);
   });
   await page.waitForFunction(() => game.space.ship.inSpace && !game.world.group.visible);
-  await page.keyboard.press('t');
+  assert(await page.evaluate(() => game.space.setTarget('moon')), 'set space navigation target');
+  await page.waitForFunction(() => game.space.view.scene.getObjectByName('space-guide')?.visible);
+  await shot('space-guide');
   await page.waitForSelector('#space-navigation', { visible: true });
   await shot('approach');
   // A slow descent using the real S brake input. Near a surface Ship's velocity is body-relative;
