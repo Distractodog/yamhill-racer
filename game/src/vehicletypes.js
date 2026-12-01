@@ -12,6 +12,7 @@ import { buildStealthModel } from './models/stealth.js';
 import { PROP_AIRFRAME, buildPropPlaneModel } from './models/propplane.js';
 import { STUNT_AIRFRAME, buildStuntPlaneModel } from './models/stuntplane.js';
 import { buildHeliModel } from './models/heli.js';
+import { buildSpaceshipModel } from './models/spaceship.js';
 import { primeWheelArch } from './wheeltravel.js';
 import { buildHatchModel } from './models/hatch.js';
 import { buildRallyModel } from './models/rally.js';
@@ -87,7 +88,7 @@ const TYPE_CATALOG = {
 };
 const AIRCRAFT_MODELS = {
   airliner: buildAirlinerModel,
-  stealth: buildStealthModel, blackbird: buildBlackbirdModel, prop: buildPropPlaneModel, stunt: buildStuntPlaneModel, heli: buildHeliModel };
+  stealth: buildStealthModel, blackbird: buildBlackbirdModel, prop: buildPropPlaneModel, stunt: buildStuntPlaneModel, heli: buildHeliModel, ship: buildSpaceshipModel };
 function browserStorage() { try { return globalThis.localStorage; } catch { return null; } }
 // All public lists share this gate, including thumbnails, warm-up and multiplayer consumers.
 export function vehicleTypes(kind, { storage = browserStorage(), race = false } = {}) {
@@ -161,7 +162,7 @@ export function applyVehicleType(vehicle, id, storage = browserStorage()) {
 // A vehicle's model for a type, built on first use and then kept, so a type change only swaps meshes: no rebuild,
 // no disposed materials (three.js would compile their shaders again on the next use). warmup.js builds them early.
 export function typeModel(vehicle, id, storage = browserStorage()) {
-  const first = vehicle.kind === 'jet' && vehicle.mesh.userData.mainRotor ? 'heli' : VEHICLE_TYPES[vehicle.kind][0].id;
+  const first = vehicle.mesh.name === 'jet-ship' ? 'ship' : vehicle.kind === 'jet' && vehicle.mesh.userData.mainRotor ? 'heli' : VEHICLE_TYPES[vehicle.kind][0].id;
   const models = vehicle._typeModels ||= new Map([[first, vehicle.mesh]]);     // the model it was built with
   id = typeInfo(vehicle.kind, id, storage).id;
   let model = models.get(id);

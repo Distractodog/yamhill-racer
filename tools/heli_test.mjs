@@ -304,7 +304,7 @@ check('mesh: rotors spin with power; wreck stops them; F levels it', () => {
       on(t, f) { if (!ls.has(t)) ls.set(t, new Set()); ls.get(t).add(f); }, off(t, f) { ls.get(t)?.delete(f); } };
     // the list main.js hands createCollisions (checked against main.js below)
     const col = createCollisions({ mp, player: () => v.current, vehicles: [v.car, v.bike, ...v.aircraft], predictedState: () => null });
-    assert(v.aircraft.length === 2 && v.aircraft.some(a => a instanceof Jet) && v.aircraft.includes(v.heli), 'both aircraft listed');
+    assert(v.aircraft.length === 3 && v.aircraft.some(a => a instanceof Jet) && v.aircraft.includes(v.heli) && v.aircraft.includes(v.ship), 'all aircraft listed');
     const protectedBy = (a, fn) => { a.ghostUntil = 0; fn(a); return a.ghostUntil > now; };
     v.switchTo('jet');
     const jet = v.current;

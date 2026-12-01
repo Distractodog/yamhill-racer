@@ -13,7 +13,7 @@ export function createVehicleTypeSelector(all, { storage = browserStorage(), can
   return {
     getType: kind => selected[kind],
     setType(kind, id, { activate = false } = {}) {
-      if (!vehicleTypes(kind, { storage })?.some(t => t.id === id) || !canSwitch(kind)) return false;
+      if (!vehicleTypes(kind, { storage })?.some(t => t.id === id) || !canSwitch(kind, id)) return false;
       if (id !== selected[kind]) {
         const vehicle = vehicleFor(kind, id);
         applyVehicleType(vehicle, id, storage);             // the previous type's model is kept for next time (vehicletypes.js typeModel)

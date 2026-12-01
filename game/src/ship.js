@@ -32,6 +32,7 @@ export class Ship extends Vehicle {
   constructor(world) {
     super(world, 'jet');
     this.type = 'ship'; this.name = 'Spaceship';
+    this.t = { gravity: G_GAME }; // Garage / planet-world tuning interface; flight uses the constants above.
     this.help = 'W/S thrust · arrows pitch/roll · A/D yaw · Space air brake';
     this.mesh = buildSpaceshipModel();
     this.cam = { dist: 32, high: 10, distPerSpeed: .002, nose: [0, 2, 7] };

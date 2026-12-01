@@ -49,7 +49,9 @@ export function buildSpaceshipModel() {
   for (const [x, z] of SHIP_SKIDS) {
     add(gear, new THREE.BoxGeometry(.16, 1.25, .2), trim, x, -1.35, z);
     const skid = add(gear, new THREE.BoxGeometry(.65, .25, 2.8), metal, x, -SHIP_SKID_H + .125, z);
-    wheels.push(skid);
+    // Cosmetics and contact shadows use the same holder/spin contract as helicopter skids.
+    const spin = new THREE.Group(); skid.add(spin);
+    wheels.push({ holder: skid, spin, r: .125, front: wheels.length < 2 });
   }
   let wrecked = false;
   const wreck = on => {
