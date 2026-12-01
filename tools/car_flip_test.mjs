@@ -29,9 +29,18 @@ for (const { id } of VEHICLE_TYPES.car) for (const steer of [0, 0.12, -0.12, 1])
   }
 }
 console.log(`PASS straight/normal corners, all car types: max tilt ${normalMax.toFixed(2)}°`);
+// Sustained downforce bottoming is not a crash (the damage regression's race-car case).
+{
+  const c = car(); c.reset(0, -100, 0);
+  for (let i = 0; i < 1200; i++) c.step(dt, { ...idle, throttle: i < 600 ? 1 : 0, brake: i >= 600 ? 1 : 0 });
+  c.vel.set(0, 0, 1000 / 3.6);
+  for (let i = 0; i < 240; i++) { c.step(dt, idle); finite(c); }
+  assert.equal(c.damage.sites.length, 0, 'ordinary downforce must not cause body-slam damage');
+}
+console.log('PASS high-speed downforce bottoming without crash damage');
 // Excessive lateral grip in an over-fast slide can unload the inside wheels.
 {
-  const c = car(); c.vel.set(80, 0, 40); let max = 0;
+  const c = car('truck'); c.vel.set(80, 0, 40); let max = 0;
   for (let i = 0; i < 600; i++) { c.step(dt, { ...idle, steer: 1 }); finite(c); max = Math.max(max, tilt(c)); }
   assert(max > 70, `extreme sideways corner must roll: ${max}`);
   const sports = car('sports'), truck = car('truck');

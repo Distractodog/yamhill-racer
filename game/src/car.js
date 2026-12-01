@@ -282,6 +282,7 @@ export class Car extends Vehicle {
 
     // ---------------------------------------------------------------- arcade driving (on the ground)
     if (drive > 0) {
+      const lateralBefore = this.vel.dot(_lt); // tyre impulse only; suspension already supplies its own torque
       const k = drive / 4, n = _nAvg;
       _hp.copy(_fw).addScaledVector(n, -_fw.dot(n)).normalize();             // heading on the ground
       _vp.copy(this.vel).addScaledVector(n, -this.vel.dot(n));                // velocity on the ground
@@ -367,11 +368,11 @@ export class Car extends Vehicle {
       // Lateral tyre load acts below the COM. Below static stability (g × half-track / h),
       // retain bump damping. Above it the springs unload the inside wheels and the car
       // can tip; neither speed nor steering alone triggers a canned rollover.
-      const lateral = (this.vel.x - this._prevVel.x) * _lt.x / dt + (this.vel.z - this._prevVel.z) * _lt.z / dt;
+      const lateral = (this.vel.dot(_lt) - lateralBefore) / dt;
       const height = this.rollHeight(), halfTrack = Math.abs(this.wheels[0].mount.x);
       const threshold = t.gravity * halfTrack / height;
       const overload = Math.max(0, Math.abs(lateral) - threshold);
-      if (bed >= 2 && !inWater) {
+      if (bed >= 2 && !inWater && overload > 0) {
         this.ang.addScaledVector(_hp, lateral * height * MASS / Iz * dt);
       }
       const rollRate = this.ang.dot(_hp);
@@ -450,7 +451,9 @@ export class Car extends Vehicle {
       if (pen > worst) { worst = pen; _r.copy(_w).sub(this.pos); }
     }
     if (worst > 0) {
-      if (supports > 1) _r.copy(_supportCenter).divideScalar(supports).sub(this.pos);
+      const upright = _up.set(0, 1, 0).applyQuaternion(this.quat).y;
+      const bottoming = upright > 0.95 && this.wasGrounded;
+      if (!bottoming && supports > 1) _r.copy(_supportCenter).divideScalar(supports).sub(this.pos);
       W.normalAt(this.pos.x, this.pos.z, _n, this.pos.y);
       const contactX = this.pos.x + _r.x, contactY = this.pos.y + _r.y, contactZ = this.pos.z + _r.z;
       _v.copy(this.ang).cross(_r).add(this.vel);
@@ -464,7 +467,7 @@ export class Car extends Vehicle {
       this.recordImpact?.(contactX, contactY, contactZ, _n.x, _n.y, _n.z, -vn, 'ground');
       this.pos.addScaledVector(_n, worst);
       if (vn < 0) {
-        if (vn < -8 || _up.set(0, 1, 0).applyQuaternion(this.quat).y < 0.3) {
+        if ((!bottoming && vn < -8) || upright < 0.3) {
           const impulse = this.impactSpin(_r, _n, -vn * 1.1);
           this.vel.addScaledVector(_n, impulse);
           // Body sliding friction lets a wreck settle on its roof/side, without righting it.
