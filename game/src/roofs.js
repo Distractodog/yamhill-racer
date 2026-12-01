@@ -373,6 +373,15 @@ export function createVehicleWorld(world, vehicle) {
     return height;
   }
   const queries = {
+    // Swap the underlying query world without replacing the vehicle's wrapper or retaining roof contacts.
+    setWorld(next) {
+      const previous = world;
+      world = next; Object.setPrototypeOf(this, next);
+      px = pz = st.x = st.y = st.z = NaN; near = [];
+      st.on = st.last = null; st.age = Infinity; st.roof = -Infinity;
+      st.gx = st.gz = gx = gz = 0;
+      return previous;
+    },
     roofAt,
     onRoof: () => !!frame().on,
     // tyre grip factor: 1 off roofs and on flat ones, ROOF_SLIP on a roof face steeper than ~25° (eased in from 22°)
