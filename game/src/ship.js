@@ -239,6 +239,10 @@ export class Ship extends Jet {
   speedReading(wasMach = false) {
     if (!this.inSpace) return aircraftSpeed(this.vel.length(), wasMach);
     const percent = this.spaceVel.length() / C_LIGHT * 100;
+    if (percent < 0.1) {
+      const kmh = this.spaceVel.length() * 3.6;
+      return { value: Math.round(kmh).toLocaleString('en-US'), unit: 'km/h', inMach: false };
+    }
     const value = percent === 0 ? '0' : percent < 1 ? Number(percent.toPrecision(3)).toLocaleString('en-US', { maximumSignificantDigits: 3 })
       : percent < 1000 ? percent.toFixed(1) : Math.round(percent).toLocaleString('en-US');
     return { value, unit: '% light speed', inMach: false };
