@@ -1,3 +1,4 @@
+import { realism } from './realism.js';
 import { getSwitchPlacement, setSwitchPlacement } from './switchplacement.js';
 import { createGameMenu } from './gamemenu.js';
 import { getUnits, setUnits, onUnits } from './units.js';
@@ -10,6 +11,12 @@ export function createSettings() {
   const title = document.getElementById('settings-title');
   const tuning = document.getElementById('tuning-content');
   const help = document.getElementById('help-content');
+  const physics = document.createElement('section');
+  physics.innerHTML = '<h3>Physics</h3><label><input type="checkbox" id="realism-enabled"> Realistic physics</label><p>Rollovers and crashes for cars and bikes, momentum for planes. Off: the original arcade handling.</p>';
+  tuning.append(physics);
+  const realismToggle = physics.querySelector('input');
+  realismToggle.checked = realism.on;
+  realismToggle.addEventListener('change', () => realism.set(realismToggle.checked));
   const closeButton = document.getElementById('settings-close');
   const unitsSelect = document.getElementById('units-select');
   let current = null, ready = false, changed = () => {}, beforeOpen = () => {}, returnFocus = null;
@@ -63,6 +70,7 @@ export function createSettings() {
     tuning.hidden = view !== 'tuning'; help.hidden = view !== 'help'; panel.hidden = false;
     settingsButton.setAttribute('aria-expanded', String(view === 'tuning'));
     helpButton.setAttribute('aria-expanded', String(view === 'help'));
+    realismToggle.checked = realism.on;
     refreshAtmosphere();
     changed(); closeButton.focus({ preventScroll: true });
   }

@@ -1,3 +1,4 @@
+import { realism } from './realism.js';
 // Arcade car on the heightfield. Fixed 120 Hz step. Car local axes: +z forward, +y up, +x = car's left.
 //
 // Vertical: four suspension rays (springs) hold the car up and give pitch/roll over terrain.
@@ -258,6 +259,16 @@ export class Car extends Vehicle {
     const bg = bedGrip(sub);
     for (const wh of this.wheels) if (wh.contact) drive += Math.max(wh.bed ? bg : 0, wh.plane);
 
+    // Original arcade air control includes automatic levelling and yaw steering.
+    if (!realism.on && !this.grounded && this.airTime > 0.12 && !inWater) {
+      _T.addScaledVector(_lt, (input.throttle - input.brake) * t.airControl * MASS * 0.35);
+      _T.addScaledVector(_up, -input.steer * t.airControl * MASS * 0.8);
+      _v.crossVectors(_up, _n.set(0, 1, 0));
+      _T.addScaledVector(_v, t.airStabilize * MASS * 1.5);
+      _w.copy(this.ang).addScaledVector(_up, -this.ang.dot(_up));
+      _T.addScaledVector(_w, -t.airStabilize * MASS * 0.6);
+    }
+
     // ---------------------------------------------------------------- integrate forces
     this.vel.addScaledVector(_F, dt / MASS);
     _q.copy(this.quat).invert();
@@ -268,7 +279,7 @@ export class Car extends Vehicle {
 
     // Small pitch/roll corrections, no automatic levelling or yaw steering. Limit only
     // input's contribution: a crash can still spin faster than this. Combined accel ≤ 1.
-    if (!this.grounded && this.airTime > 0.12 && !inWater) {
+    if (realism.on && !this.grounded && this.airTime > 0.12 && !inWater) {
       const pitch = THREE.MathUtils.clamp(input.throttle - input.brake, -1, 1) * 0.7;
       const roll = THREE.MathUtils.clamp(-input.steer, -1, 1) * 0.7;
       airNudge(this.ang, _lt, pitch, dt);
@@ -365,18 +376,23 @@ export class Car extends Vehicle {
       } else _vp.addScaledVector(_hp, a * dt * k);
       const vNormal = this.vel.dot(n);                    // read before overwriting (keeps gravity/suspension motion)
       this.vel.copy(_vp).addScaledVector(n, vNormal);
-      // Lateral tyre load acts below the COM. Below static stability (g × half-track / h),
-      // retain bump damping. Above it the springs unload the inside wheels and the car
-      // can tip; neither speed nor steering alone triggers a canned rollover.
-      const lateral = (this.vel.dot(_lt) - lateralBefore) / dt;
-      const height = this.rollHeight(), halfTrack = Math.abs(this.wheels[0].mount.x);
-      const threshold = t.gravity * halfTrack / height;
-      const overload = Math.max(0, Math.abs(lateral) - threshold);
-      if (bed >= 2 && !inWater && overload > 0) {
-        this.ang.addScaledVector(_hp, lateral * height * MASS / Iz * dt);
+      if (realism.on) {
+        // Lateral tyre load acts below the COM. Below static stability (g × half-track / h),
+        // retain bump damping. Above it the springs unload the inside wheels and the car
+        // can tip; neither speed nor steering alone triggers a canned rollover.
+        const lateral = (this.vel.dot(_lt) - lateralBefore) / dt;
+        const height = this.rollHeight(), halfTrack = Math.abs(this.wheels[0].mount.x);
+        const threshold = t.gravity * halfTrack / height;
+        const overload = Math.max(0, Math.abs(lateral) - threshold);
+        if (bed >= 2 && !inWater && overload > 0) {
+          this.ang.addScaledVector(_hp, lateral * height * MASS / Iz * dt);
+        }
+        const rollRate = this.ang.dot(_hp);
+        this.ang.addScaledVector(_hp, -rollRate * Math.min(1, (overload > 0 || Math.abs(rollRate) > 2 ? 0.6 : 6) * dt));
+      } else {
+        // The arcade chassis stays flat through corners; mesh lean is cosmetic.
+        this.ang.addScaledVector(_hp, -this.ang.dot(_hp) * Math.min(1, 6 * dt));
       }
-      const rollRate = this.ang.dot(_hp);
-      this.ang.addScaledVector(_hp, -rollRate * Math.min(1, (overload > 0 || Math.abs(rollRate) > 2 ? 0.6 : 6) * dt));
     } else {
       this.slip = 0;
     }
@@ -398,6 +414,8 @@ export class Car extends Vehicle {
     const am = this.ang.length();
     if (am > 1e-6) { _q.setFromAxisAngle(_v.copy(this.ang).divideScalar(am), am * dt); this.quat.premultiply(_q).normalize(); }
 
+    if (!realism.on && _up.y < 0.3 && speed < 4 && sub < 0.3) this.stuck += dt; else this.stuck = 0;
+    if (this.stuck > 1.0) { this.stuck = 0; this.reset(this.pos.x, this.pos.z, Math.atan2(_fw.x, _fw.z)); return; }
     // sunk (roof under for 3 s), or bogged (wheels on the bed, body deep in, not moving): back to the nearest bank
     this.underT = wlC > this.pos.y + ROOF ? this.underT + dt : 0;
     this.bogT = sub > 0.3 && bed >= 2 && hSpeed < 3 ? this.bogT + dt : 0;
@@ -451,9 +469,9 @@ export class Car extends Vehicle {
       if (pen > worst) { worst = pen; _r.copy(_w).sub(this.pos); }
     }
     if (worst > 0) {
-      const upright = _up.set(0, 1, 0).applyQuaternion(this.quat).y;
+      const upright = (realism.on ? _up : _v).set(0, 1, 0).applyQuaternion(this.quat).y;
       const bottoming = upright > 0.95 && this.wasGrounded;
-      if (!bottoming && supports > 1) _r.copy(_supportCenter).divideScalar(supports).sub(this.pos);
+      if (realism.on && !bottoming && supports > 1) _r.copy(_supportCenter).divideScalar(supports).sub(this.pos);
       W.normalAt(this.pos.x, this.pos.z, _n, this.pos.y);
       const contactX = this.pos.x + _r.x, contactY = this.pos.y + _r.y, contactZ = this.pos.z + _r.z;
       _v.copy(this.ang).cross(_r).add(this.vel);
@@ -467,7 +485,7 @@ export class Car extends Vehicle {
       this.recordImpact?.(contactX, contactY, contactZ, _n.x, _n.y, _n.z, -vn, 'ground');
       this.pos.addScaledVector(_n, worst);
       if (vn < 0) {
-        if ((!bottoming && vn < -8) || upright < 0.3) {
+        if (realism.on && ((!bottoming && vn < -8) || upright < 0.3)) {
           const impulse = this.impactSpin(_r, _n, -vn * 1.1);
           this.vel.addScaledVector(_n, impulse);
           // Body sliding friction lets a wreck settle on its roof/side, without righting it.
@@ -502,10 +520,14 @@ export class Car extends Vehicle {
           if (vn < 0) {
             this.vel.x -= nx * vn * 1.3; this.vel.z -= nz * vn * 1.3;
             this.vel.multiplyScalar(0.82);
-            _impactNormal.set(nx, 0, nz);
-            _impactArm.set(0, -this.rollHeight(), zo * (this.typePhysics?.length ?? 1));
-            _impactArm.applyQuaternion(this.quat).addScaledVector(_impactNormal, -R);
-            this.impactSpin(_impactArm, _impactNormal, -vn * 1.3);
+            if (realism.on) {
+              _impactNormal.set(nx, 0, nz);
+              _impactArm.set(0, -this.rollHeight(), zo * (this.typePhysics?.length ?? 1));
+              _impactArm.applyQuaternion(this.quat).addScaledVector(_impactNormal, -R);
+              this.impactSpin(_impactArm, _impactNormal, -vn * 1.3);
+            } else {
+              this.ang.y += Math.sign(zo) * (nx * _fw.z - nz * _fw.x) * vn * 0.05;
+            }
             this.hit = Math.max(this.hit, -vn); this.drifting = false;
           }
         }
@@ -521,9 +543,11 @@ export class Car extends Vehicle {
       const speed = collideBuilding(this, b, R);
       if (speed > 0) {
         this.drifting = false;
-        _impactNormal.subVectors(this.pos, _wallPos).normalize();
-        _impactArm.set(0, -this.rollHeight(), 0).applyQuaternion(this.quat).addScaledVector(_impactNormal, -R);
-        this.impactSpin(_impactArm, _impactNormal, speed * 1.3);
+        if (realism.on) {
+          _impactNormal.subVectors(this.pos, _wallPos).normalize();
+          _impactArm.set(0, -this.rollHeight(), 0).applyQuaternion(this.quat).addScaledVector(_impactNormal, -R);
+          this.impactSpin(_impactArm, _impactNormal, speed * 1.3);
+        }
       }
     }
   }

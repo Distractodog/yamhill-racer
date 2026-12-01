@@ -1,5 +1,6 @@
 import { addCockpit } from './models/cockpit.js';
 import { driftAir } from './wind.js';
+import { realism } from './realism.js';
 // Jet. Fixed 120 Hz step. Local axes: +z forward (nose), +y up, +x = left wing.
 //
 // Two modes:
@@ -54,7 +55,7 @@ export const FIGHTER_AIRFRAME = {
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 
 const _up = new THREE.Vector3(), _fw = new THREE.Vector3(), _lt = new THREE.Vector3(), _v = new THREE.Vector3(),
-  _a = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Quaternion(),
+  _a = new THREE.Vector3(), _w = new THREE.Vector3(), _t = new THREE.Vector3(), _q = new THREE.Quaternion(),
   _m = new THREE.Matrix4(), _p = new THREE.Vector3(), _X = new THREE.Vector3(1, 0, 0);
 
 export class Jet extends Vehicle {
@@ -331,36 +332,47 @@ export class Jet extends Vehicle {
     this.stall = alpha > t.stallA || (clNeed > clMax0 && nCmd > 0.5 && alpha > aMax - 0.05 && s < Math.sqrt(g / (t.liftK * clMax0)) * 1.05);
     this.stallT = this.stall ? this.stallT + dt : 0;
     if (this.stallT > 0.6) alphaT = Math.min(alphaT, t.stallA - 0.08);           // stalled a while: the nose drops
-    // Pitch changes attitude first; lift must then turn the velocity. Feeding the path's turn rate straight
-    // into pitch made the nose and trajectory track each other too tightly to feel the aircraft's momentum.
     _v.copy(this.vel).divideScalar(Math.max(s, 1));
-    // Slow feedback trim supplies the sustained rate needed for a bank/loop, without anticipating the
-    // path's acceleration. Otherwise an AoA-only controller perpetually under-pulls in a steady turn.
-    // Slow, coordinated airframes bend their path much faster per degree of AoA; use a softer feedback
-    // loop to avoid pitch hunting on approach, while leaving their stick rates and g limits intact.
-    const alphaError = alphaT - alpha;
-    this._pitchTrim = this.stall ? this._pitchTrim * Math.exp(-3 * dt)
-      : clamp(this._pitchTrim + alphaError * auth * (A.coord ? 3.5 : 6) * dt, -1.2, 1.2);
-    let pr = (A.coord ? 3 : 8) * alphaError * auth + this._pitchTrim;
+    let pr;
+    if (realism.on) {
+      // Slow feedback trim supplies the sustained rate needed for a bank/loop, without anticipating the
+      // path's acceleration. Otherwise an AoA-only controller perpetually under-pulls in a steady turn.
+      // Slow, coordinated airframes bend their path much faster per degree of AoA; use a softer feedback
+      // loop to avoid pitch hunting on approach, while leaving their stick rates and g limits intact.
+      const alphaError = alphaT - alpha;
+      this._pitchTrim = this.stall ? this._pitchTrim * Math.exp(-3 * dt)
+        : clamp(this._pitchTrim + alphaError * auth * (A.coord ? 3.5 : 6) * dt, -1.2, 1.2);
+      pr = (A.coord ? 3 : 8) * alphaError * auth + this._pitchTrim;
+    } else {
+      this._pitchTrim = 0;
+      _w.crossVectors(_v, _lt); // up square to the flight path: anticipate its pitch rate
+      const wPath = s > 5 ? this._acc.dot(_w) / s : 0;
+      pr = wPath + 5 * (alphaT - alpha) * auth;
+    }
     if (this.stall && this.stallT > 0.3) pr -= 0.3 + Math.max(0, alpha - t.stallA) * 2;
     pr = clamp(pr, -2.5, 2.5);
     let rr = J.roll * t.rollRate * auth;
-    if (!J.roll && Math.abs(bank) < 1.2) rr = clamp(-bank * 0.4, -0.3, 0.3);  // gentle wings-level when you let go
+    if (!J.roll && Math.abs(bank) < 1.2) rr = (realism.on ? clamp(-bank * 0.4, -0.3, 0.3) : clamp(-bank * 0.8, -0.6, 0.6));  // gentle wings-level when you let go
     if (this.stall && this.stallT > 0.4) rr += Math.sin(this.airTime * 7) * 0.4; // wing rock
-    let yr = -J.yaw * t.yawRate * auth + beta * Math.min(1, s / 40);
+    let yr = -J.yaw * t.yawRate * auth + (realism.on ? 1 : 3) * beta * Math.min(1, s / 40);
     // slow airframes (coord): the nose also follows the turning flight path itself, so a banked turn doesn't slip
     // (at their turn rates the slip's side force would lift them into a climb)
     if (A.coord && s > 5) yr += _a.crossVectors(_v, this._acc).dot(_up) / s;
-    // Work along body axes, but keep angular momentum in world space. Existing roll-rate tuning also
-    // sets response weight: a jumbo/Blackbird spools up more slowly; the stunt plane stays agile.
-    // Limit acceleration as well as easing the final approach, including after release or reversal.
-    const weight = clamp(Math.sqrt(JET.rollRate / t.rollRate), 0.85, 1.5);
-    const rollTime = 0.28 * weight, pitchTime = 0.38 * weight, yawTime = 0.35 * weight;
-    const pitchStep = 2.5 / pitchTime * dt, rollStep = t.rollRate / rollTime * dt, yawStep = t.yawRate / yawTime * dt;
-    const dp = clamp((-pr - this.ang.dot(_lt)) * (1 - Math.exp(-3 * dt / pitchTime)), -pitchStep, pitchStep);
-    const dr = clamp((rr - this.ang.dot(_fw)) * (1 - Math.exp(-3 * dt / rollTime)), -rollStep, rollStep);
-    const dy = clamp((yr - this.ang.dot(_up)) * (1 - Math.exp(-3 * dt / yawTime)), -yawStep, yawStep);
-    this.ang.addScaledVector(_lt, dp).addScaledVector(_fw, dr).addScaledVector(_up, dy);
+    if (realism.on) {
+      // Work along body axes, but keep angular momentum in world space. Existing roll-rate tuning also
+      // sets response weight: a jumbo/Blackbird spools up more slowly; the stunt plane stays agile.
+      // Limit acceleration as well as easing the final approach, including after release or reversal.
+      const weight = clamp(Math.sqrt(JET.rollRate / t.rollRate), 0.85, 1.5);
+      const rollTime = 0.28 * weight, pitchTime = 0.38 * weight, yawTime = 0.35 * weight;
+      const pitchStep = 2.5 / pitchTime * dt, rollStep = t.rollRate / rollTime * dt, yawStep = t.yawRate / yawTime * dt;
+      const dp = clamp((-pr - this.ang.dot(_lt)) * (1 - Math.exp(-3 * dt / pitchTime)), -pitchStep, pitchStep);
+      const dr = clamp((rr - this.ang.dot(_fw)) * (1 - Math.exp(-3 * dt / rollTime)), -rollStep, rollStep);
+      const dy = clamp((yr - this.ang.dot(_up)) * (1 - Math.exp(-3 * dt / yawTime)), -yawStep, yawStep);
+      this.ang.addScaledVector(_lt, dp).addScaledVector(_fw, dr).addScaledVector(_up, dy);
+    } else {
+      _t.set(0, 0, 0).addScaledVector(_lt, -pr).addScaledVector(_fw, rr).addScaledVector(_up, yr);
+      this.ang.lerp(_t, Math.min(1, 10 * dt));
+    }
 
     // ------------------------------------------------ forces
     const clMax = t.cl0 + t.clA * t.stallA;
@@ -377,7 +389,7 @@ export class Jet extends Vehicle {
       _a.addScaledVector(_v, -D - brakeDrag);
     }
     _a.addScaledVector(_fw, this.throttle * t.thrust);
-    _a.addScaledVector(_lt, -vL * 0.25);
+    _a.addScaledVector(_lt, -vL * (realism.on ? 0.25 : 0.8));
     this.gLoad = L / g;
     this.vel.addScaledVector(_a, dt);
     this._acc.copy(_a);
