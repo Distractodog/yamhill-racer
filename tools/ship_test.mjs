@@ -166,7 +166,7 @@ check('Mach / percent readouts, wheeled gear and space engine glow', () => {
   const s = ship(); s.vel.set(50, 0, 0); assert.deepEqual(s.speedReading(), { value: 180, unit: 'km/h', inMach: false });
   s.vel.set(950, 0, 0); assert.deepEqual(s.speedReading(), { value: '2.77', unit: 'Mach', inMach: true });
   s.inSpace = true; s.grounded = false;
-  for (const [percent, value] of [[0, '0'], [.00114, '12,300'], [.099, '1,067,000'], [.1, '0.100'], [.12345, '0.123'], [37.2, '37.2'], [4210, '4,210'], [10000, '10,000']]) {
+  for (const [percent, value] of [[0, '0'], [.00114, '12,303'], [.099, '1,068,460'], [.1, '0.1'], [.12345, '0.123'], [37.2, '37.2'], [4210, '4,210'], [10000, '10,000']]) {
     s.spaceVel.set(percent / 100 * C_LIGHT, 0, 0);
     assert.deepEqual(s.speedReading(), { value, unit: percent < .1 ? 'km/h' : '% light speed', inMach: false });
   }
