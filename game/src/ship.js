@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Vehicle } from './vehicle.js';
+import { collideBuilding } from './roofs.js';
 import { buildSpaceshipModel, SHIP_SKIDS, SHIP_SKID_H } from './models/spaceship.js';
 import { R_EARTH, C_LIGHT, SPACE_ALT, G_GAME, G_EARTH, worldToSpace, altitude } from './space/solarsystem.js';
 
@@ -45,12 +46,25 @@ export class Ship extends Vehicle {
     this.inSpace = false; this.landedOn = null; this.mode = 'ground';
     this.yaw = this.pitch = this.roll = this.throttle = this.agl = this.crashT = this.sinkT = 0;
     this.gear = 1; this.burning = false; this.respawn = null; this._sinkBody = null;
-    // Reused callback: tree crowns, rather than only the trunks, stop an aircraft.
-    this._treeCheck = (x, z, radius, height, broad) => {
-      const y = this.pos.y - (this.world.terrainAt?.(x, z) ?? this.world.heightAt(x, z));
-      if (y < -3 || y > (height ?? 14) + 2) return;
-      const crown = broad ? (height ?? 14) * .3 : (height ?? 14) * .15;
-      if (Math.hypot(this.pos.x - x, this.pos.z - z) < Math.max(radius, crown) + 4) this._treeHit = true;
+    this._skidGround = SHIP_SKIDS.map(() => new THREE.Vector3());
+    this._wallProbe = { pos: new THREE.Vector3(), vel: this.vel, world: this.world, hit: 0 };
+    // Broad-phase radius only gathers trees; contacts use the actual nose, tail, wings and belly.
+    this._treeCheck = (x, z, radius, height = 14, broad) => {
+      const floor = this.world.terrainAt?.(x, z) ?? this.world.heightAt(x, z);
+      for (const [bx, by, bz] of BODY) {
+        point.set(bx, by, bz).applyQuaternion(this.quat).add(this.pos);
+        const y = point.y - floor;
+        if (y < -1 || y > height + .5) continue;
+        const crown = y > height * .35 ? height * (broad ? .3 : .15) : 0;
+        const reach = Math.max(radius, crown) + .5;
+        const dx = point.x - x, dz = point.z - z, d = Math.hypot(dx, dz);
+        if (d >= reach) continue;
+        if (this._contactSpeed > 15) { this._treeHit = true; return; }
+        const nx = d > 1e-6 ? dx / d : 1, nz = d > 1e-6 ? dz / d : 0;
+        this.pos.x += nx * (reach - d); this.pos.z += nz * (reach - d);
+        const inward = this.vel.x * nx + this.vel.z * nz;
+        if (inward < 0) { this.vel.x -= nx * inward; this.vel.z -= nz * inward; }
+      }
     };
   }
 
@@ -85,9 +99,38 @@ export class Ship extends Vehicle {
     this.yaw = this.heading(); this.pitch = this.roll = 0;
     this.quat.setFromEuler(euler.set(0, this.yaw, 0)); this.ang.set(0, 0, 0);
   }
+  alignToSkids() {
+    const c = Math.cos(this.yaw), s = Math.sin(this.yaw), pts = this._skidGround;
+    for (let i = 0; i < SHIP_SKIDS.length; i++) {
+      const [x, z] = SHIP_SKIDS[i], p = pts[i];
+      p.set(this.pos.x + x * c + z * s, 0, this.pos.z - x * s + z * c);
+      p.y = this.world.heightAt(p.x, p.z, this.pos.y);
+    }
+    fw.copy(pts[0]).add(pts[1]).sub(pts[2]).sub(pts[3]);
+    delta.copy(pts[1]).add(pts[3]).sub(pts[0]).sub(pts[2]);
+    up.crossVectors(fw, delta).normalize();
+    if (up.y < .3) return;
+    this.quat.setFromUnitVectors(axis.set(0, 1, 0), up);
+    this.quat.multiply(rotation.setFromAxisAngle(axis, this.yaw));
+    euler.setFromQuaternion(this.quat, 'YXZ'); this.pitch = euler.x; this.roll = euler.z;
+    // Seat the lowest skid without suppressing an upward take-off velocity.
+    let clearance = Infinity;
+    for (const [x, z] of SHIP_SKIDS) {
+      point.set(x, -SHIP_SKID_H, z).applyQuaternion(this.quat).add(this.pos);
+      clearance = Math.min(clearance, point.y - this.world.heightAt(point.x, point.z, point.y + 1));
+    }
+    if (clearance < 0) this.pos.y -= clearance;
+  }
   steerPose(dt, J) {
     // Positive pitch is Down/nose up, matching the jet input contract.
-    euler.set(-(J.pitch || 0) * dt * .65, -(J.yaw || 0) * dt * .65, (J.roll || 0) * dt * 1.1, 'YXZ');
+    let pitchStep = (J.pitch || 0) * dt * .65;
+    if (!this.inSpace) {
+      // Holding nose-up should climb toward space, not loop back into the terrain.
+      const elevation = Math.asin(clamp(fw.set(0, 0, 1).applyQuaternion(this.quat).y, -1, 1));
+      const limit = Math.PI / 2 - .01;
+      pitchStep = clamp(elevation + pitchStep, -limit, limit) - elevation;
+    }
+    euler.set(-pitchStep, -(J.yaw || 0) * dt * .65, (J.roll || 0) * dt * 1.1, 'YXZ');
     rotation.setFromEuler(euler); this.quat.multiply(rotation).normalize();
     this.ang.set(-(J.pitch || 0) * .65, -(J.yaw || 0) * .65, (J.roll || 0) * 1.1);
     euler.setFromQuaternion(this.quat, 'YXZ'); this.pitch = euler.x; this.yaw = euler.y; this.roll = euler.z;
@@ -105,12 +148,14 @@ export class Ship extends Vehicle {
 
   stepAtmosphere(dt, J, brake) {
     if (this.grounded) {
+      this.alignToSkids();
       this.vel.set(0, 0, 0); this.updateWheels();
       if (J.thr > 0 && !J.hold) {
         this.mode = 'air'; this.grounded = false; this.contacts = 0; this.vel.y = 3; this.emit('takeoff');
       } else { this.rememberSafe(); return; }
     }
     this.steerPose(dt, J); this.airTime += dt;
+    if (this.agl < 3 && this.vel.length() < 15) this.alignToSkids();
     fw.set(0, 0, 1).applyQuaternion(this.quat); up.set(0, 1, 0).applyQuaternion(this.quat);
     const ground = Math.max(this.world.heightAt(this.pos.x, this.pos.z, this.pos.y), this.world.waterLevelAt(this.pos.x, this.pos.z));
     this.agl = this.pos.y - ground - SHIP_SKID_H;
@@ -120,7 +165,9 @@ export class Ship extends Vehicle {
     else if (thr < 0) speed = Math.max(0, speed - (200 + speed) * -thr * dt);
     speed *= Math.exp(-(brake ? 3 : .015) * dt); speed = Math.min(MAX_AIR, speed);
     // VTOL at low speed; cruise lift balances game gravity while upright.
-    const hover = clamp(1 - speed / 100, 0, 1);
+    // Hover controls vertical speed only while upright. Nose-up thrust must be able
+    // to accelerate through the hover band instead of being pulled back to 18 m/s.
+    const hover = clamp(1 - speed / 100, 0, 1) * clamp(up.y, 0, 1);
     const climb = thr > 0 ? 18 : thr < 0 ? -Math.min(6, 1.5 + Math.max(0, this.agl) * .2) : 0;
     const vertical = this.vel.y + (climb - this.vel.y) * Math.min(1, dt * 3);
     this.vel.lerp(point.copy(fw).multiplyScalar(speed), Math.min(1, dt * 4)).setLength(speed);
@@ -143,7 +190,7 @@ export class Ship extends Vehicle {
   }
   checkWorld() {
     const W = this.world;
-    let clearance = Infinity, wet = false;
+    let clearance = Infinity, wet = false, settle = false;
     up.set(0, 1, 0).applyQuaternion(this.quat);
     for (const [x, z] of SHIP_SKIDS) {
       point.set(x, -SHIP_SKID_H, z).applyQuaternion(this.quat).add(this.pos);
@@ -151,21 +198,43 @@ export class Ship extends Vehicle {
       clearance = Math.min(clearance, point.y - Math.max(ground, water)); wet ||= water > ground + .3;
     }
     this.agl = clearance;
+    const speed = this.vel.length(), horizontal = Math.hypot(this.vel.x, this.vel.z);
     if (clearance <= 0) {
-      if (!wet && -this.vel.y < 8 && this.vel.y <= 1 && up.y > .94 && Math.hypot(this.vel.x, this.vel.z) < 60) {
-        this.pos.y -= clearance; this.vel.set(0, 0, 0); this.grounded = true; this.contacts = 4; this.mode = 'ground';
-        this.landing = 1; this.updateWheels(); this.rememberSafe(); this.emit('landed');
-      } else this.crash(wet ? 'water' : 'impact');
-      return true;
+      if (wet) { this.crash('water'); return true; }
+      const safeContact = speed < 15 || this.vel.y >= 0;
+      if (!safeContact && (this.vel.y < -8 || horizontal > 60)) { this.crash('impact'); return true; }
+      this.pos.y -= clearance;
+      settle = this.vel.y <= 0 && up.y > .94 && horizontal < 60;
+      this.vel.y = Math.max(0, this.vel.y);
     }
     for (const [x, y, z] of BODY) {
       point.set(x, y, z).applyQuaternion(this.quat).add(this.pos);
-      if (point.y < Math.max(W.heightAt(point.x, point.z, point.y + .5), W.waterLevelAt(point.x, point.z))) { this.crash('impact'); return true; }
+      const ground = W.heightAt(point.x, point.z, point.y + .5), water = W.waterLevelAt(point.x, point.z);
+      const penetration = Math.max(ground, water) - point.y;
+      if (penetration <= 0) continue;
+      if (speed > 15 || water > ground + .3) { this.crash(water > ground + .3 ? 'water' : 'impact'); return true; }
+      this.pos.y += penetration; this.vel.y = Math.max(0, this.vel.y);
     }
     if (clearance < 100) {
-      this._treeHit = false; W.treesNear(this.pos.x, this.pos.z, 18, this._treeCheck);
+      this._contactSpeed = speed; this._treeHit = false;
+      W.treesNear(this.pos.x, this.pos.z, 18, this._treeCheck);
       if (this._treeHit) { this.crash('tree'); return true; }
-      if (this.collideBuildings(9) > 0) { this.crash('building'); return true; }
+      const buildings = W.buildingsNear(this.pos.x, this.pos.z, 18), probe = this._wallProbe;
+      for (const building of buildings) for (const [x, y, z] of BODY) {
+        point.set(x, y, z).applyQuaternion(this.quat).add(this.pos); probe.pos.copy(point);
+        const hit = collideBuilding(probe, building, .5);
+        delta.subVectors(probe.pos, point);
+        if (hit <= 0 && delta.lengthSq() < 1e-12) continue;
+        if (speed > 15) { this.crash('building'); return true; }
+        this.pos.add(delta);
+      }
+    }
+    // Check the hull and obstacles before accepting a skid touchdown: a fast nose
+    // impact must not be hidden by another skid touching an ordinary patch of ground.
+    if (settle) {
+      this.vel.set(0, 0, 0); this.grounded = true; this.contacts = 4; this.mode = 'ground';
+      this.landing = 1; this.updateWheels(); this.rememberSafe(); this.emit('landed');
+      return true;
     }
     return false;
   }
