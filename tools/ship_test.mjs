@@ -34,7 +34,10 @@ function check(name, fn) {
 }
 
 check('runway roll, rotation near 300 km/h and 300 m climb within forty seconds', () => {
-  const s = ship(); let liftSpeed = 0, elapsed = 0;
+  const s = ship(); let liftSpeed = 0, elapsed = 1;
+  step(s, 1, { thr: 1 });
+  const firstSecondKmh = s.vel.length() * 3.6;
+  assert(firstSecondKmh > 20 && firstSecondKmh < 60, `first-second runway speed ${firstSecondKmh}`);
   while (s.pos.y < 300 && elapsed < 40 && !s.burning) {
     const wasGround = s.mode === 'ground';
     step(s, DT, { thr: 1, pitch: s.vel.length() * 3.6 >= 300 ? 1 : 0, roll: 0, yaw: 0 });
@@ -42,10 +45,10 @@ check('runway roll, rotation near 300 km/h and 300 m climb within forty seconds'
     elapsed += DT;
   }
   assert(s.pos.z > 100, 'takes off along the runway, not vertically');
-  assert(liftSpeed >= 300 && liftSpeed < 450, `rotation speed ${liftSpeed}`);
+  assert(liftSpeed >= s.t.rotateKmh && liftSpeed < s.t.rotateKmh + 60, `rotation speed ${liftSpeed}`);
   assert(s.pos.y >= 300 && !s.burning, `climb ${s.pos.y} m, ${s.mode}`);
   assert(s.gear < .5); assert(has(s, 'takeoff'));
-  console.log(`  runway: ${liftSpeed.toFixed(0)} km/h, 300 m in ${elapsed.toFixed(1)} s`);
+  console.log(`  runway: ${firstSecondKmh.toFixed(0)} km/h after 1 s, rotation ${liftSpeed.toFixed(0)} km/h, 300 m in ${elapsed.toFixed(1)} s`);
 });
 check('vehicle-manager runway launch with held W and nose up reaches space within 120 seconds', () => {
   const storage = globalThis.localStorage;

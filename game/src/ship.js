@@ -5,8 +5,9 @@ import { buildSpaceshipModel, SHIP_AIRFRAME, SHIP_GEAR_H } from './models/spaces
 import { R_EARTH, C_LIGHT, SPACE_ALT, G_GAME, G_EARTH, worldToSpace, altitude } from './space/solarsystem.js';
 
 const MAX_SPACE = 100 * C_LIGHT;
-// Gear-up level equilibrium ≈ Mach 8; enough excess thrust for a sustained steep climb.
-export const SHIP_TUNING = { ...JET, thrust: 150, cd0: .00866, maxG: 6, minG: -2,
+// Gentle runway thrust; drag scaled with it for ≈ Mach 8 gear-up equilibrium
+// and enough excess thrust for a sustained steep climb to space in two minutes.
+export const SHIP_TUNING = { ...JET, thrust: 30, cd0: .001732, cdK: .02, maxG: 6, minG: -2,
   cl0: 0, stallA: .38, clA: 4, rollRate: 1.2, yawRate: .3, rotateKmh: 300, landKmh: 600 };
 const EMPTY = Object.freeze([]), IDLE = Object.freeze({ thr: 0, pitch: 0, roll: 0, yaw: 0 });
 const noBodies = () => EMPTY;
