@@ -1,8 +1,14 @@
 // Local +z is the nose. All geometry is local, in metres; no textures or lights.
 import * as THREE from 'three';
 
-export const SHIP_SKID_H = 2.1;
-export const SHIP_SKIDS = [[-1.2, 5], [1.2, 5], [-2.5, -6], [2.5, -6]];
+export const SHIP_GEAR_H = 2.1;
+export const SHIP_AIRFRAME = {
+  gear: [[0, 6], [2.5, -3], [-2.5, -3]], gearH: SHIP_GEAR_H, wb: 9, poseK: 1 / 3,
+  body: [[0, 0, 13], [0, -.7, -11], [-9, 0, -8.5], [9, 0, -8.5], [0, -.9, 0]],
+  half: { x: 9, front: 13, back: -12 }, rotMax: .22, scrapeZ: -6,
+  treeR: 1.8, treeZ: [-9, -6, -3, 0, 3, 6, 9, 12], wing: 9, buildingR: 3,
+  authV: 90, maxStepDistance: 2, chaseDistance: 38, chaseHeight: 12, eye: [1.5, 5],
+};
 
 export function buildSpaceshipModel() {
   const root = new THREE.Group(); root.name = 'jet-ship';
@@ -46,12 +52,14 @@ export function buildSpaceshipModel() {
   }
   const gear = new THREE.Group(); root.add(gear);
   const wheels = [];
-  for (const [x, z] of SHIP_SKIDS) {
-    add(gear, new THREE.BoxGeometry(.16, 1.25, .2), trim, x, -1.35, z);
-    const skid = add(gear, new THREE.BoxGeometry(.65, .25, 2.8), metal, x, -SHIP_SKID_H + .125, z);
-    // Cosmetics and contact shadows use the same holder/spin contract as helicopter skids.
-    const spin = new THREE.Group(); skid.add(spin);
-    wheels.push({ holder: skid, spin, r: .125, front: wheels.length < 2 });
+  const rubber = new THREE.MeshStandardMaterial({ color: '#15191d', roughness: .9, flatShading: true });
+  for (const [x, z] of SHIP_AIRFRAME.gear) {
+    add(gear, new THREE.BoxGeometry(.18, 1.3, .22), trim, x, -1.1, z);
+    const holder = new THREE.Group(); holder.position.set(x, -SHIP_GEAR_H + .4, z); gear.add(holder);
+    const spin = new THREE.Group(); holder.add(spin);
+    add(spin, new THREE.CylinderGeometry(.4, .4, .36, 10).rotateZ(Math.PI / 2), rubber);
+    add(spin, new THREE.CylinderGeometry(.22, .22, .38, 8).rotateZ(Math.PI / 2), metal);
+    wheels.push({ holder, spin, r: .4, front: wheels.length === 0 });
   }
   let wrecked = false;
   const wreck = on => {
@@ -63,10 +71,13 @@ export function buildSpaceshipModel() {
     m.position.copy(this.renderPos); m.quaternion.copy(this.renderQuat);
     const thrust = this.burning ? 0 : Math.max(0, Math.min(1, this.throttle || 0));
     ud.glow.emissiveIntensity = this.burning ? 0 : .4 + 4 * thrust;
-    for (const core of ud.cores) core.scale.setScalar(.65 + .35 * thrust);
-    const want = this.grounded || this.landedOn || (!this.inSpace && this.agl < 25) ? 1 : 0;
-    this.gear += (want - this.gear) * Math.min(1, dt * 5);
+    ud.glow.emissive.set(this.inSpace ? '#b5d6ff' : '#58eaff');
+    for (const core of ud.cores) core.scale.setScalar((this.inSpace ? 1.5 : 1) * (.65 + .35 * thrust));
     ud.gear.scale.y = Math.max(.01, this.gear); ud.gear.visible = this.gear > .02;
+    for (let i = 0; i < ud.wheels.length; i++) {
+      ud.wheels[i].spin.rotation.x = this.wheels[i]?.spin || 0;
+      if (ud.wheels[i].front) ud.wheels[i].holder.rotation.y = -this.steer * .5;
+    }
   }
   root.userData = { cores, glow, gear, wheels, canopy, wreck, syncMesh, blob: [9, 25] };
   return root;

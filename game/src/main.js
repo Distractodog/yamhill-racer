@@ -509,7 +509,7 @@ const speedNumEl = document.getElementById('speed-num'), speedUnitEl = document.
 let speedInMach = false;
 const showUnits = () => {
   const v = vehicles.current;
-  const reading = v === space.ship ? { value: v.speedReading(), unit: '', inMach: false } : v.kind === 'jet' ? aircraftSpeed(car.vel.length(), speedInMach) : null;
+  const reading = v === space.ship ? v.speedReading(speedInMach) : v.kind === 'jet' ? aircraftSpeed(car.vel.length(), speedInMach) : null;
   if (reading) speedInMach = reading.inMach;
   else speedInMach = false;
   const unit = reading ? reading.unit : speedUnit();
@@ -622,7 +622,7 @@ function frame(now) {
   frames++; fpsT += dt;
   if (fpsT > 0.5) { fps = frames / fpsT; frames = 0; fpsT = 0; }
   const v = vehicles.current;
-  const reading = v === space.ship ? { value: v.speedReading(), unit: '', inMach: false } : v.kind === 'jet' ? aircraftSpeed(car.vel.length(), speedInMach) : null;
+  const reading = v === space.ship ? v.speedReading(speedInMach) : v.kind === 'jet' ? aircraftSpeed(car.vel.length(), speedInMach) : null;
   if (reading) speedInMach = reading.inMach;
   else speedInMach = false;
   const spd = reading ? reading.value : speedValue(car.vel.length());
