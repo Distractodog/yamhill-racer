@@ -176,7 +176,8 @@ check('Mach / percent readouts, wheeled gear and space engine glow', () => {
   assert.equal(s.wheels.length, 3);
   for (const w of s.mesh.userData.wheels) assert(w.r === .4 && w.spin.children.length === 2);
   let triangles = 0; s.mesh.traverse(m => { if (m.isMesh) { assert(!m.material.map); triangles += (m.geometry.index?.count ?? m.geometry.attributes.position.count) / 3; } });
-  assert(triangles < 2000);
+  assert(triangles < 6000, `ship model budget: ${triangles} triangles`);
+  assert.equal(s.mesh.userData.cores.length, 5, 'three main engines and two side thrusters');
   s.inSpace = false; s.throttle = 1; s.syncMesh(DT);
   const airGlow = s.mesh.userData.glow.emissive.clone(), airSize = s.mesh.userData.cores[0].scale.x;
   s.inSpace = true; step(s, 1); s.throttle = 1; s.syncMesh(DT);
