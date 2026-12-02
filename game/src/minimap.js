@@ -99,7 +99,7 @@ export async function createMinimap(base = './assets/') {
     #fullmap .fm-tabs button { border:1px solid #ffffff30; border-radius:8px; background:#10251fee; color:#fff; padding:8px 12px; font:600 13px system-ui; cursor:pointer; }
     #fullmap .fm-tabs button[aria-selected="true"] { background:#36705b; border-color:#83ffcf; }
     #fullmap .fm-space { position:absolute; inset:3vh 3vw; }
-    #fullmap .fm-tabs[hidden], #fullmap .fm-space[hidden], #fullmap.space-view > canvas, #fullmap.space-view .fm-hint,
+    #fullmap .fm-tabs[hidden], #fullmap .fm-space[hidden], #fullmap.space-view > canvas, #fullmap.space-view:not(.spawn-picker) .fm-hint,
     #fullmap.space-view .fm-status, #fullmap.space-view .fm-scale, #fullmap.space-view .mm-route,
     #fullmap.space-view [data-z="car"], #fullmap.space-view [data-z="directions"], #fullmap.space-view [data-z="unpin"] { display:none; }
     #fullmap.space-view .fm-zoom { z-index:2; }
@@ -109,6 +109,7 @@ export async function createMinimap(base = './assets/') {
     #fullmap .fm-status { position:absolute; left:calc(3vw + 12px); bottom:calc(3vh + 12px); color:#f2f5e9; background:#14291ed9; border-radius:8px; padding:6px 10px; font:12px system-ui,sans-serif; pointer-events:none; }
     #fullmap .fm-scale { position:absolute; right:calc(3vw + 16px); bottom:calc(3vh + 16px); border:solid #fff; border-width:0 2px 2px; height:18px; color:white; font:11px system-ui,sans-serif; text-align:center; text-shadow:0 1px 3px #000; pointer-events:none; }
     #fullmap.spawn-picker .fm-hint { top: 20px; padding: 12px 20px; border-radius: 12px; background: #10251fee; font-size: 18px; font-weight: 700; text-align: center; width: min(700px, 75vw); }
+    #fullmap.spawn-picker:has(.fm-tabs) .fm-hint { top:auto; bottom:20px; z-index:2; pointer-events:none; }
     #fullmap .fm-zoom { position: absolute; right: calc(3vw + 12px); top: calc(3vh + 12px); display: flex; flex-direction: column; gap: 6px; }
     #fullmap .fm-zoom button { width: 36px; height: 36px; border: 0; border-radius: 9px; background: #000b; color: #fff;
       font: 700 20px/1 system-ui, sans-serif; cursor: pointer; box-shadow: 0 2px 8px #0005; }
@@ -126,17 +127,18 @@ export async function createMinimap(base = './assets/') {
   const unpinButton = full.querySelector('[data-z="unpin"]'), statusEl = full.querySelector('.fm-status'), scaleEl = full.querySelector('.fm-scale');
 
   let directionMode = false, directionBegin = null, directionChoose = null, directionClear = null, directions = null;
-  let open = false, viewM = 600, spawnPicker = null;
+  let open = false, viewM = 600, spawnPicker = null, spawnSpacePicker = null, spawnHint = null;
   const normalHint = full.querySelector(".fm-hint").textContent;
   let cornerSpaceMap = null;
   let spaceMap = null, spacePanel = null, spaceTabs = null, spaceView = false, spaceAway = false, spaceState = {};
   const spaceListeners = [];
   function selectSpace(value) {
-    spaceView = value && !!spaceMap && !spawnPicker;
+    spaceView = value && !!spaceMap;
+    full.querySelector(".fm-hint").textContent = spawnPicker ? (spaceView ? 'Click a planet or moon to start in space' : spawnHint) : normalHint;
     full.classList.toggle('space-view', spaceView);
     if (spacePanel) spacePanel.hidden = !spaceView;
     if (spaceTabs) {
-      spaceTabs.hidden = !!spawnPicker;
+      spaceTabs.hidden = false;
       spaceTabs.querySelectorAll('button').forEach((button, i) => button.setAttribute('aria-selected', String(i === (spaceView ? 1 : 0))));
     }
     moving = false; goal = null; quiet.reset();
@@ -151,7 +153,7 @@ export async function createMinimap(base = './assets/') {
       cornerSpaceMap = createSpaceMap({ container: corner, compact: true });
       cornerSpaceMap.canvas.className = 'corner-space';
       cornerSpaceMap.canvas.hidden = true;
-      spaceMap = createSpaceMap({ container: spacePanel, onPick: id => { for (const fn of spaceListeners) fn(id); } });
+      spaceMap = createSpaceMap({ container: spacePanel, onPick: id => { if (spawnPicker) { spawnSpacePicker?.(id); return; } for (const fn of spaceListeners) fn(id); } });
       spaceTabs = document.createElement('div'); spaceTabs.className = 'fm-tabs'; spaceTabs.setAttribute('role', 'tablist');
       for (const [i, name] of ['Yamhill', 'Solar system'].entries()) {
         const button = document.createElement('button'); button.textContent = name; button.type = 'button';
@@ -499,8 +501,8 @@ export async function createMinimap(base = './assets/') {
       full.querySelector('[data-z="directions"]').setAttribute('aria-pressed', String(value));
       if (!spawnPicker) full.querySelector('.fm-hint').textContent=value ? 'Click a road to get directions · scroll to zoom · drag to move' : normalHint;
     },
-    pickSpawn(callback, message = 'Where do you want to start? Click a point on the map · scroll to zoom · drag to move') {
-      spawnPicker = callback;
+    pickSpawn(callback, message = 'Where do you want to start? Click a point on the map · scroll to zoom · drag to move', spaceCallback = null) {
+      spawnPicker = callback; spawnSpacePicker = spaceCallback; spawnHint = message;
       if (spaceTabs) selectSpace(false);
       full.classList.toggle('spawn-picker', !!callback);
       full.querySelector('.fm-hint').textContent = callback ? message : normalHint;

@@ -17,6 +17,30 @@ try {
   page.on('console', msg => {
     if (msg.type() === 'error' && !ignored(msg.text(), msg.location().url)) errors.push(msg.text());
   });
+  // Fresh session: choose a Moon start through the real spawn tabs and canvas.
+  await page.evaluateOnNewDocument(() => {
+    localStorage.setItem('yr-space', '1'); localStorage.removeItem('yr-welcome-hidden-1');
+    const fillText = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function(text, x, y, ...rest) {
+      if (text === 'Earth' && this.canvas.closest('.fm-space')) {
+        // At the default zoom the Moon is the schematic dot 20 CSS px above Earth.
+        const rect = this.canvas.getBoundingClientRect();
+        window.moonSpawnClick = [rect.left + x - 12, rect.top + y - 10];
+      }
+      return fillText.call(this, text, x, y, ...rest);
+    };
+  });
+  await page.goto(process.env.YR_URL || GAME_URL, { waitUntil: 'load', timeout: 120000 });
+  await page.waitForFunction(() => window.game?.sessionSpawn?.blocked);
+  await page.click('#fullmap .fm-tabs button:nth-child(2)');
+  await page.waitForFunction(() => window.moonSpawnClick);
+  await page.mouse.click(...await page.evaluate(() => window.moonSpawnClick));
+  await page.waitForFunction(() => !game.sessionSpawn.blocked && game.space.ship.inSpace);
+  assert(await page.evaluate(() => game.vehicles.current === game.space.ship && game.space.targetId === 'moon'));
+  assert.deepEqual(await page.evaluate(() => game.sessionSpawn.point), await page.evaluate(() => game.world.spawn));
+  await page.waitForSelector('#welcome', { visible: true });
+  await page.click('#welcome-start');
+  await page.screenshot({ path: '/tmp/yr-space-spawn-moon.png' }); shots.push('/tmp/yr-space-spawn-moon.png');
   await startGame(page, { url: process.env.YR_URL || GAME_URL, storage: { 'yr-space': '1' } });
   await page.waitForFunction(() => game.warmup.done, { timeout: 120000 });
   const shot = async stage => {
