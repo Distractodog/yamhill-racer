@@ -10,6 +10,11 @@ import { createCosmetics } from '../game/src/cosmetics.js';
 
 const values = new Map([['yr-space', '1']]);
 globalThis.localStorage = { getItem: k => values.get(k) ?? null, setItem: (k, v) => values.set(k, v), removeItem: k => values.delete(k) };
+const elements = new Map();
+globalThis.document = { createElement: tag => tag === 'canvas' ? { getContext: () => ({ strokeStyle: '', fillStyle: '', lineWidth: 1, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {}, fillRect() {} }) } : ({ tag, style: { cssText: '' }, hidden: false, textContent: '', classList: { toggle() {} } }),
+  body: { classList: { toggle() {} }, append(...nodes) { for (const node of nodes) elements.set(node.id, node); } },
+  head: { append() {} } };
+globalThis.addEventListener = () => {};
 const world = { spawn: [0, 0], group: new THREE.Group(), heightAt: () => 0, terrainAt: () => 0, groundAt: () => 0,
   surfaceAt: () => 3, normalAt: (x, z, out) => out.set(0, 1, 0), waterLevelAt: () => -Infinity,
   loadedAt: () => true, mapContains: () => true, treesNear() {}, buildingsNear: () => [], extent: [-1e6, -1e6, 1e6, 1e6] };
@@ -50,6 +55,7 @@ assert.equal(space.updateCamera(camera, 0), false, 'atmosphere delegates to the 
 }
 assert.equal(space.setTarget('not-a-body'), false);
 assert(space.setTarget('moon')); assert.equal(space.targetId, 'moon');
+const nav = () => elements.get('space-navigation'), marker = () => elements.get('space-target');
 space.prepare(camera);
 const climbGuide = scene.getObjectByName('space-climb-guide'), guide = space.view.scene.getObjectByName('space-guide');
 assert(climbGuide.visible && !guide.visible, 'ground target has a climb guide');
@@ -64,9 +70,18 @@ assert(space.setTarget('moon'));
 for (const wheel of ship.mesh.userData.wheels) assert(wheel.holder.isObject3D && wheel.spin.isObject3D && wheel.r > 0);
 const cosmetics = createCosmetics(vehicles); cosmetics.prepare('jet', ship.mesh);
 space.goTo('moon', 2000);
+space.updateCamera(camera, 0); space.prepare(camera);
+assert.match(nav().textContent, /Moon · 2 km · ETA/ , 'navigation distance is measured to the surface');
+assert(guide.visible && !marker().hidden, 'navigation guide and marker show outside 1 km');
+space.goTo('moon', 900); space.updateCamera(camera, 0); space.prepare(camera); space.render(camera);
+assert(!guide.visible && marker().hidden, `guide and marker hide at 1 km above the surface (guide=${guide.visible}, marker=${marker().hidden})`);
+space.goTo('moon', 2000); space.updateCamera(camera, 0); space.prepare(camera); space.render(camera);
+assert(guide.visible && !marker().hidden, 'guide and marker return above 1 km');
+space.goTo('moon', 2000);
 assert(ship.inSpace && !ship.grounded && !world.group.visible);
 assert.equal(vehicles.choose('car'), false); assert.equal(vehicles.switchTo('bike'), false);
 assert.equal(vehicles.setType('jet', 'fighter'), false);
+renders.length = 0;
 assert(space.updateCamera(camera, 0)); space.prepare(camera); space.render(camera);
 assert.equal(space.view.camera.layers.mask, 1, 'guide overlay restores camera layers');
 assert.equal(renderer.autoClear, true); assert(scene.background.isColor);
@@ -91,19 +106,23 @@ assert(camera.position.distanceTo(new THREE.Vector3(0, 2, 8).applyQuaternion(shi
 space.prepare(camera); space.render(camera);
 ship.spaceVel.set(0, 0, 0); space.prepare(camera); space.render(camera);
 assert(space.setTarget(null)); assert(!guide.visible);
-space.goTo('moon', 2000); space.updateCamera(camera, 0);
+space.goTo('moon', 1000); space.updateCamera(camera, 0); space.prepare(camera); space.render(camera);
 
 const approachGround = scene.getObjectByName('planet-ground-moon');
 assert(approachGround && scene.getObjectByName('space-surface').visible, 'approach shows terrain');
-assert.equal(space.view.scene.getObjectByName('moon').visible, false, 'near sphere suppressed');
+assert.equal(space.view.scene.getObjectByName('moon').visible, true, 'near sphere stays visible');
 assert.equal(camera.far, 2200, 'foreground clipping restored after rendering');
 assert.equal(markers.visible, false); assert.equal(pin.visible, false);
-space.goTo('moon', 400000); space.updateCamera(camera, 0); space.prepare(camera); space.render(camera);
+space.goTo('moon', 10000); space.updateCamera(camera, 0); space.prepare(camera); space.render(camera);
 assert.equal(space.view.scene.getObjectByName('moon').visible, true, 'distant sphere restored');
 assert.equal(scene.getObjectByName('space-surface').visible, false);
+space.goTo('moon', 2000); space.updateCamera(camera, 0); space.prepare(camera); space.render(camera);
+assert(Math.abs(approachGround.material.opacity - .5) < .001, 'ground fades through the final 3 km');
+assert.equal(scene.getObjectByName('space-surface').scale.x, 1, 'ground stays at true metre scale');
+assert(space.view.scene.getObjectByName('near-body-curvature').visible, 'curved surface remains at close range');
 // Land using the real Ship collision and event path, not an assigned landed flag.
 space.goTo('moon', 30); ship.spaceVel.set(0, -10, 0);
-for (let i = 0; i < 600 && !ship.landedOn; i++) ship.step(1 / 120, { jet: {} });
+for (let i = 0; i < 960 && !ship.landedOn; i++) ship.step(1 / 120, { jet: { thr: -1 } });
 assert.equal(ship.landedOn, 'moon'); assert.match(ship.msg, /Landed on Moon/);
 const savedS = ship.spacePos.clone();
 assert(vehicles.choose('car')); assert(space.planet); assert.equal(space.planet.mesh, approachGround, 'reuse approach terrain for driving'); assert(!scene.children.includes(ship.mesh));
@@ -117,13 +136,13 @@ assert(vehicles.choose('bike', 'sport')); assert.equal(vehicles.bike.t.gravity, 
 assert(vehicles.choose('car', 'rally')); assert.equal(vehicles.car.t.gravity, 24 * 1.62 / 9.81);
 const planet = space.planet;
 camera.position.set(0, 10, 20); space.prepare(camera); assert(space.view.camera.matrixWorld.elements.every(Number.isFinite));
-assert.equal(space.view.scene.getObjectByName('moon').visible, false, 'no sphere beneath driving terrain');
+assert.equal(space.view.scene.getObjectByName('moon').visible, true, 'sphere remains beneath driving terrain');
 assert(vehicles.choose('jet', 'ship')); assert.equal(space.planet, null); assert(!scene.children.includes(planet.mesh));
 assert.equal(ship.landedOn, 'moon'); assert(ship.spacePos.equals(savedS));
 assert.equal(vehicles.car.t.gravity, TUNING_DEFAULTS.gravity);
 space.updateCamera(camera, 0); space.prepare(camera); space.render(camera);
 assert.equal(scene.getObjectByName('planet-ground-moon'), approachGround, 'landed ship retains terrain');
-assert.equal(space.view.scene.getObjectByName('moon').visible, false);
+assert.equal(space.view.scene.getObjectByName('moon').visible, true);
 ship.step(1 / 120, { jet: { thr: 1 } }); assert.equal(ship.landedOn, null); assert(ship.inSpace);
 // Events must use the saved home and a ground hold, rather than an aircraft air respawn.
 ship.spaceVel.set(0, 0, 10000); ship.onEvent('reentry', { body: 'earth', name: 'Earth' });

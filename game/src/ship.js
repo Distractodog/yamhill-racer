@@ -15,6 +15,7 @@ const noBodies = () => EMPTY;
 const ZERO = new THREE.Vector3();
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
 const fw = new THREE.Vector3(), point = new THREE.Vector3(), delta = new THREE.Vector3();
+const landingBasis = new THREE.Matrix4();
 const axis = new THREE.Vector3(), rotation = new THREE.Quaternion(), euler = new THREE.Euler(0, 0, 0, 'YXZ');
 
 // Segment entry, using the perpendicular distance instead of subtracting two huge
@@ -50,6 +51,7 @@ export class Ship extends Jet {
     this._spaceFrame = null; this._frameReady = false;
     this._framePos = new THREE.Vector3(); this._frameVelocity = new THREE.Vector3();
     this._surfaceNormal = new THREE.Vector3(); this._bodyOffset = new THREE.Vector3();
+    this._landingBody = null;
     this._rollingDeparture = false;
     this._bodies = noBodies; this.onEvent = null;
     this.inSpace = false; this.landedOn = null; this.sinkT = 0; this._sinkBody = null;
@@ -91,7 +93,7 @@ export class Ship extends Jet {
   reset(x, z, yaw = 0, y) {
     this._rollingDeparture = false;
     this._frameReady = false; this._spaceFrame = null; this._frameVelocity.set(0, 0, 0);
-    this.autopilot.cancel();
+    this.autopilot.cancel(); this._landingBody = null;
     this.inSpace = false; this.landedOn = null; this._sinkBody = null; this.sinkT = 0;
     super.reset(x, z, yaw, y);
     this.spaceVel.set(0, 0, 0); worldToSpace(this.pos, this.spacePos);
@@ -220,20 +222,55 @@ export class Ship extends Jet {
     }
     const auto = this.autopilot.step(this, bodies, dt, J);
     if (this.autopilot.holding) return;
-    if (auto === null) this.steerPose(dt, J);
-    fw.set(0, 0, 1).applyQuaternion(this.quat);
-    let speed = this.spaceVel.length(), thr = auto ?? (J.hold ? 0 : (J.thr || 0));
-    if (thr > 0) speed = Math.max(300, speed) * Math.exp(.7 * thr * dt);
-    else if (thr < 0) {
-      // Integrate the threshold crossing exactly, including a large dt.
-      const t = speed > 300 ? Math.min(dt, Math.log(speed / 300) / (-.7 * thr)) : 0;
-      speed *= Math.exp(.7 * thr * t); speed = Math.max(0, speed + 210 * thr * (dt - t));
+    let near = null, height = Infinity;
+    for (const body of bodies) {
+      const h = this.spacePos.distanceTo(body.pos) - body.radius;
+      if ((body.kind === 'solid' || body.kind === 'gas') && h < 5 * body.radius && h < height) {
+        near = body; height = h;
+      }
     }
-    speed = Math.min(MAX_SPACE, speed);
-    // Steering carries velocity with the nose. Hands off preserves gravitational
-    // drift; replacing velocity with the nose every tick would erase that pull.
-    if (auto !== null || J.pitch || J.roll || J.yaw || !this.spaceVel.lengthSq()) this.spaceVel.copy(fw).multiplyScalar(speed);
-    else this.spaceVel.setLength(speed);
+    const thr = auto ?? (J.hold ? 0 : (J.thr || 0));
+    if (auto !== null || !near || near !== this._landingBody) this._landingBody = null;
+    if (auto === null && near && thr < 0) this._landingBody = near;
+    if (thr > 0 && this._landingBody) {
+      // W leaves the hover outward even though assisted descent faces the horizon.
+      axis.subVectors(this.spacePos, near.pos).normalize();
+      this.quat.setFromUnitVectors(fw.set(0, 0, 1), axis);
+      this._landingBody = null;
+    }
+    const assisted = !!this._landingBody;
+    if (assisted) {
+      axis.subVectors(this.spacePos, near.pos).normalize();
+      // Align the belly with local up while preserving the horizontal heading.
+      fw.set(0, 0, 1).applyQuaternion(this.quat).addScaledVector(axis, -fw.dot(axis));
+      if (fw.lengthSq() < 1e-8) fw.set(1, 0, 0).addScaledVector(axis, -axis.x);
+      if (fw.lengthSq() < 1e-8) fw.set(0, 0, 1).addScaledVector(axis, -axis.z);
+      fw.normalize(); point.crossVectors(axis, fw);
+      landingBasis.makeBasis(point, axis, fw); rotation.setFromRotationMatrix(landingBasis);
+      this.quat.rotateTowards(rotation, dt * 2);
+      const down = thr < 0 ? (height < 100 ? 5 : clamp(.1 * height, 8, 2000)) : 0;
+      // The controller cancels gravity and body-relative drift. Release holds the
+      // current altitude immediately, without a residual braking-distance drop.
+      this.spaceVel.copy(near.velocity || ZERO).sub(this._frameVelocity).addScaledVector(axis, -down);
+    } else {
+      if (auto === null) this.steerPose(dt, J);
+      fw.set(0, 0, 1).applyQuaternion(this.quat);
+      if (auto === null && near?.kind === 'solid' && height < 20000) {
+        this.velocityRelativeTo(near, delta).multiplyScalar(Math.exp(-.08 * dt));
+        this.spaceVel.copy(delta).add(near.velocity || ZERO).sub(this._frameVelocity);
+        this.spaceVel.addScaledVector(fw, Math.max(0, thr) * 60 * dt);
+      } else {
+        let speed = this.spaceVel.length();
+        if (thr > 0) speed = Math.max(300, speed) * Math.exp(.7 * thr * dt);
+        else if (thr < 0) {
+          const t = speed > 300 ? Math.min(dt, Math.log(speed / 300) / (-.7 * thr)) : 0;
+          speed *= Math.exp(.7 * thr * t); speed = Math.max(0, speed + 210 * thr * (dt - t));
+        }
+        speed = Math.min(MAX_SPACE, speed);
+        if (auto !== null || J.pitch || J.roll || J.yaw || !this.spaceVel.lengthSq()) this.spaceVel.copy(fw).multiplyScalar(speed);
+        else this.spaceVel.setLength(speed);
+      }
+    }
     let dominant = null, gravity = 0;
     for (const body of bodies) {
       const d = this.spacePos.distanceTo(body.pos);
@@ -241,12 +278,12 @@ export class Ship extends Jet {
       const g = body.gravity * (body.radius / d) ** 2 * G_GAME / G_EARTH;
       if (g > gravity) { gravity = g; dominant = body; }
     }
-    if (dominant) this.spaceVel.addScaledVector(delta.copy(dominant.pos).sub(this.spacePos).normalize(), gravity * dt);
+    if (dominant && !assisted) this.spaceVel.addScaledVector(delta.copy(dominant.pos).sub(this.spacePos).normalize(), gravity * dt);
     this.spaceVel.clampLength(0, MAX_SPACE);
     this._oldSpace.copy(this.spacePos); this.spacePos.addScaledVector(this.spaceVel, dt);
     let hit = null, first = Infinity;
     for (const body of bodies) {
-      const radius = body.kind === 'star' ? 3 * body.radius : body.kind === 'earth' ? R_EARTH + SPACE_ALT : body.radius;
+      const radius = body.kind === 'star' ? 3 * body.radius : body.kind === 'earth' ? R_EARTH + SPACE_ALT : body.radius + (body.kind === 'solid' ? SHIP_GEAR_H : 0);
       // Earth is an outside-to-inside boundary, not an obstacle on outward departure.
       if (body.kind === 'earth' && this._oldSpace.distanceTo(body.pos) <= radius) continue;
       const t = entry(this._oldSpace, this.spacePos, body.pos, radius);
@@ -254,7 +291,7 @@ export class Ship extends Jet {
     }
     if (!hit) return;
     this.spacePos.lerpVectors(this._oldSpace, this.spacePos, first);
-    speed = this.velocityRelativeTo(hit, delta).length();
+    const speed = this.velocityRelativeTo(hit, delta).length();
     this._surfaceNormal.copy(this.spacePos).sub(hit.pos).normalize();
     if (!this._surfaceNormal.lengthSq()) this._surfaceNormal.copy(fw).negate();
     if (hit.kind === 'star') this.stop('burned', hit);
@@ -264,7 +301,8 @@ export class Ship extends Jet {
     } else if (hit.kind === 'gas') {
       this.mode = 'sinking'; this.sinkT = 0; this._sinkBody = hit;
       this.say(`SINKING INTO ${hit.name.toUpperCase()}'S CLOUDS`, 4);
-    } else if (speed > 60) this.stop('crashed', hit);
+    } else if (Math.abs(delta.dot(this._surfaceNormal)) >= 15 ||
+      delta.addScaledVector(this._surfaceNormal, -delta.dot(this._surfaceNormal)).length() >= 10) this.stop('crashed', hit);
     else {
       this.setSpaceFrame(hit);
       this.landedOn = hit.id; this.mode = 'landed'; this.grounded = true;

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createNearSurface } from './nearsurface.js';
 import { BODIES, bodyPositions, asteroidField, eclipticRotation, C_LIGHT, R_EARTH } from './solarsystem.js';
 
 const DEG = Math.PI / 180;
@@ -83,6 +84,7 @@ function renderScale(distance, radius) {
 export function createSpaceView({ renderer }) {
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 1, 1, 1e7);
   scene.name = 'space';
+  const nearSurface = createNearSurface(scene);
   const low = new THREE.IcosahedronGeometry(1, 4), high = new THREE.IcosahedronGeometry(1, 64);
   const positions = bodyPositions(Date.now()), field = asteroidField(7183), entries = [];
   const frame = new THREE.Matrix3(), frame4 = new THREE.Matrix4(), frameQuat = new THREE.Quaternion();
@@ -215,6 +217,8 @@ export function createSpaceView({ renderer }) {
       const e = entries[j], gap = positions.get(e.body.id).distanceTo(camPosS) - e.body.radius;
       if (gap < closest) { closest = gap; nearest = j; }
     }
+    const nearBody = entries[nearest]?.body;
+    nearSurface.update(nearBody, nearBody && positions.get(nearBody.id), camPosS, sun);
     let far = 1e7;
     for (let j = 0; j < entries.length; j++) {
       const e = entries[j], p = positions.get(e.body.id);
@@ -274,7 +278,7 @@ export function createSpaceView({ renderer }) {
   }
   function dispose() {
     if (disposed) return;
-    disposed = true;
+    disposed = true; nearSurface.dispose();
     earthTexture?.dispose(); earthPhotoMaterial.dispose(); earthGeometry.dispose();
     low.dispose(); high.dispose(); ringGeometry.dispose(); glowGeometry.dispose(); starGeometry.dispose(); rockGeometry.dispose();
     for (let j = 0; j < entries.length; j++) entries[j].material.dispose();
