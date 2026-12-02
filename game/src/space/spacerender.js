@@ -184,25 +184,6 @@ export function createSpaceView({ renderer }) {
   const stars = new THREE.Points(starGeometry, starMaterial);
   stars.name = 'space-stars'; stars.renderOrder = -1000; stars.frustumCulled = false; scene.add(stars);
 
-  // Camera-relative particles in a cylinder whose +z axis follows velocity.
-  // All buffers and scratch objects are created once; slow flight skips the loop.
-  const streakCount = 800, streakData = new Float32Array(streakCount * 6);
-  const streakSeeds = new Float32Array(streakCount * 3);
-  for (let j = 0; j < streakCount; j++) {
-    const a = random() * Math.PI * 2, r = 1800 + random() * 10000;
-    streakSeeds[j * 3] = Math.cos(a) * r;
-    streakSeeds[j * 3 + 1] = Math.sin(a) * r;
-    streakSeeds[j * 3 + 2] = random() * 24000 - 12000;
-  }
-  const streakGeometry = new THREE.BufferGeometry();
-  const streakAttribute = new THREE.BufferAttribute(streakData, 3).setUsage(THREE.DynamicDrawUsage);
-  streakGeometry.setAttribute('position', streakAttribute);
-  const streakMaterial = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true,
-    opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: true, toneMapped: false });
-  const streaks = new THREE.LineSegments(streakGeometry, streakMaterial);
-  streaks.name = 'warp-streaks'; streaks.frustumCulled = false; streaks.visible = false;
-  scene.add(streaks);
-  const streakAxis = new THREE.Vector3(0, 0, 1), velocityDirection = new THREE.Vector3();
   let lastTime = NaN, fovKick = 0;
 
   const rockGeometry = new THREE.IcosahedronGeometry(1, 0);
@@ -222,22 +203,6 @@ export function createSpaceView({ renderer }) {
     const strength = Math.max(0, Math.min(1, Math.log10(Math.max(.001, fraction) / .001) / 3));
     fovKick += (strength * 10 - fovKick) * (1 - Math.exp(-dt / .35));
     fovDeg += fovKick;
-    streaks.visible = fraction > .001;
-    if (streaks.visible) {
-      velocityDirection.copy(opts.velocity).multiplyScalar(1 / speed);
-      streaks.quaternion.setFromUnitVectors(streakAxis, velocityDirection);
-      streakMaterial.opacity = strength * .85;
-      const length = 40 + strength * 2400, travel = dt * (2000 + strength * 30000);
-      for (let j = 0; j < streakCount; j++) {
-        const k = j * 3, v = j * 6;
-        const z = ((streakSeeds[k + 2] - travel + 12000) % 24000 + 24000) % 24000 - 12000;
-        streakSeeds[k + 2] = z;
-        streakData[v] = streakData[v + 3] = streakSeeds[k];
-        streakData[v + 1] = streakData[v + 4] = streakSeeds[k + 1];
-        streakData[v + 2] = z; streakData[v + 5] = z + length;
-      }
-      streakAttribute.needsUpdate = true;
-    }
     const stamp = Number(nowDate);
     if (stamp !== lastDate) {
       bodyPositions(stamp, positions); field.update(stamp); eclipticRotation(stamp, frame);
@@ -315,9 +280,9 @@ export function createSpaceView({ renderer }) {
     if (disposed) return;
     disposed = true; nearSurface.dispose();
     earthTexture?.dispose(); earthPhotoMaterial.dispose(); earthGeometry.dispose();
-    low.dispose(); high.dispose(); ringGeometry.dispose(); glowGeometry.dispose(); starGeometry.dispose(); streakGeometry.dispose(); rockGeometry.dispose();
+    low.dispose(); high.dispose(); ringGeometry.dispose(); glowGeometry.dispose(); starGeometry.dispose(); rockGeometry.dispose();
     for (let j = 0; j < entries.length; j++) entries[j].material.dispose();
-    ringMaterial.dispose(); atmosphereMaterial.dispose(); glowMaterial.dispose(); starMaterial.dispose(); streakMaterial.dispose(); rockMaterial.dispose();
+    ringMaterial.dispose(); atmosphereMaterial.dispose(); glowMaterial.dispose(); starMaterial.dispose(); rockMaterial.dispose();
     rocks.dispose(); scene.clear();
   }
   return { scene, camera, update, render, skyFade, dispose };
