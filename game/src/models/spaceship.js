@@ -7,7 +7,7 @@ import { addCockpit } from './cockpit.js';
 export const SHIP_GEAR_H = 2.4;
 export const SHIP_AIRFRAME = {
   gear: [[0, 6], [2.5, -2], [-2.5, -2]], gearH: SHIP_GEAR_H, wb: 8, poseK: 2 / 8,
-  body: [[0, 0, 13], [0, -.7, -11], [-9, 0, -8.5], [9, 0, -8.5], [0, -.9, 0]],
+  body: [[0, 1.3, 13], [0, -.7, -11], [-9, 0, -8.5], [9, 0, -8.5], [0, -1.3, 0]],
   half: { x: 9, front: 13, back: -12 }, rotMax: .22, scrapeZ: -6,
   treeR: 1.8, treeZ: [-9, -6, -3, 0, 3, 6, 9, 12], wing: 9, buildingR: 3,
   authV: 90, maxStepDistance: 2, chaseDistance: 1.7, chaseHeight: 1.8, eye: [1.5, 5],
@@ -44,14 +44,35 @@ export function buildSpaceshipModel() {
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3)); geo.computeVertexNormals();
     return add(root, geo, material);
   };
-  // The belly, nose and aft wing corners coincide with the existing collision probes.
-  // Hexagonal cross sections blend the needle into a broad, low lifting body.
-  const body = hull([[13, 0, 0, 0], [9, .65, -.25, .35], [5, 1.5, -.6, .7],
-    [0, 3.1, -.9, .95], [-5, 3.6, -1, .8], [-8, 3.5, -.85, .65], [-11, 3.2, -.7, .45]], metal);
+  // Circular hull rings: a short, blunt ogive joins a long, chunky barrel.
+  // Keep the belly above the unchanged gear and immerse the wing roots in the hull.
+  const profile = [[13, 0], [12.9, .45], [12.6, .9], [12.1, 1.35],
+    [11.4, 1.8], [10.5, 2.2], [9.3, 2.5], [7.8, 2.6],
+    [4, 2.6], [0, 2.6], [-5, 2.65], [-8, 2.6], [-11, 2]];
+  const segments = 24, positions = [], indices = [];
+  for (const [z, radius] of profile) for (let j = 0; j < segments; j++) {
+    const angle = j * Math.PI * 2 / segments;
+    positions.push(radius * Math.cos(angle), 1.3 + radius * Math.sin(angle), z);
+  }
+  for (let i = 1; i < profile.length; i++) for (let j = 0; j < segments; j++) {
+    const a = (i - 1) * segments + j, b = (i - 1) * segments + (j + 1) % segments;
+    const c = i * segments + (j + 1) % segments, d = i * segments + j;
+    // The first ring is a single rounded tip; omit its degenerate triangles.
+    indices.push(a, d, c);
+    if (i > 1) indices.push(a, c, b);
+  }
+  const aft = positions.length / 3; positions.push(0, 1.3, -11);
+  for (let j = 0; j < segments; j++) {
+    indices.push(aft, (profile.length - 1) * segments + (j + 1) % segments, (profile.length - 1) * segments + j);
+  }
+  const bodyGeo = new THREE.BufferGeometry();
+  bodyGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  bodyGeo.setIndex(indices); bodyGeo.computeVertexNormals();
+  const body = add(root, bodyGeo, metal);
   body.name = 'ship-hull';
   const canopy = hull([[8, .04, -.36, -.32], [6, .6, -.35, .8], [4.2, .85, -.3, 1.15],
     [2, .65, -.3, .9], [.7, .04, -.05, .02]], glass);
-  canopy.position.y = .82; canopy.name = 'ship-canopy';
+  canopy.position.y = 3.65; canopy.name = 'ship-canopy';
 
   // Raised ribbons have their own thickness: no coplanar decals or z-fighting.
   function strip(points, width, material) {
@@ -70,19 +91,20 @@ export function buildSpaceshipModel() {
     return add(root, geo, material);
   }
   for (const side of [-1, 1]) {
-    // A crescent planform: a forward-reaching silver horn and a long aft scallop.
-    const outline = [[1.7, 2], [4.2, 1], [6.7, 2.6], [8.5, 5], [9, 4.5],
+    // Preserve the crescent wings, with a rounded shoulder instead of a spear tip.
+    const outline = [[1.7, 2], [4.2, 1], [6.7, 2.6], [8.2, 4.6],
+      [8.45, 4.8], [8.7, 4.8], [8.9, 4.6], [9, 4.3],
       [8, -.5], [7.8, -4.5], [9, -8.5], [6.2, -7.7], [2.3, -9]];
     plate(outline.map(([x, z]) => [side * x, z]), metal);
-    strip([[4.3, .18, 1.1], [6.75, .18, 2.7], [8.55, .18, 5.03]]
+    strip([[4.3, .18, 1.1], [6.75, .18, 2.7], [8.25, .18, 4.6], [8.5, .18, 4.76], [8.7, .18, 4.76]]
       .map(([x, y, z]) => [side * x, y, z]), .07, edge);
     strip([[8.92, .18, 4.45], [7.92, .18, -.5], [7.72, .18, -4.5], [8.9, .18, -8.4]]
       .map(([x, y, z]) => [side * x, y, z]), .065, accent);
     strip([[5.3, .17, -2.3], [5.7, .17, -5], [6.3, .17, -6.4]]
       .map(([x, y, z]) => [side * x, y, z]), .065, trim);
-    // Inboard cyan shoulder inlays follow the sloped upper hull facet, above its skin.
-    strip([[side * 1, .66, 7], [side * 1.55, .77, 3.5], [side * 1.75, 1.01, 0],
-      [side * 2, .87, -4], [side * 2, .69, -7.5]], .14, accent);
+    // Inboard cyan shoulder inlays follow the round hull, just above its skin.
+    strip([[side * 1, 3.76, 7], [side * 1.55, 3.45, 3.5], [side * 1.75, 3.29, 0],
+      [side * 2, 3.07, -4], [side * 2, 3.01, -7.5]], .14, accent);
     // Canted dorsal blades; closed wedge geometry rather than aircraft rudders.
     const v = [.06, .5, -4.5, .12, .5, -9.5, .08, 3.2, -8.1, -.08, 3.2, -8.1, -.12, .5, -9.5, -.06, .5, -4.5];
     const geo = new THREE.BufferGeometry();
