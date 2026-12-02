@@ -17,6 +17,7 @@ export function createSpaceIntegration({ renderer, scene, world, vehicles, home,
   const radial = new THREE.Vector3(), camS = new THREE.Vector3(), offset = new THREE.Vector3(), projected = new THREE.Vector3();
   const relativeVelocity = new THREE.Vector3(), clearColor = new THREE.Color();
   const tangent = new THREE.Quaternion(), skyQuat = new THREE.Quaternion(), inverse = new THREE.Quaternion();
+  let starting = false;
   let planet = null, planetBody = null, stamp = date.getTime(), dying = 0, fade = 0, target = null;
   let nav = null, marker = null, nearGround = null, farBeforeSurface = null;
   const surfaceRoot = new THREE.Group(); surfaceRoot.name = 'space-surface'; surfaceRoot.visible = false; scene.add(surfaceRoot);
@@ -167,6 +168,7 @@ export function createSpaceIntegration({ renderer, scene, world, vehicles, home,
   };
   function canSwitch(kind, id) {
     const current = vehicles.current, selected = id || vehicles.getType(kind);
+    if (starting) return kind === 'jet' && selected === 'ship';
     if (dying) return false;
     if (planet || (ship.inSpace && ship.landedOn)) return kind === 'car' || kind === 'bike' || (kind === 'jet' && selected === 'ship');
     if (ship.inSpace) return false;
@@ -174,6 +176,7 @@ export function createSpaceIntegration({ renderer, scene, world, vehicles, home,
     return true;
   }
   vehicles.setSwitchPlacement((next, previous) => {
+    if (starting) return true;
     if (!planet && !(previous === ship && ship.landedOn && ship.inSpace)) return false;
     if (next === ship) {
       // The inactive ship retains its S pose and landing contact; don't reset it in Yamhill coordinates.
@@ -356,7 +359,20 @@ export function createSpaceIntegration({ renderer, scene, world, vehicles, home,
     ship.spaceVel.set(0, 0, 0); ship.quat.setFromUnitVectors(forward, offset.copy(up).negate()); ship.afterReset();
     world.group.visible = false;
   }
-  return { ship, view, unlock, goTo, canSwitch, update, updateCamera, prepare, render, cycleTarget, setTarget, restoreWorld,
+  function startAt(bodyId) {
+    const body = byId.get(bodyId);
+    if (!unlock.unlocked || !body || ship.inSpace || planet) return false;
+    // Session start may precede loaded ground; ordinary in-flight switching stays refused.
+    starting = true;
+    try { if (!vehicles.choose('jet', 'ship')) return false; }
+    finally { starting = false; }
+    const height = bodyId === 'earth' ? 1000000 : body.radius * (body.kind === 'star' ? 10 : 3);
+    goTo(bodyId, height); setTarget(bodyId);
+    ship.autopilot.offset.subVectors(ship.spacePos, body.pos);
+    ship.autopilot.holding = true;
+    return true;
+  }
+  return { ship, view, unlock, goTo, startAt, canSwitch, update, updateCamera, prepare, render, cycleTarget, setTarget, restoreWorld,
     toggleAutopilot: () => vehicles.current === ship && ship.autopilot.toggle(ship),
     get targetId() { return target; },
     get away() { return !!(ship.inSpace || planet); }, get planet() { return planet; } };
