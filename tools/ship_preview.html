@@ -8,24 +8,11 @@ section { position:relative; aspect-ratio:16/9; } canvas { width:100%;height:100
 label { position:absolute;top:12px;left:14px;text-shadow:0 1px 4px #000; }
 </style>
 <script type="importmap">{"imports":{"three":"../node_modules/three/build/three.module.js","three/addons/":"../node_modules/three/examples/jsm/"}}</script>
-<header><h1>Spaceship</h1><span id="description">Current game model · silver hull · cyan edge inlays · triple ring drives</span></header><div id="views"></div>
+<header><h1>Spaceship</h1><span id="description">Interceptor · silver hull · cyan edge strips · three main drives + two side thrusters</span></header><div id="views"></div>
 <script type="module">
 import * as THREE from 'three';
 import { buildSpaceshipModel } from '../game/src/models/spaceship.js';
-import { buildShipVariant, SHIP_VARIANT_NAMES } from '../game/src/models/spaceship_variants.js';
-const params = new URLSearchParams(location.search), variant = params.get('variant');
-const space = params.has('space');
-const descriptions = {
-  A: 'One-piece delta · sharp arrowhead · canted tip fins · three buried drives',
-  B: 'Diamond chine nose · forward flush cockpit · swept wings · faired twin nacelles + centre drive',
-  C: 'Wide lifting body · continuous cranked leading edge · single swept dorsal fin · unified drive bank',
-};
-if (variant) {
-  if (!SHIP_VARIANT_NAMES[variant]) throw new Error(`Unknown variant: ${variant}`);
-  document.title = `Ship ${variant} — ${SHIP_VARIANT_NAMES[variant]}`;
-  document.querySelector('h1').textContent = `${variant} / ${SHIP_VARIANT_NAMES[variant]}`;
-  document.querySelector('#description').textContent = descriptions[variant];
-}
+const space = new URLSearchParams(location.search).has('space');
 window.modelStats = [];
 for (const [name, position, gear] of [
   ['Front quarter · landing gear', [26,18,32], 1],
@@ -40,7 +27,7 @@ for (const [name, position, gear] of [
   scene.add(new THREE.HemisphereLight('#eaf5ff','#545b60',space ? .9 : 2));
   const sun = new THREE.DirectionalLight('#fff0d8',space ? 2.2 : 3); sun.position.set(-30,70,50); scene.add(sun);
   const fill = new THREE.DirectionalLight('#b2d6ff',1.5); fill.position.set(20,10,-30);scene.add(fill);
-  const model = variant ? buildShipVariant(variant) : buildSpaceshipModel(); scene.add(model);
+  const model = buildSpaceshipModel(); scene.add(model);
   model.userData.syncMesh.call({mesh:model, renderPos:new THREE.Vector3(), renderQuat:new THREE.Quaternion(),
     burning:false, throttle:1, inSpace:space, gear, steer:0, wheels:[]},0);
   const camera = new THREE.PerspectiveCamera(40,16/9,.06,200);

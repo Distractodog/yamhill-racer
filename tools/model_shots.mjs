@@ -1,7 +1,6 @@
 // Director: every car and bike type model in the real game. Run through the heavy gate with the no-cache server on
 // 127.0.0.1:8173 (Chrome with a GPU, like tools/lights_shots.mjs):
 //   ~/argus-runs/.heavy/heavy node tools/model_shots.mjs --out /tmp/yr-models [--only sports,truck]
-// --ship-variants renders three daylight review sheets (A/B/C) without loading the game.
 // --only ship renders tools/ship_preview.html locally (no game server), daylight and space sheets.
 // For each car type (race, sports, hatch, rally, suv, truck) and bike type (dirt, sport) it writes, as <type>-<shot>.png:
 //   garage (the Garage preview, as opened), front34, rear34, side, top (parked at midday), drive150 (chase camera at
@@ -31,7 +30,7 @@ const browser = await puppeteer.launch({
   headless: true, args: ['--window-size=1280,760', '--enable-gpu', '--ignore-gpu-blocklist', '--use-angle=metal'],
 });
 // The secret ship is reviewed in isolation so it does not require unlocking or streaming the world.
-if (args.includes('--ship-variants') || (only?.length === 1 && only[0] === 'ship')) {
+if (only?.length === 1 && only[0] === 'ship') {
   const root = resolve(new URL('..', import.meta.url).pathname);
   const server = createServer(async (req, res) => {
     const path = resolve(root, '.' + new URL(req.url, 'http://preview').pathname);
@@ -47,9 +46,7 @@ if (args.includes('--ship-variants') || (only?.length === 1 && only[0] === 'ship
     const page = await browser.newPage(); await page.setViewport({width:1600,height:1000});
     watchErrors(page, 'ship', report.pageErrors);
     page.on('response', r => { if (r.status() >= 400 && !r.url().endsWith('favicon.ico')) report.pageErrors.push(`${r.status()} ${r.url()}`); });
-    const sheets = args.includes('--ship-variants')
-      ? ['A', 'B', 'C'].map(id => [`variant-${id}`, `?variant=${id}`])
-      : [['daylight', ''], ['space', '?space']];
+    const sheets = [['daylight', ''], ['space', '?space']];
     for (const [mode, query] of sheets) {
       await page.goto(`http://127.0.0.1:${server.address().port}/tools/ship_preview.html${query}`);
       await page.waitForFunction(() => window.done);

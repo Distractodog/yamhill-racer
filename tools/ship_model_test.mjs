@@ -1,11 +1,10 @@
-// Review-model contracts only; no tile loads, renderer or flight-tuning changes.
+// Interceptor model contracts; no tile loads or renderer.
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { buildShipVariant, SHIP_VARIANT_AIRFRAMES } from '../game/src/models/spaceship_variants.js';
+import { buildSpaceshipModel, SHIP_AIRFRAME } from '../game/src/models/spaceship.js';
 
-assert.throws(() => buildShipVariant('D'), /Unknown ship variant/);
-for (const id of ['A', 'B', 'C']) {
-  const mesh = buildShipVariant(id), ud = mesh.userData, air = SHIP_VARIANT_AIRFRAMES[id];
+{
+  const id = 'Interceptor', mesh = buildSpaceshipModel(), ud = mesh.userData, air = SHIP_AIRFRAME;
   assert.equal(mesh.name, 'jet-ship');
   assert.equal(ud.airframe, air);
   assert.equal(ud.cores.length, 5);
@@ -65,6 +64,11 @@ for (const id of ['A', 'B', 'C']) {
       assert(b.sub(a).cross(c.sub(a)).lengthSq() > 1e-12, `${id}: nonzero face area`);
     }
   }
+  const accents = [];
+  mesh.traverse(o => { if (o.isMesh && o.material.emissive?.getHex() === 0x39e6ff) accents.push(o); });
+  assert.equal(accents.length, 1, 'static cyan strips share one geometry batch');
+  assert(accents[0].material.emissiveIntensity >= 2.5, 'daylight edge emission');
+  const accentColor = accents[0].material.emissive.clone();
   const v = { mesh, renderPos: new THREE.Vector3(1, 2, 3), renderQuat: new THREE.Quaternion(),
     vel: new THREE.Vector3(), burning: false, throttle: 1, inSpace: false, gear: 1, steer: .4,
     wheels: [{ spin: 2 }, { spin: 3 }, { spin: 4 }] };
@@ -79,6 +83,7 @@ for (const id of ['A', 'B', 'C']) {
   assert(ud.glow.emissiveIntensity > 4 && !ud.glow.emissive.equals(airGlow));
   assert(ud.cores.every(c => c.scale.x > airSize));
   v.burning = true; ud.syncMesh.call(v, 1 / 60); assert.equal(ud.glow.emissiveIntensity, 0);
+  assert(accents[0].material.emissive.equals(accentColor), 'engine state leaves edge glow unchanged');
   ud.cockpit.setVisible(true); ud.cockpit.update(v);
   assert(ud.cockpit.group.visible && !body.visible && !ud.canopy.visible);
   ud.wreck(true); assert(!ud.cockpit.group.visible && !ud.canopy.visible);
