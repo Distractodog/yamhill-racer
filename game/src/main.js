@@ -139,6 +139,9 @@ const effects = new Effects(scene);
 const drivingFX = new DrivingFX(scene);
 // day/night cycle + weather (atmosphere.js, daycycle.js); ?daySpeed=60 runs the clock 60× faster (testing)
 const atmosphere = createAtmosphere({ scene, sun, sunDirection: SUN_DIR, world, speed: Number(new URLSearchParams(location.search).get('daySpeed')) || 1 });
+// hidden ?weather=clear|rain|morning (screenshots, tools/cloud_shots.mjs): that weather at that time, not saved
+{ const w = new URLSearchParams(location.search).get('weather');
+  if (['clear', 'rain', 'morning'].includes(w)) { atmosphere.set({ cycle: true, weather: w === 'rain' ? 'rain' : 'clear' }, false); atmosphere.jump(w === 'morning' ? 'morning' : 'day'); } }
 settings.bindAtmosphere(atmosphere, atmosphere.presets);
 const vehicleLights = createVehicleLights(scene);
 graphics.attach({ world, effects, lights: vehicleLights }); bindGraphicsSettings(graphics);
