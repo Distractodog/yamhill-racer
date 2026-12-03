@@ -2,6 +2,7 @@
 // glitch spots (steep / kinked grades, cross-slope, strip vs terrain mismatch, tight bends, overlaps), then rates
 // each ~40 m section by how close trees / buildings come (candidates for a thinner trail).
 // Run from the repo root: node tools/trail_audit.mjs  → summary on stdout, full report in tools/trail_audit_report.json
+// YR_ASSETS=dir audits a staged build (dir/world.json, dir/tiles); YR_AUDIT_OUT=file writes the report there.
 import fs from 'node:fs';
 import { readTileData } from '../game/src/tilepack.js';
 import { makeTileData, makeWorld } from '../game/src/data.js';
@@ -9,11 +10,12 @@ import { makeTileData, makeWorld } from '../game/src/data.js';
 const STEP = 2, EDGE = 0.5, DROP = 0.1;                 // sample spacing; edge probe inset; carve drop (roadnet.carve)
 const LIM = { grade: 0.35, dgrade: 0.15, cross: 0.10, mis: 0.15, radius: 8 };
 const SECTION = 40;
-const W = JSON.parse(fs.readFileSync('game/assets/world.json'));
+const ASSETS = process.env.YR_ASSETS || 'game/assets';
+const W = JSON.parse(fs.readFileSync(`${ASSETS}/world.json`));
 const world = makeWorld(W);
 const tiles = [];
 for (let tz = -1; tz <= 1; tz++) for (let tx = -1; tx <= 1; tx++) {
-  const dir = `game/assets/tiles/${tx}_${tz}/`; if (!fs.existsSync(dir)) continue;
+  const dir = `${ASSETS}/tiles/${tx}_${tz}/`; if (!fs.existsSync(dir)) continue;
   const td = makeTileData(W, tx, tz, await readTileData(async f => fs.readFileSync(dir + f), W.packed));
   world.add(td); tiles.push(td);
 }
@@ -162,6 +164,8 @@ for (const r of trails) {
 }
 // challenge / race routes (challenges.json, rebuilt by tools/challenge_routes.py) passing a point
 const challenges = JSON.parse(fs.readFileSync('game/assets/challenges.json'));
+const STEEP = ['bike-ripps-ravine', 'bike-north-scramble'];     // the trails these use may keep up to 55 %
+const steepAt = (x, z, r = 8) => challenges.some(c => STEEP.includes(c.id) && (c.track || []).some(([tx, tz]) => Math.hypot(tx - x, tz - z) < r));
 const routesAt = (x, z, r = 8) => challenges.filter(c => (c.track || []).some(([tx, tz]) => Math.hypot(tx - x, tz - z) < r)).map(c => c.id);
 const spotOut = spots.map(sp => {
   const w = sp.list.reduce((a, b) => b.score > a.score ? b : a), kinds = new Set();
@@ -209,9 +213,17 @@ const stats = {
   trail_strips: trails.length, total_km: r2(totalLen / 1000), samples: samples.length, widths_m: [...new Set(trails.map(r => r.hw * 2))],
   grade_abs_pct: { p50: pct(samples.map(q => Math.abs(q.grade) * 100), .5), p90: pct(samples.map(q => Math.abs(q.grade) * 100), .9), p99: pct(samples.map(q => Math.abs(q.grade) * 100), .99), max: r2(Math.max(...samples.map(q => Math.abs(q.grade))) * 100) },
   cross_abs_pct: { p50: pct(samples.map(q => Math.abs(q.cross) * 100), .5), p90: pct(samples.map(q => Math.abs(q.cross) * 100), .9), max: r2(Math.max(...samples.map(q => Math.abs(q.cross))) * 100) },
+  widths_km: Object.fromEntries([...new Set(trails.map(r => r.hw * 2))].sort((a, b) => a - b).map(w =>
+    [w, r2(trails.filter(r => r.hw * 2 === w).reduce((a, r) => a + r.s[r.n - 1], 0) / 1000)])),
+  taper_strips: trails.filter(r => r.widen).length,
+  grade_max_off_steep_pct: r2(Math.max(0, ...samples.filter(q => !steepAt(q.x, q.z)).map(q => Math.abs(q.grade))) * 100),
+  grade_change_max_pct: r2(Math.max(...samples.map(q => q.dgrade)) * 100),
+  mismatch_abs_max_m: r2(Math.max(...samples.map(q => Math.abs(q.mis)))),
   strip_minus_ground_m: { p1: pct(samples.flatMap(q => q.d), .01), p50: pct(samples.flatMap(q => q.d), .5), p99: pct(samples.flatMap(q => q.d), .99) },
   pct_samples: {
-    grade_over_35: frac(q => Math.abs(q.grade) > LIM.grade), grade_change_over_15_in_6m: frac(q => q.dgrade > LIM.dgrade),
+    grade_over_35: frac(q => Math.abs(q.grade) > LIM.grade), grade_over_30: frac(q => Math.abs(q.grade) > .30),
+    grade_over_30_off_steep_routes: frac(q => Math.abs(q.grade) > .30 && !steepAt(q.x, q.z)), cross_over_8: frac(q => Math.abs(q.cross) > .08),
+    mismatch_over_05: frac(q => Math.abs(q.mis) > .5), grade_change_over_15_in_6m: frac(q => q.dgrade > LIM.dgrade),
     cross_over_10: frac(q => Math.abs(q.cross) > LIM.cross), mismatch_over_015: frac(q => Math.abs(q.mis) > LIM.mis),
     zfight: frac(q => q.issues.some(i => i.startsWith('z-fight'))), tight_bend_r_lt_8: frac(q => q.radius < LIM.radius),
     switchback_overlap: frac(q => q.issues.some(i => i.startsWith('switchback'))),
@@ -250,7 +262,11 @@ for (const r of trails) {
 }
 stats.thin_candidates = runs.map(c => ({ ...c, length_m: r2(c.to_m - c.from_m), near: !!c.near })).sort((a, b) => b.length_m - a.length_m).slice(0, 12);
 const report = { generated: new Date().toISOString().slice(0, 10), limits: LIM, stats, top20: spotOut.slice(0, 20), spots: spotOut, sections };
-fs.writeFileSync('tools/trail_audit_report.json', JSON.stringify(report, null, 1) + '\n');
+if (process.env.YR_AUDIT_SAMPLES) fs.writeFileSync(process.env.YR_AUDIT_SAMPLES, JSON.stringify(samples.map(q => ({
+  sid: q.sid, s: r2(q.s), L: r2(strips[q.sid].s[strips[q.sid].n - 1]), hw: strips[q.sid].hw, x: r2(q.x), z: r2(q.z), mis: r2(q.mis),
+  d: q.d.map(r2), grade: r2(q.grade), dgrade: r2(q.dgrade), cross: r2(q.cross), radius: r2(Math.min(q.radius, 999)),
+  over: q.over.map(o => o.kind), steep: steepAt(q.x, q.z) }))));
+fs.writeFileSync(process.env.YR_AUDIT_OUT || 'tools/trail_audit_report.json', JSON.stringify(report, null, 1) + '\n');
 console.log(JSON.stringify(stats, null, 1));
 console.log('top 20:');
 for (const s of spotOut.slice(0, 20)) console.log(`${s.level.padEnd(6)} ${String(s.severity).padStart(6)}  x=${s.x} z=${s.z}  ${s.length_m} m  ${s.worst.join('; ')}${s.routes.length ? '  [' + s.routes.join(',') + ']' : ''}`);

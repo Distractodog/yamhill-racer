@@ -34,7 +34,7 @@ from fetch_tiles import TILE, MARGIN, TX, TZ, TILE_SET, HSTEP, CX, CY, K, R
 import fetch_tiles
 RIM_R = 22500                                     # drivable radius of the round map (m)
 
-RAW = os.path.join(ROOT, 'data', 'raw')
+RAW = os.environ.get('YR_RAW', os.path.join(ROOT, 'data', 'raw'))   # YR_RAW=dir reads the raw inputs from there
 ASSETS = os.environ.get('YR_ASSETS', os.path.join(ROOT, 'game', 'assets'))   # YR_ASSETS=dir builds somewhere else, to swap in after
 OUT = os.path.join(ASSETS, 'tiles')
 PACK = os.environ.get('YR_PACK', '1') != '0'      # packed tile files (tools/tilefmt.py); YR_PACK=0 writes the old ones
@@ -85,6 +85,36 @@ def chaikin(pts, n=2):
 
 def tile_rect(tx, tz, pad=0.0):
     return tx * TILE - TILE / 2 - pad, tz * TILE - TILE / 2 - pad, tx * TILE + TILE / 2 + pad, tz * TILE + TILE / 2 + pad
+
+
+def tree_cover(chm):
+    """Tree cover on a tile's chm raster (same rules as campus): >= 5 m tall, drop single shrubs."""
+    tree = ndimage.binary_opening(ndimage.uniform_filter(chm, 3) >= 5.0, iterations=1)
+    lab, n = ndimage.label(tree)
+    if n: tree = np.isin(lab, 1 + np.nonzero(ndimage.sum(tree, lab, range(1, n + 1)) >= 6)[0])
+    return tree
+
+
+def strip_line(d, p, tf, width):
+    """A strip's centreline on a raster at width(w) px; trails segment by segment at their own width."""
+    if 'wprof' not in p:
+        d.line([tf(x, z) for x, z in p['pts']], fill=255, width=width(p['w']), joint='curve'); return
+    w = np.interp(roadnet.arclen(p['pts']), *p['wprof'])
+    for k in range(len(p['pts']) - 1):
+        d.line([tf(*p['pts'][k]), tf(*p['pts'][k + 1])], fill=255, width=width(max(w[k], w[k + 1])))
+    for (x, z), wk in zip(p['pts'], w):                               # round joints
+        (cx, cz), r = tf(x, z), width(wk) / 2
+        d.ellipse([cx - r, cz - r, cx + r, cz + r], fill=255)
+
+
+def width_parts(o):
+    """A trail's out polyline (width in column 4) cut where its width starts / stops changing: stretches of one
+    width and linear tapers (cuts closer than 1 m to the last one are skipped: no sliver strips)."""
+    kind = np.sign(np.round(np.diff(o[:, 4]), 3)); cum = roadnet.arclen(o); cuts = [0]
+    for i in range(1, len(kind)):
+        if kind[i] != kind[i - 1] and cum[i] - cum[cuts[-1]] >= 1.0 and cum[-1] - cum[i] >= 1.0: cuts.append(i)
+    cuts.append(len(o) - 1)
+    return [o[a:b + 1] for a, b in zip(cuts[:-1], cuts[1:])]
 
 
 def tile_of(x, z):
@@ -432,6 +462,55 @@ log('stop lines at', sum(p.get('stopA', False) + p.get('stopB', False) for p in 
 log('flat paving:', sum('flat' in p['meta'] for p in paths), '· median (split carriageway):',
     sum('median' in p['meta'] for p in paths), '· with sidewalk tag:', sum('sidewalk' in p['meta'] for p in paths))
 
+# ---------------------------------------------------------------- 4b. campus trails: widths + grade caps
+# Width from the surroundings (tools/campus_trails.py width_targets / plan_widths): 12 m in the open, 8 m at forest
+# edges, 5-6 m in woods and near buildings, >= 20 m linear tapers; written per vertex (`out` column 4), as strips of
+# one width and taper strips (`widen` both sides). Grade <= 30 %, except on the trails the hard bike challenges
+# 'bike-ripps-ravine' and 'bike-north-scramble' use (their last planned tracks, game/assets/challenges.json): 55 %.
+import campus_trails
+from scipy.spatial import cKDTree
+_trails = [p for p in paths if p['kind'] == 'trail' and not roadnet.is_bridge(p)]
+if _trails:
+    _all = np.vstack([p['pts'][:, :2] for p in _trails])
+    bx0, bz0 = np.floor(_all.min(0)) - 60; bx1, bz1 = np.ceil(_all.max(0)) + 60
+    _nx, _nz = int(bx1 - bx0), int(bz1 - bz0)
+    _canopy = np.zeros((_nz, _nx), bool)                  # 1 m, pixel (i, j) centred at (bx0 + j + .5, bz0 + i + .5)
+    for tx, tz in TILES:
+        rx0, rz0, rx1, rz1 = tile_rect(tx, tz)
+        if rx1 <= bx0 or rx0 >= bx1 or rz1 <= bz0 or rz0 >= bz1: continue
+        tc = tree_cover(np.load(os.path.join(RAW, 'tiles', f'{tx}_{tz}', 'chm.npy')))[MARGIN:MARGIN + TILE, MARGIN:MARGIN + TILE]
+        j0, i0 = int(rx0 - bx0), int(rz0 - bz0)
+        a0, b0, a1, b1 = max(0, i0), max(0, j0), min(_nz, i0 + TILE), min(_nx, j0 + TILE)
+        _canopy[a0:a1, b0:b1] = tc[a0 - i0:a1 - i0, b0 - j0:b1 - j0]
+    _bi = Image.new('L', (_nx, _nz), 0); _bd = ImageDraw.Draw(_bi)
+    for b in buildings:
+        if len(b['pts']) >= 3 and bx0 < b['pts'][:, 0].mean() < bx1 and bz0 < b['pts'][:, 1].mean() < bz1:
+            _bd.polygon([(x - bx0, z - bz0) for x, z in b['pts']], fill=255)
+    _clear = ndimage.distance_transform_edt(~_canopy).astype(np.float32)
+    _share = ndimage.uniform_filter(_canopy.astype(np.float32), 31)
+    _bdist = ndimage.distance_transform_edt(np.asarray(_bi) == 0).astype(np.float32)
+    _ch = json.load(open(os.path.join(ROOT, 'game', 'assets', 'challenges.json')))
+    _steep = [q[:2] for c in _ch if c['id'] in ('bike-ripps-ravine', 'bike-north-scramble') for q in c.get('track', [])]
+    _steep = cKDTree(np.array(_steep)) if _steep else None
+    _wkm = Counter()
+    for p in _trails:
+        cum = roadnet.arclen(p['pts']); L = cum[-1]
+        s = np.r_[np.arange(0, L, 2.0), L]; q = roadnet.at_s(p['pts'], s, cum)[:, :2]
+        ii = np.clip((q[:, 1] - bz0).astype(int), 0, _nz - 1); jj = np.clip((q[:, 0] - bx0).astype(int), 0, _nx - 1)
+        clear = ndimage.percentile_filter(_clear[ii, jj], 10, size=21, mode='nearest')
+        share = ndimage.uniform_filter1d(_share[ii, jj], 21, mode='nearest')
+        bdist = ndimage.minimum_filter1d(_bdist[ii, jj], 21, mode='nearest')
+        p['wprof'] = campus_trails.plan_widths(s, campus_trails.width_targets(clear, share, bdist))
+        p['wends'] = (float(p['wprof'][1][0]), float(p['wprof'][1][-1]))
+        p['w'] = float(p['wprof'][1].max())
+        steep = _steep is not None and np.mean(_steep.query(q, distance_upper_bound=8.0)[0] < 8.0) >= 0.5
+        p['max_grade'] = .55 if steep else .30
+        ws = np.interp(s, *p['wprof'])
+        for w in campus_trails.TRAIL_WIDTHS: _wkm[w] += float(np.sum((np.abs(ws[1:] - w) < 1e-6) * np.diff(s))) / 1000
+    log('trail widths km:', {w: round(k, 2) for w, k in sorted(_wkm.items())}, '· steep-capped trails',
+        sum(p['max_grade'] > .3 for p in _trails), 'of', len(_trails))
+    del _canopy, _clear, _share, _bdist, _bi
+
 # ---------------------------------------------------------------- 5. global heights (4 m), smoothed, carved
 gh = np.full((GHH, GHW), np.nan, np.float32)
 for tx, tz in TILES:
@@ -447,8 +526,7 @@ gh = ndimage.gaussian_filter(gh, 0.7)
 _pimg = Image.new('L', (GHW, GHH), 0); _pd = ImageDraw.Draw(_pimg)
 for p in paths:
     if roadnet.is_bridge(p): continue                       # the ground under a bridge keeps its shape
-    tp = [((x - GX0) / HSTEP, (z - GZ0) / HSTEP) for x, z in p['pts']]
-    _pd.line(tp, fill=255, width=max(2, int(round(p['w'] / HSTEP))), joint='curve')
+    strip_line(_pd, p, lambda x, z: ((x - GX0) / HSTEP, (z - GZ0) / HSTEP), lambda w: max(2, int(round(w / HSTEP))))
 on_path = np.asarray(_pimg).astype(np.float32) / 255
 wgt = np.clip(ndimage.gaussian_filter(on_path, 1.2) * 2.0, 0, 1)
 gh = gh * (1 - wgt) + ndimage.gaussian_filter(gh, 2.6) * wgt
@@ -502,8 +580,12 @@ river_levels, river_wet = rivers.build(gh, GX0, GZ0, HSTEP, river_lines, pond_gi
 _lv = np.array([-np.inf] + [p['level'] for p in ponds_g] + [-np.inf] * len(river_levels), np.float32)
 _protect = ndimage.maximum_filter(_lv[pond_gid], size=3) + 0.15
 _protect[(pond_gid > 0) & (pond_gid < RIVER_ID0)] = np.inf
-nv, mx = roadnet.carve(gh, GX0, GZ0, HSTEP, edges, juncs + wedges, _protect)
+_jk = [{it['kind'] == 'trail' for it in j['items']} for j in J if j['items']]          # junction_rings order
+_jtrail = [2 if k == {True} else 1 if True in k else 0 for k in _jk] + [0] * (len(gores) + len(wedges))
+nv, mx = roadnet.carve(gh, GX0, GZ0, HSTEP, edges, juncs + wedges, _protect, jtrail=_jtrail)
 log(f'roads carved: {nv} height vertices moved (max {mx:.1f} m), junction pieces {len(juncs)}')
+nv, mx = roadnet.seat_trails(gh, GX0, GZ0, HSTEP, edges, juncs + wedges, _jtrail, _protect)
+log(f'trails seated: {nv} height vertices set to the trail surface (max change {mx:.1f} m)')
 nv, mx = roadnet.under_bridges(gh, GX0, GZ0, HSTEP, edges, _protect)
 log(f'bridge decks: {sum(map(roadnet.is_bridge, edges))} strips, ground lowered under them at {nv} vertices (max {mx:.1f} m)')
 del _ghs, _gx, _gz
@@ -552,16 +634,14 @@ for tx, tz in TILES:
     chm = np.load(os.path.join(src, 'chm.npy'))
     lum = sat.mean(2)
     # tree cover (same rules as campus): >= 5 m tall, drop single shrubs; lighter canopy = broadleaf
-    tree = ndimage.binary_opening(ndimage.uniform_filter(chm, 3) >= 5.0, iterations=1)
-    lab, n = ndimage.label(tree)
-    if n: tree = np.isin(lab, 1 + np.nonzero(ndimage.sum(tree, lab, range(1, n + 1)) >= 6)[0])
+    tree = tree_cover(chm)
     broad = tree & (ndimage.uniform_filter(lum, 5) > 62)
     M = MARGIN; core = np.s_[M:M + TILE, M:M + TILE]
     # rasters for this tile (1 m, core only, plus the margin for distances)
     def raster(draw):
         im = Image.new('L', (SAT_N, SAT_N), 0); draw(ImageDraw.Draw(im)); return np.asarray(im) > 0
     to_px = lambda x, z: ((x - (rx0 - M)), (z - (rz0 - M)))
-    path_m = raster(lambda d: [d.line([to_px(x, z) for x, z in p['pts']], fill=255, width=int(p['w']), joint='curve') for p in paths
+    path_m = raster(lambda d: [strip_line(d, p, to_px, int) for p in paths
                                if p['pts'][:, 0].max() > rx0 - M - 20 and p['pts'][:, 0].min() < rx1 + M + 20
                                and p['pts'][:, 1].max() > rz0 - M - 20 and p['pts'][:, 1].min() < rz1 + M + 20]
                     + [d.polygon([to_px(q[0], q[1]) for q in jn['ring']], fill=255) for jn in juncs + wedges
@@ -669,9 +749,18 @@ for tx, tz in TILES:
     #  - no fan junction where a taper meets: the through road runs on as one strip (or two strips with an ordinary
     #    2-road joint when its two halves differ)
     render, phys = [], []
+    #  - campus trails (section 4b): one strip per stretch of one width; a taper strip is as wide as its narrow end
+    #    and carries `widen` [[1, 0, L, e0, e1], [-1, 0, L, e0, e1]]: both sides widening linearly e0 -> e1 m
     def piece(p, pc):
         q = {'kind': p['kind'], 'w': p['w'], **p['meta'], 'pts': np.round(pc[:, :2], 2).tolist(),
              'yc': [[round(float(y), 3), round(float(c), 4)] for y, c in pc[:, 2:4]]}
+        if pc.shape[1] > 4:
+            wa, wb = round(float(pc[0, 4]), 2), round(float(pc[-1, 4]), 2); q['w'] = min(wa, wb)
+            if abs(wa - wb) > .01:
+                Lp = round(float(roadnet.arclen(np.round(pc[:, :2], 2))[-1]), 2)
+                ea, eb = round((wa - q['w']) / 2, 2), round((wb - q['w']) / 2, 2)
+                q['widen'] = [[1, 0.0, Lp, ea, eb], [-1, 0.0, Lp, ea, eb]]
+            return q
         wd = roadnet.widen_on(p, pc)
         if wd: q['widen'] = wd
         return q
@@ -679,12 +768,13 @@ for tx, tz in TILES:
         o = p['out']
         if roadnet.arclen(o)[-1] < 0.5: continue                     # fully swallowed by its junctions
         if o[:, 0].max() < rx0 - 60 or o[:, 0].min() > rx1 + 60 or o[:, 1].max() < rz0 - 60 or o[:, 1].min() > rz1 + 60: continue
-        for pc in clip_polyline(o, tile_rect(tx, tz)):
-            q = piece(p, pc)                                     # stop line at an end that is the road's real end
-            st = [bool(p.get('stopA')) and np.allclose(pc[0, :2], o[0, :2]), bool(p.get('stopB')) and np.allclose(pc[-1, :2], o[-1, :2])]
-            if any(st): q['stop'] = st
-            render.append(q)
-        for pc in clip_polyline(o, tile_rect(tx, tz, pad=p['w'])): phys.append(piece(p, pc))
+        for po in width_parts(o) if o.shape[1] > 4 else [o]:
+            for pc in clip_polyline(po, tile_rect(tx, tz)):
+                q = piece(p, pc)                                 # stop line at an end that is the road's real end
+                st = [bool(p.get('stopA')) and np.allclose(pc[0, :2], o[0, :2]), bool(p.get('stopB')) and np.allclose(pc[-1, :2], o[-1, :2])]
+                if any(st): q['stop'] = st
+                render.append(q)
+            for pc in clip_polyline(po, tile_rect(tx, tz, pad=p['w'])): phys.append(piece(p, pc))
     pr = tile_rect(tx, tz, pad=40)
     tj = [jn for jn in juncs if rx0 <= jn['c'][0] < rx1 and rz0 <= jn['c'][1] < rz1]
     pj = [jn for jn in juncs if any(pr[0] <= q[0] <= pr[2] and pr[1] <= q[1] <= pr[3] for q in jn['ring'])]

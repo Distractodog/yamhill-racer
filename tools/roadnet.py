@@ -244,7 +244,8 @@ def junction_layout(nodes, edges):
             if e.get('taper', (False, False))[end]: continue        # a ramp's taper end: no fan, no plane (tapers)
             op = oriented(e, end); cum = arclen(op); L = cum[-1]
             t = at_s(op, min(8.0, 0.4 * L), cum)[0, :2] - P; t /= np.linalg.norm(t) or 1
-            items.append({'ei': ei, 'end': end, 't': t, 'ang': math.atan2(t[1], t[0]), 'h': e['w'] / 2, 'L': L, 'kind': e['kind']})
+            h = e['wends'][end] / 2 if 'wends' in e else e['w'] / 2         # trails: their width at this end
+            items.append({'ei': ei, 'end': end, 't': t, 'ang': math.atan2(t[1], t[0]), 'h': h, 'L': L, 'kind': e['kind']})
         items.sort(key=lambda it: it['ang'])
         m = len(items)
         for k, it in enumerate(items):
@@ -453,6 +454,7 @@ def profiles(nodes, edges, J, Hfun, Hsmooth, grad, blend=18.0, sigma=6.0, max_gr
         if gn > max_grade: g = g * (max_grade / gn)
         planes[j['n']] = (P, float(np.mean(y - R @ g)), g)
     plane_y = lambda pl, x, z: pl[1] + pl[2][0] * (x - pl[0][0]) + pl[2][1] * (z - pl[0][1])
+    trail_junction_heights(edges, J, planes, plane_y)
     for e in edges:
         pts = e['pts']; cum, L, s, q, free = e.pop('_prof')
         tg = np.gradient(q, axis=0); tg /= np.maximum(np.hypot(*tg.T), 1e-9)[:, None]
@@ -475,12 +477,16 @@ def profiles(nodes, edges, J, Hfun, Hsmooth, grad, blend=18.0, sigma=6.0, max_gr
         sub = cut(pts[:, :2], s0, s1, cum)
         sc = arclen(sub); n = max(1, int(math.ceil(sc[-1] / 2.0)))
         so = np.linspace(0, sc[-1], n + 1)
+        if 'wprof' in e:                                          # trails: a vertex at every width knot
+            kn = e['wprof'][0] - s0
+            so = np.unique(np.r_[so, kn[(kn > 0) & (kn < sc[-1])]])
         xy = np.round(at_s(sub, so, sc), 2)
         keep = np.concatenate([[True], np.hypot(*np.diff(xy, axis=0).T) > 0.05])
         xy = xy[keep]
         if len(xy) < 2: xy = np.round(np.vstack([at_s(sub, 0.0, sc), at_s(sub, sc[-1], sc)]), 2)
         sa = s0 + arclen(xy)
         out = np.column_stack([xy, np.interp(sa, s, y), np.interp(sa, s, c)])
+        if 'wprof' in e: out = np.column_stack([out, np.interp(sa, *e['wprof'])])   # trails: width per vertex
         for end, idx, other in ((0, 0, 1), (1, -1, -2)):           # exact match with the junction plane at the ends
             pl = None if tap[end] else planes.get(e['a'] if end == 0 else e['b'])
             if pl is None: continue
@@ -488,10 +494,51 @@ def profiles(nodes, edges, J, Hfun, Hsmooth, grad, blend=18.0, sigma=6.0, max_gr
             t = t / (np.linalg.norm(t) or 1)
             out[idx, 2] = plane_y(pl, out[idx, 0], out[idx, 1]); out[idx, 3] = t[1] * pl[2][0] - t[0] * pl[2][1]
         if e['kind'] == 'trail' and not is_bridge(e):
-            from campus_trails import limit_trail_profile
-            limit_trail_profile(out)
+            from campus_trails import grade_trail_profile
+            sl = []                                               # junction plane slope along the trail at each end
+            for end in (0, 1):
+                pl = None if tap[end] else planes.get(e['a'] if end == 0 else e['b'])
+                t = out[1, :2] - out[0, :2] if end == 0 else out[-1, :2] - out[-2, :2]
+                sl.append(float(t @ pl[2] / (np.linalg.norm(t) or 1)) if pl is not None else None)
+            e['end_slopes'] = tuple(sl)
+            grade_trail_profile(out, e.get('max_grade', .30), end_slopes=e['end_slopes'])
         e['out'] = out
     return planes, plane_y
+
+
+def trail_junction_heights(edges, J, planes, plane_y, change=.018, share=.85):
+    """Junction planes where only trails meet, raised / lowered (least total change) so every trail between two
+    junctions can keep its grade cap (e['max_grade']) and grade-change limit (campus_trails.grade_trail_profile):
+    planes fitted to the terrain on their own can leave a 10 m connector needing 40 %+. Its average grade is held
+    to the lower of share * cap and what a change limited climb from level and back allows (change * length / 4)."""
+    from scipy.optimize import linprog
+    var = {}
+    for j in J:
+        if j['n'] in planes and all(it['kind'] == 'trail' for it in j['items']): var[j['n']] = len(var)
+    rows = []                                                     # (a var or None, b var or None, yb - ya, limit)
+    for e in edges:
+        if e['kind'] != 'trail' or is_bridge(e) or e['a'] == e['b'] or e['a'] not in planes or e['b'] not in planes: continue
+        if e['a'] not in var and e['b'] not in var: continue
+        pts = e['pts']; cum = arclen(pts); L = cum[-1]
+        s0, s1 = min(e['trim'][0], L / 2), max(L - e['trim'][1], L / 2)
+        qa, qb = at_s(pts, s0, cum)[0], at_s(pts, s1, cum)[0]
+        dy = plane_y(planes[e['b']], qb[0], qb[1]) - plane_y(planes[e['a']], qa[0], qa[1])
+        Ls = max(s1 - s0, 0.6)
+        rows.append((var.get(e['a']), var.get(e['b']), dy, Ls * min(share * e.get('max_grade', .30), change * Ls / 4)))
+    if not rows: return
+    n, m = len(var), len(rows)
+    # x = [up (n), down (n), slack (m)]; dh = up - down; (dh_b - dh_a) + dy within +-limit (+ slack)
+    A, b = np.zeros((2 * m, 2 * n + m)), np.zeros(2 * m)
+    for r, (ia, ib, dy, lim) in enumerate(rows):
+        for sign, row in ((1, 2 * r), (-1, 2 * r + 1)):
+            if ib is not None: A[row, ib] += sign; A[row, n + ib] -= sign
+            if ia is not None: A[row, ia] -= sign; A[row, n + ia] += sign
+            A[row, 2 * n + r] = -1; b[row] = lim - sign * dy
+    res = linprog(np.r_[np.ones(2 * n), np.full(m, 1000.0)], A_ub=A, b_ub=b, bounds=[(0, None)] * (2 * n + m), method='highs')
+    if res.status != 0: return
+    dh = res.x[:n] - res.x[n:2 * n]
+    for nd, i in var.items():
+        P, h, g = planes[nd]; planes[nd] = (P, h + float(dh[i]), g)
 
 
 def junction_rings(J, edges, planes, plane_y):
@@ -542,11 +589,13 @@ def junction_rings(J, edges, planes, plane_y):
 
 
 # ---------------------------------------------------------------- carve the terrain
-def carve(gh, gx0, gz0, hstep, edges, juncs, protect, drop=0.1, inner=6.0, outer=10.0):
+def carve(gh, gx0, gz0, hstep, edges, juncs, protect, drop=0.1, inner=6.0, outer=10.0, jtrail=None):
     """Grid heights under / next to roads set to just below the road surface, blended back to the ground.
     protect: per grid vertex, the lowest height carving may set (-inf = free, inf = never touched; pond rims).
-    Bridge decks are skipped, and ground under a deck is only ever lowered (the river / road below stays open)."""
-    X, Z, Y, C, NX, NZ, HW, GX, GZ = [], [], [], [], [], [], [], [], []
+    Bridge decks are skipped, and ground under a deck is only ever lowered (the river / road below stays open).
+    jtrail: per junction piece, 0 = no trail meets there, 1 = trails and roads, 2 = only trails. Those with a trail
+    take the slope of their whole ring (a plane) instead of each fan triangle's: narrow trail ends make slivers."""
+    X, Z, Y, C, NX, NZ, HW, GX, GZ, TR = [], [], [], [], [], [], [], [], [], []
     for e in edges:
         o = e['out']; cum = arclen(o); L = cum[-1]
         if L < 0.5 or is_bridge(e): continue                       # swallowed by its junctions / a deck
@@ -554,23 +603,30 @@ def carve(gh, gx0, gz0, hstep, edges, juncs, protect, drop=0.1, inner=6.0, outer
         tg = np.gradient(q[:, :2], axis=0) if len(q) > 2 else np.repeat(q[1:2, :2] - q[0:1, :2], len(q), 0)
         tg /= np.maximum(np.hypot(*tg.T), 1e-9)[:, None]
         X.append(q[:, 0]); Z.append(q[:, 1]); Y.append(q[:, 2]); C.append(q[:, 3])
-        NX.append(tg[:, 1]); NZ.append(-tg[:, 0]); HW.append(np.full(len(q), e['w'] / 2))
+        NX.append(tg[:, 1]); NZ.append(-tg[:, 0]); HW.append(q[:, 4] / 2 if o.shape[1] > 4 else np.full(len(q), e['w'] / 2))
+        TR.append(np.full(len(q), e['kind'] == 'trail'))
         grade = np.gradient(q[:, 2], s) if len(q) > 1 else np.zeros(len(q))     # slope along the road
         GX.append(grade * tg[:, 0]); GZ.append(grade * tg[:, 1])
-    for j in juncs:
+    for ji, j in enumerate(juncs):
         c = np.array(j['c']); r = np.array(j['ring'])[:, :3]
+        jt = jtrail[ji] if jtrail is not None else 0
+        if jt:
+            A = np.column_stack([np.ones(len(r) + 1), np.r_[r[:, 0], c[0]] - c[0], np.r_[r[:, 1], c[1]] - c[1]])
+            gj = np.linalg.lstsq(A, np.r_[r[:, 2], c[2]], rcond=None)[0][1:]
         for k in range(len(r)):
             a, b = r[k], r[(k + 1) % len(r)]
             n = int(max(np.hypot(*(a[:2] - c[:2])), np.hypot(*(b[:2] - c[:2]))) / 3.0) + 2
             uu, vv = np.meshgrid(np.linspace(0, 1, n), np.linspace(0, 1, n)); ok = uu + vv <= 1
             u, v = uu[ok], vv[ok]; p = c + (a - c) * u[:, None] + (b - c) * v[:, None]
             X.append(p[:, 0]); Z.append(p[:, 1]); Y.append(p[:, 2]); z0 = np.zeros(len(p))
-            C.append(z0); NX.append(z0); NZ.append(z0); HW.append(z0)
+            C.append(z0); NX.append(z0); NZ.append(z0); HW.append(z0); TR.append(np.full(len(p), jt == 2))
             M = np.array([[a[0] - c[0], a[1] - c[1]], [b[0] - c[0], b[1] - c[1]]])       # the triangle's slope
             g = np.linalg.solve(M, [a[2] - c[2], b[2] - c[2]]) if abs(np.linalg.det(M)) > 1e-6 else np.zeros(2)
             if j.get('gore') or j.get('wedge'): g = np.zeros(2)     # flat pieces fanned from an edge point: slivers
+            if jt: g = gj
             GX.append(np.full(len(p), g[0])); GZ.append(np.full(len(p), g[1]))
     X, Z, Y, C, NX, NZ, HW, GX, GZ = (np.nan_to_num(np.concatenate(a)) for a in (X, Z, Y, C, NX, NZ, HW, GX, GZ))
+    TR = np.concatenate(TR)
     # separate trees for strip and junction samples, so dense junction samples can't crowd out a nearby road
     isj = HW == 0; idx_s, idx_j = np.nonzero(~isj)[0], np.nonzero(isj)[0]
     trees = [(cKDTree(np.column_stack([X[ix], Z[ix]])), ix) for ix in (idx_s, idx_j) if len(ix)]
@@ -605,7 +661,14 @@ def carve(gh, gx0, gz0, hstep, edges, juncs, protect, drop=0.1, inner=6.0, outer
         e = np.where(valid, e, np.inf)
         target = np.where(valid, Y[kk] + GX[kk] * rx + GZ[kk] * rz + C[kk] * np.clip(o_raw, -HW[kk], HW[kk]) - drop, np.inf)
         # under / beside any road (within `inner` of its edge): below every such road. Further out: blend back.
-        hard = np.where(e < inner, target, np.inf).min(1)
+        # Trails: only the trail sample nearest the vertex (among those it lies beside). Taking the lowest of
+        # them let a grade carried on along a curving profile, the far side of a tight bend or a lower trail
+        # next to it undercut the trail, leaving the strip floating over a dip.
+        near = (e < inner) & ~(TR[kk] & (along > 2.0))
+        hard = np.where(near & ~TR[kk], target, np.inf).min(1)
+        if TR.any():
+            et = np.where(near & TR[kk], e, np.inf); a = et.argmin(1)
+            hard = np.minimum(hard, np.where(np.isfinite(et.min(1)), target[np.arange(len(px)), a], np.inf))
         eb = e.min(1); soft = target[np.arange(len(px)), e.argmin(1)]
         w = _smoothstep((eb - inner) / outer)
         o = old[sl]
@@ -618,6 +681,71 @@ def carve(gh, gx0, gz0, hstep, edges, juncs, protect, drop=0.1, inner=6.0, outer
     vi, vj, new, old = vi[use], vj[use], new[use], old[use]
     gh[vi, vj] = new
     return len(vi), float(np.abs(new - old).max()) if len(vi) else 0.0
+
+
+def seat_trails(gh, gx0, gz0, hstep, edges, juncs, jtrail, protect, drop=0.1, pad=4.5):
+    """After carve: every grid vertex of a triangle under a trail strip (within pad of its edge) or a junction piece
+    a trail meets at, set to that surface (nearest one) - drop, so strip, physics strip and terrain agree. Nearby
+    roads, junctions and stream beds (carve keeps the lowest surface) left the ground up to metres under trails.
+    Vertices under a road strip (+1 m) keep the carve; pond floors (protect) still hold."""
+    P, Y, C, NX, NZ, HW, G = [], [], [], [], [], [], []
+    R = []                                                        # road strips: [x, z, nx, nz, hw]
+    for e in edges:
+        o = e['out']; cum = arclen(o); L = cum[-1]
+        if L < 0.5 or is_bridge(e): continue
+        trail = e['kind'] == 'trail'
+        s = np.linspace(0, L, max(2, int(math.ceil(L / (1.0 if trail else 3.0))) + 1)); q = at_s(o, s, cum)
+        tg = np.gradient(q[:, :2], axis=0) if len(q) > 2 else np.repeat(q[1:2, :2] - q[0:1, :2], len(q), 0)
+        tg /= np.maximum(np.hypot(*tg.T), 1e-9)[:, None]
+        hw = q[:, 4] / 2 if o.shape[1] > 4 else np.full(len(q), e['w'] / 2)
+        if not trail:
+            R.append(np.column_stack([q[:, :2], tg[:, 1], -tg[:, 0], hw])); continue
+        P.append(q[:, :2]); Y.append(q[:, 2]); C.append(q[:, 3]); NX.append(tg[:, 1]); NZ.append(-tg[:, 0]); HW.append(hw)
+        G.append(np.gradient(q[:, 2], s)[:, None] * tg)
+    for j, jt in zip(juncs, jtrail):
+        if not jt: continue
+        c = np.array(j['c']); r = np.array(j['ring'])[:, :3]
+        A = np.column_stack([np.ones(len(r) + 1), np.r_[r[:, 0], c[0]] - c[0], np.r_[r[:, 1], c[1]] - c[1]])
+        h0, gx, gz = np.linalg.lstsq(A, np.r_[r[:, 2], c[2]], rcond=None)[0]
+        for k in range(len(r)):                                   # fan samples every ~1 m
+            a, b = r[k], r[(k + 1) % len(r)]
+            n = int(max(np.hypot(*(a[:2] - c[:2])), np.hypot(*(b[:2] - c[:2])))) + 2
+            uu, vv = np.meshgrid(np.linspace(0, 1, n), np.linspace(0, 1, n)); ok = uu + vv <= 1
+            p = c[:2] + (a[:2] - c[:2]) * uu[ok][:, None] + (b[:2] - c[:2]) * vv[ok][:, None]
+            z0 = np.zeros(len(p))
+            P.append(p); Y.append(h0 + gx * (p[:, 0] - c[0]) + gz * (p[:, 1] - c[1])); C.append(z0); NX.append(z0); NZ.append(z0)
+            HW.append(z0); G.append(np.column_stack([z0 + gx, z0 + gz]))
+    if not P: return 0, 0.0
+    P, Y, C, NX, NZ, HW, G = map(np.concatenate, (P, Y, C, NX, NZ, HW, G))
+    H, Wd = gh.shape
+    m = np.zeros_like(gh, bool)
+    m[np.clip(((P[:, 1] - gz0) / hstep).round().astype(int), 0, H - 1), np.clip(((P[:, 0] - gx0) / hstep).round().astype(int), 0, Wd - 1)] = True
+    m = ndimage.binary_dilation(m, iterations=int(math.ceil((HW.max() + pad) / hstep)) + 1)
+    vi, vj = np.nonzero(m); V = np.column_stack([gx0 + vj * hstep, gz0 + vi * hstep])
+    d, k = cKDTree(P).query(V, k=12, distance_upper_bound=HW.max() + pad + 1.5, workers=-1)
+    ok = np.isfinite(d); kk = np.where(ok, k, 0)
+    rx, rz = V[:, 0:1] - P[kk, 0], V[:, 1:2] - P[kk, 1]
+    off = rx * NX[kk] + rz * NZ[kk]
+    strip = HW[kk] > 0
+    # outside the surface by: strip samples sideways past the edge (only beside the sample), fan samples distance
+    out = np.where(strip, np.where(np.abs(rx * NZ[kk] - rz * NX[kk]) <= 0.75, np.abs(off) - HW[kk], np.inf), d - 0.75)
+    out = np.where(ok, out, np.inf)
+    a = out.argmin(1); best = out[np.arange(len(V)), a]; ka = kk[np.arange(len(V)), a]
+    sel = best <= pad
+    o = np.clip(off[np.arange(len(V)), a], -HW[ka], HW[ka])
+    tgt = Y[ka] + G[ka, 0] * rx[np.arange(len(V)), a] + G[ka, 1] * rz[np.arange(len(V)), a] + C[ka] * o - drop
+    if R:                                                         # not under a road strip
+        R = np.concatenate(R)
+        dr, kr = cKDTree(R[:, :2]).query(V, k=6, distance_upper_bound=R[:, 4].max() + 3, workers=-1)
+        okr = np.isfinite(dr); kr = np.where(okr, kr, 0)
+        offr = np.abs((V[:, 0:1] - R[kr, 0]) * R[kr, 2] + (V[:, 1:2] - R[kr, 1]) * R[kr, 3])
+        alr = np.abs((V[:, 0:1] - R[kr, 0]) * R[kr, 3] - (V[:, 1:2] - R[kr, 1]) * R[kr, 2])
+        sel &= ~(okr & (offr <= R[kr, 4] + 1) & (alr <= 2.0)).any(1)
+    vi, vj, tgt = vi[sel], vj[sel], tgt[sel]
+    fl = protect[vi, vj]; keep = fl < np.inf
+    vi, vj, tgt = vi[keep], vj[keep], np.maximum(tgt[keep], np.where(np.isfinite(fl[keep]), fl[keep], -np.inf))
+    old = gh[vi, vj].copy(); gh[vi, vj] = tgt
+    return len(vi), float(np.abs(tgt - old).max()) if len(vi) else 0.0
 
 
 def _deck_samples(edges, step=1.0, side=1.5):
@@ -665,15 +793,16 @@ def harmonize(edges, J):
         if len(o) < 2: continue
         tg = np.gradient(o[:, :2], axis=0); tg /= np.maximum(np.hypot(*tg.T), 1e-9)[:, None]
         P.append(o[:, :2]); Y.append(o[:, 2]); C.append(o[:, 3]); NX.append(tg[:, 1]); NZ.append(-tg[:, 0])
-        HW.append(np.full(len(o), e['w'] / 2)); EI.append(np.full(len(o), ei))
+        HW.append(o[:, 4] / 2 if o.shape[1] > 4 else np.full(len(o), e['w'] / 2)); EI.append(np.full(len(o), ei))
     P, Y, C, NX, NZ, HW, EI = map(np.concatenate, (P, Y, C, NX, NZ, HW, EI))
     tree = cKDTree(P); pr = [prio(e) for e in edges]; changed = 0
     br = [is_bridge(e) for e in edges]
     for ei, e in enumerate(edges):
         o = e['out']; n = len(o)
         if n < 3: continue
-        hw = e['w'] / 2; tgt = o[:, 2].copy(); w = np.zeros(n)
-        for k, near in enumerate(tree.query_ball_point(o[:, :2], hw + 9.5)):
+        hws = o[:, 4] / 2 if o.shape[1] > 4 else np.full(n, e['w'] / 2); tgt = o[:, 2].copy(); w = np.zeros(n)
+        for k, near in enumerate(tree.query_ball_point(o[:, :2], hws.max() + 9.5)):
+            hw = hws[k]
             for q in near:
                 f = EI[q]
                 if f == ei or pr[f] <= pr[ei] or br[f] != br[ei]: continue      # a deck and a road under it
@@ -690,9 +819,9 @@ def harmonize(edges, J):
         o[:, 2] = o[:, 2] * (1 - w) + tgt * w
         if e['kind'] == 'trail' and not is_bridge(e):
             # Matching an overlapping road must not create a one-sample cliff next to
-            # the pinned junction endpoint. Re-limit after this second height edit.
-            from campus_trails import limit_trail_profile
-            limit_trail_profile(o)
+            # the pinned junction endpoint. Re-grade after this second height edit.
+            from campus_trails import grade_trail_profile
+            grade_trail_profile(o, e.get('max_grade', .30), end_slopes=e.get('end_slopes', (None, None)))
         changed += 1
     return changed
 
