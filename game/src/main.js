@@ -164,8 +164,7 @@ const wind = createWind({ seed: crypto.getRandomValues(new Uint32Array(1))[0], w
   racing: () => challenges.state !== 'idle' });
 for (const v of [vehicles.car, vehicles.bike, ...vehicles.aircraft]) v.wind = wind;
 const windView = createWindView({ scene, wind, current: () => vehicles.current });
-// clouds.js; ?clouds=layer shows the stratocumulus deck instead of the puffy cumulus (no setting yet)
-const clouds = createClouds({ scene, style: new URLSearchParams(location.search).get('clouds') === 'layer' ? 'layer' : 'puffy', wind, atmosphere, quality: () => graphics.level });
+const clouds = createClouds({ scene, wind, atmosphere, quality: () => graphics.level });
 const pinGuide = createPinGuide({ scene, world, car, minimap, challenges });
 const remotes = await createRemotes({ scene, camera, minimap, world, audio, night: () => atmosphere.night });   // other players' vehicles, tags and map dots (multiplayer)
 await world.treeFX.warmup(renderer, camera, scene);

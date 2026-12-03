@@ -1,6 +1,6 @@
 // Director: with game/ served at YR_URL (default http://127.0.0.1:8173/), run through the heavy gate:
 // node tools/cloud_shots.mjs --out /tmp/yr-clouds
-// For each look (puffy, ?clouds=layer): ground view at midday / golden hour / rain, and a prop plane at 1,800 m
+// Ground view at midday / golden hour / rain, and a prop plane at 1,800 m
 // (chase cam, and looking down from above the deck). Review the PNGs; no server is started here.
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -14,10 +14,10 @@ const browser = await puppeteer.launch({ executablePath: process.env.CHROME || '
   headless: true, args: ['--enable-gpu', '--ignore-gpu-blocklist', '--use-angle=metal'] });
 const errors = [], report = {};
 try {
-  for (const style of ['puffy', 'layer']) {
+  {
+    const style = 'puffy';
     const page = await browser.newPage(); await page.setViewport({ width: 1280, height: 800 });
-    const url = new URL(GAME_URL); if (style === 'layer') url.searchParams.set('clouds', 'layer');
-    watchErrors(page, style, errors); await startGame(page, { url: url.href });
+    watchErrors(page, style, errors); await startGame(page, { url: GAME_URL });
     await page.waitForFunction(() => game.warmup.done, { timeout: 60000 });
     const sky = look => page.evaluate(look => {
       const a = game.atmosphere; a.speed = 0;
@@ -30,7 +30,7 @@ try {
         await new Promise(done => { const start = last; function tick(now) { frames.push(now - last); last = now; if (now - start < 1200) requestAnimationFrame(tick); else done(); } requestAnimationFrame(tick); });
         frames.sort((a, b) => a - b);
         const g = game, c = g.camera.position;
-        return { style: g.clouds.style, clouds: g.clouds.count, visible: g.clouds.visible, camera: [c.x, c.y, c.z].map(Math.round),
+        return { clouds: g.clouds.count, visible: g.clouds.visible, camera: [c.x, c.y, c.z].map(Math.round),
           rain: g.atmosphere.rain, frameMedian: frames[frames.length >> 1], frameP95: frames[Math.floor(frames.length * .95)] };
       });
       report[`${style}-${name}`] = state; console.log(style, name, JSON.stringify(state));
@@ -39,7 +39,7 @@ try {
     // ground: the car parked at the campus, chase cam (sky above the horizon)
     for (const look of ['midday', 'golden', 'rain']) {
       await sky(look); const s = await shot(`ground-${look}`);
-      assert(s.style === style && s.visible && s.clouds > 0, `${style} ground ${look}: clouds shown`);
+      assert(s.visible && s.clouds > 0, `${style} ground ${look}: clouds shown`);
     }
     await sky('midday');
     await page.evaluate(() => {

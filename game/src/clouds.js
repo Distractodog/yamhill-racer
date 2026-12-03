@@ -1,7 +1,5 @@
 // Clouds: low-poly flat-shaded clusters on a tile grid around the camera (~8 km), drifting with the wind.
-// Two looks to pick from: 'puffy' (cumulus clusters, 1.2–2.5 km up) and 'layer' (a broken stratocumulus deck ~2 km
-// up); ?clouds=layer in main.js picks the second. Geometry is built once (a few cluster shapes, one InstancedMesh
-// each); every frame only rewrites instance matrices in place. Clusters within NEAR m sit at their true positions (fly
+// Cumulus clusters, 1.2–2.5 km up. Geometry is built once (a few cluster shapes, one InstancedMesh each); every frame only rewrites instance matrices in place. Clusters within NEAR m sit at their true positions (fly
 // through / around them; fragments closer than ~80 m dither away). Further ones are moved along the camera ray into a
 // shell of NEAR–SHELL m and shrunk by the same factor: the same size and place on screen, but inside camera far
 // (1600–2200 m), nearer than the stars (1200 m) and sun / moon (1500 m), so those hide behind them. No fog: they are sky.
@@ -9,18 +7,14 @@
 // of them in rain. tools/clouds_test.mjs.
 import * as THREE from 'three';
 
-export const CLOUD_STYLES = ['puffy', 'layer'];
 export const CLOUD_RADIUS = 8000;    // recycle radius around the camera (horizontal)
 export const CLOUD_CEILING = 20000;  // hidden above this camera height (space)
 const NEAR = 650, SHELL = 1150, SOFT = 2500;
 const FADE_IN = 30, FADE_OUT = 85;   // near fade: gone within 30 m, solid beyond 85 m
 const VARIANTS = 3;
-// cell: grid size (m); cover / rainCover: share of cells with a cluster; size: width (m); tall: height / width
-// (puffy) or height in m (layer); alt: base height range (m above sea level)
-const STYLES = {
-  puffy: { cell: 1100, cover: .4, rainCover: .8, size: [150, 600], tall: [.5, .8], alt: [1200, 2500], under: '#a3acb9' },
-  layer: { cell: 950, cover: .55, rainCover: .9, size: [550, 1100], height: [70, 120], alt: [1950, 2100], under: '#8d97a5' },
-};
+// cell: grid size (m); cover / rainCover: share of cells with a cluster; size: width (m); tall: height / width;
+// alt: base height range (m above sea level)
+const S = { cell: 1100, cover: .4, rainCover: .8, size: [150, 600], tall: [.5, .8], alt: [1200, 2500], under: '#a3acb9' };
 
 function hash(x, z, seed) {
   let n = Math.imul(x | 0, 374761393) ^ Math.imul(z | 0, 668265263) ^ seed;
@@ -31,29 +25,20 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 // One cluster shape in unit space (x/z within ±1, base near y = 0): merged, jittered icosahedron blobs, non-indexed,
 // with per-face vertex colours (white tops, grey undersides; linear).
-function clusterGeometry(style, variant) {
-  let s = 7919 * (variant + 1) + (style === 'layer' ? 104729 : 0);
+function clusterGeometry(variant) {
+  let s = 7919 * (variant + 1);
   const random = () => ((s = (s * 16807) % 2147483647) / 2147483647);
   const blobs = [];
-  if (style === 'layer') {
-    // broad, thin lumps; the bottoms bulge a little further than the tops
-    const n = 6 + Math.floor(random() * 2);
-    for (let i = 0; i < n; i++) {
-      const a = i / n * Math.PI * 2 + random() * .6, d = i ? .3 + random() * .42 : 0, r = .3 + random() * .16;
-      blobs.push({ x: Math.cos(a) * d, y: (random() - .5) * .1, z: Math.sin(a) * d, r, top: .26, bottom: .42 });
-    }
-  } else {
-    blobs.push({ x: (random() - .5) * .2, y: .32, z: (random() - .5) * .2, r: .52, top: 1, bottom: .35 });
-    const n = 3 + Math.floor(random() * 3);
-    for (let i = 0; i < n; i++) {
-      const a = i / n * Math.PI * 2 + random() * .9, d = .38 + random() * .22, r = .26 + random() * .18;
-      blobs.push({ x: Math.cos(a) * d, y: r * .55 + random() * .06, z: Math.sin(a) * d * .8, r, top: 1, bottom: .35 });
-    }
-    if (random() < .7) blobs.push({ x: (random() - .5) * .3, y: .72, z: (random() - .5) * .25, r: .3, top: 1, bottom: .5 });
+  blobs.push({ x: (random() - .5) * .2, y: .32, z: (random() - .5) * .2, r: .52, top: 1, bottom: .35 });
+  const count = 3 + Math.floor(random() * 3);
+  for (let i = 0; i < count; i++) {
+    const a = i / count * Math.PI * 2 + random() * .9, d = .38 + random() * .22, r = .26 + random() * .18;
+    blobs.push({ x: Math.cos(a) * d, y: r * .55 + random() * .06, z: Math.sin(a) * d * .8, r, top: 1, bottom: .35 });
   }
+  if (random() < .7) blobs.push({ x: (random() - .5) * .3, y: .72, z: (random() - .5) * .25, r: .3, top: 1, bottom: .5 });
   const base = new THREE.IcosahedronGeometry(1, 1), src = base.attributes.position;
   const position = new Float32Array(blobs.length * src.count * 3), color = new Float32Array(position.length);
-  const top = new THREE.Color('#ffffff'), under = new THREE.Color(STYLES[style].under), c = new THREE.Color();
+  const top = new THREE.Color('#ffffff'), under = new THREE.Color(S.under), c = new THREE.Color();
   const a = new THREE.Vector3(), b = new THREE.Vector3(), d = new THREE.Vector3(), n = new THREE.Vector3();
   let o = 0;
   blobs.forEach((blob, bi) => {
@@ -69,7 +54,7 @@ function clusterGeometry(style, variant) {
     a.fromArray(position, f); b.fromArray(position, f + 3); d.fromArray(position, f + 6);
     n.subVectors(d, b).cross(b.clone().sub(a)).normalize();
     const cy = (a.y + b.y + d.y) / 3;
-    const t = clamp(.55 * clamp((cy + .05) / (style === 'layer' ? .2 : .7), 0, 1) + .45 * (n.y * .5 + .5), 0, 1);
+    const t = clamp(.55 * clamp((cy + .05) / .7, 0, 1) + .45 * (n.y * .5 + .5), 0, 1);
     c.copy(under).lerp(top, t);                         // Color('#…') is already linear
     for (let k = 0; k < 3; k++) color.set([c.r, c.g, c.b], f + k * 3);
   }
@@ -98,19 +83,17 @@ function cloudMaterial() {
   return material;
 }
 
-export function createClouds({ scene, style = 'puffy', wind = null, atmosphere = null, quality = () => 'high', seed = 1 } = {}) {
-  if (!CLOUD_STYLES.includes(style)) style = 'puffy';
-  const S = STYLES[style];
+export function createClouds({ scene, wind = null, atmosphere = null, quality = () => 'high', seed = 1 } = {}) {
   const span = Math.ceil(2 * CLOUD_RADIUS / S.cell) + 1;
   const capacity = Math.ceil(Math.PI * (CLOUD_RADIUS / S.cell + 1.5) ** 2);   // cells whose cluster can be in range
   const group = new THREE.Group(); group.name = 'clouds';
   const material = cloudMaterial();
   const geometries = [], meshes = [], used = new Int32Array(VARIANTS);
   for (let v = 0; v < VARIANTS; v++) {
-    const geometry = clusterGeometry(style, v);
+    const geometry = clusterGeometry(v);
     const mesh = new THREE.InstancedMesh(geometry, material, capacity);
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    mesh.name = `clouds-${style}-${v}`; mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = false;
+    mesh.name = `clouds-${v}`; mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = false;
     mesh.count = 0; mesh.raycast = () => {};          // sky decoration: never a hit for weapons / camera probes
     geometries.push(geometry); meshes.push(mesh); group.add(mesh);
   }
@@ -192,7 +175,7 @@ export function createClouds({ scene, style = 'puffy', wind = null, atmosphere =
   }
 
   return {
-    style, group, meshes, centres, capacity, radius: CLOUD_RADIUS,
+    group, meshes, centres, capacity, radius: CLOUD_RADIUS,
     get count() { return count; }, get visible() { return group.visible; },
     get drift() { return { x: driftX, z: driftZ }; },
     update,
