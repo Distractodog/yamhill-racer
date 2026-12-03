@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Spaceship model review</title>
+<style>
+body { margin:0; background:#14212e; color:#e1edf2; font:14px system-ui; }
+header { padding:12px 18px; } h1 { font-size:20px; margin:0 0 4px; }
+#views { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; padding:8px; }
+section { position:relative; aspect-ratio:16/9; } canvas { width:100%;height:100%;display:block; }
+label { position:absolute;top:12px;left:14px;text-shadow:0 1px 4px #000; }
+</style>
+<script type="importmap">{"imports":{"three":"../node_modules/three/build/three.module.js","three/addons/":"../node_modules/three/examples/jsm/"}}</script>
+<header><h1>Spaceship</h1>Silver lifting body · crescent wings · cyan edge inlays · triple ring drives</header><div id="views"></div>
+<script type="module">
+import * as THREE from 'three';
+import { buildSpaceshipModel } from '../game/src/models/spaceship.js';
+const space = new URLSearchParams(location.search).has('space');
+window.modelStats = [];
+for (const [name, position, gear] of [
+  ['Front quarter · landing gear', [26,18,32], 1],
+  ['Rear quarter · three main drives + two side thrusters', [-27,15,-32], 0],
+  ['Crescent planform', [0,44,.01], 0],
+  ['Side · needle nose and canted dorsal blades', [42,7,0], 1],
+]) {
+  const section = document.createElement('section'), label = document.createElement('label');
+  label.textContent = name; section.append(label); document.querySelector('#views').append(section);
+  const renderer = new THREE.WebGLRenderer({antialias:true}); renderer.setSize(960,540,false); section.append(renderer.domElement);
+  const scene = new THREE.Scene(); scene.background = new THREE.Color(space ? '#080f1d' : '#4a6375');
+  scene.add(new THREE.HemisphereLight('#eaf5ff','#545b60',space ? .9 : 2));
+  const sun = new THREE.DirectionalLight('#fff0d8',space ? 2.2 : 3); sun.position.set(-30,70,50); scene.add(sun);
+  const fill = new THREE.DirectionalLight('#b2d6ff',1.5); fill.position.set(20,10,-30);scene.add(fill);
+  const model = buildSpaceshipModel(); scene.add(model);
+  model.userData.syncMesh.call({mesh:model, renderPos:new THREE.Vector3(), renderQuat:new THREE.Quaternion(),
+    burning:false, throttle:1, inSpace:space, gear, steer:0, wheels:[]},0);
+  const camera = new THREE.PerspectiveCamera(40,16/9,.06,200);
+  camera.position.set(...position); camera.lookAt(0,.2,.5); renderer.render(scene,camera);
+  window.modelStats.push({name,triangles:renderer.info.render.triangles,calls:renderer.info.render.calls});
+}
+window.done = true;
+</script></html>

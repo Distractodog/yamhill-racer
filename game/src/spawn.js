@@ -28,18 +28,29 @@ export function createSpawn() {
     if (loading) return;
     const { world, minimap, settings } = api;
     if (!world.mapContains(x, z, 10) || (api.rim && !api.rim.contains(x, z))) {
-      minimap.pickSpawn(choose, 'Choose a point inside the playable map · scroll to zoom · drag to move');
+      minimap.pickSpawn(choose, 'Choose a point inside the playable map · scroll to zoom · drag to move', chooseSpace);
       return;
     }
-    minimap.pickSpawn(choose, 'Loading your starting point…');
+    minimap.pickSpawn(choose, 'Loading your starting point…', chooseSpace);
     try {
       await move(x, z);
       spawn = [x, z]; choosing = false;
       minimap.pickSpawn(null); minimap.toggle(false);
       settings.showWelcome();
-    } catch (error) { minimap.pickSpawn(choose, error.message); }
+    } catch (error) { minimap.pickSpawn(choose, error.message, chooseSpace); }
+  }
+  function chooseSpace(bodyId) {
+    if (!choosing || loading || !api.space?.unlock.unlocked) return false;
+    if (!api.space.startAt(bodyId)) return false;
+    // Home is session-only even when no Yamhill point was selected. H loads it on demand.
+    spawn = [...(api.world.spawn || [-542, 440])];
+    choosing = false; api.clearKeys();
+    api.minimap.pickSpawn(null); api.minimap.toggle(false);
+    api.settings.showWelcome();
+    return true;
   }
   return {
+    chooseSpace,
     get blocked() { return choosing || loading; },
     get loading() { return loading; },      // a chosen point (or H) is streaming in
     get pickerAllowed() { return !choosing; },
@@ -47,13 +58,13 @@ export function createSpawn() {
     start(deps) {
       api = deps;
       deps.settings.closeWelcome();
-      deps.minimap.pickSpawn(choose);
+      deps.minimap.pickSpawn(choose, undefined, chooseSpace);
     },
     async goHome() {
       if (!spawn || choosing || loading) return;
       api.challenges.quit();
       try { await move(...spawn); }
-      catch { choosing = true; api.minimap.pickSpawn(choose, 'Could not load your spawn. Choose a starting point again.'); }
+      catch { choosing = true; api.minimap.pickSpawn(choose, 'Could not load your spawn. Choose a starting point again.', chooseSpace); }
     },
   };
 }

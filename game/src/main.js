@@ -608,7 +608,7 @@ function frame(now) {
   // Race loading always builds/renders, even if a map gesture was left active behind its overlay.
   // Paused for ground to load: build faster (not while the spawn map waits for a click: the player may zoom any moment)
   const raceLoading = challenges.blocked, mapBusy = minimap.busy && !raceLoading;
-  if (!space.away && !mapBusy) world.updateLOD(camera.position, builder.open ? null : car.vel, respawnHold.blocked || challenges.blocked || sessionSpawn.loading ? 8 : 0);
+  if (!space.away && !mapBusy && (!sessionSpawn.blocked || sessionSpawn.loading || !space.unlock.unlocked)) world.updateLOD(camera.position, builder.open ? null : car.vel, respawnHold.blocked || challenges.blocked || sessionSpawn.loading ? 8 : 0);
   if (!space.away) world.updateShadows(car.renderPos);
   sun.position.copy(car.renderPos).addScaledVector(SUN_DIR, 160);   // shadow camera spans 60..260 m from the sun
   sun.target.position.copy(car.renderPos);
@@ -668,7 +668,7 @@ window.game.space = space;
 window.game.audio = audio;              // tools/sound_check.mjs
 // Every fresh load starts in the car; V still switches vehicles during play.
 
-sessionSpawn.start({ world, car, minimap, challenges, settings, clearKeys, rim, vehicles });
+sessionSpawn.start({ world, car, minimap, challenges, settings, clearKeys, rim, vehicles, space });
 window.game.sessionSpawn = sessionSpawn;
 
 Object.assign(window.game, { weapons, combat, graphics, builder, wind, windView, garage, cosmetics, atmosphere, drivingFX, vehicleLights, respawnHold, warmup, vehicleThumbs });

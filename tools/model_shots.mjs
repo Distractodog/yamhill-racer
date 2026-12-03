@@ -1,6 +1,7 @@
 // Director: every car and bike type model in the real game. Run through the heavy gate with the no-cache server on
 // 127.0.0.1:8173 (Chrome with a GPU, like tools/lights_shots.mjs):
 //   ~/argus-runs/.heavy/heavy node tools/model_shots.mjs --out /tmp/yr-models [--only sports,truck]
+// --only ship renders tools/ship_preview.html locally (no game server), daylight and space sheets.
 // For each car type (race, sports, hatch, rally, suv, truck) and bike type (dirt, sport) it writes, as <type>-<shot>.png:
 //   garage (the Garage preview, as opened), front34, rear34, side, top (parked at midday), drive150 (chase camera at
 //   ~150 km/h), night-front34 / night-rear34 (lights on); and per CAR type wheelclip-side / wheelclip-front34, the car
@@ -10,8 +11,9 @@
 //   Plus report.json (model name, speeds, lights state, triangles, draw calls, finite checks). Needs a human look at
 //   the PNGs; fails on page errors.
 import puppeteer from 'puppeteer-core';
-import { mkdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, writeFile, readFile } from 'node:fs/promises';
+import { join, resolve, extname } from 'node:path';
+import { createServer } from 'node:http';
 import { GAME_URL, startGame, holdCar, watchErrors } from './lib/startgame.mjs';
 
 const args = process.argv.slice(2), opt = (k, d) => args.includes(k) ? args[args.indexOf(k) + 1] : d;
@@ -27,6 +29,36 @@ const browser = await puppeteer.launch({
   executablePath: process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   headless: true, args: ['--window-size=1280,760', '--enable-gpu', '--ignore-gpu-blocklist', '--use-angle=metal'],
 });
+// The secret ship is reviewed in isolation so it does not require unlocking or streaming the world.
+if (only?.length === 1 && only[0] === 'ship') {
+  const root = resolve(new URL('..', import.meta.url).pathname);
+  const server = createServer(async (req, res) => {
+    const path = resolve(root, '.' + new URL(req.url, 'http://preview').pathname);
+    if (!path.startsWith(root + '/')) { res.writeHead(403).end(); return; }
+    try {
+      const data = await readFile(path);
+      res.setHeader('Content-Type', extname(path) === '.js' ? 'text/javascript' : 'text/html');
+      res.end(data);
+    } catch { res.writeHead(404).end(); }
+  });
+  try {
+    await new Promise(r => server.listen(0, '127.0.0.1', r));
+    const page = await browser.newPage(); await page.setViewport({width:1600,height:1000});
+    watchErrors(page, 'ship', report.pageErrors);
+    page.on('response', r => { if (r.status() >= 400 && !r.url().endsWith('favicon.ico')) report.pageErrors.push(`${r.status()} ${r.url()}`); });
+    for (const mode of ['daylight', 'space']) {
+      await page.goto(`http://127.0.0.1:${server.address().port}/tools/ship_preview.html${mode === 'space' ? '?space' : ''}`);
+      await page.waitForFunction(() => window.done);
+      const file = `ship-${mode}.png`;
+      await page.screenshot({path:join(out,file),fullPage:true});
+      report.shots.push({file,views:await page.evaluate(() => window.modelStats)});
+    }
+    if (report.pageErrors.length) throw new Error(report.pageErrors.join('\n'));
+    await writeFile(join(out,'report.json'),JSON.stringify(report,null,2));
+    console.log(`Ship daylight + space sheets in ${out}`);
+  } finally { await browser.close(); await new Promise(r => server.close(r)); }
+  process.exit(0);
+}
 let failed = null;
 try {
   const page = await browser.newPage(); await page.setViewport({ width: 1280, height: 760 });
