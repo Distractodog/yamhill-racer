@@ -1,3 +1,4 @@
+import './ship_model_test.mjs';
 // Pure Node, fake bodies and flat world: no solar ephemerides or tile loads.
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
@@ -88,7 +89,7 @@ check('full-throttle level cruise approaches Mach eight', () => {
   console.log(`  cruise: Mach ${mach.toFixed(2)}`);
 });
 check('jet landing, throttle lever and genuine impact crash rules', () => {
-  const s = ship(); s.placeInAir(0, 40, 0, 0, 330); s.pos.y = 2; s.vel.y = -2; s.airTime = 1; s.gear = 1;
+  const s = ship(); s.placeInAir(0, 40, 0, 0, 330); s.pos.y = SHIP_GEAR_H - .1; s.vel.y = -2; s.airTime = 1; s.gear = 1;
   step(s, DT, { thr: -1, pitch: 0, roll: 0, yaw: 0 });
   assert.equal(s.mode, 'ground'); assert(has(s, 'landed')); assert(!s.burning);
   const crash = ship(); crash.placeInAir(0, 40, 0, 0, 0); crash.pos.y = 14;
@@ -172,7 +173,7 @@ check('Mach / percent readouts, wheeled gear and space engine glow', () => {
     assert.deepEqual(s.speedReading(), { value, unit: percent < .1 ? 'km/h' : '% light speed', inMach: false });
   }
   assert.equal(s.mesh.name, 'jet-ship'); const box = new THREE.Box3().setFromObject(s.mesh);
-  assert(box.max.z - box.min.z > 24 && box.max.z - box.min.z < 26);
+  assert(box.max.z - box.min.z > 23 && box.max.z - box.min.z < 25);
   assert.equal(s.wheels.length, 3);
   for (const w of s.mesh.userData.wheels) assert(w.r === .4 && w.spin.children.length === 2);
   let triangles = 0; s.mesh.traverse(m => { if (m.isMesh) { assert(!m.material.map); triangles += (m.geometry.index?.count ?? m.geometry.attributes.position.count) / 3; } });

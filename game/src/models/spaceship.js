@@ -1,168 +1,206 @@
-// Local +z is the nose. All geometry is local, in metres; no textures or lights.
+// Interceptor: the game spaceship.
+// +z nose, metres. Each half is one continuous, closed, faceted lifting surface.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { addCockpit } from './cockpit.js';
 
-// Keep the long tail clear when the wheels leave a downhill road crest.
-export const SHIP_GEAR_H = 2.4;
-export const SHIP_AIRFRAME = {
-  gear: [[0, 6], [2.5, -2], [-2.5, -2]], gearH: SHIP_GEAR_H, wb: 8, poseK: 2 / 8,
-  body: [[0, 1.3, 13], [0, -.7, -11], [-9, 0, -8.5], [9, 0, -8.5], [0, -1.3, 0]],
-  half: { x: 9, front: 13, back: -12 }, rotMax: .22, scrapeZ: -6,
-  treeR: 1.8, treeZ: [-9, -6, -3, 0, 3, 6, 9, 12], wing: 9, buildingR: 3,
-  authV: 90, maxStepDistance: 2, chaseDistance: 1.7, chaseHeight: 1.8, eye: [1.5, 5],
-};
+// z, silhouette half-width, cockpit chine x, engine shoulder x,
+// spine y, cockpit chine y, shoulder y, belly depth. The wing is part of these rings.
+const DESIGN = { name: 'Interceptor', gear: [[0, 6], [2.15, -1.25], [-2.15, -1.25]], eye: [.96, 5.8],
+    glass: [1, 3], engines: 2.15, fin: [7.6, -5.7, 8.65, 2.45, -8.5, 5.9, -9.1],
+    rows: [
+      [12, 0, 0, 0, 0, 0, 0, 0],
+      [8, 1.1, .35, .78, .65, .43, .12, .42],
+      [5, 1.93, .65, 1.4, 1.30, .88, .25, .72],
+      [3, 2.48, .62, 1.8, 1.13, .88, .44, .84],
+      [-1, 5.1, .6, 2.35, .82, .70, .96, .92],
+      [-6.35, 8.6, .6, 2.5, .85, .82, 1.12, .92],
+      [-9.3, 6.1, .6, 2.5, .9, .90, 1.08, .92],
+      [-11.5, 3.95, .6, 2.65, .9, .90, 1.02, .92],
+    ] };
+
+function ring(row, bottom = false) {
+  const [z, w, c, s, h, cy, sy, d] = row;
+  return [[0, bottom ? -d : h, z], [c, bottom ? -d : cy, z],
+    [s, bottom ? -d * .86 : sy, z], [w, 0, z]];
+}
+function airframe(d) {
+  const tip = d.rows.reduce((a, b) => a[1] > b[1] ? a : b);
+  // Keep a separate belly contact near the centre; equal-depth tail rows must not replace it.
+  const belly = d.rows.reduce((a, b) => a[7] >= b[7] ? a : b);
+  const span = Math.max(tip[1], d.fin?.[2] ?? 0);
+  const wb = d.gear[0][1] - d.gear[1][1];
+  return {
+    gear: d.gear, gearH: SHIP_GEAR_H, wb, poseK: 2 / wb,
+    // Contacts follow the drawn underside; short gear clears it at the limited ground rotation.
+    body: [[0, 0, 12], [d.rows.at(-2)[1], 0, d.rows.at(-2)[0]],
+      [-tip[1], 0, tip[0]], [tip[1], 0, tip[0]], [belly[3], -belly[7] * .86, belly[0]]],
+    half: { x: span, front: 12, back: -12 }, wing: span,
+    rotMax: .14, scrapeZ: -6, treeR: 1.8, treeZ: [-9, -6, -3, 0, 3, 6, 9, 12],
+    buildingR: 3, authV: 90, maxStepDistance: 2, chaseDistance: 1.7, chaseHeight: 1.8, eye: d.eye,
+  };
+}
+// Compact landing stance; aft main gear and limited rotation protect the swept tail.
+export const SHIP_GEAR_H = 2.15;
+export const SHIP_AIRFRAME = airframe(DESIGN);
 
 export function buildSpaceshipModel() {
+  const d = DESIGN, air = SHIP_AIRFRAME;
   const root = new THREE.Group(); root.name = 'jet-ship';
-  const metal = new THREE.MeshStandardMaterial({ color: '#d6e1e6', metalness: .72, roughness: .32, flatShading: true });
-  const trim = new THREE.MeshStandardMaterial({ color: '#364853', metalness: .5, roughness: .3, flatShading: true });
-  const glass = new THREE.MeshStandardMaterial({ color: '#071e2b', metalness: .65, roughness: .15, flatShading: true });
-  const accent = new THREE.MeshStandardMaterial({ color: '#20b8ca', metalness: .65, roughness: .28, flatShading: true });
-  const edge = new THREE.MeshStandardMaterial({ color: '#a0f7ff', emissive: '#32cddd', emissiveIntensity: 1.4 });
-  const glow = new THREE.MeshStandardMaterial({ color: '#baffff', emissive: '#58eaff', emissiveIntensity: 2 });
+  const metal = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: .62, roughness: .30, flatShading: true });
+  const trim = new THREE.MeshStandardMaterial({ color: '#293e4b', metalness: .6, roughness: .32, flatShading: true });
+  const silver = new THREE.MeshStandardMaterial({ color: '#dae5e9', metalness: .65, roughness: .30, flatShading: true });
+  const glass = new THREE.MeshStandardMaterial({ color: '#092c3b', metalness: .72, roughness: .18, flatShading: true });
+  const edge = new THREE.MeshStandardMaterial({ color: '#a9faff', emissive: '#26cddd', emissiveIntensity: 1.4 });
+  const accent = new THREE.MeshStandardMaterial({ color: '#168eaa', emissive: '#39e6ff', emissiveIntensity: 2.5 });
+  const glow = new THREE.MeshStandardMaterial({ color: '#c8ffff', emissive: '#58eaff', emissiveIntensity: 2 });
   const add = (parent, geometry, material, x = 0, y = 0, z = 0) => {
     const mesh = new THREE.Mesh(geometry, material); mesh.position.set(x, y, z);
     mesh.castShadow = true; mesh.receiveShadow = true; parent.add(mesh); return mesh;
   };
-  const hull = (sections, material) => {
-    const rings = sections.map(([z, w, bottom, top]) => [
-      [-w, 0, z], [-w * .5, bottom, z], [w * .5, bottom, z],
-      [w, 0, z], [w * .45, top, z], [-w * .45, top, z],
-    ]);
-    const vertices = [], ab = new THREE.Vector3(), ac = new THREE.Vector3();
-    const tri = (a, b, c) => {
-      ab.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
-      ac.set(c[0] - a[0], c[1] - a[1], c[2] - a[2]);
-      if (ab.cross(ac).lengthSq() > 1e-12) vertices.push(...a, ...b, ...c);
-    };
-    for (let i = 1; i < rings.length; i++) for (let j = 0; j < 6; j++) {
-      const a = rings[i - 1][j], b = rings[i - 1][(j + 1) % 6], c = rings[i][(j + 1) % 6], d = rings[i][j];
-      tri(a, c, b); tri(a, d, c);
+  // Face colours are converted from sRGB once. No overlays on the skin: canopy and
+  // dark control surfaces replace metal faces, sharing their exact boundary vertices.
+  const skin = { p: [], c: [] }, windows = { p: [], c: [] };
+  const ab = new THREE.Vector3(), ac = new THREE.Vector3();
+  function triangle(bucket, a, b, c, hex, up) {
+    ab.fromArray(b).sub(new THREE.Vector3(...a)); ac.fromArray(c).sub(new THREE.Vector3(...a));
+    const n = ab.cross(ac);
+    if (n.lengthSq() < 1e-12) return;
+    if (up && n.y * up < 0) [b, c] = [c, b];
+    bucket.p.push(...a, ...b, ...c);
+    const color = new THREE.Color(hex); // three's hex input is sRGB, working space is linear.
+    for (let i = 0; i < 3; i++) bucket.c.push(color.r, color.g, color.b);
+  }
+  for (const side of [-1, 1]) for (let i = 1; i < d.rows.length; i++) {
+    for (const bottom of [false, true]) {
+      const a = ring(d.rows[i - 1], bottom).map(p => [p[0] * side, p[1], p[2]]);
+      const b = ring(d.rows[i], bottom).map(p => [p[0] * side, p[1], p[2]]);
+      for (let j = 0; j < 3; j++) {
+        const canopy = !bottom && j === 0 && i > d.glass[0] && i <= d.glass[1];
+        const bucket = canopy ? windows : skin;
+        const dark = !bottom && ((j === 2 && i === d.rows.length - 1) || (j === 1 && i >= 5));
+        const color = bottom ? 0x8396a1 : dark ? 0x344d5b : j === 0 ? 0xe8edef : j === 1 ? 0xc9d6dd : 0xb9cbd4;
+        triangle(bucket, a[j], b[j], b[j + 1], color, bottom ? -1 : 1);
+        triangle(bucket, a[j], b[j + 1], a[j + 1], color, bottom ? -1 : 1);
+      }
     }
-    for (let i = 1; i < 5; i++) { tri(rings[0][0], rings[0][i], rings[0][i + 1]); tri(rings.at(-1)[0], rings.at(-1)[i + 1], rings.at(-1)[i]); }
-    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3)); geo.computeVertexNormals();
-    return add(root, geo, material);
-  };
-  // Circular hull rings: a short, blunt ogive joins a long, chunky barrel.
-  // Keep the belly above the unchanged gear and immerse the wing roots in the hull.
-  const profile = [[13, 0], [12.9, .45], [12.6, .9], [12.1, 1.35],
-    [11.4, 1.8], [10.5, 2.2], [9.3, 2.5], [7.8, 2.6],
-    [4, 2.6], [0, 2.6], [-5, 2.65], [-8, 2.6], [-11, 2]];
-  const segments = 24, positions = [], indices = [];
-  for (const [z, radius] of profile) for (let j = 0; j < segments; j++) {
-    const angle = j * Math.PI * 2 / segments;
-    positions.push(radius * Math.cos(angle), 1.3 + radius * Math.sin(angle), z);
   }
-  for (let i = 1; i < profile.length; i++) for (let j = 0; j < segments; j++) {
-    const a = (i - 1) * segments + j, b = (i - 1) * segments + (j + 1) % segments;
-    const c = i * segments + (j + 1) % segments, d = i * segments + j;
-    // The first ring is a single rounded tip; omit its degenerate triangles.
-    indices.push(a, d, c);
-    if (i > 1) indices.push(a, c, b);
+  const engineX = [-d.engines, 0, d.engines, -d.rows.at(-1)[1] * .85, d.rows.at(-1)[1] * .85];
+  const radii = [.68, .72, .68, .18, .18];
+  // Actual apertures in the aft bulkhead. The bells are recessed into the same hull,
+  // with open throats and luminous cores behind the rims, not stuck onto a box.
+  const upper = ring(d.rows.at(-1)), lower = ring(d.rows.at(-1), true);
+  const outline = [...upper, ...lower.slice(0, -1).reverse(),
+    ...lower.slice(1).map(p => [-p[0], p[1], p[2]]),
+    ...upper.slice(0, -1).reverse().map(p => [-p[0], p[1], p[2]])];
+  // Remove the duplicate centre at closure for triangulation.
+  outline.pop();
+  const contour = outline.map(p => new THREE.Vector2(p[0], p[1]));
+  const holes = engineX.map((x, i) => Array.from({ length: 16 }, (_, j) => {
+    const t = j * Math.PI * 2 / 16;
+    return new THREE.Vector2(x + Math.cos(t) * radii[i], Math.sin(t) * radii[i]);
+  }));
+  const points = [...contour, ...holes.flat()];
+  for (const face of THREE.ShapeUtils.triangulateShape(contour, holes)) {
+    const pts = face.map(i => [points[i].x, points[i].y, -11.5]);
+    // Tail normal faces aft (-z).
+    if (new THREE.Vector3().subVectors(new THREE.Vector3(...pts[1]), new THREE.Vector3(...pts[0]))
+      .cross(new THREE.Vector3().subVectors(new THREE.Vector3(...pts[2]), new THREE.Vector3(...pts[0]))).z > 0) pts.reverse();
+    triangle(skin, ...pts, 0x344d5b);
   }
-  const aft = positions.length / 3; positions.push(0, 1.3, -11);
-  for (let j = 0; j < segments; j++) {
-    indices.push(aft, (profile.length - 1) * segments + (j + 1) % segments, (profile.length - 1) * segments + j);
+  function surface(bucket, material, name) {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(bucket.p, 3));
+    if (material.vertexColors) geo.setAttribute('color', new THREE.Float32BufferAttribute(bucket.c, 3));
+    geo.computeVertexNormals();
+    const mesh = add(root, geo, material); mesh.name = name; return mesh;
   }
-  const bodyGeo = new THREE.BufferGeometry();
-  bodyGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  bodyGeo.setIndex(indices); bodyGeo.computeVertexNormals();
-  const body = add(root, bodyGeo, metal);
-  body.name = 'ship-hull';
-  const canopy = hull([[8, .04, -.36, -.32], [6, .6, -.35, .8], [4.2, .85, -.3, 1.15],
-    [2, .65, -.3, .9], [.7, .04, -.05, .02]], glass);
-  canopy.position.y = 3.65; canopy.name = 'ship-canopy';
-
-  // Raised ribbons have their own thickness: no coplanar decals or z-fighting.
-  function strip(points, width, material) {
+  const body = surface(skin, metal, 'ship-hull');
+  const canopy = surface(windows, glass, 'ship-canopy');
+  // Slim luminous rails sit clear of the knife edge and canopy to avoid z-fighting. Batch all static
+  // detail below; there is no geometry creation or scene traversal during flight.
+  function rail(points, material = accent, width = .08) {
     for (let i = 1; i < points.length; i++) {
       const a = new THREE.Vector3(...points[i - 1]), b = new THREE.Vector3(...points[i]);
       const delta = b.clone().sub(a);
-      const mesh = add(root, new THREE.BoxGeometry(width, width, delta.length()), material);
+      const mesh = add(root, new THREE.CylinderGeometry(width / 2, width / 2, delta.length(), 4), material);
       mesh.position.copy(a).add(b).multiplyScalar(.5);
-      mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), delta.normalize());
+      mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), delta.normalize());
     }
   }
-  function plate(points, material, depth = .24) {
-    const shape = new THREE.Shape(points.map(([x, z]) => new THREE.Vector2(x, -z)));
-    const geo = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 1 });
-    geo.rotateX(-Math.PI / 2).translate(0, -depth / 2, 0);
-    return add(root, geo, material);
-  }
   for (const side of [-1, 1]) {
-    // Preserve the crescent wings, with a rounded shoulder instead of a spear tip.
-    const outline = [[1.7, 2], [4.2, 1], [6.7, 2.6], [8.2, 4.6],
-      [8.45, 4.8], [8.7, 4.8], [8.9, 4.6], [9, 4.3],
-      [8, -.5], [7.8, -4.5], [9, -8.5], [6.2, -7.7], [2.3, -9]];
-    plate(outline.map(([x, z]) => [side * x, z]), metal);
-    strip([[4.3, .18, 1.1], [6.75, .18, 2.7], [8.25, .18, 4.6], [8.5, .18, 4.76], [8.7, .18, 4.76]]
-      .map(([x, y, z]) => [side * x, y, z]), .07, edge);
-    strip([[8.92, .18, 4.45], [7.92, .18, -.5], [7.72, .18, -4.5], [8.9, .18, -8.4]]
-      .map(([x, y, z]) => [side * x, y, z]), .065, accent);
-    strip([[5.3, .17, -2.3], [5.7, .17, -5], [6.3, .17, -6.4]]
-      .map(([x, y, z]) => [side * x, y, z]), .065, trim);
-    // Inboard cyan shoulder inlays follow the round hull, just above its skin.
-    strip([[side * 1, 3.76, 7], [side * 1.55, 3.45, 3.5], [side * 1.75, 3.29, 0],
-      [side * 2, 3.07, -4], [side * 2, 3.01, -7.5]], .14, accent);
-    // Canted dorsal blades; closed wedge geometry rather than aircraft rudders.
-    const v = [.06, .5, -4.5, .12, .5, -9.5, .08, 3.2, -8.1, -.08, 3.2, -8.1, -.12, .5, -9.5, -.06, .5, -4.5];
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
-    geo.setIndex([0, 1, 2, 5, 3, 4, 0, 2, 3, 0, 3, 5, 1, 4, 3, 1, 3, 2, 0, 5, 4, 0, 4, 1]);
-    geo.computeVertexNormals();
-    const fin = add(root, geo, trim);
-    fin.position.x = side * 2.5; fin.rotation.z = -side * .32;
-    const bladeEdge = add(fin, new THREE.BoxGeometry(.055, 4.5, .055), edge, .0, 1.83, -6.3);
-    bladeEdge.rotation.x = -.93;
+    rail(d.rows.slice(0, 6).map(([z, w]) => [side * w, .05, z]));
+    // Cyan outlines the flush glazing without covering its faces.
+    rail(d.rows.slice(1, 4).map(row => [side * row[2], row[5] + .045, row[0]]), accent, .055);
   }
-  // Three recessed round engine bells, each with a cool inner core and machined rim.
-  add(root, new THREE.BoxGeometry(7.1, 1.25, 2), trim, 0, -.05, -9.65);
-  const cores = [];
-  function nozzle(x, y, z, radius) {
-    add(root, new THREE.CylinderGeometry(radius * .88, radius, 1.9, 16).rotateX(Math.PI / 2), trim, x, y, z + .95);
-    add(root, new THREE.TorusGeometry(radius * .9, radius * .12, 4, 20), metal, x, y, z);
-    add(root, new THREE.TorusGeometry(radius * .72, radius * .045, 4, 20), edge, x, y, z - .015);
-    const core = add(root, new THREE.CylinderGeometry(radius * .6, radius * .6, .08, 16).rotateX(Math.PI / 2), glow, x, y, z + .14);
-    core.castShadow = false; cores.push(core);
+  for (const row of [d.rows[d.glass[0]], d.rows[d.glass[1]]]) {
+    rail([[-row[2], row[5] + .045, row[0]], [0, row[4] + .045, row[0]],
+      [row[2], row[5] + .045, row[0]]], accent, .055);
   }
-  for (const x of [-2.35, 0, 2.35]) nozzle(x, -.1, -11.85, 1.03);
-  for (const side of [-1, 1]) nozzle(side * 4.5, .05, -8.35, .38);
+  // Closed six-vertex wedge fins turn upward at the swept wing tips.
+  function fin(points, width) {
+    const f = { p: [], c: [] };
+    const verts = [-1, 1].flatMap(s => points.map(p => [p[0] + s * width / 2, p[1], p[2]]));
+    const faces = [[0, 2, 1], [3, 4, 5], [0, 1, 4], [0, 4, 3], [1, 2, 5], [1, 5, 4], [2, 0, 3], [2, 3, 5]];
+    // Orient each face away from the wedge centroid (works for either cant).
+    const centre = new THREE.Vector3(); verts.forEach(p => centre.add(new THREE.Vector3(...p))); centre.divideScalar(6);
+    for (const face of faces) {
+      const [a, b, c] = face.map(i => new THREE.Vector3(...verts[i]));
+      const normal = b.clone().sub(a).cross(c.clone().sub(a));
+      if (normal.dot(a.clone().add(b).add(c).divideScalar(3).sub(centre)) < 0) [face[1], face[2]] = [face[2], face[1]];
+      triangle(f, ...face.map(i => verts[i]), 0xc9d6dd);
+    }
+    surface(f, metal, 'ship-fin'); rail([points[0], points[1]], edge, .055);
+  }
+  const [x, z, tx, ty, tz, bx, bz] = d.fin;
+  for (const side of [-1, 1]) fin([[side * x, .04, z], [side * tx, ty, tz], [side * bx, .06, bz]], .10);
 
-  // Batch static trim, wings and engine hardware by material. Animated parts remain separate.
+  const cores = [];
+  engineX.forEach((x, i) => {
+    const r = radii[i];
+    const bell = new THREE.CylinderGeometry(r, r * .87, .40, 16, 1, true).rotateX(Math.PI / 2);
+    // Interior must be visible through the opening; hardware is a thin double-sided shell.
+    const shell = add(root, bell, trim, x, 0, -11.70); shell.material.side = THREE.DoubleSide;
+    add(root, new THREE.TorusGeometry(r * .94, .045, 4, 16), silver, x, 0, -11.92);
+    add(root, new THREE.TorusGeometry(r * .80, .022, 4, 16), edge, x, 0, -11.94);
+    const core = add(root, new THREE.CylinderGeometry(r * .54, r * .54, .035, 16).rotateX(Math.PI / 2), glow, x, 0, -11.78);
+    core.castShadow = false; cores.push(core);
+  });
+  // Only body, canopy, glow cores and gear need individual identities.
   const batches = new Map();
   for (const mesh of [...root.children]) {
-    if (!mesh.isMesh || mesh === body || mesh === canopy || cores.includes(mesh)) continue;
-    mesh.updateMatrixWorld(true);
-    mesh.traverse(o => {
-      if (!o.isMesh) return;
-      const geo = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()).applyMatrix4(o.matrixWorld);
-      geo.deleteAttribute('uv');
-      if (!batches.has(o.material)) batches.set(o.material, []);
-      batches.get(o.material).push(geo);
-      o.geometry.dispose();
-    });
-    root.remove(mesh);
+    if (mesh === body || mesh === canopy || cores.includes(mesh)) continue;
+    mesh.updateMatrix();
+    const geo = (mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone()).applyMatrix4(mesh.matrix);
+    geo.deleteAttribute('uv');
+    if (!batches.has(mesh.material)) batches.set(mesh.material, []);
+    batches.get(mesh.material).push(geo); mesh.geometry.dispose(); root.remove(mesh);
   }
   for (const [material, parts] of batches) {
-    const merged = mergeGeometries(parts); add(root, merged, material);
-    for (const geo of parts) geo.dispose();
+    add(root, mergeGeometries(parts), material); parts.forEach(g => g.dispose());
   }
-  const gear = new THREE.Group(); root.add(gear);
-  const wheels = [];
-  const rubber = new THREE.MeshStandardMaterial({ color: '#15191d', roughness: .9, flatShading: true });
-  for (const [x, z] of SHIP_AIRFRAME.gear) {
-    add(gear, new THREE.BoxGeometry(.18, SHIP_GEAR_H - .85, .22), trim, x, -(SHIP_GEAR_H + .05) / 2, z);
-    const holder = new THREE.Group(); holder.position.set(x, -SHIP_GEAR_H + .4, z); gear.add(holder);
+  const gear = new THREE.Group(); gear.name = 'ship-gear'; root.add(gear);
+  const wheels = [], rubber = new THREE.MeshStandardMaterial({ color: '#15191d', roughness: .9, flatShading: true });
+  for (const [x, z] of air.gear) {
+    const strutTop = -.7, axleY = -air.gearH + .4;
+    add(gear, new THREE.CylinderGeometry(.20, .23, strutTop - axleY, 6), silver, x, (strutTop + axleY) / 2, z);
+    const door = add(gear, new THREE.BoxGeometry(.12, .65, .85), trim, x + (x < 0 ? -.32 : .32), -1.05, z);
+    door.rotation.z = x < 0 ? -.12 : .12;
+    const holder = new THREE.Group(); holder.position.set(x, -air.gearH + .4, z); gear.add(holder);
     const spin = new THREE.Group(); holder.add(spin);
-    add(spin, new THREE.CylinderGeometry(.4, .4, .36, 10).rotateZ(Math.PI / 2), rubber);
-    add(spin, new THREE.CylinderGeometry(.22, .22, .38, 8).rotateZ(Math.PI / 2), metal);
+    // Batch each tyre/hub pair into one mesh, keeping one animated axle per physics wheel.
+    const offsets = x === 0 ? [0] : [-.32, .32];
+    for (const [radius, width, material] of [[.4, .36, rubber], [.22, .38, silver]]) {
+      const parts = offsets.map(dx => new THREE.CylinderGeometry(radius, radius, width, 10)
+        .rotateY(Math.PI / 10).rotateZ(Math.PI / 2).translate(dx, 0, 0));
+      add(spin, mergeGeometries(parts), material); parts.forEach(g => g.dispose());
+    }
     wheels.push({ holder, spin, r: .4, front: wheels.length === 0 });
   }
   let wrecked = false;
   const wreck = on => {
-    if (on === wrecked) return; wrecked = on;
-    metal.color.set(on ? '#24292d' : '#d6e1e6'); canopy.visible = !on;
+    if (wrecked === on) return; wrecked = on;
+    metal.color.set(on ? '#293238' : '#ffffff'); canopy.visible = !on;
   };
   function syncMesh(dt) {
     const m = this.mesh, ud = m.userData;
@@ -177,7 +215,7 @@ export function buildSpaceshipModel() {
       if (ud.wheels[i].front) ud.wheels[i].holder.rotation.y = -this.steer * .5;
     }
   }
-  root.userData = { cores, glow, gear, wheels, canopy, wreck, syncMesh, blob: [9, 25] };
-  addCockpit(root, { style: 'stealth', eye: SHIP_AIRFRAME.eye, width: .55, depth: .8, blockers: [body] });
+  root.userData = { cores, glow, gear, wheels, canopy, wreck, syncMesh, blob: [air.wing, 24], airframe: air };
+  addCockpit(root, { style: 'stealth', eye: air.eye, width: .5, depth: .8, blockers: [body] });
   return root;
 }

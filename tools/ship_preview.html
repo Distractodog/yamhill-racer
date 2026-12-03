@@ -8,7 +8,7 @@ section { position:relative; aspect-ratio:16/9; } canvas { width:100%;height:100
 label { position:absolute;top:12px;left:14px;text-shadow:0 1px 4px #000; }
 </style>
 <script type="importmap">{"imports":{"three":"../node_modules/three/build/three.module.js","three/addons/":"../node_modules/three/examples/jsm/"}}</script>
-<header><h1>Spaceship</h1>Silver lifting body · crescent wings · cyan edge inlays · triple ring drives</header><div id="views"></div>
+<header><h1>Spaceship</h1><span id="description">Interceptor · silver hull · cyan edge strips · three main drives + two side thrusters</span></header><div id="views"></div>
 <script type="module">
 import * as THREE from 'three';
 import { buildSpaceshipModel } from '../game/src/models/spaceship.js';
@@ -17,8 +17,8 @@ window.modelStats = [];
 for (const [name, position, gear] of [
   ['Front quarter · landing gear', [26,18,32], 1],
   ['Rear quarter · three main drives + two side thrusters', [-27,15,-32], 0],
-  ['Crescent planform', [0,44,.01], 0],
-  ['Side · needle nose and canted dorsal blades', [42,7,0], 1],
+  ['Top · planform', [0,44,.01], 0],
+  ['Side · profile and ground clearance', [42,0,0], 1],
 ]) {
   const section = document.createElement('section'), label = document.createElement('label');
   label.textContent = name; section.append(label); document.querySelector('#views').append(section);

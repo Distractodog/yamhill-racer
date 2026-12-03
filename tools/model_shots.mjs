@@ -42,12 +42,13 @@ if (only?.length === 1 && only[0] === 'ship') {
     } catch { res.writeHead(404).end(); }
   });
   try {
-    await new Promise(r => server.listen(0, '127.0.0.1', r));
+    await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
     const page = await browser.newPage(); await page.setViewport({width:1600,height:1000});
     watchErrors(page, 'ship', report.pageErrors);
     page.on('response', r => { if (r.status() >= 400 && !r.url().endsWith('favicon.ico')) report.pageErrors.push(`${r.status()} ${r.url()}`); });
-    for (const mode of ['daylight', 'space']) {
-      await page.goto(`http://127.0.0.1:${server.address().port}/tools/ship_preview.html${mode === 'space' ? '?space' : ''}`);
+    const sheets = [['daylight', ''], ['space', '?space']];
+    for (const [mode, query] of sheets) {
+      await page.goto(`http://127.0.0.1:${server.address().port}/tools/ship_preview.html${query}`);
       await page.waitForFunction(() => window.done);
       const file = `ship-${mode}.png`;
       await page.screenshot({path:join(out,file),fullPage:true});
@@ -55,7 +56,7 @@ if (only?.length === 1 && only[0] === 'ship') {
     }
     if (report.pageErrors.length) throw new Error(report.pageErrors.join('\n'));
     await writeFile(join(out,'report.json'),JSON.stringify(report,null,2));
-    console.log(`Ship daylight + space sheets in ${out}`);
+    console.log(`Ship ${sheets.map(([name]) => name).join(', ')} sheets in ${out}`);
   } finally { await browser.close(); await new Promise(r => server.close(r)); }
   process.exit(0);
 }
