@@ -26,7 +26,7 @@ import { buildSpaceshipModel, SHIP_AIRFRAME } from '../game/src/models/spaceship
   const box = new THREE.Box3().setFromObject(mesh), size = box.getSize(new THREE.Vector3());
   assert(size.x >= 16 && size.x <= 19, `${id}: span ${size.x}`);
   assert(size.z >= 23 && size.z <= 25, `${id}: length ${size.z}`);
-  assert(size.y <= 4.5, `${id}: height including extended gear ${size.y}`);
+  assert(size.y <= air.gearH + 2.5, `${id}: height including extended gear ${size.y}`);
   assert(Math.abs(box.min.x + box.max.x) < 1e-5, `${id}: symmetric bounds`);
   const body = mesh.getObjectByName('ship-hull');
   const skinBox = new THREE.Box3().setFromObject(body).expandByScalar(1e-5);

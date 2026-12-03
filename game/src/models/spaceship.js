@@ -6,7 +6,7 @@ import { addCockpit } from './cockpit.js';
 
 // z, silhouette half-width, cockpit chine x, engine shoulder x,
 // spine y, cockpit chine y, shoulder y, belly depth. The wing is part of these rings.
-const DESIGN = { name: 'Interceptor', gear: [[0, 6], [1.8, -4], [-1.8, -4]], eye: [.96, 5.8],
+const DESIGN = { name: 'Interceptor', gear: [[0, 6], [1.8, -1], [-1.8, -1]], eye: [.96, 5.8],
     glass: [1, 3], engines: 2.15, fin: [7.6, -5.7, 8.65, 2.45, -8.5, 5.9, -9.1],
     rows: [
       [12, 0, 0, 0, 0, 0, 0, 0],
@@ -26,19 +26,22 @@ function ring(row, bottom = false) {
 }
 function airframe(d) {
   const tip = d.rows.reduce((a, b) => a[1] > b[1] ? a : b);
-  const belly = d.rows.reduce((a, b) => a[7] > b[7] ? a : b);
+  // Keep a separate belly contact near the centre; equal-depth tail rows must not replace it.
+  const belly = d.rows.reduce((a, b) => a[7] >= b[7] ? a : b);
   const span = Math.max(tip[1], d.fin?.[2] ?? 0);
   const wb = d.gear[0][1] - d.gear[1][1];
   return {
     gear: d.gear, gearH: SHIP_GEAR_H, wb, poseK: 2 / wb,
-    body: [[0, 0, 12], [0, -d.rows.at(-1)[7], -11.5],
+    // The aft spine contact allows the long tail to clear a nose-up runway departure.
+    body: [[0, 0, 12], [0, d.rows.at(-1)[4], -11.5],
       [-tip[1], 0, tip[0]], [tip[1], 0, tip[0]], [0, -belly[7], belly[0]]],
     half: { x: span, front: 12, back: -12 }, wing: span,
     rotMax: .22, scrapeZ: -6, treeR: 1.8, treeZ: [-9, -6, -3, 0, 3, 6, 9, 12],
     buildingR: 3, authV: 90, maxStepDistance: 2, chaseDistance: 1.7, chaseHeight: 1.8, eye: d.eye,
   };
 }
-export const SHIP_GEAR_H = 1.65;
+// Clearance for the swept tail through the initial nose-up climb.
+export const SHIP_GEAR_H = 4.5;
 export const SHIP_AIRFRAME = airframe(DESIGN);
 
 export function buildSpaceshipModel() {
@@ -179,7 +182,8 @@ export function buildSpaceshipModel() {
   const gear = new THREE.Group(); gear.name = 'ship-gear'; root.add(gear);
   const wheels = [], rubber = new THREE.MeshStandardMaterial({ color: '#15191d', roughness: .9, flatShading: true });
   for (const [x, z] of air.gear) {
-    add(gear, new THREE.CylinderGeometry(.075, .075, .9, 6), silver, x, -.93, z);
+    const strutTop = -.7, axleY = -air.gearH + .4;
+    add(gear, new THREE.CylinderGeometry(.075, .075, strutTop - axleY, 6), silver, x, (strutTop + axleY) / 2, z);
     const holder = new THREE.Group(); holder.position.set(x, -air.gearH + .4, z); gear.add(holder);
     const spin = new THREE.Group(); holder.add(spin);
     add(spin, new THREE.CylinderGeometry(.4, .4, .36, 10).rotateY(Math.PI / 10).rotateZ(Math.PI / 2), rubber);
