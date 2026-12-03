@@ -167,7 +167,7 @@ const wind = createWind({ seed: crypto.getRandomValues(new Uint32Array(1))[0], w
   racing: () => challenges.state !== 'idle' });
 for (const v of [vehicles.car, vehicles.bike, ...vehicles.aircraft]) v.wind = wind;
 const windView = createWindView({ scene, wind, current: () => vehicles.current });
-const clouds = createClouds({ scene, wind, atmosphere, quality: () => graphics.level });
+const clouds = createClouds({ scene, wind, atmosphere, quality: () => graphics.level, ground: (x, z) => world.terrainAt(x, z) });
 const pinGuide = createPinGuide({ scene, world, car, minimap, challenges });
 const remotes = await createRemotes({ scene, camera, minimap, world, audio, night: () => atmosphere.night });   // other players' vehicles, tags and map dots (multiplayer)
 await world.treeFX.warmup(renderer, camera, scene);

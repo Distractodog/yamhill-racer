@@ -49,13 +49,25 @@ const high = createClouds({ scene, wind, atmosphere: atmo(WEATHER.clear) });
 assert(scene.getObjectByName('clouds'));
 assert(high.meshes.every(m => m.isInstancedMesh && m.geometry.attributes.position.count > 0 && m.geometry.attributes.color));
 
-// height bands: cirrus 7–9 km, cumulus 1.2–2.5 km, stratus 0.5–1.2 km, towers from ~0.8 km to 4–6 km, mist 150–400 m
+// height bands: cirrus 7–9 km, cumulus 1.2–2.5 km, stratus 0.5–1.2 km, towers from ~0.8 km to 4–6 km (anvil ≥ 4.5 km),
+// mist on the ground (within ~10 m of it, under 50 m thick, only below ~400 m)
 const top = id => byId[id].alt[1] + byId[id].height[1];
 assert(byId.cirrus.alt[0] >= 7000 && top('cirrus') <= 9000);
 assert(byId.cumulus.alt[0] >= 1200 && byId.cumulus.alt[1] <= 2500);
 assert(byId.stratus.alt[0] >= 500 && top('stratus') <= 1200);
-assert(Math.abs(byId.towers.alt[0] - 800) <= 150 && byId.towers.alt[0] + byId.towers.height[0] >= 3800 && top('towers') <= 6100);
-assert(byId.mist.alt[0] >= 150 && top('mist') <= 400);
+assert(Math.abs(byId.towers.alt[0] - 800) <= 150 && byId.towers.alt[0] + .88 * byId.towers.height[0] >= 4500 && top('towers') <= 6100);
+assert(byId.mist.lift.every(v => Math.abs(v) <= 10) && byId.mist.height[1] <= 50 && byId.mist.alt[1] + byId.mist.height[1] <= 450);
+assert(high.meshes.filter(m => m.name.startsWith('clouds-mist')).every(m => m.geometry.attributes.color.itemSize === 4), 'mist: vertex alpha');
+{ // mist follows the terrain under it: on the valley floor, none on the hills (above 380 m) or on steep slopes
+  const ground = (x, z) => 60 + Math.max(0, x - 400) * .5, c = createClouds({ atmosphere: atmo(WEATHER.morning), ground });
+  c.update(0, new THREE.Vector3(0, 30, 0));
+  assert(c.counts.mist > 10, `mist on the valley floor (${c.counts.mist})`);
+  for (let k = 0; k < c.count; k++) if (LAYERS[c.layerOf[k]].id === 'mist') {
+    const x = c.centres[k * 3], y = c.centres[k * 3 + 1];
+    assert(y >= 60 - 9 && y <= 380 && y - ground(x, c.centres[k * 3 + 2]) <= 7, `mist at ${y.toFixed(0)} m over ${ground(x, 0).toFixed(0)} m`);
+  }
+  c.dispose();
+}
 
 const counts = {};
 for (const [name, w] of Object.entries(WEATHER)) {
