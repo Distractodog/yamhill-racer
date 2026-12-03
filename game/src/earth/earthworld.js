@@ -1,16 +1,19 @@
 // A drivable area anywhere on Earth, built in the player's browser from free worldwide data (earthsource.js).
 // createEarthWorld returns a world with the same query interface the vehicles use on Yamhill (data.js makeWorld,
 // space/planetworld.js), plus group / update(cameraPos) / spawnPoint() / credits / dispose(). Cells (CELL m) stream
-// around the player: built in a module worker when possible, nearest first plus ahead along the velocity; 5×5 shown,
+// around the player: built in a module worker when possible, nearest first plus ahead along the velocity (at aircraft
+// speed the cells under the next 14 s of track first, more builds at once; wanted cells are never dropped); 5×5 shown,
 // fine mesh on the 3×3 nearest, built cells cached in memory. Yamhill's world is untouched.
 import * as THREE from 'three';
-import { trunkRadius } from '../data.js';
+import { trunkRadius, BRIDGE_CLIMB } from '../data.js';
 import { CELL, REACH, makeFrame, cellOf } from './geo.js';
 import { createEarthSource, CREDITS, URLS } from './earthsource.js';
-import { buildCell, gridHeight, S, N, NR, SR, NB, BUCKET, hash, linear } from './cellbuild.js';
+import { buildCell, gridHeight, deckHeight, S, N, NR, SR, NB, BUCKET, hash, linear } from './cellbuild.js';
 
 export { CREDITS, URLS };
-const V = N + 1, SHOW = 2, FINE = 1, DROP = 3, KEEP = 36, MAX_BUILDS = 2, AHEAD_S = 6;
+const V = N + 1, SHOW = 2, FINE = 1, DROP = 3, KEEP = 36, AHEAD_S = 6;
+// fast (aircraft): the cells along the next LOOK_S s of the track come first, with more builds at once
+const MAX_BUILDS = 2, FAST_BUILDS = 4, FAST = 120, LOOK_S = 14, TELEPORT = 3000;
 const EMPTY = Object.freeze([]), absent = () => -Infinity, zero = () => 0, no = () => false;
 const key = (ci, cj) => (ci + 512) * 1024 + (cj + 512);
 const inReach = (ci, cj) => Math.abs(ci * CELL) <= REACH && Math.abs(cj * CELL) <= REACH;
@@ -77,6 +80,7 @@ function cellGroup(c, texture) {
   const fine = mesh(c.meshes.fine, ground, 'earth-ground');
   const coarse = mesh(c.meshes.coarse, ground, 'earth-ground-far');
   mesh(c.meshes.roads, A.roads, 'earth-roads');
+  if (c.meshes.bridges) mesh(c.meshes.bridges, A.roads, 'earth-bridges');
   const b = mesh(c.meshes.buildings, A.buildings, 'earth-buildings'); if (b) b.castShadow = true;
   mesh(c.meshes.water, A.water, 'earth-water');
   const n = c.trees.length / 4, counts = [0, 0];
@@ -160,7 +164,7 @@ export async function createEarthWorld(options) {
       pump();
     });
   }
-  function pump() { while (building < MAX_BUILDS && queue.length) start(queue.shift()); }
+  function pump() { const max = Math.hypot(vx, vz) > FAST ? FAST_BUILDS : MAX_BUILDS; while (building < max && queue.length) start(queue.shift()); }
   function ensure(ci, cj) {
     const k = key(ci, cj); let c = cells.get(k);
     if (!c) cells.set(k, c = { k, ci, cj, state: 'new', data: null, view: null, waiters: [], used: 0 });
@@ -179,15 +183,24 @@ export async function createEarthWorld(options) {
       const ci = pci + di, cj = pcj + dj;
       add(ci, cj, Math.hypot(ci * CELL - x, cj * CELL - z));
     }
+    const [bi, bj] = cellOf(ax, az);
     for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
-      const ci = aci + di, cj = acj + dj;
+      const ci = bi + di, cj = bj + dj;
       add(ci, cj, 0.6 * Math.hypot(ci * CELL - ax, cj * CELL - az));
+    }
+    // the cells under the track ahead, nearest first, ahead of everything to the side
+    const speed = Math.hypot(vx, vz);
+    if (speed > 5) {
+      const T = speed > FAST ? LOOK_S : AHEAD_S, dt = CELL / 4 / speed;
+      for (let t = 0; t <= T; t += dt) {
+        const [ci, cj] = cellOf(x + vx * t, z + vz * t);
+        add(ci, cj, 0.25 * speed * t);
+      }
     }
     queue = [];
     for (const [k, d] of want) {
       const c = ensure((k >> 10) - 512, (k & 1023) - 512);
-      if (c.state === 'new' || c.state === 'queued') { c.state = 'queued'; c.prio = d; queue.push(c); }
-    }
+      if (c.state === 'new' || c.state === 'queued') { c.state = 'queued'; c.prio = d; queue.push(c); }    }
     for (const c of cells.values()) if (c.state === 'queued' && !want.has(c.k)) c.state = 'new';
     queue.sort((a, b) => a.prio - b.prio);
     // show / hide / level of detail; drop the far cache
@@ -202,7 +215,7 @@ export async function createEarthWorld(options) {
         if (c.view.coarse) c.view.coarse.visible = !(d <= FINE);
       }
       if (d <= SHOW) c.used = performance.now();
-      if (d > DROP) ready.push(c);
+      if (d > DROP && !want.has(c.k)) ready.push(c);
     }
     if (tiles.size > KEEP) {
       ready.sort((a, b) => a.used - b.used);
@@ -221,11 +234,13 @@ export async function createEarthWorld(options) {
         const dt = (now - lt) / 1000;
         if (dt > 0.05) {
           const k = Math.min(1, dt / 0.5);
-          vx += ((x - lx) / dt - vx) * k; vz += ((z - lz) / dt - vz) * k; lx = x; lz = z; lt = now;
+          if (Math.hypot(x - lx, z - lz) > TELEPORT) vx = vz = 0;   // placed somewhere else: no velocity
+          else { vx += ((x - lx) / dt - vx) * k; vz += ((z - lz) / dt - vz) * k; }
+          lx = x; lz = z; lt = now;
         }
       } else { lx = x; lz = z; lt = now; }
       const [ci, cj] = cellOf(x, z);
-      const [ai, aj] = cellOf(x + vx * AHEAD_S, z + vz * AHEAD_S);
+      const look = Math.hypot(vx, vz) > FAST ? LOOK_S : AHEAD_S, [ai, aj] = cellOf(x + vx * look, z + vz * look);
       if (ci !== pci || cj !== pcj || ai !== aci || aj !== acj || replan) {
         pci = ci; pcj = cj; aci = ai; acj = aj; replan = false;
         plan(x, z);
@@ -246,8 +261,22 @@ export async function createEarthWorld(options) {
     const c = cellAt(x, z) || lastCell; if (!c) return 0;
     return gridHeight(c.data.H, V, c.data.x0, c.data.z0, S, x, z);
   }
-  function normalAt(x, z, out = new THREE.Vector3()) {
+  // the ground the vehicles ride: terrain, or a bridge deck within reach of y
+  function heightAt(x, z, y) {
+    const c = cellAt(x, z) || lastCell; if (!c) return 0;
+    const g = gridHeight(c.data.H, V, c.data.x0, c.data.z0, S, x, z);
+    if (!c.data.decks?.length || c !== cache) return g;
+    const k = Math.min(NB - 1, Math.max(0, Math.floor((x - c.data.x0) / BUCKET))), j = Math.min(NB - 1, Math.max(0, Math.floor((z - c.data.z0) / BUCKET)));
+    return Math.max(g, deckHeight(c.data.decks, c.data.deckIndex, j * NB + k, x, z, y ?? Infinity, BRIDGE_CLIMB));
+  }
+  function normalAt(x, z, out = new THREE.Vector3(), y) {
     const c = cellAt(x, z) || lastCell; if (!c) return out.set(0, 1, 0);
+    const h0 = c.data.decks?.length && c === cache ? heightAt(x, z, y) : -Infinity;
+    if (h0 > terrainAt(x, z) + 0.01) {
+      // on a bridge deck: its own slope (a probe past the deck edge counts as level)
+      const e = 0.5, at = (px, pz) => { const h = heightAt(px, pz, y); return h < h0 - 0.3 ? h0 : h; };
+      return out.set(at(x - e, z) - at(x + e, z), 2 * e, at(x, z - e) - at(x, z + e)).normalize();
+    }
     const { H, x0, z0 } = c.data;
     const fx = Math.min(Math.max((x - x0) / S, 0), N - 1e-6), fz = Math.min(Math.max((z - z0) / S, 0), N - 1e-6);
     const ix = Math.floor(fx), iz = Math.floor(fz), i = iz * V + ix, b = H[i + 1], cc = H[i + V];
@@ -326,11 +355,22 @@ export async function createEarthWorld(options) {
   const world = {
     name, lat, lon, frame, group, credits: CREDITS, isEarth: true,
     update, spawnPoint, placeOn,
-    heightAt: terrainAt, terrainAt, groundAt: terrainAt, baseHeightAt: terrainAt,
-    normalAt, terrainNormalAt: normalAt, surfaceAt, waterLevelAt, treesNear, buildingsNear,
+    heightAt, terrainAt, groundAt: heightAt, baseHeightAt: terrainAt,
+    normalAt, surfaceAt,
+    // the bare ground's slope (steepterrain.js); none on a bridge deck, like Yamhill's road overlays
+    terrainNormalAt: (x, z, out, y) => (heightAt(x, z, y) > terrainAt(x, z) + 0.01 ? null : normalAt(x, z, out, y)), waterLevelAt, treesNear, buildingsNear,
     overlayAt: absent, roofAt: absent, roofUnder: absent, onRoof: no, recentRoof: no, roofGrip: () => 1,
     rampAt: zero, ramps: EMPTY, setRamps() {}, setFixedRamps() {}, breakTree: no, collideRaceBarriers: zero, setRaceBarriers() {},
-    loadedAt: (x, z) => !!cellAt(x, z), has: (ci, cj) => cells.get(key(ci, cj))?.state === 'ready',
+    // true once the cell under (x, z) is built: its heights for physics, its meshes made (shown on the next update)
+    loadedAt: (x, z) => !!cellAt(x, z)?.data?.H, has: (ci, cj) => cells.get(key(ci, cj))?.state === 'ready',
+    // the cell under (x, z) and its 8 neighbours (inside the playable square) are built
+    readyAround(x, z) {
+      const [ci, cj] = cellOf(x, z);
+      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+        if (inReach(ci + di, cj + dj) && cells.get(key(ci + di, cj + dj))?.state !== 'ready') return false;
+      }
+      return true;
+    },
     mapContains: (x, z, margin = 0) => Math.abs(x) + margin <= REACH && Math.abs(z) + margin <= REACH,
     extent: [-REACH, -REACH, REACH, REACH], spawn: [0, 0],
     pendingTiles: () => queue.length + building, loadedTiles: () => tiles.size,
@@ -338,6 +378,7 @@ export async function createEarthWorld(options) {
     setWetness(v) { this.wetness = Math.max(0, Math.min(1, Number(v) || 0)); },
     // which zoom-14 tiles (x, y) a cell needs — for tests and diagnostics
     cellTiles: (ci, cj) => inline().cellTiles(ci, cj),
+    cellRoads: (ci, cj) => cells.get(key(ci, cj))?.data?.roads || EMPTY,
     cellInfo: (ci, cj) => { const c = cells.get(key(ci, cj)); return c && { state: c.state, buildMs: c.data?.buildMs, meshMs: c.data?.meshMs, missing: c.data?.missing }; },
     dispose() {
       disposed = true; worker?.terminate(); worker = null;

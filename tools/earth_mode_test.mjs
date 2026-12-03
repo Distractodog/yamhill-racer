@@ -88,8 +88,21 @@ assert.equal(await earth.go(45.3735, -121.6959, 'Mount Hood'), true);
 const hood = made[1];
 assert(paris.disposed && !paris.group.parent && hood.group.parent === scene);
 for (const v of all()) assert.equal(proto(v), hood);
+// (while Mount Hood loaded, the mode said so, not 'earth' for the old place)
 for (let t = 0; t <= HOLD_MAX + 0.5; t += 0.5) frame(0.5);
 assert(!earth.holding, `placed anyway after ${HOLD_MAX} s`);
+// another place loading while one is active: mode 'loading' (not the old place's 'earth'), then 'placing'
+{
+  let go; deferred = new Promise(r => { go = r; });
+  const next = earth.go(46.5, 7.9, 'Alps');
+  assert.equal(earth.mode, 'loading', 'loading while the old place is still shown'); assert(earth.blocked);
+  go(); assert.equal(await next, true); deferred = null;
+  assert.equal(earth.mode, 'placing');
+  const alps = made.at(-1), updates = alps.updates;
+  frame(); assert.equal(alps.updates, updates + 1, 'streams around the spawn spot while holding');
+  alps.loaded = true; alps.pending = 0; frame();
+  assert.equal(earth.mode, 'earth');
+}
 
 // H: everything back exactly
 assert.equal(earth.leave(), true);
@@ -110,12 +123,12 @@ let release; deferred = new Promise(r => { release = r; });
 const pending = earth.go(10, 10, 'Late');
 assert.equal(earth.mode, 'loading'); assert(earth.blocked);
 earth.leave(); release(); assert.equal(await pending, false);
-assert(made[2].disposed && !earth.active && proto(vehicles.car) === world);
+assert(made.at(-1).name === 'Late' && made.at(-1).disposed && !earth.active && proto(vehicles.car) === world);
 deferred = null;
 
 // the ship's re-entry from space returns to Yamhill and disposes the earth world
 await earth.go(-33.86, 151.21, 'Sydney');
-const sydney = made[3], ship = space.ship;
+const sydney = made.at(-1), ship = space.ship;
 ship.spaceVel.set(0, 0, 10000); ship.onEvent('reentry', { body: 'earth', name: 'Earth' });
 assert(!earth.active && sydney.disposed, 're-entry leaves Earth mode');
 for (const v of all()) assert.equal(proto(v), before.get(v).world);

@@ -1,15 +1,18 @@
 // Controller: YR_URL=http://127.0.0.1:8173/ ~/argus-runs/.heavy/heavy node tools/earth_browser_test.mjs
 // Earth mode with the real free data over the network: Paris (drive 10 s, /tmp/yr-earth-paris.png), then Mount Hood
-// with a jet held at 1,733 km/h for 20 s (frames, frames over unloaded ground, /tmp/yr-earth-hood.png), then H home.
-// Uses an existing server only; owns/closes its Chrome instance. Fails on page errors.
+// with the fighter placed in the air 2,500 m up at 1,733 km/h and the stealth at 2,170 km/h, 20 s level flight each
+// (frames, slow frames, frames over unbuilt ground, distance; /tmp/yr-earth-hood.png), then H home.
+// Uses an existing server only; owns/closes its Chrome instance. Fails on page errors or missing ground under a jet.
 import assert from 'node:assert/strict';
 import puppeteer from 'puppeteer-core';
 import { startGame, watchErrors } from './lib/startgame.mjs';
 
 const errors = [];
 let browser;
-const settle = (page, label, timeout = 90000) => page.waitForFunction(() => game.earth.mode === 'earth', { timeout, polling: 250 })
-  .catch(async () => { throw new Error(`${label}: earth world not placed (mode ${await page.evaluate(() => game.earth.mode)})`); });
+// placed = the new place's world is active and the vehicle is out of the spawn hold (not the previous place)
+const settle = (page, name, timeout = 90000) => page.waitForFunction(n => game.earth.mode === 'earth' && game.earth.world?.name === n,
+  { timeout, polling: 250 }, name)
+  .catch(async () => { throw new Error(`${name}: earth world not placed (mode ${await page.evaluate(() => game.earth.mode)})`); });
 try {
   browser = await puppeteer.launch({ executablePath: process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
     headless: true, args: ['--no-sandbox', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'] });
@@ -29,33 +32,46 @@ try {
   assert.equal(paris.yamhillVisible, false); assert.match(paris.credits, /OpenStreetMap/);
   const start = await page.evaluate(() => [game.car.pos.x, game.car.pos.z]);
   await page.keyboard.down('KeyW'); await new Promise(r => setTimeout(r, 10000)); await page.keyboard.up('KeyW');
-  const end = await page.evaluate(() => ({ x: game.car.pos.x, z: game.car.pos.z, y: game.car.pos.y, ground: game.earth.world.heightAt(game.car.pos.x, game.car.pos.z) }));
+  const end = await page.evaluate(() => ({ x: game.car.pos.x, z: game.car.pos.z, y: game.car.pos.y, ground: game.earth.world.heightAt(game.car.pos.x, game.car.pos.z, game.car.pos.y) }));
   console.log(`Paris drive: ${Math.hypot(end.x - start[0], end.z - start[1]).toFixed(0)} m, height above ground ${(end.y - end.ground).toFixed(1)} m`);
   await page.screenshot({ path: '/tmp/yr-earth-paris.png' });
 
-  // Mount Hood: jet at 1,733 km/h (481 m/s) for 20 s, ~300 m above the summit's height
+  // Mount Hood: each jet placed in the air 2,500 m above the spawn, level, speed held for 20 s
   t0 = Date.now();
   await page.evaluate(() => { game.earth.go(45.3735, -121.6959, 'Mount Hood'); });
   await settle(page, 'Mount Hood');
-  console.log(`Mount Hood placed in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
-  const flight = await page.evaluate(() => new Promise(resolve => {
-    const g = game, w = g.earth.world;
-    g.vehicles.choose('jet');
-    const jet = g.vehicles.current, x = jet.pos.x, z = jet.pos.z;
-    jet.placeInAir(x, w.heightAt(x, z) + 1200, z, 0, 1733);
-    let frames = 0, missing = 0, worst = 0, last = performance.now(), slow = 0;
-    const end = performance.now() + 20000;
-    (function tick(now) {
-      if (now > end) return resolve({ frames, missing, worst, slow, x: jet.pos.x, z: jet.pos.z, pending: w.pendingTiles() });
-      frames++; const dt = now - last; last = now; worst = Math.max(worst, dt); if (dt > 50) slow++;
-      jet.vel.setLength(481);                                  // hold the speed (test harness, not physics)
-      if (!w.loadedAt(jet.pos.x, jet.pos.z)) missing++;
-      requestAnimationFrame(tick);
-    })(last);
-  }));
-  console.log(`Mount Hood jet 20 s: ${flight.frames} frames, ${flight.missing} over unloaded ground, ${flight.slow} > 50 ms, worst ${flight.worst.toFixed(0)} ms, ` +
-    `flew to (${flight.x.toFixed(0)}, ${flight.z.toFixed(0)}), pending ${flight.pending}`);
-  await page.screenshot({ path: '/tmp/yr-earth-hood.png' });
+  console.log(`Mount Hood placed in ${((Date.now() - t0) / 1000).toFixed(1)} s, pending ${await page.evaluate(() => game.earth.world.pendingTiles())}`);
+  let missingTotal = 0;
+  for (const [type, kmh, yaw] of [['fighter', 1733, 0], ['stealth', 2170, Math.PI / 2]]) {
+    const flight = await page.evaluate((type, kmh, yaw) => new Promise(resolve => {
+      const g = game, w0 = g.earth.world;
+      g.vehicles.choose('jet', type);
+      const jet = g.vehicles.current, x = jet.pos.x, z = jet.pos.z, y = w0.heightAt(x, z) + 2500, v = kmh / 3.6;
+      jet.placeInAir(x, y, z, yaw, kmh);
+      let frames = 0, missing = 0, worst = 0, slow = 0, last = performance.now(), low = Infinity;
+      const end = last + 20000;
+      (function tick(now) {
+        const w = g.earth.world;                                 // the live world (never a disposed one)
+        if (now > end || w !== w0) {
+          return resolve({ type: jet.type, frames, missing, worst, slow, flown: Math.hypot(jet.pos.x - x, jet.pos.z - z), speed: jet.vel.length() * 3.6,
+            pending: w.pendingTiles(), low, sameWorld: w === w0, kind: g.vehicles.current.kind });
+        }
+        frames++; const dt = now - last; last = now; worst = Math.max(worst, dt); if (dt > 50) slow++;
+        jet.vel.setLength(v);                                    // hold the speed (test harness, not physics)
+        if (!w.loadedAt(jet.pos.x, jet.pos.z)) missing++;
+        low = Math.min(low, jet.pos.y - w.heightAt(jet.pos.x, jet.pos.z));
+        requestAnimationFrame(tick);
+      })(last);
+    }), type, kmh, yaw);
+    console.log(`Mount Hood ${flight.type} ${kmh} km/h 20 s: ${flight.frames} frames, ${flight.slow} > 50 ms (worst ${flight.worst.toFixed(0)} ms), ` +
+      `${flight.missing} over unbuilt ground, flew ${(flight.flown / 1000).toFixed(1)} km at ${flight.speed.toFixed(0)} km/h, ` +
+      `lowest ${flight.low.toFixed(0)} m above ground, pending ${flight.pending}`);
+    assert.ok(flight.sameWorld && flight.kind === 'jet', `${type}: flew in the Mount Hood world`);
+    assert.ok(flight.flown > 0.8 * kmh / 3.6 * 20, `${type}: actually flew`);
+    missingTotal += flight.missing;
+    if (type === 'fighter') await page.screenshot({ path: '/tmp/yr-earth-hood.png' });
+  }
+  assert.equal(missingTotal, 0, 'the ground under the jets was always built');
 
   // H: home to Yamhill
   await page.keyboard.press('KeyH');

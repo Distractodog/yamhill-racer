@@ -58,6 +58,7 @@ assert.ok(info.buildMs < 2000, 'cell build ≤ 2 s');
   }
   assert.equal(seen.filter(u => u === URLS.tilejson).length, 1, 'tilejson once');
   assert.ok(world.pendingTiles() > 0, 'neighbours queued');
+  assert.ok(world.loadedAt(0, 0) && !world.loadedAt(CELL, 0) && !world.readyAround(0, 0), 'loadedAt / readyAround: only the built centre');
   console.log(`tile requests: ${want.length} z14 tiles for the centre cell (x ${xs.join('–')}, y ${ys.join('–')})`);
 }
 
@@ -103,8 +104,10 @@ assert.ok(info.buildMs < 2000, 'cell build ≤ 2 s');
   });
   assert.ok(trees > 80 && bad === 0, `trees in the wood (${trees}, ${bad} misplaced)`);
   let any = 0; world.treesNear(300, -300, 100, () => any++); assert.equal(any, 0, 'no trees outside woods');
-  const wl = world.waterLevelAt(320, 260);
-  assert.ok(Number.isFinite(wl) && world.terrainAt(320, 260) < wl - 1, `lake (level ${wl.toFixed(1)})`);
+  // the fixture lake lies on a ~4 m slope: only its low part (ground near its level) holds water
+  const wl = world.waterLevelAt(250, 330);
+  assert.ok(Number.isFinite(wl) && world.terrainAt(250, 330) < wl - 1, `lake (level ${wl.toFixed(1)})`);
+  assert.equal(world.waterLevelAt(410, 170), -Infinity, 'no water dug into the slope above the lake level');
   assert.equal(world.waterLevelAt(320, -260), -Infinity);
   console.log(`buildings, ${trees} trees, water: ok`);
 }
@@ -157,6 +160,7 @@ const dt = 1 / 120, car = new Car(world, { ...TUNING_DEFAULTS });
   for (let i = 0; i < 40; i++) { p.x += 120; world.update(p); await new Promise(r => setTimeout(r, 0)); }
   for (let i = 0; i < 400 && world.pendingTiles() > 0; i++) await new Promise(r => setTimeout(r, 5));
   assert.equal(world.pendingTiles(), 0, 'streaming settles');
+  assert.ok(world.readyAround(4800, 0), 'the 3×3 around the player is built');
   assert.ok(world.loadedAt(4800, 0) && world.loadedAt(4800 + 2 * CELL, 2 * CELL), 'cells around and ahead of the player built');
   assert.ok(!world.loadedAt(4800, 6 * CELL), 'no cells beyond the 5×5 window requested');
   const shown = world.group.children.length;

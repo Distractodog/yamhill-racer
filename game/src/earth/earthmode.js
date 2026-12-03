@@ -43,6 +43,7 @@ export function useEarthWorld(vehicles, earthWorld) {
 export function createEarthMode({ scene, world, vehicles, respawnHold = null, space = null, minimap = null,
   createWorld = createEarthWorld, doc = globalThis.document, log = console.warn }) {
   let earth = null, loading = null, loads = 0, hold = null, statusTimer = 0;
+  const holdPos = { x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; } };
   const saved = new Map();
   let credits = null, label = null, status = null;
   if (doc) {
@@ -146,13 +147,19 @@ export function createEarthMode({ scene, world, vehicles, respawnHold = null, sp
     world.group.visible = false;               // space/integration.js shows it whenever the ship is not away
     earth.group.visible = !away;
     if (away) return;
+    // stream around the spawn spot while holding, then around the vehicle (the camera trails it, and may still be
+    // wherever the last place left it)
     if (hold) {
       const v = vehicles.current;
       hold.t += dt;
-      if ((earth.loadedAt(hold.x, hold.z) && earth.pendingTiles() === 0) || hold.t > HOLD_MAX) place(v);
+      holdPos.set(hold.x, 0, hold.z); earth.update(holdPos);
+      // placed only once the ground under the spot and the cells around it are built
+      const ready = earth.loadedAt(hold.x, hold.z) && (earth.readyAround ? earth.readyAround(hold.x, hold.z) : earth.pendingTiles() === 0);
+      if (ready || hold.t > HOLD_MAX) place(v);
       else freeze(v);
+      return;
     }
-    earth.update(camera.position);
+    earth.update(vehicles.current?.pos || camera.position);
   }
 
   return {
@@ -162,7 +169,8 @@ export function createEarthMode({ scene, world, vehicles, respawnHold = null, sp
     get loading() { return loading; },
     get holding() { return !!hold; },
     get blocked() { return !!(hold || loading); },
-    get mode() { return earth ? (hold ? 'placing' : 'earth') : loading ? 'loading' : 'yamhill'; },
+    // 'loading' wins: while another place is on its way the current one is about to go
+    get mode() { return loading ? 'loading' : earth ? (hold ? 'placing' : 'earth') : 'yamhill'; },
     get credits() { return credits; },
   };
 }

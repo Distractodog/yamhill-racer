@@ -34,7 +34,7 @@ async function gunzipIfNeeded(buf) {
   return new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
 }
 
-export function createEarthSource({ frame, fetchImpl, decodeImage = browserDecode, imagery = true, concurrency = 6, log = () => {} }) {
+export function createEarthSource({ frame, fetchImpl, decodeImage = browserDecode, imagery = true, concurrency = 10, log = () => {} }) {
   // concurrency-limited GET → ArrayBuffer (null on any failure)
   let active = 0; const waiting = [];
   async function get(u) {

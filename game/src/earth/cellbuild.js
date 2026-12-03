@@ -2,7 +2,7 @@
 // so it runs in the module worker and in Node tests. Inputs are a raw ground sampler and the processed features of
 // every vector tile touching the cell (features.js); all outputs are transferable.
 import { CELL, cellOrigin } from './geo.js';
-import { ASPHALT, GRAVEL, TRAIL, clipLine } from './features.js';
+import { ASPHALT, GRAVEL, TRAIL, clipLine, bedHeight } from './features.js';
 
 export const S = 8;                       // height grid spacing (m)
 export const N = CELL / S;                // quads per side (256)
@@ -13,8 +13,14 @@ export const BUCKET = 64, NB = CELL / BUCKET;
 const PAD = 4;                            // extra grid lines around the cell so seams grade identically
 const NE = N + 1 + 2 * PAD;
 const BLEND = 10;                         // m from the road shoulder back to raw ground
-const SHOULDER = 1.5;                     // flat ground beyond the drawn road edge
+const FLAT = 11.5;                        // flat bed beyond the drawn road edge: > one grid diagonal (8√2 m), so every
+                                          // ground triangle under a road strip lies on the bed (the strip sits flush)
+const SHARE = 24;                         // m: a second road closer than this (edge to edge) shares the bed
 const WATER_DEPTH = 1.5;
+const WATER_SLACK = 2.5;                  // water is carved only where the ground is within this of its level (so a
+                                          // fountain chain or a polygon on a slope never digs a pit in the hillside)
+const DECK_CLEAR = 0.3;                   // ground under a bridge deck stays this far below it
+const DECK_SIDE = 1.2;                    // bridge deck edge depth (m)
 const MAX_TREES = 3000, TREE_STEP = 16;
 export const SURF = { grass: 0, forest: 1, trail: TRAIL, asphalt: ASPHALT, gravel: GRAVEL, water: 5, pad: 6 };
 
@@ -135,46 +141,72 @@ export function buildCell({ ci, cj, sample, tiles }) {
   for (let j = 0, i = 0; j < NE; j++) for (let k = 0; k < NE; k++, i++) raw[i] = sample(ex0 + k * S, ez0 + j * S);
   const h = Float32Array.from(raw);
 
-  // 2. grading: every grid point near a road takes that road's smoothed centre-line height (the road whose
-  // shoulder is nearest wins), blended back to raw ground over BLEND m
-  const near = new Float32Array(NE * NE).fill(Infinity), roadH = new Float32Array(NE * NE);
-  for (const r of roads) {
-    const reach = r.w / 2 + SHOULDER, P = r.pts, Y = r.y;
+  // 2. grading: every grid point near a road takes that road's centre-line bed height (the road whose edge is
+  // nearest wins), flat FLAT m past the edge, then blended back to raw ground over BLEND m. Where a second road is
+  // nearly as close (junctions, tile seams, parallel roads at other levels) the bed eases into the bed height at the
+  // point itself, which both roads share, so there is never a crease between them. Bridges don't grade.
+  const near = new Float32Array(NE * NE).fill(Infinity), near2 = new Float32Array(NE * NE).fill(Infinity);
+  const roadH = new Float32Array(NE * NE), owner = new Int32Array(NE * NE).fill(-1);
+  roads.forEach((r, ri) => {
+    if (r.bridge) return;
+    const reach = r.w / 2, P = r.pts, Y = r.y;
     for (let s = 0; s + 1 < P.length; s++) {
       const [ax, az] = P[s], [bx, bz] = P[s + 1], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1e-9;
-      const m = reach + BLEND;
+      const m = reach + FLAT + BLEND;
       const k0 = Math.max(0, Math.ceil((Math.min(ax, bx) - m - ex0) / S)), k1 = Math.min(NE - 1, Math.floor((Math.max(ax, bx) + m - ex0) / S));
       const j0 = Math.max(0, Math.ceil((Math.min(az, bz) - m - ez0) / S)), j1 = Math.min(NE - 1, Math.floor((Math.max(az, bz) + m - ez0) / S));
       for (let j = j0; j <= j1; j++) for (let k = k0; k <= k1; k++) {
         const px = ex0 + k * S - ax, pz = ez0 + j * S - az;
         const t = Math.max(0, Math.min(1, (px * dx + pz * dz) / L2));
         const d = Math.hypot(px - t * dx, pz - t * dz) - reach, i = j * NE + k;
-        if (d < near[i]) { near[i] = d; roadH[i] = Y[s] + (Y[s + 1] - Y[s]) * t; }
+        if (d < near[i]) {
+          if (owner[i] !== ri) { near2[i] = near[i]; owner[i] = ri; }
+          near[i] = d; roadH[i] = Y[s] + (Y[s + 1] - Y[s]) * t;
+        } else if (d < near2[i] && owner[i] !== ri) near2[i] = d;
       }
     }
-  }
-  for (let i = 0; i < h.length; i++) {
-    const d = near[i]; if (d >= BLEND) continue;
-    if (d <= 0) h[i] = roadH[i];
-    else { const t = d / BLEND, w = t * t * (3 - 2 * t); h[i] = roadH[i] + (raw[i] - roadH[i]) * w; }
-  }
-  // two light passes over the road beds smooth the steps where roads with different profiles meet
-  for (let pass = 0; pass < 2; pass++) {
-    const src = Float32Array.from(h);
-    for (let j = 1; j < NE - 1; j++) for (let k = 1; k < NE - 1; k++) {
-      const i = j * NE + k; if (near[i] > 2) continue;
-      let sum = 0; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) sum += src[i + a * NE + b];
-      h[i] = sum / 9;
-    }
+  });
+  const smooth = t => t * t * (3 - 2 * t);
+  for (let j = 0, i = 0; j < NE; j++) for (let k = 0; k < NE; k++, i++) {
+    const d = near[i] - FLAT; if (d >= BLEND) continue;
+    let bed = roadH[i];
+    const share = near2[i] - near[i];
+    if (share < SHARE) bed += (bedHeight(sample, ex0 + k * S, ez0 + j * S) - bed) * (1 - smooth(share / SHARE));
+    h[i] = d <= 0 ? bed : bed + (raw[i] - bed) * smooth(d / BLEND);
   }
 
-  // 3. water: points inside a water polygon sink below its level (not under roads: bridges stay up)
+  // 3. water: points inside a water polygon whose ground is near its level sink below it (never a road bed)
   const wl = new Float32Array(N * N).fill(NaN);
   for (const w of water) {
     fillRings(w.rings, ex0, ez0, S, NE, NE, 0, (k, j) => {
-      const i = j * NE + k; if (near[i] > 0) h[i] = Math.min(h[i], w.level - WATER_DEPTH);
+      const i = j * NE + k; if (near[i] > FLAT && raw[i] <= w.level + WATER_SLACK) h[i] = Math.min(h[i], w.level - WATER_DEPTH);
     });
-    fillRings(w.rings, x0, z0, S, N, N, 0.5, (k, j) => { const i = j * N + k; if (!(wl[i] <= w.level)) wl[i] = w.level; });
+    fillRings(w.rings, x0, z0, S, N, N, 0.5, (k, j) => {
+      const i = j * N + k, g = (j + PAD) * NE + k + PAD;
+      if (Math.max(raw[g], raw[g + 1], raw[g + NE], raw[g + NE + 1]) > w.level + WATER_SLACK) return;
+      if (!(wl[i] <= w.level)) wl[i] = w.level;
+    });
+  }
+
+  // bridge decks: the ground under them stays DECK_CLEAR below; segments [ax, az, ay, bx, bz, by, half width]
+  const deckSegs = [];
+  for (const r of roads) {
+    if (!r.bridge) continue;
+    const hw = r.w / 2, P = r.pts, Y = r.y;
+    for (let s = 0; s + 1 < P.length; s++) {
+      const [ax, az] = P[s], [bx, bz] = P[s + 1], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1e-9, m = hw + S;
+      if (Math.max(ax, bx) + m < x0 - S || Math.min(ax, bx) - m > x0 + CELL + S || Math.max(az, bz) + m < z0 - S || Math.min(az, bz) - m > z0 + CELL + S) continue;
+      deckSegs.push(ax, az, Y[s], bx, bz, Y[s + 1], hw);
+      const k0 = Math.max(0, Math.ceil((Math.min(ax, bx) - m - ex0) / S)), k1 = Math.min(NE - 1, Math.floor((Math.max(ax, bx) + m - ex0) / S));
+      const j0 = Math.max(0, Math.ceil((Math.min(az, bz) - m - ez0) / S)), j1 = Math.min(NE - 1, Math.floor((Math.max(az, bz) + m - ez0) / S));
+      for (let j = j0; j <= j1; j++) for (let k = k0; k <= k1; k++) {
+        const px = ex0 + k * S - ax, pz = ez0 + j * S - az, u = (px * dx + pz * dz) / L2, t = Math.max(0, Math.min(1, u));
+        if (Math.hypot(px - t * dx, pz - t * dz) > m || (s === 0 && u < 0) || (s === P.length - 2 && u > 1)) continue;
+        // road beds are left alone (an approach meets its deck at the same bed height; no dents in streets)
+        const i = j * NE + k; if (near[i] <= FLAT) continue;
+        h[i] = Math.min(h[i], Y[s] + (Y[s + 1] - Y[s]) * t - DECK_CLEAR);
+      }
+    }
   }
 
   // 4. the cell's own grid (N + 1 vertices per side) cut from the padded one
@@ -212,7 +244,11 @@ export function buildCell({ ci, cj, sample, tiles }) {
       }
     }
     // the part of it drawn in this cell
-    for (const piece of clipLine(P.map(([x, z]) => [x - x0, z - z0]), CELL)) inCell.push({ cls: r.cls, w: r.w, pts: piece.map(([x, z]) => [x + x0, z + z0]) });
+    if (r.bridge) {
+      for (const piece of clipLine(P.map(([x, z], i) => [x - x0, z - z0, r.y[i]]), CELL)) {
+        inCell.push({ cls: r.cls, w: r.w, bridge: true, pts: piece.map(([x, z]) => [x + x0, z + z0]), y: piece.map(p => p[2]) });
+      }
+    } else for (const piece of clipLine(P.map(([x, z]) => [x - x0, z - z0]), CELL)) inCell.push({ cls: r.cls, w: r.w, pts: piece.map(([x, z]) => [x + x0, z + z0]) });
   }
 
   // 6. trees: one jittered candidate per 16 m block of woods, off roads, water and buildings
@@ -250,14 +286,39 @@ export function buildCell({ ci, cj, sample, tiles }) {
     const out = []; for (let j = bk(b - z0); j <= bk(d - z0); j++) for (let k = bk(a - x0); k <= bk(c - x0); k++) out.push(j * NB + k);
     return out;
   });
+  const decks = Float32Array.from(deckSegs), nD = decks.length / 7;
+  const deckIndex = csr(nD, i => {
+    const s = decks.subarray(i * 7, i * 7 + 7), m = s[6];
+    const out = []; for (let j = bk(Math.min(s[1], s[4]) - m - z0); j <= bk(Math.max(s[1], s[4]) + m - z0); j++) {
+      for (let k = bk(Math.min(s[0], s[3]) - m - x0); k <= bk(Math.max(s[0], s[3]) + m - x0); k++) out.push(j * NB + k);
+    }
+    return out;
+  });
 
   return {
-    ci, cj, x0, z0, H, surf, water: wl, trees, treeY, treeIndex, buildings, buildingIndex, roads: inCell,
+    ci, cj, x0, z0, H, surf, water: wl, trees, treeY, treeIndex, buildings, buildingIndex, decks, deckIndex, roads: inCell,
     meshes: {
       fine: gridMesh(H, surf, x0, z0, 1), coarse: gridMesh(H, surf, x0, z0, COARSE),
-      water: waterMesh(wl, x0, z0), roads: roadMesh(inCell, hAt, x0, z0), buildings: buildingMesh(buildings, x0, z0),
+      water: waterMesh(wl, x0, z0), roads: roadMesh(inCell.filter(r => !r.bridge), hAt, x0, z0),
+      bridges: roadMesh(inCell.filter(r => r.bridge), hAt, x0, z0), buildings: buildingMesh(buildings, x0, z0),
     },
   };
+}
+
+// Height of the bridge deck at (x, z) from a cell's deck segments (-Infinity if none); with y given, a deck more
+// than `climb` m above y is out of reach (the vehicle is under the bridge).
+export function deckHeight(decks, index, bucket, x, z, y = Infinity, climb = 3) {
+  // a point beside a segment wins over a point off the end of the next one (else a sloped deck is a staircase)
+  let best = -Infinity, end = -Infinity;
+  for (let n = index.start[bucket]; n < index.start[bucket + 1]; n++) {
+    const o = index.items[n] * 7, ax = decks[o], az = decks[o + 1], dx = decks[o + 3] - ax, dz = decks[o + 4] - az;
+    const L2 = dx * dx + dz * dz || 1e-9, u = ((x - ax) * dx + (z - az) * dz) / L2, t = Math.max(0, Math.min(1, u));
+    if (Math.hypot(x - ax - t * dx, z - az - t * dz) > decks[o + 6]) continue;
+    const h = decks[o + 2] + (decks[o + 5] - decks[o + 2]) * t;
+    if (y < h - climb) continue;
+    if (u === t) { if (h > best) best = h; } else if (h > end) end = h;
+  }
+  return best > -Infinity ? best : end;
 }
 
 // Terrain mesh from the cell grid every `step` lines; positions relative to the cell origin. Far meshes (step > 1)
@@ -313,19 +374,39 @@ function waterMesh(wl, x0, z0) {
 }
 
 // road strips: three vertices across (left edge, centre, right edge), each on the graded ground plus a small lift
-// (wider roads slightly higher, so crossings of different roads never z-fight)
+// (wider roads slightly higher, so crossings of different roads never z-fight). Bridges: flat across at their deck
+// height, with edges DECK_SIDE deep (both windings, seen from below too).
 function roadMesh(roads, hAt, x0, z0) {
-  const mb = meshBuffer();
+  const mb = meshBuffer(), side = linear(0x8a857c);
+  let lift = 0, rgb = null;
+  // a strip triangle across a crease of the ground grid is split (new corners on the ground) until it lies flush
+  const on = (a, b) => { const x = (a[0] + b[0]) / 2, z = (a[2] + b[2]) / 2; return [x, hAt(x + x0, z + z0) + lift, z]; };
+  const off = p => Math.abs(p[1] - hAt(p[0] + x0, p[2] + z0) - lift);
+  function flush(a, b, c, depth) {
+    const m = [(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3, (a[2] + b[2] + c[2]) / 3];
+    const mid = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2];
+    if (depth >= 4 || Math.max(off(m), off(mid(a, b)), off(mid(b, c)), off(mid(c, a))) <= 0.05) { mb.tri(a, b, c, rgb, 0, 1, 0); return; }
+    const ab = on(a, b), bc = on(b, c), ca = on(c, a);
+    flush(a, ab, ca, depth + 1); flush(ab, b, bc, depth + 1); flush(ca, bc, c, depth + 1); flush(ab, bc, ca, depth + 1);
+  }
   for (const r of roads) {
-    const P = r.pts, hw = r.w / 2, lift = 0.05 + 0.004 * r.w, rgb = ROAD_COLOR[r.cls] || ROAD_COLOR[ASPHALT];
+    const P = r.pts, hw = r.w / 2; lift = 0.04 + 0.003 * r.w; rgb = ROAD_COLOR[r.cls] || ROAD_COLOR[ASPHALT];
     let prev = null;
     for (let i = 0; i < P.length; i++) {
       const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)];
       let tx = b[0] - a[0], tz = b[1] - a[1]; const L = Math.hypot(tx, tz) || 1; tx /= L; tz /= L;
-      const [x, z] = P[i], row = [[x + tz * hw, z - tx * hw], [x, z], [x - tz * hw, z + tx * hw]].map(([px, pz]) => [px - x0, hAt(px, pz) + lift, pz - z0]);
-      if (prev) for (let s = 0; s < 2; s++) {
-        mb.tri(prev[s], row[s], prev[s + 1], rgb, 0, 1, 0);
-        mb.tri(prev[s + 1], row[s], row[s + 1], rgb, 0, 1, 0);
+      const [x, z] = P[i], y = r.bridge ? r.y[i] + lift : null;
+      const row = [[x + tz * hw, z - tx * hw], [x, z], [x - tz * hw, z + tx * hw]].map(([px, pz]) => [px - x0, y ?? hAt(px, pz) + lift, pz - z0]);
+      if (prev) {
+        for (let s = 0; s < 2; s++) {
+          if (r.bridge) { mb.tri(prev[s], row[s], prev[s + 1], rgb, 0, 1, 0); mb.tri(prev[s + 1], row[s], row[s + 1], rgb, 0, 1, 0); }
+          else { flush(prev[s], row[s], prev[s + 1], 0); flush(prev[s + 1], row[s], row[s + 1], 0); }
+        }
+        if (r.bridge) for (const s of [0, 2]) {
+          const A = prev[s], B = row[s], C = [B[0], B[1] - DECK_SIDE, B[2]], D = [A[0], A[1] - DECK_SIDE, A[2]];
+          const ox = (s ? -1 : 1) * tz, oz = (s ? 1 : -1) * tx;
+          for (const sg of [1, -1]) { mb.tri(A, B, C, side, sg * ox, 0, sg * oz); mb.tri(A, C, D, side, sg * ox, 0, sg * oz); }
+        }
       }
       prev = row;
     }
@@ -358,8 +439,8 @@ function buildingMesh(buildings, x0, z0) {
 export function cellTransfers(cell) {
   const out = new Set();
   const add = a => { if (a?.buffer) out.add(a.buffer); };
-  for (const k of ['H', 'surf', 'water', 'trees', 'treeY']) add(cell[k]);
-  for (const ix of [cell.treeIndex, cell.buildingIndex]) { add(ix.start); add(ix.items); }
+  for (const k of ['H', 'surf', 'water', 'trees', 'treeY', 'decks']) add(cell[k]);
+  for (const ix of [cell.treeIndex, cell.buildingIndex, cell.deckIndex]) { add(ix.start); add(ix.items); }
   for (const m of Object.values(cell.meshes)) for (const a of Object.values(m)) add(a);
   return [...out];
 }

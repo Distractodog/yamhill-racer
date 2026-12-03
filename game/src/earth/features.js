@@ -15,6 +15,7 @@ const ROADS = {
 const SKIP_PATHS = new Set(['footway', 'steps', 'corridor', 'platform', 'elevator', 'pedestrian']);
 export const SAMPLE = 4;                              // road centre lines resampled every 4 m
 
+// tunnels are dropped (Stage 1); bridges keep their own deck heights (bridge: true)
 export function roadStyle(p) {
   const r = ROADS[p.class]; if (!r || p.brunnel === 'tunnel' || p.indoor) return null;
   if (p.class === 'path' && SKIP_PATHS.has(p.subclass)) return null;
@@ -22,10 +23,10 @@ export function roadStyle(p) {
   if (p.ramp === 1 && w > 8) w = 8;
   if (p.surface === 'unpaved' && cls === ASPHALT && w <= 6) cls = GRAVEL;
   if (p.surface === 'paved' && cls === GRAVEL) cls = ASPHALT;
-  return { w, cls };
+  return p.brunnel === 'bridge' ? { w, cls, bridge: true } : { w, cls };
 }
 
-// Liang–Barsky: segment a→b clipped to [0, E]², or null
+// Liang–Barsky: segment a→b clipped to [0, E]², or null (extra coordinates past x, z are interpolated too)
 function clipSeg(a, b, E) {
   let t0 = 0, t1 = 1; const dx = b[0] - a[0], dy = b[1] - a[1];
   for (const [p, q] of [[-dx, a[0]], [dx, E - a[0]], [-dy, a[1]], [dy, E - a[1]]]) {
@@ -33,7 +34,8 @@ function clipSeg(a, b, E) {
     const r = q / p;
     if (p < 0) { if (r > t1) return null; if (r > t0) t0 = r; } else { if (r < t0) return null; if (r < t1) t1 = r; }
   }
-  return [[a[0] + t0 * dx, a[1] + t0 * dy], [a[0] + t1 * dx, a[1] + t1 * dy], t1 < 1];
+  const at = t => a.map((v, k) => v + (b[k] - v) * t);
+  return [at(t0), at(t1), t1 < 1];
 }
 export function clipLine(pts, E) {
   const out = []; let cur = null;
@@ -80,23 +82,34 @@ export function resample(pts, step = SAMPLE) {
   }
   return { pts: out, s };
 }
-// a road's graded height profile: raw ground under the centre line, box-smoothed (3 passes ≈ ±36 m) so the
-// road never follows small DEM bumps, then never more than 1.5 m off the ground it crosses
+// Road bed height at a point: the raw ground smoothed over ±56 m (so roads never follow DEM bumps, and the bed is
+// smooth enough for 8 m ground triangles to carry a road strip flush). A function of position only, so every road,
+// piece and tile that meets at a junction or a tile seam agrees on the height there exactly (no steps).
+const RING = [0, 1, 2, 3, 4, 5].map(k => [Math.cos(k * Math.PI / 3), Math.sin(k * Math.PI / 3)]);
+const RINGS = [[14, 1], [28, 0.9], [42, 0.7], [56, 0.4]];
+export function bedHeight(sample, x, z) {
+  let sum = sample(x, z), w = 1;
+  for (const [r, wt] of RINGS) for (const [c, s] of RING) { sum += sample(x + r * c, z + r * s) * wt; w += wt; }
+  return sum / w;
+}
 export function roadProfile(pts, sample) {
-  const n = pts.length, raw = new Float32Array(n);
-  for (let i = 0; i < n; i++) raw[i] = sample(pts[i][0], pts[i][1]);
-  let y = Float32Array.from(raw);
-  const R = 3;
-  for (let pass = 0; pass < 3; pass++) {
-    const next = new Float32Array(n);
-    for (let i = 0; i < n; i++) {
-      let sum = 0, c = 0;
-      for (let k = Math.max(0, i - R); k <= Math.min(n - 1, i + R); k++) { sum += y[k]; c++; }
-      next[i] = sum / c;
-    }
-    y = next;
-  }
-  for (let i = 0; i < n; i++) y[i] = Math.min(raw[i] + 1.5, Math.max(raw[i] - 1.5, y[i]));
+  const y = new Float32Array(pts.length);
+  for (let i = 0; i < pts.length; i++) y[i] = bedHeight(sample, pts[i][0], pts[i][1]);
+  return y;
+}
+// A bridge deck: straight between the bed heights at its two ends (an end clipped off by the tile buffer takes the
+// other end's height), never below the bed it crosses. full = the whole resampled line, pts = a piece of it.
+export function deckProfile(full, endsReal, pts, sample) {
+  const n = full.pts.length, L = full.s[n - 1] || 1;
+  let ya = endsReal[0] ? bedHeight(sample, ...full.pts[0]) : NaN, yb = endsReal[1] ? bedHeight(sample, ...full.pts[n - 1]) : NaN;
+  if (ya !== ya) ya = yb; if (yb !== yb) yb = ya;
+  if (ya !== ya) { ya = -Infinity; for (const [x, z] of full.pts) ya = Math.max(ya, bedHeight(sample, x, z)); yb = ya; }
+  const y = new Float32Array(pts.length);
+  pts.forEach(([x, z], i) => {
+    let best = Infinity, s = 0;
+    for (let k = 0; k < n; k++) { const d = (full.pts[k][0] - x) ** 2 + (full.pts[k][1] - z) ** 2; if (d < best) { best = d; s = full.s[k]; } }
+    y[i] = Math.max(ya + (yb - ya) * s / L, bedHeight(sample, x, z));
+  });
   return y;
 }
 
@@ -110,10 +123,15 @@ export function processVectorTile(layers, tx, ty, frame, sample) {
     T.features.forEach((f, fi) => {
       if (f.type !== 2) return;
       const st = roadStyle(f.props); if (!st) return;
-      for (const line of f.rings) for (const piece of clipLine(line, T.extent)) {
-        const r = resample(piece.map(loc));
-        if (r.pts.length < 2) continue;
-        out.roads.push({ ...st, pts: r.pts, y: roadProfile(r.pts, sample), key: `${tx}/${ty}/${fi}` });
+      const E = T.extent, inside = p => p[0] >= 0 && p[0] <= E && p[1] >= 0 && p[1] <= E;
+      for (const line of f.rings) {
+        const full = st.bridge && line.length > 1 ? resample(line.map(loc)) : null;
+        for (const piece of clipLine(line, E)) {
+          const r = resample(piece.map(loc));
+          if (r.pts.length < 2) continue;
+          const y = full ? deckProfile(full, [inside(line[0]), inside(line[line.length - 1])], r.pts, sample) : roadProfile(r.pts, sample);
+          out.roads.push({ ...st, pts: r.pts, y, key: `${tx}/${ty}/${fi}` });
+        }
       }
     });
   }
