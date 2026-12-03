@@ -1,6 +1,6 @@
 // Clouds: low-poly flat-shaded cloud layers on tile grids around the camera, drifting with the wind (higher = faster).
 // Five layers, each with its own height band, shape and cover, blended by the weather (LAYERS below): high cirrus
-// streaks, fair-weather cumulus, a low stratus deck that builds as rain approaches, a few cumulonimbus towers in rain and
+// streaks, fair-weather cumulus, a low stratus deck that builds as rain approaches and
 // mist banks over the valley on a misty morning. Cover follows the weather at most 1/40 per second (no popping).
 // Geometry is built once (a few shapes per layer, one InstancedMesh each); every frame only rewrites instance matrices
 // in place. Clouds within NEAR m sit at their true positions (fly through / around them; close fragments dither away).
@@ -26,8 +26,6 @@ export const LAYERS = [
     top: '#ffffff', under: '#a3acb9', glow: .3, cover: w => (.4 + .12 * w.overcast) * (1 - .45 * w.night) },
   { id: 'stratus', shape: 'deck', variants: 2, cell: 1400, radius: 9000, size: [800, 1250], height: [90, 200], alt: [500, 1000], drift: .7,
     top: '#e4e8ec', under: '#78838e', glow: .25, grow: w => .75 + .35 * w.overcast, cover: w => .95 * w.overcast },
-  { id: 'towers', shape: 'tower', variants: 2, cell: 5200, radius: 16000, size: [4400, 5600], height: [4400, 5200], alt: [700, 900], drift: .8,
-    downwind: true, top: '#dde2e7', under: '#535b66', glow: .2, cover: w => .35 * w.rain },
   // mist: small soft patches lying on the terrain (lift: base above the lowest ground under it, m), only where that is
   // below alt[1] and fairly flat (steep: m of rise across the patch); true positions within radius (3D), fogged, no shell
   { id: 'mist', shape: 'patch', variants: 3, cell: 220, radius: 1300, size: [100, 320], height: [18, 40], alt: [-20, 380], drift: .3,
@@ -68,25 +66,6 @@ function shapeBlobs(shape, variant) {
       const a = i / count * Math.PI * 2 + random() * .7, d = .35 + random() * .2, r = .35 + random() * .15;
       blobs.push({ x: Math.cos(a) * d, y: .35 + random() * .1, z: Math.sin(a) * d * .85, rx: r, ry: .35 + random() * .15, rz: r * .9, bottom: .4 });
     }
-  } else if (shape === 'tower') {            // cumulonimbus (unit +x = downwind): a broad dark flat base, a billowing body
-    blobs.push({ x: -.12, y: .06, z: 0, rx: .5, ry: .06, rz: .48, bottom: .3 });
-    for (let i = 0; i < 5; i++) {            // a lumpy skirt round the base
-      const a = i / 5 * Math.PI * 2 + random() * .6;
-      blobs.push({ x: -.12 + Math.cos(a) * .32, y: .13, z: Math.sin(a) * .3, rx: .22, ry: .09, rz: .21, bottom: .5 });
-    }
-    blobs.push({ x: -.1, y: .42, z: 0, rx: .32, ry: .36, rz: .3, bottom: .8 });     // core: no gaps between the lobes
-    for (let k = 0; k < 4; k++) {            // overlapping lobes of mixed sizes, four a level, leaning downwind
-      const turn = k * 1.3 + random();
-      for (let i = 0; i < 4; i++) {
-        const a = turn + i / 4 * Math.PI * 2, d = .17 + random() * .15, r = .2 + .015 * k + random() * .12;
-        blobs.push({ x: -.12 + .045 * k + Math.cos(a) * d, y: .2 + .15 * k + (random() - .5) * .08, z: Math.sin(a) * d * .9, rx: r, ry: .12 + random() * .06, rz: r * .9, bottom: .8 });
-      }
-    }
-    // a thin flat anvil spreading downwind; its underside slopes down into the body (in shadow)
-    blobs.push({ x: .04, y: .74, z: 0, rx: .4, ry: .08, rz: .38, bottom: .7 });
-    blobs.push({ x: .26, y: .87, z: 0, rx: .76, ry: .035, rz: .6, bottom: 3.2 });
-    blobs.push({ x: .72, y: .885, z: (random() - .5) * .15, rx: .3, ry: .025, rz: .36, bottom: 2 });
-    blobs.push({ x: -.02, y: .89, z: 0, rx: .26, ry: .07, rz: .24, bottom: .6 });   // overshooting dome
   }
   return blobs;
 }
@@ -125,7 +104,7 @@ function patchGeometry(layer, variant) {
 // undersides; linear).
 function cloudGeometry(layer, variant) {
   const blobs = shapeBlobs(layer.shape, variant);
-  const base = new THREE.IcosahedronGeometry(1, layer.shape === 'puff' || layer.shape === 'tower' ? 1 : 0), src = base.attributes.position;
+  const base = new THREE.IcosahedronGeometry(1, layer.shape === 'puff' ? 1 : 0), src = base.attributes.position;
   const position = new Float32Array(blobs.length * src.count * 3), color = new Float32Array(position.length);
   const top = new THREE.Color(layer.top), under = new THREE.Color(layer.under), c = new THREE.Color();
   const a = new THREE.Vector3(), b = new THREE.Vector3(), d = new THREE.Vector3(), n = new THREE.Vector3();
@@ -220,7 +199,7 @@ export function createClouds({ scene, wind = null, atmosphere = null, quality = 
     const L = atmosphere?.cycle?.out?.look, rain = eased.rain, dark = 1 - .45 * want.night;
     if (L?.hemi) lit.setRGB(...L.hemi); else lit.setRGB(.75, .85, 1);
     for (const { def, material } of layers) {
-      const grey = def.id === 'stratus' ? .9 - .35 * eased.overcast : def.id === 'towers' ? .75 : 1 - (def.id === 'mist' ? .2 : .4) * rain;
+      const grey = def.id === 'stratus' ? .9 - .35 * eased.overcast : 1 -(def.id === 'mist' ? .2 : .4) * rain;
       material.color.setRGB(grey * dark, grey * dark, grey * dark);
       // a soft glow from the sky light: undersides grey, not black, in its colour (warm at golden hour, blue at night)
       material.emissive.copy(lit).multiplyScalar(def.glow * (L?.ambient ?? 1.4) * (1 - .3 * rain) * dark);
@@ -265,9 +244,7 @@ export function createClouds({ scene, wind = null, atmosphere = null, quality = 
         const sx = width / 2, sz = sx * (.75 + .25 * h3);
         const sy = (def.height ? def.height[0] + (def.height[1] - def.height[0]) * h3 : sx * (def.tall[0] + (def.tall[1] - def.tall[0]) * h3)) * grow;
         cy ??= def.alt[0] + (def.alt[1] - def.alt[0]) * hash(ix, iz, seed ^ 401);
-        // towers: unit +x (the anvil) downwind, give or take 20°
-        const turn = def.downwind && windX * windX + windZ * windZ > .25 ? Math.atan2(-windZ, windX) + (hash(ix, iz, seed ^ 503) - .5) * .7
-          : hash(ix, iz, seed ^ 503) * Math.PI * 2, cos = Math.cos(turn), sin = Math.sin(turn);
+        const turn = hash(ix, iz, seed ^ 503) * Math.PI * 2, cos = Math.cos(turn), sin = Math.sin(turn);
         const v = Math.min(def.variants - 1, Math.floor(hash(ix, iz, seed ^ 601) * def.variants));
         // far ones: same direction and angular size, pulled into the sky shell (big ones further, to stay in REACH)
         const dx = cx - x, dy = cy - y, dz = cz - z, d = Math.hypot(dx, dy, dz);

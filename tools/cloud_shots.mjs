@@ -13,7 +13,7 @@ await mkdir(out, { recursive: true });
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   headless: true, args: ['--enable-gpu', '--ignore-gpu-blocklist', '--use-angle=metal'] });
 const errors = [], report = {};
-const expect = { clear: ['cirrus', 'cumulus'], rain: ['stratus', 'towers'], morning: ['mist'] };
+const expect = { clear: ['cirrus', 'cumulus'], rain: ['stratus'], morning: ['mist'] };
 try {
   for (const weather of ['clear', 'rain', 'morning']) {
     const page = await browser.newPage(); await page.setViewport({ width: 1280, height: 800 });

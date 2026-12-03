@@ -49,13 +49,12 @@ const high = createClouds({ scene, wind, atmosphere: atmo(WEATHER.clear) });
 assert(scene.getObjectByName('clouds'));
 assert(high.meshes.every(m => m.isInstancedMesh && m.geometry.attributes.position.count > 0 && m.geometry.attributes.color));
 
-// height bands: cirrus 7–9 km, cumulus 1.2–2.5 km, stratus 0.5–1.2 km, towers from ~0.8 km to 4–6 km (anvil ≥ 4.5 km),
+// height bands: cirrus 7–9 km, cumulus 1.2–2.5 km, stratus 0.5–1.2 km,
 // mist on the ground (within ~10 m of it, under 50 m thick, only below ~400 m)
 const top = id => byId[id].alt[1] + byId[id].height[1];
 assert(byId.cirrus.alt[0] >= 7000 && top('cirrus') <= 9000);
 assert(byId.cumulus.alt[0] >= 1200 && byId.cumulus.alt[1] <= 2500);
 assert(byId.stratus.alt[0] >= 500 && top('stratus') <= 1200);
-assert(Math.abs(byId.towers.alt[0] - 800) <= 150 && byId.towers.alt[0] + .88 * byId.towers.height[0] >= 4500 && top('towers') <= 6100);
 assert(byId.mist.lift.every(v => Math.abs(v) <= 10) && byId.mist.height[1] <= 50 && byId.mist.alt[1] + byId.mist.height[1] <= 450);
 assert(high.meshes.filter(m => m.name.startsWith('clouds-mist')).every(m => m.geometry.attributes.color.itemSize === 4), 'mist: vertex alpha');
 { // mist follows the terrain under it: on the valley floor, none on the hills (above 380 m) or on steep slopes
@@ -78,9 +77,9 @@ for (const [name, w] of Object.entries(WEATHER)) {
   c.dispose(); l.dispose();
 }
 const { clear, rain, morning, night } = counts;
-assert(clear.cirrus > 30 && clear.cumulus > 40 && clear.stratus === 0 && clear.towers === 0 && clear.mist === 0, 'clear: cirrus and cumulus only');
-assert(rain.stratus > 80 && rain.towers >= 4 && rain.towers <= 20 && rain.cirrus < clear.cirrus * .4 && rain.mist === 0, 'rain: stratus deck and towers, faint cirrus');
-assert(morning.mist > 60 && morning.stratus === 0 && morning.towers === 0, 'misty morning: mist banks');
+assert(clear.cirrus > 30 && clear.cumulus > 40 && clear.stratus === 0 && clear.mist === 0, 'clear: cirrus and cumulus only');
+assert(rain.stratus > 80 && rain.cirrus < clear.cirrus * .4 && rain.mist === 0, 'rain: stratus deck, faint cirrus');
+assert(morning.mist > 60 && morning.stratus === 0,'misty morning: mist banks');
 assert(night.cumulus < clear.cumulus * .7, 'fewer cumulus at night');
 console.log('clouds_test counts:', Object.entries(counts).filter(([k]) => !k.endsWith('-low'))
   .map(([k, c]) => `${k} ${ids.map(id => `${id} ${c[id].toFixed(0)}`).join(' ')} (Low ${counts[`${k}-low`].total.toFixed(0)})`).join('; '));
@@ -138,7 +137,7 @@ for (const [name, kmh] of [['fighter', 1733], ['stealth', 2170]]) for (const w o
 }
 
 // higher layers drift faster
-assert(byId.cirrus.drift > byId.towers.drift && byId.towers.drift >= byId.stratus.drift && byId.cumulus.drift > byId.stratus.drift && byId.stratus.drift > byId.mist.drift);
+assert(byId.cirrus.drift > byId.cumulus.drift &&byId.cumulus.drift > byId.stratus.drift && byId.stratus.drift > byId.mist.drift);
 
 high.update(.016, new THREE.Vector3(0, CLOUD_CEILING + 1, 0)); assert(!high.visible && high.count === 0 && high.counts.cirrus === 0, 'hidden in space');
 high.update(.016, new THREE.Vector3(0, 1000, 0)); assert(high.visible);
