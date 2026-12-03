@@ -30,13 +30,14 @@ const all = () => [...new Set([vehicles.car, vehicles.bike, vehicles.jet, vehicl
 const respawnHold = createRespawnHold({ world, vehicles: [vehicles.car, vehicles.bike, ...vehicles.aircraft], current: () => vehicles.current });
 space = createSpaceIntegration({ renderer, scene, world, vehicles, home: () => [0, 0], respawnHold });
 const minimapCalls = [];
-const minimap = { setEarthAway: v => minimapCalls.push(v) };
+const minimapFrames = [];
+const minimap = { setEarthAway: v => minimapCalls.push(v), setEarthFrame: f => minimapFrames.push(f) };
 const camera = new THREE.PerspectiveCamera();
 
 // fake earth worlds: ground 50 m up, cells "load" when the test says so
 const made = [];
 function fakeEarth({ lat, lon, name }) {
-  const w = { ...world, name, lat, lon, isEarth: true, group: new THREE.Group(), credits: 'TEST CREDITS', loaded: false, pending: 3,
+  const w = { ...world, name, lat, lon, isEarth: true, group: new THREE.Group(), credits: 'TEST CREDITS', loaded: false, pending: 3, frame: { lat0: lat, lon0: lon },
     heightAt: () => 50, terrainAt: () => 50, groundAt: () => 50, spawn: [0, 0], updates: 0, disposed: false };
   Object.assign(w, { loadedAt: () => w.loaded, pendingTiles: () => w.pending, spawnPoint: () => [100, 200, 0.5],
     update(p) { assert(p && Number.isFinite(p.x)); w.updates++; }, dispose() { w.disposed = true; } });
@@ -65,6 +66,7 @@ assert.equal(paris.group.visible, true);
 assert.equal(markers.visible, false, 'race markers hidden');
 assert(bodyClasses.has('earth-mode'));
 assert.deepEqual(minimapCalls, [true], 'M opens on the Earth tab');
+assert.deepEqual(minimapFrames, [paris.frame], 'the corner map gets the place\'s frame');
 const credits = elements.get('earth-credits');
 assert.equal(credits.hidden, false); assert.equal(credits.textContent, 'TEST CREDITS');
 assert.match(elements.get('earth-label').textContent, /48\.8584, 2\.2945 · Paris/);

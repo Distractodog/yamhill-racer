@@ -32,9 +32,10 @@ globalThis.fetch = async url => ({ ok: true, json: async () => url.endsWith('min
 const { createPlacePicker } = await import('../game/src/earth/placepicker.js');
 const requests = [];
 const fetchImpl = async url => { requests.push(url); return { ok: true, json: async () => [
-  { lat: '45.5152', lon: '-122.6784', display_name: 'Portland, Oregon, USA' }, { lat: '43.6591', lon: '-70.2568', display_name: 'Portland, Maine, USA' }] }; };
+  { lat: '45.5152', lon: '-122.6784', display_name: 'Portland, Oregon, USA' }, { lat: '43.6591', lon: '-70.2568', display_name: 'Portland, Maine, USA', boundingbox: ['43.5', '43.8', '-70.4', '-70.1'] }] }; };
 const picks = [], container = el();
-createPlacePicker({ container, onPick: p => picks.push(p), fetchImpl }).open();
+const picker0 = createPlacePicker({ container, onPick: p => picks.push(p), fetchImpl });
+picker0.open();
 const [input, list, canvas, bar, credits] = container.children[0].children;
 assert(credits.textContent.includes('OpenStreetMap'), 'credits line');
 input.value = 'Portland';
@@ -48,26 +49,41 @@ assert.equal(list.children.length, 2, 'results rendered');
 assert.equal(list.children[0].textContent, 'Portland, Oregon, USA');
 list.children[1].dispatch('click', {});
 assert.deepEqual(picks[0], { lat: 43.6591, lon: -70.2568, name: 'Portland, Maine, USA' });
+const fly = picker0.map.view;            // no animation frames in Node: the map is there at once
+assert(Math.abs(fly.lat - 43.6591) < 1e-6 && Math.abs(fly.lon + 70.2568) < 1e-6 && fly.zoom > 9 && fly.zoom < 12, 'result flies the map there, framed by its box');
 
-// Fresh pickers start at zoom 1 on the whole globe: 1200x600 canvas, so 1 px = 0.3 degrees.
-const click = (c, x, y) => { c.dispatch('pointerdown', { clientX: x, clientY: y, pointerId: 1 }); c.dispatch('pointerup', { clientX: x, clientY: y, pointerId: 1 }); };
-const holder = el(), world2 = createPlacePicker({ container: holder, onPick: q => picks.push(q), fetchImpl });
+// The map (earthmap.js) on synthetic vector tiles: every zoom-8 tile has the city 'Testville' at its centre.
+const { encodeTile } = await import('./lib/mvtencode.mjs');
+const { tileXToLon, tileYToLat } = await import('../game/src/earth/geo.js');
+const town = encodeTile([{ name: 'place', features: [{ type: 1, props: { class: 'city', name: 'Testville', rank: 1 }, rings: [[[2048, 2048]]] }] }]);
+const tileFetch = async () => ({ ok: true, arrayBuffer: async () => town.buffer.slice(0) });
+const mapOptions = { fetchImpl: tileFetch, tiles: 't://{z}/{x}/{y}' };
+const click = (c, x, y) => { c.dispatch('pointerdown', { clientX: x, clientY: y, pointerId: 1, button: 0 }); c.dispatch('pointerup', { clientX: x, clientY: y, pointerId: 1 }); };
+const holder = el(), world2 = createPlacePicker({ container: holder, onPick: q => picks.push(q), fetchImpl, mapOptions });
+world2.open();
 const mapCanvas = holder.children[0].children[2];
 const mapBar = holder.children[0].children[3];
-const c0 = world2.toLatLon(600, 300);
-assert(Math.abs(c0.lat) < 1e-6 && Math.abs(c0.lon) < 1e-6, 'centre is 0,0');
-const px = 600 + (-122.7 / 180) * 600, py = 300 - (45.5 / 90) * 300;
-click(mapCanvas, px, py);
+const map = world2.map;
+assert(Math.abs(map.view.zoom - Math.log2(1200 / 512)) < 1e-9, 'opens on the whole world (its width fills the map)');
+const lat0 = tileYToLat(90.5, 8), lon0 = tileXToLon(42.5, 8);
+map.setView(lat0, lon0, 8); map.redraw();
+await new Promise(r => setTimeout(r, 60)); map.redraw();
+const tv = map.labels.find(l => l.name === 'Testville' && Math.abs(l.x - 600) < 1);       // every tile has one
+assert(tv && Math.abs(tv.x - 600) < 1e-6 && Math.abs(tv.y - 300) < 1e-6, 'city label at its place');
 const n = picks.length;
-assert(!mapBar.hidden && mapBar.children[0].textContent, 'map click shows label + Go here');
+click(mapCanvas, (tv.box[0] + tv.box[2]) / 2, tv.box[1] + 3);                    // on the label's text
+assert(!mapBar.hidden && mapBar.children[0].textContent === 'Testville', 'label click → its name + Go here');
 assert.equal(picks.length, n, 'map click alone does not pick');
 mapBar.children[1].dispatch('click', {});
 assert.equal(picks.length, n + 1);
-assert(Math.abs(picks.at(-1).lat - 45.5) < 1 && Math.abs(picks.at(-1).lon + 122.7) < 1, 'Go here → Portland area');
-const holder2 = el(); createPlacePicker({ container: holder2, onPick: q => picks.push(q), fetchImpl });
-click(holder2.children[0].children[2], 600, 300);
-holder2.children[0].dispatch('keydown', { key: 'Enter', target: holder2 });
-assert(Math.abs(picks.at(-1).lat) < 1e-6 && Math.abs(picks.at(-1).lon) < 1e-6, 'centre click → 0,0');
+assert.deepEqual(picks.at(-1), { lat: tv.lat, lon: tv.lon, name: 'Testville' }, 'Go here → the city');
+click(mapCanvas, 600, 322);                                                     // just below the label: its name, the point
+const near = map.unproject(600, 322);
+holder.children[0].dispatch('keydown', { key: 'Enter', target: holder });
+assert.deepEqual(picks.at(-1), { lat: near.lat, lon: near.lon, name: 'Testville' }, 'nearest name within 30 px');
+click(mapCanvas, 600, 360);
+assert.match(mapBar.children[0].textContent, /^-?\d+\.\d{4}, -?\d+\.\d{4}$/, 'elsewhere: lat, lon');
+assert(credits.textContent.includes('© OpenStreetMap contributors, OpenFreeMap'), 'map credits');
 
 const { createMinimap } = await import(ROOT + 'game/src/minimap.js');
 const m = await createMinimap('./assets/');
@@ -87,7 +103,7 @@ click(panel.children[0].children[2], 600, 300);
 const pbar = panel.children[0].children[3];
 assert.equal(earth, null, 'click alone does not fire the hook');
 pbar.children[1].dispatch('click', {});
-assert(earth && Math.abs(earth.lat) < 1e-6 && 'name' in earth, 'onEarthPick hook gets { lat, lon, name }');
+assert(earth && Number.isFinite(earth.lat) && Number.isFinite(earth.lon) && earth.name, 'onEarthPick hook gets { lat, lon, name }');
 full.children.find(e => e.className === 'fm-tabs').children[0].dispatch('click', {});
 assert(!full.classList.set.has('earth-view'), 'back to Yamhill');
 console.log('PASS: place picker search, results, map clicks, Earth tab');

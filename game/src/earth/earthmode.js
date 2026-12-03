@@ -9,11 +9,13 @@ import { createEarthWorld } from './earthworld.js';
 
 export const HOLD_MAX = 20;             // s: place the vehicle on whatever ground exists after this
 const HIDE = ['race-markers', 'challenge-markers', 'pin-ribbon', 'pin-beacon', 'map-rim-ring', 'mp-remotes'];
-const CSS = 'body.earth-mode #minimap, body.earth-mode #pin-hud, body.earth-mode .mm-route, body.earth-mode #ch-hud, ' +
+// the corner map stays: minimap.js draws the Earth map there (setEarthAway / setEarthFrame)
+const CSS = 'body.earth-mode #pin-hud, body.earth-mode .mm-route, body.earth-mode #ch-hud, ' +
   'body.earth-mode #ch-split { display:none !important; }' +
   '#earth-credits { position:fixed; left:8px; bottom:4px; max-width:min(62vw, 720px); font:10px/1.3 system-ui, sans-serif; ' +
   'color:#fffc; text-shadow:0 1px 2px #000c; pointer-events:none; z-index:4; }' +
-  '#earth-label { position:fixed; top:14px; right:14px; padding:4px 9px; border-radius:8px; background:#0007; color:#fff; ' +
+  '@media (max-width: 600px) { #earth-label { top:162px !important; } }' +
+  '#earth-label { position:fixed; top:232px; right:14px; max-width:210px; padding:4px 9px; border-radius:8px; background:#0007; color:#fff; ' +
   'font:700 12px system-ui, sans-serif; pointer-events:none; z-index:4; }' +
   '#earth-status { position:fixed; top:22%; left:50%; transform:translateX(-50%); padding:8px 16px; border-radius:10px; ' +
   'background:#000a; color:#fff; font:700 16px system-ui, sans-serif; pointer-events:none; z-index:6; }';
@@ -78,6 +80,7 @@ export function createEarthMode({ scene, world, vehicles, respawnHold = null, sp
     const old = earth;
     if (old) { scene.remove(old.group); old.dispose(); } else overlays(true);
     earth = next; scene.add(next.group);
+    minimap?.setEarthFrame?.(next.frame);
     useEarthWorld(vehicles, next);
     respawnHold?.setWorld?.(next);
     world.group.visible = false;
