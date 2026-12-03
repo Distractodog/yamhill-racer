@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { BODIES, R_EARTH, C_LIGHT, SPACE_ALT, G_GAME, G_EARTH, AU,
   bodyPositions, worldToSpace, spaceToWorld, altitude, asteroidField, eclipticRotation, setFrameEpoch } from '../game/src/space/solarsystem.js';
-import { createSpaceView } from '../game/src/space/spacerender.js';
+import { createSpaceView, lodIndex } from '../game/src/space/spacerender.js';
 
 const expected = 'sun mercury venus earth mars jupiter saturn uranus neptune ceres vesta moon phobos deimos io europa ganymede callisto titan rhea iapetus dione tethys enceladus mimas titania oberon miranda ariel umbriel triton'.split(' ');
 assert.equal(BODIES.length, 31);
@@ -142,6 +142,13 @@ view.update(cam, q, 60, 1, later, null, opts);
 view.render(); assert.equal(renderCalls, 1); assert.equal(depthClears, 1); assert.equal(renderer.autoClear, true);
 renderer.render = () => { throw Error('test renderer failure'); };
 assert.throws(() => view.render(), /test renderer failure/); assert.equal(renderer.autoClear, true);
+for (const id of ['jupiter', 'moon', 'earth']) {
+  const u = view.scene.getObjectByName(`${id}-surface`).material.uniforms;
+  assert.ok(u.rimStrength.value > 0 && u.rimColor.value && u.earthshine.value.x > .05 && u.earthshine.value.x < .15, `${id} rim/earthshine uniforms`);
+  assert.ok(Number.isFinite(u.rimStrength.value) && Number.isFinite(u.earthshine.value.y));
+}
+assert.ok(view.scene.getObjectByName('jupiter-surface').material.uniforms.rimStrength.value > view.scene.getObjectByName('moon-surface').material.uniforms.rimStrength.value, 'atmosphere rim stronger than airless');
+assert.ok(lodIndex(.3) > lodIndex(.05) && lodIndex(.05) > lodIndex(.001), 'LOD picks more detail for large on-screen bodies');
 let disposed = 0;
 for (const geometry of geometries) geometry.addEventListener('dispose', () => disposed++);
 view.dispose(); view.dispose(); assert.equal(disposed, geometryCount); assert.equal(view.scene.children.length, 0);

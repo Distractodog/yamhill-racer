@@ -15,17 +15,20 @@ export function earthTextureRotation(out = new THREE.Quaternion()) {
     0, 0, 0, 1));
 }
 const vertexShader = `
-  varying vec3 vPoint;
+  varying vec3 vPoint, vViewNormal, vViewPos;
 
   void main() {
     vPoint = position;
+    vViewNormal = normalMatrix * position;
+    vViewPos = (modelViewMatrix * vec4(position, 1.0)).xyz;
 
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }`;
 const surfaceFragment = `
   uniform vec3 baseColor, landColor, sandColor, spotColor, sunDirection;
-  uniform float style, redSpot, smoothSurface;
-  varying vec3 vPoint;
+  uniform vec3 rimColor, earthshine;
+  uniform float style, redSpot, smoothSurface, rimStrength;
+  varying vec3 vPoint, vViewNormal, vViewPos;
 
   float noise(vec3 p) {
     return sin(p.x * 7.0 + sin(p.z * 5.0)) * sin(p.y * 8.0 - p.z * 3.0)
@@ -48,20 +51,31 @@ const surfaceFragment = `
     vec3 n = normalize(cross(dFdx(vPoint), dFdy(vPoint)));
     if (dot(n, p) < 0.0) n = -n;
     n = smoothSurface >= .999 ? p : normalize(mix(n, p, smoothSurface));
-    float light = style < 0.5 ? 1.0 : 0.025 + 0.975 * max(0.0, dot(n, sunDirection));
-    gl_FragColor = vec4(col * light, 1.0);
+    float diffuse = max(0.0, dot(n, sunDirection));
+    vec3 lit = style < 0.5 ? col : col * (earthshine + (1.0 - earthshine.r) * diffuse);
+    // Limb glow: strongest toward the silhouette, dimmer (not absent) on the night side.
+    float edge = 1.0 - abs(dot(normalize(vViewNormal), normalize(-vViewPos)));
+    float rim = style < 0.5 ? 0.0 : rimStrength * pow(edge, 3.0) * (0.45 + 0.55 * smoothstep(-0.3, 0.5, dot(p, sunDirection)));
+    gl_FragColor = vec4(lit + rimColor * rim, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }`;
 
+// Atmosphere limb tint and strength per body; airless bodies get a very faint rim.
+const RIMS = { venus: [0xffe2a8, .55], earth: [0x6fa8ff, .6], mars: [0xe0a47c, .18], jupiter: [0xe8caa0, .5],
+  saturn: [0xf0dca8, .5], uranus: [0x9fe8ee, .55], neptune: [0x6f8cff, .55], titan: [0xe0a85a, .5] };
 function surfaceMaterial(body) {
+  const [rimColor, rimStrength] = RIMS[body.id] ?? [0xa8b8d8, body.kind === 'gas' ? .5 : .08];
   return new THREE.ShaderMaterial({ vertexShader, fragmentShader: surfaceFragment,
     uniforms: {
       baseColor: { value: new THREE.Color(body.color) },
       landColor: { value: new THREE.Color(0x63845b) }, sandColor: { value: new THREE.Color(0xb9a373) },
       spotColor: { value: new THREE.Color(0xaa4e35) }, sunDirection: { value: new THREE.Vector3(1, 0, 0) },
       style: { value: body.kind === 'star' ? 0 : body.kind === 'gas' ? 2 : body.kind === 'earth' ? 3 : 1 },
-      redSpot: { value: body.id === 'jupiter' ? 1 : 0 }, smoothSurface: { value: 0 },
+      redSpot: { value: body.id === 'jupiter' ? 1 : 0 }, smoothSurface: { value: 1 },
+      rimColor: { value: new THREE.Color(rimColor) }, rimStrength: { value: rimStrength },
+      // Faint bluish earthshine so the dark side's disc stays readable (~10% of lit brightness).
+      earthshine: { value: new THREE.Vector3(.085, .1, .13) },
     }, toneMapped: false });
 }
 
@@ -77,6 +91,11 @@ function renderScale(distance, radius) {
   return (1 - t) + compressed / distance * t;
 }
 
+/** Geometry LOD from angular radius (radius / distance): 0 low, 1 mid, 2 high. */
+export function lodIndex(angular, nearest = false) {
+  return nearest || angular > .25 ? 2 : angular > .02 ? 1 : 0;
+}
+
 /** Standalone pass: call update then render before the world/ship foreground.
  * render preserves renderer.autoClear and clears only depth; the caller owns the
  * colour clear and sky blend. Earth's photo is requested only above the sky fade.
@@ -85,7 +104,8 @@ export function createSpaceView({ renderer }) {
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 1, 1, 1e7);
   scene.name = 'space';
   const nearSurface = createNearSurface(scene);
-  const low = new THREE.IcosahedronGeometry(1, 4), high = new THREE.IcosahedronGeometry(1, 64);
+  const low = new THREE.IcosahedronGeometry(1, 6), mid = new THREE.IcosahedronGeometry(1, 20), high = new THREE.IcosahedronGeometry(1, 64);
+  const lods = [low, mid, high];
   const positions = bodyPositions(Date.now()), field = asteroidField(7183), entries = [];
   const frame = new THREE.Matrix3(), frame4 = new THREE.Matrix4(), frameQuat = new THREE.Quaternion();
   const inverse = new THREE.Quaternion(), delta = new THREE.Vector3();
@@ -224,8 +244,7 @@ export function createSpaceView({ renderer }) {
       const e = entries[j], p = positions.get(e.body.id);
       e.root.visible = e.body.id !== hiddenBodyId;
       if (!e.root.visible) continue;
-      const clearance = camPosS.distanceTo(p) - e.body.radius;
-      e.material.uniforms.smoothSurface.value = Math.max(0, Math.min(1, (500000 - clearance) / 200000));
+      e.material.uniforms.smoothSurface.value = 1; // smooth normals everywhere: crescents curve instead of faceting
       delta.subVectors(p, camPosS);
       const d = delta.length(), scale = renderScale(d, e.body.radius);
       e.root.position.copy(delta).multiplyScalar(scale);
@@ -239,7 +258,7 @@ export function createSpaceView({ renderer }) {
       }
       inverse.copy(e.root.quaternion).invert();
       e.material.uniforms.sunDirection.value.subVectors(sun, p).normalize().applyQuaternion(inverse);
-      e.mesh.geometry = e === earth ? earthGeometry : j === nearest && closest < e.body.radius * 4 ? high : low;
+      e.mesh.geometry = e === earth ? earthGeometry : lods[lodIndex(e.body.radius / d, j === nearest && closest < e.body.radius * 4)];
       // At a giant's surface its true-scale centre can be > 10 Mm away. Expand
       // far only then; near also adapts to surface clearance to retain precision.
       far = Math.max(far, (d + e.body.radius * (e.body.id === 'saturn' ? 2.4 : 1.02)) * scale * 1.1);
@@ -280,7 +299,7 @@ export function createSpaceView({ renderer }) {
     if (disposed) return;
     disposed = true; nearSurface.dispose();
     earthTexture?.dispose(); earthPhotoMaterial.dispose(); earthGeometry.dispose();
-    low.dispose(); high.dispose(); ringGeometry.dispose(); glowGeometry.dispose(); starGeometry.dispose(); rockGeometry.dispose();
+    low.dispose(); mid.dispose(); high.dispose(); ringGeometry.dispose(); glowGeometry.dispose(); starGeometry.dispose(); rockGeometry.dispose();
     for (let j = 0; j < entries.length; j++) entries[j].material.dispose();
     ringMaterial.dispose(); atmosphereMaterial.dispose(); glowMaterial.dispose(); starMaterial.dispose(); rockMaterial.dispose();
     rocks.dispose(); scene.clear();
