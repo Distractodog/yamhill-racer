@@ -1,0 +1,55 @@
+<!doctype html>
+<!-- earth/earthmap.js on made-up vector tiles (no network): `argus browse tools/earth_map_preview.html#z=13`.
+     Left: the full-map style (interactive); right: the 210 px corner map ~36 km across with the player arrow. -->
+<meta charset="utf-8"><title>Earth map preview</title>
+<style>
+  body { margin:0; background:#14201e; display:flex; gap:16px; padding:16px; font:12px system-ui; color:#fff; }
+  #full { width:900px; height:560px; border-radius:8px; display:block; }
+  #corner { width:210px; height:210px; border-radius:14px; display:block; }
+</style>
+<canvas id="full"></canvas><div><canvas id="corner"></canvas><p id="info"></p></div>
+<script type="module">
+import { createEarthMap, zoomForSpan } from '../game/src/earth/earthmap.js';
+import { encodeTile } from './lib/mvtencode.mjs';
+const E = 4096, rnd = s => { const x = Math.sin(s) * 43758.5453; return x - Math.floor(x); };
+const square = (x, y, w, h) => [[[x, y], [x + w, y], [x + w, y + h], [x, y + h]]];
+function tile(z, x, y) {
+  const s = x * 7919 + y * 104729 + z, roads = [], buildings = [], places = [];
+  roads.push({ type: 2, props: { class: 'motorway' }, rings: [[[-64, E * .3], [E + 64, E * .7]]] });
+  roads.push({ type: 2, props: { class: 'primary' }, rings: [[[E * .6, -64], [E * .55, E + 64]]] });
+  roads.push({ type: 2, props: { class: 'secondary' }, rings: [[[-64, E * .8], [E + 64, E * .85]]] });
+  for (let i = 1; i < 8; i++) roads.push({ type: 2, props: { class: i % 4 ? 'minor' : 'tertiary' }, rings: [[[i * E / 8, E * .05], [i * E / 8 + 90, E * .95]]] });
+  roads.push({ type: 2, props: { class: 'path' }, rings: [[[E * .1, E * .2], [E * .4, E * .45]]] });
+  roads.push({ type: 2, props: { class: 'rail' }, rings: [[[-64, E * .12], [E + 64, E * .18]]] });
+  for (let i = 0; i < 60; i++) { const bx = 200 + (i % 10) * 360, by = 1500 + Math.floor(i / 10) * 300; buildings.push({ type: 3, props: {}, rings: square(bx, by, 140 + rnd(s + i) * 100, 120) }); }
+  places.push({ type: 1, props: { class: 'city', name: `City ${x}·${y}`, rank: 1 + (s % 7) }, rings: [[[E * .45, E * .5]]] });
+  places.push({ type: 1, props: { class: 'town', name: `Town ${z}-${x % 100}`, rank: 4 }, rings: [[[E * .8, E * .3]]] });
+  places.push({ type: 1, props: { class: 'village', name: 'Littleby', rank: 6 }, rings: [[[E * .2, E * .7]]] });
+  if (z < 7) places.push({ type: 1, props: { class: 'country', name: `Country ${x % 9}`, rank: 1 }, rings: [[[E * .3, E * .35]]] });
+  return encodeTile([
+    { name: 'water', features: [{ type: 3, props: { class: 'ocean' }, rings: square(0, 0, E * .22, E * .25) }, { type: 3, props: { class: 'lake' }, rings: square(E * .7, E * .6, E * .15, E * .1) }] },
+    { name: 'landcover', features: [{ type: 3, props: { class: 'wood' }, rings: square(E * .25, E * .05, E * .3, E * .2) }, { type: 3, props: { class: 'grass' }, rings: square(E * .05, E * .55, E * .2, E * .3) }] },
+    { name: 'landuse', features: [{ type: 3, props: { class: 'residential' }, rings: square(E * .3, E * .35, E * .5, E * .4) }] },
+    { name: 'park', features: [{ type: 3, props: { class: 'park' }, rings: square(E * .62, E * .05, E * .15, E * .15) }] },
+    { name: 'waterway', features: [{ type: 2, props: { class: 'river' }, rings: [[[E * .22, E * .25], [E * .5, E * .55], [E * .7, E * .65]]] }] },
+    { name: 'boundary', features: [{ type: 2, props: { admin_level: 2, maritime: 0 }, rings: [[[E * .95, -64], [E * .9, E + 64]]] }] },
+    { name: 'transportation', features: roads },
+    { name: 'building', features: buildings },
+    { name: 'place', features: places },
+  ]);
+}
+const fetchImpl = async url => {
+  const [z, x, y] = url.split('/').slice(-3).map(Number), b = tile(z, x, y);
+  await new Promise(r => setTimeout(r, 20 + Math.random() * 60));
+  return { ok: true, arrayBuffer: async () => b.buffer };
+};
+const hash = Object.fromEntries(location.hash.slice(1).split('&').filter(Boolean).map(p => p.split('=')));
+const lat = +(hash.lat ?? 45.52), lon = +(hash.lon ?? -122.68), z = +(hash.z ?? 13);
+const full = createEarthMap({ canvas: document.getElementById('full'), fetchImpl, tiles: 'x://{z}/{x}/{y}' });
+full.setView(lat, lon, z); full.setMarker(lat - .002 * 2 ** (13 - z), lon + .003 * 2 ** (13 - z), 'Picked spot');
+full.setPlayer(lat, lon, .6);
+const corner = createEarthMap({ canvas: document.getElementById('corner'), fetchImpl, tiles: 'x://{z}/{x}/{y}', interactive: false, autoRedraw: false });
+corner.setPlayer(lat, lon, .6); corner.setView(lat, lon, zoomForSpan(lat, 36000, 210));
+const tick = () => { corner.redraw(); const v = corner.view; document.getElementById('info').textContent = `corner: ${(v.metresAcross / 1000).toFixed(1)} km across · full z${full.view.zoom.toFixed(2)} · labels ${full.labels.length}`; };
+setInterval(tick, 250); tick();
+</script>

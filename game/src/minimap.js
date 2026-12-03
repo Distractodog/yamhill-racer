@@ -1,4 +1,5 @@
 import { createPlacePicker } from './earth/placepicker.js';
+import { createEarthMap, zoomForSpan } from './earth/earthmap.js';
 import { createSpaceMap } from './space/spacemap.js';
 import { drawMapImage, prepareMapImage, mapImageRevision, mapImageReady, warmMapImage } from './mapimage.js';
 import { createMapDetail, mapDetailLevel } from './mapdetail.js';
@@ -21,6 +22,9 @@ const LABELS = [
 ];
 
 export const PIN_COLOR = '#ff2fd6';      // magenta: apart from the challenge colours (cyan / orange / yellow)
+// Earth mode: the corner map is earth/earthmap.js around the player, EARTH_SPAN m across (~500 sq mi), redrawn
+// every EARTH_REDRAW_S; M opens the Earth tab on the player at EARTH_FULL_ZOOM, zoomable out to the whole world.
+export const EARTH_SPAN = 36000, EARTH_REDRAW_S = .25, EARTH_FULL_ZOOM = 11;
 
 // The map picture and its ½ ¼ ⅛ levels (made in a worker: mapimage.js) are started early (main.js calls this before the
 // world loads), so the spawn map, the first thing a player sees, opens with them ready instead of drawing the 9600²
@@ -94,6 +98,9 @@ export async function createMinimap(base = './assets/') {
     #minimap .corner-space { position:absolute; inset:0; pointer-events:none; }
     #minimap .corner-space[hidden], #minimap.space-view .mm-n { display:none; }
     #minimap.space-view button { z-index:1; }
+    #minimap .corner-earth { position:absolute; inset:0; pointer-events:none; }
+    #minimap .corner-earth[hidden] { display:none; }
+    #minimap.earth-view button, #minimap.earth-view .mm-n { z-index:1; }
     #fullmap { cursor: default; } #fullmap canvas { cursor: grab; touch-action: none; }
     #fullmap canvas.drag { cursor: grabbing; }
     #fullmap .fm-tabs { position:absolute; left:calc(3vw + 12px); top:calc(3vh + 12px); display:flex; gap:4px; z-index:2; }
@@ -146,6 +153,12 @@ export async function createMinimap(base = './assets/') {
   let cornerSpaceMap = null;
   let spaceMap = null, spacePanel = null, spaceTabs = null, spaceView = false, spaceAway = false, spaceState = {}, earthAway = false;
   let earthPanel = null, earthPicker = null, earthView = false;
+  let cornerEarth = null, cornerEarthCanvas = null, earthFrame = null, earthAt = null, earthT = 0;   // earthAt: player { lat, lon, heading }
+  function syncCornerEarth() {
+    const show = earthAway && !spaceAway;
+    corner.classList.toggle('earth-view', show);
+    if (cornerEarthCanvas) cornerEarthCanvas.hidden = !show;
+  }
   const spaceListeners = [], earthListeners = [];
   function syncTabs() {
     const names = ['Yamhill', 'Earth', ...(spaceMap ? ['Solar system'] : [])];
@@ -167,7 +180,7 @@ export async function createMinimap(base = './assets/') {
       full.append(earthPanel);
       earthPicker = createPlacePicker({ container: earthPanel, onPick: place => { for (const fn of earthListeners) fn(place); } });
     }
-    const hint = spaceView ? 'Click a planet or moon to start in space' : earthView ? 'Search for a place or click the world map to start there' : spawnHint;
+    const hint = spaceView ? 'Click a planet or moon to start in space' : earthView ? 'Search for a place, or zoom in and click a city on the map, then Go here' : spawnHint;
     full.querySelector(".fm-hint").textContent = spawnPicker || earthView ? hint : normalHint;
     full.classList.toggle('space-view', spaceView || earthView);
     full.classList.toggle('earth-view', earthView);
@@ -210,6 +223,9 @@ export async function createMinimap(base = './assets/') {
     open = v ?? !open; full.classList.toggle('open', open); corner.classList.toggle('hidden', open);
     if (!open) { detail.update([0,0,0,0],0); moving = false; }
     if (open) { refreshSpace(); zoom = 1; vx = img.width / 2; vy = img.height / 2; settle.reset(); }       // always opens on the whole map
+    if (open && earthAway && earthAt && earthPicker) {         // Earth mode: on the player, ready to zoom out
+      earthPicker.focus(earthAt.lat, earthAt.lon, EARTH_FULL_ZOOM); earthPicker.setPlayer(earthAt.lat, earthAt.lon, earthAt.heading);
+    }
     goal = null; quiet.reset();
   };
   for (const panel of [corner, full]) panel.querySelector('.mm-route button').addEventListener('click', e => { e.stopPropagation(); directionClear?.(); });
@@ -316,6 +332,11 @@ export async function createMinimap(base = './assets/') {
       else if (z === 'fit') spaceMap.reset();
       return;
     }
+    if (earthView) {                               // + − on the Earth map (its buttons are hidden; keys still work)
+      if (z === 'close') toggle(false);
+      else if (z === 'in' || z === 'out') earthPicker.zoomBy(z === 'in' ? 2 : .5);
+      return;
+    }
     if (['in', 'out', 'fit', 'car'].includes(z)) quiet.touch(performance.now());
     if (z === 'directions' && !spawnPicker) directionBegin?.();
     else if (z === 'in') easeTo(ZOOM_STEP);
@@ -405,6 +426,18 @@ export async function createMinimap(base = './assets/') {
   function update(x, z, heading, speed, dt) {
     if (spaceAway && cornerSpaceMap && !open) { cornerSpaceMap.draw(spaceState); return; }
     if (open && spaceView) { spaceMap.draw(spaceState); return; }
+    if (earthAway && earthFrame && !spaceAway && (earthT += dt) >= EARTH_REDRAW_S) {   // Earth mode: ≤ 4 redraws a second
+      earthT = 0;
+      const [lat, lon] = earthFrame.toLatLon(x, z);
+      earthAt = { lat, lon, heading };
+      if (open) earthPicker?.setPlayer(lat, lon, heading);
+      else if (cornerEarth) {
+        cornerEarth.setPlayer(lat, lon, heading);
+        cornerEarth.setView(lat, lon, zoomForSpan(lat, EARTH_SPAN, cornerEarth.view.width));
+        cornerEarth.redraw();
+      }
+    }
+    if (open ? earthView : earthAway && earthFrame && !spaceAway) return;     // the Earth map stands in for the Yamhill one
     const [px, py] = toPx(x, z);
     if (waiters.length && !busyNow()) while (waiters.length) waiters.shift()();   // street detail parsing held meanwhile
     if (!open) {
@@ -543,7 +576,18 @@ export async function createMinimap(base = './assets/') {
     }, setOverlay: o => { overlay = o; }, get open() { return open; },
     setExtraMarkers: f => { extraMarkers = f; },
     onEarthPick: fn => { earthListeners.push(fn); },
-    setEarthAway: away => { earthAway = !!away; },        // Earth mode: M opens on the Earth tab
+    setEarthAway: away => {                                // Earth mode: M opens on the Earth tab
+      earthAway = !!away;
+      if (!earthAway) { earthFrame = earthAt = null; earthPicker?.setPlayer(null); }
+      if (earthAway && !cornerEarth) {
+        cornerEarthCanvas = document.createElement('canvas'); cornerEarthCanvas.className = 'corner-earth'; corner.append(cornerEarthCanvas);
+        cornerEarth = createEarthMap({ canvas: cornerEarthCanvas, interactive: false, autoRedraw: false });
+      }
+      syncCornerEarth(); earthT = Infinity;
+    },
+    // the Earth world's frame (earth/geo.js makeFrame: toLatLon(x, z)) so the corner map can follow the player
+    setEarthFrame: frame => { earthFrame = frame || null; earthT = Infinity; },
+    get earthCornerMap() { return cornerEarth; }, get earthPicker() { return earthPicker; },    // tests, shots
     onSpaceTarget: fn => { spaceListeners.push(fn); },
     setSpaceState: state => { spaceState = state || {}; },
     setSpaceAway: away => {
@@ -552,6 +596,7 @@ export async function createMinimap(base = './assets/') {
       if (changed) refreshSpace();
       corner.classList.toggle('space-view', spaceAway && !!cornerSpaceMap);
       if (cornerSpaceMap) cornerSpaceMap.canvas.hidden = !spaceAway;
+      syncCornerEarth();
     },
     get pin() { return pin; }, setPin, onPin: f => pinListeners.push(f) };
 }
