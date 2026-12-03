@@ -38,6 +38,8 @@ export const LIGHT_MIN_Y = .22;            // the light never comes lower than t
 // Random showers (cycle-clock time): the next starts 30–60 min after the last ended and lasts 3–8 min
 export const WEATHER = { gap: [30, 60], length: [3, 8], fade: 30 };
 export const WEATHER_MODES = ['random', 'clear', 'rain'];
+// clouds.js: the low overcast builds over this many cycle-clock minutes before a random shower starts
+export const OVERCAST_LEAD = 4;
 
 const clamp01 = v => v < 0 ? 0 : v > 1 ? 1 : v;
 const smooth = f => f * f * (3 - 2 * f);
@@ -75,6 +77,11 @@ function segment(keys, t) {
 export function lookAt(t, out = makeLook()) {
   const [i, j, f] = segment(LOOK_KEYS, t);
   return blendLook(LOOKS[LOOK_KEYS[i][1]], LOOKS[LOOK_KEYS[j][1]], f, out);
+}
+// how much of the look at time t is the given preset (0..1; clouds.js: misty-morning mist banks)
+export function lookWeight(t, id) {
+  const [i, j, f] = segment(LOOK_KEYS, t);
+  return (LOOK_KEYS[i][1] === id ? 1 - f : 0) + (LOOK_KEYS[j][1] === id ? f : 0);
 }
 // Valley rain over whatever time it is: at full rain in daylight the look is the rain preset; at night its colours
 // and light are dimmed as much as the time's own are below midday's.
@@ -156,7 +163,8 @@ export function cleanSettings(s, base = DEFAULT_SETTINGS) {
 export function createDayCycle({ settings = DEFAULT_SETTINGS, seed = 1, speed = 1 } = {}) {
   let own = cleanSettings(settings), host = null, time = 0, level = 0, jumps = 0, correction = 0, hostRaining = false, ownSpeed = speed;
   const showers = createShowers({ seed });
-  const out = { look: makeLook(), light: [0, 0, 0], sun: [0, 0, 0], moon: [0, 0, 0], sunUp: 0, moonUp: 0, stars: 0, rain: 0, discs: false };
+  // mist: misty-morning share of the look; overcast: rain level, or more as a random shower approaches (clouds.js)
+  const out = { look: makeLook(), light: [0, 0, 0], sun: [0, 0, 0], moon: [0, 0, 0], sunUp: 0, moonUp: 0, stars: 0, rain: 0, mist: 0, overcast: 0, discs: false };
   const current = () => host || own;
   const target = () => { const s = current(); return s.weather === 'rain' ? 1 : s.weather === 'clear' ? 0 : host ? (hostRaining ? 1 : 0) : (showers.raining ? 1 : 0); };
   function compute() {
@@ -166,7 +174,8 @@ export function createDayCycle({ settings = DEFAULT_SETTINGS, seed = 1, speed = 
       fixedLook(s.look, o.look);
       const d = p.direction, l = Math.hypot(d[0], d[1], d[2]);
       o.light[0] = d[0] / l; o.light[1] = d[1] / l; o.light[2] = d[2] / l;
-      o.sunUp = o.moonUp = 0; o.discs = false; o.stars = p.night >= .9 ? 1 : 0; o.rain = s.look === 'rain' ? 1 : 0;
+      o.sunUp = o.moonUp = 0; o.discs = false; o.stars = p.night >= .9 ? 1 : 0; o.rain = o.overcast = s.look === 'rain' ? 1 : 0;
+      o.mist = s.look === 'morning' ? 1 : 0;
       return o;
     }
     rainOver(lookAt(time, o.look), level);
@@ -176,6 +185,9 @@ export function createDayCycle({ settings = DEFAULT_SETTINGS, seed = 1, speed = 
     o.sunUp = clamp01((o.sun[1] + .04) / .1) * (1 - .9 * level);
     o.moonUp = clamp01((o.moon[1] + .04) / .1) * (.25 + .75 * clamp01(o.look.night / .6)) * (1 - .8 * level);
     o.stars = clamp01((o.look.night - .6) / .4) * clear; o.rain = level; o.discs = true;
+    o.mist = lookWeight(time, 'morning');
+    const ahead = !host && s.weather === 'random' ? clamp01(1 - (showers.next.start - showers.elapsed) / (OVERCAST_LEAD * MINUTE)) : 0;
+    o.overcast = Math.max(level, ahead);
     return o;
   }
   const api = {
