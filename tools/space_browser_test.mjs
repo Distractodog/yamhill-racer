@@ -68,6 +68,19 @@ try {
     await page.evaluate((id, height) => game.space.goTo(id, height), body, altitude);
     await settle(); await shot(body);
   }
+  // Night-side views: camera on the far side of the body from the Sun.
+  for (const [body, altitude] of [['jupiter', 3e8], ['moon', 2e6]]) {
+    await page.evaluate((id, height) => {
+      const sp = game.space, ship = sp.ship, list = ship._bodies(), b = list.find(x => x.id === id), sun = list.find(x => x.id === 'sun');
+      sp.goTo(id, height);
+      const V = ship.spacePos.constructor, away = new V().subVectors(b.pos, sun.pos).normalize();
+      const was = new V().subVectors(ship.spacePos, b.pos).normalize();
+      ship.quat.premultiply(new ship.quat.constructor().setFromUnitVectors(was, away)); // keep the nose-to-planet view
+      ship.spacePos.copy(b.pos).addScaledVector(away, b.radius + height);
+      ship.afterReset();
+    }, body, altitude);
+    await settle(); await shot(`${body}-nightside`);
+  }
   await page.evaluate(() => {
     window.spaceFrames = { count: 0, start: performance.now(), last: performance.now(), worst: 0 };
     const frame = now => {
