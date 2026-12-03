@@ -1,0 +1,365 @@
+// One streamed Earth cell (CELL m square) → typed arrays for physics queries and meshes. Pure: no three.js, no DOM,
+// so it runs in the module worker and in Node tests. Inputs are a raw ground sampler and the processed features of
+// every vector tile touching the cell (features.js); all outputs are transferable.
+import { CELL, cellOrigin } from './geo.js';
+import { ASPHALT, GRAVEL, TRAIL, clipLine } from './features.js';
+
+export const S = 8;                       // height grid spacing (m)
+export const N = CELL / S;                // quads per side (256)
+export const SR = 2;                      // surface raster cell (m)
+export const NR = CELL / SR;              // surface raster per side (1024)
+export const COARSE = 4;                  // far mesh uses every 4th grid line (32 m)
+export const BUCKET = 64, NB = CELL / BUCKET;
+const PAD = 4;                            // extra grid lines around the cell so seams grade identically
+const NE = N + 1 + 2 * PAD;
+const BLEND = 10;                         // m from the road shoulder back to raw ground
+const SHOULDER = 1.5;                     // flat ground beyond the drawn road edge
+const WATER_DEPTH = 1.5;
+const MAX_TREES = 3000, TREE_STEP = 16;
+export const SURF = { grass: 0, forest: 1, trail: TRAIL, asphalt: ASPHALT, gravel: GRAVEL, water: 5, pad: 6 };
+
+const lin = c => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+// sRGB hex → linear [r, g, b] (vertex colours are linear)
+export const linear = hex => [lin((hex >> 16 & 255) / 255), lin((hex >> 8 & 255) / 255), lin((hex & 255) / 255)];
+// ground colour per surface class; under road strips the ground is plain grass (the strip draws the road)
+const GROUND = { 0: linear(0x7d9450), 1: linear(0x4e6634), 5: linear(0x5d6a66), 6: linear(0x8f8c80) };
+const ROAD_COLOR = { [ASPHALT]: linear(0x46474b), [GRAVEL]: linear(0xa08c6c), [TRAIL]: linear(0x806548) };
+const WALLS = [0xc9c2b4, 0xb9b1a3, 0xd6d0c4, 0xa9a39a, 0xc4b59e].map(linear), ROOF = [0x6e6a66, 0x7d5c4c, 0x5f6368].map(linear);
+
+export function hash(x, z, s = 0) {
+  let h = Math.imul(x | 0, 374761393) ^ Math.imul(z | 0, 668265263) ^ Math.imul(s, 2246822519);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+// Height of the drawn triangles of a grid (origin ox, oz, spacing s, n vertices per side) at (x, z); both the mesh
+// and the physics split each quad along the same diagonal (b–c).
+export function gridHeight(H, n, ox, oz, s, x, z) {
+  let fx = (x - ox) / s, fz = (z - oz) / s;
+  fx = Math.min(Math.max(fx, 0), n - 1 - 1e-6); fz = Math.min(Math.max(fz, 0), n - 1 - 1e-6);
+  const ix = Math.floor(fx), iz = Math.floor(fz), u = fx - ix, v = fz - iz, i = iz * n + ix;
+  const b = H[i + 1], c = H[i + n];
+  if (u + v <= 1) return H[i] * (1 - u - v) + b * u + c * v;
+  return H[i + n + 1] * (u + v - 1) + b * (1 - v) + c * (1 - u);
+}
+
+// Scanline fill of polygon rings (even-odd, so holes stay out) over a raster of nx × nz cells of size s at (ox, oz):
+// cb(ix, iz) for every cell whose sample point (cell corner + off·s) lies inside.
+export function fillRings(rings, ox, oz, s, nx, nz, off, cb) {
+  let zmin = Infinity, zmax = -Infinity;
+  for (const r of rings) for (const p of r) { zmin = Math.min(zmin, p[1]); zmax = Math.max(zmax, p[1]); }
+  const j0 = Math.max(0, Math.ceil((zmin - oz) / s - off)), j1 = Math.min(nz - 1, Math.floor((zmax - oz) / s - off));
+  const xs = [];
+  for (let j = j0; j <= j1; j++) {
+    const z = oz + (j + off) * s; xs.length = 0;
+    for (const r of rings) for (let i = 0, k = r.length - 1; i < r.length; k = i++) {
+      const [x1, z1] = r[k], [x2, z2] = r[i];
+      if ((z1 > z) !== (z2 > z)) xs.push(x1 + (z - z1) / (z2 - z1) * (x2 - x1));
+    }
+    xs.sort((a, b) => a - b);
+    for (let k = 0; k + 1 < xs.length; k += 2) {
+      const i0 = Math.max(0, Math.ceil((xs[k] - ox) / s - off)), i1 = Math.min(nx - 1, Math.floor((xs[k + 1] - ox) / s - off));
+      for (let i = i0; i <= i1; i++) cb(i, j);
+    }
+  }
+}
+
+// Ear clipping for footprints (indices into pts, counter-clockwise or not); a fan for very large outlines.
+export function triangulate(pts) {
+  const n = pts.length, out = [];
+  if (n > 160) { for (let i = 1; i + 1 < n; i++) out.push(0, i, i + 1); return out; }
+  let area = 0; for (let i = 0, j = n - 1; i < n; j = i++) area += pts[j][0] * pts[i][1] - pts[i][0] * pts[j][1];
+  const sgn = area >= 0 ? 1 : -1, idx = [...Array(n).keys()];
+  const cross = (a, b, c) => (pts[b][0] - pts[a][0]) * (pts[c][1] - pts[a][1]) - (pts[b][1] - pts[a][1]) * (pts[c][0] - pts[a][0]);
+  let guard = n * n;
+  while (idx.length > 3 && guard-- > 0) {
+    let cut = false;
+    for (let k = 0; k < idx.length; k++) {
+      const a = idx[(k + idx.length - 1) % idx.length], b = idx[k], c = idx[(k + 1) % idx.length];
+      if (cross(a, b, c) * sgn <= 1e-9) continue;
+      let ear = true;
+      for (const p of idx) {
+        if (p === a || p === b || p === c) continue;
+        if (cross(a, b, p) * sgn >= 0 && cross(b, c, p) * sgn >= 0 && cross(c, a, p) * sgn >= 0) { ear = false; break; }
+      }
+      if (!ear) continue;
+      out.push(a, b, c); idx.splice(k, 1); cut = true; break;
+    }
+    if (!cut) break;
+  }
+  if (idx.length === 3) out.push(idx[0], idx[1], idx[2]);
+  else for (let i = 1; i + 1 < idx.length; i++) out.push(idx[0], idx[i], idx[i + 1]);
+  return out;
+}
+
+// growable float arrays for non-indexed meshes
+function meshBuffer() {
+  let pos = new Float32Array(3 * 1024), col = new Float32Array(3 * 1024), nor = new Float32Array(3 * 1024), n = 0;
+  function grow() {
+    const g = a => { const b = new Float32Array(a.length * 2); b.set(a); return b; };
+    pos = g(pos); col = g(col); nor = g(nor);
+  }
+  // triangle a, b, c ([x, y, z]); swapped if needed so its normal points along (wx, wy, wz)
+  function tri(a, b, c, rgb, wx, wy, wz) {
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    if (nx * wx + ny * wy + nz * wz < 0) { [b, c] = [c, b]; nx = -nx; ny = -ny; nz = -nz; }
+    const L = Math.hypot(nx, ny, nz) || 1;
+    if ((n + 3) * 3 > pos.length) grow();
+    for (const p of [a, b, c]) {
+      pos.set(p, n * 3); col.set(rgb, n * 3); nor[n * 3] = nx / L; nor[n * 3 + 1] = ny / L; nor[n * 3 + 2] = nz / L; n++;
+    }
+  }
+  return { tri, done: () => ({ position: pos.slice(0, n * 3), color: col.slice(0, n * 3), normal: nor.slice(0, n * 3) }) };
+}
+
+// ------------------------------------------------------------------------------------------------ the cell
+export function buildCell({ ci, cj, sample, tiles }) {
+  const [x0, z0] = cellOrigin(ci, cj), ex0 = x0 - PAD * S, ez0 = z0 - PAD * S;
+  const rect = [ex0 - 20, ez0 - 20, ex0 + (NE - 1) * S + 20, ez0 + (NE - 1) * S + 20];
+  const overlaps = (bb) => bb[2] >= rect[0] && bb[0] <= rect[2] && bb[3] >= rect[1] && bb[1] <= rect[3];
+  const bbox = pts => { const b = [Infinity, Infinity, -Infinity, -Infinity]; for (const [x, z] of pts) { if (x < b[0]) b[0] = x; if (z < b[1]) b[1] = z; if (x > b[2]) b[2] = x; if (z > b[3]) b[3] = z; } return b; };
+  const roads = [], water = [], woods = [], foot = [];
+  for (const t of tiles) {
+    for (const r of t.roads) if (overlaps(r.bb ??= bbox(r.pts))) roads.push(r);
+    for (const w of t.water) if (overlaps(w.bb ??= bbox(w.rings.flat()))) water.push(w);
+    for (const w of t.woods) if (overlaps(w.bb ??= bbox(w.rings.flat()))) woods.push(w);
+    for (const b of t.buildings) {
+      let cx = 0, cz = 0; for (const [x, z] of b.pts) { cx += x; cz += z; } cx /= b.pts.length; cz /= b.pts.length;
+      if (cx >= x0 && cx < x0 + CELL && cz >= z0 && cz < z0 + CELL) foot.push(b);
+    }
+  }
+
+  // 1. raw ground on the padded grid
+  const raw = new Float32Array(NE * NE);
+  for (let j = 0, i = 0; j < NE; j++) for (let k = 0; k < NE; k++, i++) raw[i] = sample(ex0 + k * S, ez0 + j * S);
+  const h = Float32Array.from(raw);
+
+  // 2. grading: every grid point near a road takes that road's smoothed centre-line height (the road whose
+  // shoulder is nearest wins), blended back to raw ground over BLEND m
+  const near = new Float32Array(NE * NE).fill(Infinity), roadH = new Float32Array(NE * NE);
+  for (const r of roads) {
+    const reach = r.w / 2 + SHOULDER, P = r.pts, Y = r.y;
+    for (let s = 0; s + 1 < P.length; s++) {
+      const [ax, az] = P[s], [bx, bz] = P[s + 1], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1e-9;
+      const m = reach + BLEND;
+      const k0 = Math.max(0, Math.ceil((Math.min(ax, bx) - m - ex0) / S)), k1 = Math.min(NE - 1, Math.floor((Math.max(ax, bx) + m - ex0) / S));
+      const j0 = Math.max(0, Math.ceil((Math.min(az, bz) - m - ez0) / S)), j1 = Math.min(NE - 1, Math.floor((Math.max(az, bz) + m - ez0) / S));
+      for (let j = j0; j <= j1; j++) for (let k = k0; k <= k1; k++) {
+        const px = ex0 + k * S - ax, pz = ez0 + j * S - az;
+        const t = Math.max(0, Math.min(1, (px * dx + pz * dz) / L2));
+        const d = Math.hypot(px - t * dx, pz - t * dz) - reach, i = j * NE + k;
+        if (d < near[i]) { near[i] = d; roadH[i] = Y[s] + (Y[s + 1] - Y[s]) * t; }
+      }
+    }
+  }
+  for (let i = 0; i < h.length; i++) {
+    const d = near[i]; if (d >= BLEND) continue;
+    if (d <= 0) h[i] = roadH[i];
+    else { const t = d / BLEND, w = t * t * (3 - 2 * t); h[i] = roadH[i] + (raw[i] - roadH[i]) * w; }
+  }
+  // two light passes over the road beds smooth the steps where roads with different profiles meet
+  for (let pass = 0; pass < 2; pass++) {
+    const src = Float32Array.from(h);
+    for (let j = 1; j < NE - 1; j++) for (let k = 1; k < NE - 1; k++) {
+      const i = j * NE + k; if (near[i] > 2) continue;
+      let sum = 0; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) sum += src[i + a * NE + b];
+      h[i] = sum / 9;
+    }
+  }
+
+  // 3. water: points inside a water polygon sink below its level (not under roads: bridges stay up)
+  const wl = new Float32Array(N * N).fill(NaN);
+  for (const w of water) {
+    fillRings(w.rings, ex0, ez0, S, NE, NE, 0, (k, j) => {
+      const i = j * NE + k; if (near[i] > 0) h[i] = Math.min(h[i], w.level - WATER_DEPTH);
+    });
+    fillRings(w.rings, x0, z0, S, N, N, 0.5, (k, j) => { const i = j * N + k; if (!(wl[i] <= w.level)) wl[i] = w.level; });
+  }
+
+  // 4. the cell's own grid (N + 1 vertices per side) cut from the padded one
+  const V = N + 1, H = new Float32Array(V * V);
+  for (let j = 0; j < V; j++) H.set(h.subarray((j + PAD) * NE + PAD, (j + PAD) * NE + PAD + V), j * V);
+  const hAt = (x, z) => gridHeight(h, NE, ex0, ez0, S, x, z);
+
+  // 5. surface raster (2 m): woods, water, building pads, then roads (asphalt last so it wins)
+  const surf = new Uint8Array(NR * NR), wood = new Uint8Array(N * N);
+  for (const w of woods) fillRings(w.rings, x0, z0, S, N, N, 0.5, (k, j) => { wood[j * N + k] = 1 + w.broad; });
+  for (let j = 0; j < NR; j++) for (let k = 0; k < NR; k++) {
+    const q = (j >> 2) * N + (k >> 2);
+    surf[j * NR + k] = wl[q] === wl[q] ? SURF.water : wood[q] ? SURF.forest : SURF.grass;
+  }
+  const buildings = [], blocked = new Uint8Array(N * N);
+  for (const b of foot) {
+    let lo = Infinity, hi = -Infinity;
+    for (const [x, z] of b.pts) { const g = hAt(x, z); lo = Math.min(lo, g); hi = Math.max(hi, g); }
+    buildings.push({ pts: b.pts, h: b.h, base: lo - 0.3, top: hi + b.h });
+    fillRings([b.pts], x0, z0, SR, NR, NR, 0.5, (k, j) => { surf[j * NR + k] = SURF.pad; });
+    fillRings([b.pts], x0, z0, S, N, N, 0.5, (k, j) => { blocked[j * N + k] = 1; });
+  }
+  const rank = c => (c === ASPHALT ? 3 : c === GRAVEL ? 2 : 1);
+  const inCell = [];
+  for (const r of [...roads].sort((a, b) => rank(a.cls) - rank(b.cls))) {
+    const hw = r.w / 2, P = r.pts;
+    for (let s = 0; s + 1 < P.length; s++) {
+      const [ax, az] = P[s], [bx, bz] = P[s + 1], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1e-9;
+      const k0 = Math.max(0, Math.floor((Math.min(ax, bx) - hw - x0) / SR)), k1 = Math.min(NR - 1, Math.floor((Math.max(ax, bx) + hw - x0) / SR));
+      const j0 = Math.max(0, Math.floor((Math.min(az, bz) - hw - z0) / SR)), j1 = Math.min(NR - 1, Math.floor((Math.max(az, bz) + hw - z0) / SR));
+      for (let j = j0; j <= j1; j++) for (let k = k0; k <= k1; k++) {
+        const px = x0 + (k + 0.5) * SR - ax, pz = z0 + (j + 0.5) * SR - az;
+        const t = Math.max(0, Math.min(1, (px * dx + pz * dz) / L2));
+        if (Math.hypot(px - t * dx, pz - t * dz) <= hw) surf[j * NR + k] = r.cls;
+      }
+    }
+    // the part of it drawn in this cell
+    for (const piece of clipLine(P.map(([x, z]) => [x - x0, z - z0]), CELL)) inCell.push({ cls: r.cls, w: r.w, pts: piece.map(([x, z]) => [x + x0, z + z0]) });
+  }
+
+  // 6. trees: one jittered candidate per 16 m block of woods, off roads, water and buildings
+  const tl = [];
+  for (let bj = 0; bj < CELL / TREE_STEP && tl.length < MAX_TREES * 4; bj++) for (let bk = 0; bk < CELL / TREE_STEP; bk++) {
+    const gx = Math.round(x0 / TREE_STEP) + bk, gz = Math.round(z0 / TREE_STEP) + bj;
+    const x = x0 + (bk + 0.15 + 0.7 * hash(gx, gz, 1)) * TREE_STEP, z = z0 + (bj + 0.15 + 0.7 * hash(gx, gz, 2)) * TREE_STEP;
+    const q = Math.floor((z - z0) / S) * N + Math.floor((x - x0) / S);
+    if (!wood[q] || blocked[q] || wl[q] === wl[q] || hash(gx, gz, 3) > 0.75) continue;
+    const g = Math.floor((z - z0) / SR) * NR + Math.floor((x - x0) / SR);
+    if (surf[g] !== SURF.forest) continue;
+    const kk = (x - ex0) / S, jj = (z - ez0) / S, ni = Math.round(jj) * NE + Math.round(kk);
+    if (near[ni] < 4) continue;
+    const broad = wood[q] === 2 ? (hash(gx, gz, 4) < 0.8 ? 1 : 0) : (hash(gx, gz, 4) < 0.25 ? 1 : 0);
+    tl.push(x, z, 9 + 13 * hash(gx, gz, 5), broad);
+    if (tl.length >= MAX_TREES * 4) break;
+  }
+  const trees = Float32Array.from(tl), nT = tl.length / 4, treeY = new Float32Array(nT);
+  for (let t = 0; t < nT; t++) treeY[t] = hAt(trees[t * 4], trees[t * 4 + 1]);
+
+  // spatial buckets (CSR) for trees and buildings
+  const csr = (count, cellsOf) => {
+    const lists = Array.from({ length: NB * NB }, () => []);
+    for (let i = 0; i < count; i++) for (const c of cellsOf(i)) lists[c].push(i);
+    const start = new Int32Array(NB * NB + 1); let n = 0;
+    lists.forEach((l, c) => { start[c] = n; n += l.length; }); start[NB * NB] = n;
+    const items = new Int32Array(n); lists.forEach((l, c) => items.set(l, start[c]));
+    return { start, items };
+  };
+  const bk = v => Math.min(NB - 1, Math.max(0, Math.floor(v / BUCKET)));
+  const treeIndex = csr(nT, i => [bk(trees[i * 4 + 1] - z0) * NB + bk(trees[i * 4] - x0)]);
+  const buildingIndex = csr(buildings.length, i => {
+    let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
+    for (const [x, z] of buildings[i].pts) { a = Math.min(a, x); b = Math.min(b, z); c = Math.max(c, x); d = Math.max(d, z); }
+    const out = []; for (let j = bk(b - z0); j <= bk(d - z0); j++) for (let k = bk(a - x0); k <= bk(c - x0); k++) out.push(j * NB + k);
+    return out;
+  });
+
+  return {
+    ci, cj, x0, z0, H, surf, water: wl, trees, treeY, treeIndex, buildings, buildingIndex, roads: inCell,
+    meshes: {
+      fine: gridMesh(H, surf, x0, z0, 1), coarse: gridMesh(H, surf, x0, z0, COARSE),
+      water: waterMesh(wl, x0, z0), roads: roadMesh(inCell, hAt, x0, z0), buildings: buildingMesh(buildings, x0, z0),
+    },
+  };
+}
+
+// Terrain mesh from the cell grid every `step` lines; positions relative to the cell origin. Far meshes (step > 1)
+// get a 20 m skirt so the gaps to a finer neighbour never show sky.
+function gridMesh(H, surf, x0, z0, step) {
+  const V = N + 1, n = N / step + 1, skirt = step > 1;
+  const count = n * n + (skirt ? 4 * n : 0);
+  const position = new Float32Array(count * 3), color = new Float32Array(count * 3), uv = new Float32Array(count * 2), normal = new Float32Array(count * 3);
+  const put = (v, k, j, dy) => {
+    const gi = j * V + k, x = k * S, z = j * S;
+    position[v * 3] = x; position[v * 3 + 1] = H[gi] + dy; position[v * 3 + 2] = z;
+    uv[v * 2] = x / CELL; uv[v * 2 + 1] = z / CELL;
+    const sc = surf[Math.min(NR - 1, j * S / SR) * NR + Math.min(NR - 1, k * S / SR)];
+    const shade = 0.94 + 0.12 * hash(Math.round((x0 + x) / S), Math.round((z0 + z) / S), 9);
+    const c = GROUND[sc] || GROUND[0];
+    color[v * 3] = c[0] * shade; color[v * 3 + 1] = c[1] * shade; color[v * 3 + 2] = c[2] * shade;
+    const l = H[j * V + Math.max(0, k - 1)], r = H[j * V + Math.min(N, k + 1)], u = H[Math.max(0, j - 1) * V + k], d = H[Math.min(N, j + 1) * V + k];
+    let nx = (l - r) / (2 * S), nz = (u - d) / (2 * S); const L = Math.hypot(nx, 1, nz);
+    normal[v * 3] = nx / L; normal[v * 3 + 1] = 1 / L; normal[v * 3 + 2] = nz / L;
+  };
+  for (let j = 0, v = 0; j < n; j++) for (let k = 0; k < n; k++, v++) put(v, k * step, j * step, 0);
+  const index = [];
+  for (let j = 0; j + 1 < n; j++) for (let k = 0; k + 1 < n; k++) {
+    const a = j * n + k, b = a + 1, c = a + n, d = c + 1;
+    index.push(a, c, b, b, c, d);
+  }
+  if (skirt) {
+    // edges in order: north (j = 0), south, west (k = 0), east; each skirt vertex sits 20 m under its edge vertex
+    const edges = [k => [k, 0], k => [k, n - 1], k => [0, k], k => [n - 1, k]];
+    edges.forEach((e, ei) => {
+      const base = n * n + ei * n;
+      for (let i = 0; i < n; i++) { const [k, j] = e(i); put(base + i, k * step, j * step, -20); }
+      for (let i = 0; i + 1 < n; i++) {
+        const [k0, j0] = e(i), [k1, j1] = e(i + 1), a = j0 * n + k0, b = j1 * n + k1, c = base + i, d = base + i + 1;
+        index.push(a, b, c, b, d, c, a, c, b, b, c, d);   // both windings: seen from either neighbour
+      }
+    });
+  }
+  return { position, color, uv, normal, index: Uint32Array.from(index) };
+}
+
+// water surface: one quad per run of same-level water cells along each grid row
+function waterMesh(wl, x0, z0) {
+  const pos = [];
+  for (let j = 0; j < N; j++) for (let k = 0; k < N;) {
+    const lv = wl[j * N + k]; if (lv !== lv) { k++; continue; }
+    let e = k + 1; while (e < N && wl[j * N + e] === lv) e++;
+    const xa = k * S, xb = e * S, za = j * S, zb = za + S;
+    pos.push(xa, lv, za, xa, lv, zb, xb, lv, za, xb, lv, za, xa, lv, zb, xb, lv, zb);
+    k = e;
+  }
+  return { position: Float32Array.from(pos) };
+}
+
+// road strips: three vertices across (left edge, centre, right edge), each on the graded ground plus a small lift
+// (wider roads slightly higher, so crossings of different roads never z-fight)
+function roadMesh(roads, hAt, x0, z0) {
+  const mb = meshBuffer();
+  for (const r of roads) {
+    const P = r.pts, hw = r.w / 2, lift = 0.05 + 0.004 * r.w, rgb = ROAD_COLOR[r.cls] || ROAD_COLOR[ASPHALT];
+    let prev = null;
+    for (let i = 0; i < P.length; i++) {
+      const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)];
+      let tx = b[0] - a[0], tz = b[1] - a[1]; const L = Math.hypot(tx, tz) || 1; tx /= L; tz /= L;
+      const [x, z] = P[i], row = [[x + tz * hw, z - tx * hw], [x, z], [x - tz * hw, z + tx * hw]].map(([px, pz]) => [px - x0, hAt(px, pz) + lift, pz - z0]);
+      if (prev) for (let s = 0; s < 2; s++) {
+        mb.tri(prev[s], row[s], prev[s + 1], rgb, 0, 1, 0);
+        mb.tri(prev[s + 1], row[s], row[s + 1], rgb, 0, 1, 0);
+      }
+      prev = row;
+    }
+  }
+  return mb.done();
+}
+
+// buildings: walls from base to top and a flat roof, flat-shaded low-poly boxes
+function buildingMesh(buildings, x0, z0) {
+  const mb = meshBuffer();
+  buildings.forEach((b, bi) => {
+    const P = b.pts, n = P.length, wall = WALLS[Math.floor(hash(bi, n, 7) * WALLS.length)], roof = ROOF[Math.floor(hash(bi, n, 8) * ROOF.length)];
+    let area = 0; for (let i = 0, j = n - 1; i < n; j = i++) area += P[j][0] * P[i][1] - P[i][0] * P[j][1];
+    const sg = area >= 0 ? 1 : -1;
+    for (let i = 0, j = n - 1; i < n; j = i++) {
+      const [ax, az] = P[j], [bx, bz] = P[i], ex = bx - ax, ez = bz - az;
+      const A = [ax - x0, b.base, az - z0], B = [bx - x0, b.base, bz - z0], C = [bx - x0, b.top, bz - z0], D = [ax - x0, b.top, az - z0];
+      mb.tri(A, B, C, wall, sg * ez, 0, -sg * ex); mb.tri(A, C, D, wall, sg * ez, 0, -sg * ex);
+    }
+    const t = triangulate(P);
+    for (let i = 0; i < t.length; i += 3) {
+      const [a, c, d] = [P[t[i]], P[t[i + 1]], P[t[i + 2]]];
+      mb.tri([a[0] - x0, b.top, a[1] - z0], [c[0] - x0, b.top, c[1] - z0], [d[0] - x0, b.top, d[1] - z0], roof, 0, 1, 0);
+    }
+  });
+  return mb.done();
+}
+
+// the transferable buffers inside a built cell (for postMessage)
+export function cellTransfers(cell) {
+  const out = new Set();
+  const add = a => { if (a?.buffer) out.add(a.buffer); };
+  for (const k of ['H', 'surf', 'water', 'trees', 'treeY']) add(cell[k]);
+  for (const ix of [cell.treeIndex, cell.buildingIndex]) { add(ix.start); add(ix.items); }
+  for (const m of Object.values(cell.meshes)) for (const a of Object.values(m)) add(a);
+  return [...out];
+}
