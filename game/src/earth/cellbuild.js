@@ -295,15 +295,54 @@ export function buildCell({ ci, cj, sample, tiles }) {
     return out;
   });
 
+  const meshes = {
+    fine: gridMesh(H, surf, x0, z0, 1), coarse: gridMesh(H, surf, x0, z0, COARSE),
+    water: waterMesh(wl, x0, z0), roads: roadMesh(inCell.filter(r => !r.bridge), hAt, x0, z0),
+    bridges: roadMesh(inCell.filter(r => r.bridge), hAt, x0, z0), buildings: buildingMesh(buildings, x0, z0),
+  };
+  for (const m of Object.values(meshes)) m.sphere = sphereOf(m.position);
   return {
     ci, cj, x0, z0, H, surf, water: wl, trees, treeY, treeIndex, buildings, buildingIndex, decks, deckIndex, roads: inCell,
-    meshes: {
-      fine: gridMesh(H, surf, x0, z0, 1), coarse: gridMesh(H, surf, x0, z0, COARSE),
-      water: waterMesh(wl, x0, z0), roads: roadMesh(inCell.filter(r => !r.bridge), hAt, x0, z0),
-      bridges: roadMesh(inCell.filter(r => r.bridge), hAt, x0, z0), buildings: buildingMesh(buildings, x0, z0),
-    },
+    meshes, treeMeshes: treeInstances(trees, treeY, x0, z0),
   };
 }
+
+// Bounding sphere [x, y, z, r] of a position array (its box centre, as three.js computes it), worked out here so the
+// main thread never walks a cell's vertices.
+export function sphereOf(p) {
+  if (!p.length) return [0, 0, 0, 0];
+  const box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < p.length; i += 3) for (let a = 0; a < 3; a++) { box[a] = Math.min(box[a], p[i + a]); box[a + 3] = Math.max(box[a + 3], p[i + a]); }
+  const cx = (box[0] + box[3]) / 2, cy = (box[1] + box[4]) / 2, cz = (box[2] + box[5]) / 2;
+  let r2 = 0;
+  for (let i = 0; i < p.length; i += 3) r2 = Math.max(r2, (p[i] - cx) ** 2 + (p[i + 1] - cy) ** 2 + (p[i + 2] - cz) ** 2);
+  return [cx, cy, cz, Math.sqrt(r2)];
+}
+
+// Tree instance matrices relative to the cell origin, [conifer, broad]: column-major 4×4 each (scaled by the height,
+// turned about y by a hash of the spot), with a bounding sphere around each set.
+function treeInstances(trees, treeY, x0, z0) {
+  const n = trees.length / 4, count = [0, 0];
+  for (let i = 0; i < n; i++) count[trees[i * 4 + 3] ? 1 : 0]++;
+  const out = count.map(c => ({ matrix: new Float32Array(c * 16), count: c, box: [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity] }));
+  const at = [0, 0];
+  for (let i = 0; i < n; i++) {
+    const x = trees[i * 4], z = trees[i * 4 + 1], h = trees[i * 4 + 2], k = trees[i * 4 + 3] ? 1 : 0;
+    const t = hash(Math.round(x), Math.round(z), 11) * Math.PI * 2, c = Math.cos(t) * h, s = Math.sin(t) * h;
+    const px = x - x0, py = treeY[i] - 0.2, pz = z - z0, m = out[k].matrix, o = at[k]++ * 16, b = out[k].box, r = 0.35 * h;
+    m[o] = c; m[o + 2] = -s; m[o + 5] = h; m[o + 8] = s; m[o + 10] = c; m[o + 12] = px; m[o + 13] = py; m[o + 14] = pz; m[o + 15] = 1;
+    b[0] = Math.min(b[0], px - r); b[1] = Math.min(b[1], py); b[2] = Math.min(b[2], pz - r);
+    b[3] = Math.max(b[3], px + r); b[4] = Math.max(b[4], py + h); b[5] = Math.max(b[5], pz + r);
+  }
+  return out.map(({ matrix, count, box: b }) => ({ matrix, count,
+    sphere: count ? [(b[0] + b[3]) / 2, (b[1] + b[4]) / 2, (b[2] + b[5]) / 2, Math.hypot(b[3] - b[0], b[4] - b[1], b[5] - b[2]) / 2] : [0, 0, 0, 0] }));
+}
+
+// CPU time of this thread in ms where the runtime can tell (Node), else wall time: build limits measured with it
+// hold on a busy machine
+export const cpuMs = globalThis.process?.threadCpuUsage
+  ? () => { const u = globalThis.process.threadCpuUsage(); return (u.user + u.system) / 1000; }
+  : () => performance.now();
 
 // Height of the bridge deck at (x, z) from a cell's deck segments (-Infinity if none); with y given, a deck more
 // than `climb` m above y is out of reach (the vehicle is under the bridge).
@@ -370,7 +409,9 @@ function waterMesh(wl, x0, z0) {
     pos.push(xa, lv, za, xa, lv, zb, xb, lv, za, xb, lv, za, xa, lv, zb, xb, lv, zb);
     k = e;
   }
-  return { position: Float32Array.from(pos) };
+  const normal = new Float32Array(pos.length);
+  for (let i = 1; i < normal.length; i += 3) normal[i] = 1;
+  return { position: Float32Array.from(pos), normal };
 }
 
 // road strips: three vertices across (left edge, centre, right edge), each on the graded ground plus a small lift
@@ -442,5 +483,6 @@ export function cellTransfers(cell) {
   for (const k of ['H', 'surf', 'water', 'trees', 'treeY', 'decks']) add(cell[k]);
   for (const ix of [cell.treeIndex, cell.buildingIndex, cell.deckIndex]) { add(ix.start); add(ix.items); }
   for (const m of Object.values(cell.meshes)) for (const a of Object.values(m)) add(a);
+  for (const t of cell.treeMeshes || []) add(t.matrix);
   return [...out];
 }
