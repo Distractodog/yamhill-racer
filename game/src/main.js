@@ -29,6 +29,7 @@ import { createGliderColors } from './glidercolors.js';
 import { mp } from './mp/net.js';
 import { createVehicles } from './vehicles.js';
 import { createSpaceIntegration } from './space/integration.js';
+import { createEarthMode } from './earth/earthmode.js';
 import { createVehiclePicker } from './vehiclepicker.js';
 import { createVehicleThumbs } from './vehiclethumbs.js';
 import { BIKE } from './bike.js';
@@ -48,7 +49,7 @@ import { createGraphics } from './graphicsapply.js';
 import { bindGraphicsSettings } from './graphicsui.js';
 
 addEventListener('keydown', protectChatKeys, true);
-let space;
+let space, earth = null;
 // Own navigation keys before other capture listeners during secret space navigation.
 addEventListener('keydown', e => {
   if (!['KeyT', 'KeyN'].includes(e.code) || !space?.unlock.unlocked || vehicles.current !== space.ship ||
@@ -158,8 +159,8 @@ const challenges = await createChallenges({ scene, world, car, minimap, vehicles
 },
   // the race menu (J, ☰ Menu → Races, a start ring) closes the other panels like they close it; not over the spawn
   // map, the Garage or the builder; a start ring doesn't pop it over Settings / How to play / the ☰ Menu either
-  canOpenMenu: () => !space?.away && !sessionSpawn.blocked && !garage.open && !builder.open,
-  canAutoOpen: () => !space?.away && !settings.open,
+  canOpenMenu: () => !space?.away && !earth?.active && !sessionSpawn.blocked && !garage.open && !builder.open,
+  canAutoOpen: () => !space?.away && !earth?.active && !settings.open,
   onMenuOpen: () => { settings.closeWelcome(); settings.close(); garage.close(); vehicles.close(); if (minimap.open) minimap.toggle(false); clearKeys(); } });
 import('./mp/races.js').then(m => m.createRaces({ challenges, car })).catch(() => {});   // multiplayer races (optional)
 const wind = createWind({ seed: crypto.getRandomValues(new Uint32Array(1))[0], world,
@@ -167,7 +168,7 @@ const wind = createWind({ seed: crypto.getRandomValues(new Uint32Array(1))[0], w
   racing: () => challenges.state !== 'idle' });
 for (const v of [vehicles.car, vehicles.bike, ...vehicles.aircraft]) v.wind = wind;
 const windView = createWindView({ scene, wind, current: () => vehicles.current });
-const clouds = createClouds({ scene, wind, atmosphere, quality: () => graphics.level, ground: (x, z) => world.terrainAt(x, z) });
+const clouds = createClouds({ scene, wind, atmosphere, quality: () => graphics.level, ground: (x, z) => (earth?.world || world).terrainAt(x, z) });
 const pinGuide = createPinGuide({ scene, world, car, minimap, challenges });
 const remotes = await createRemotes({ scene, camera, minimap, world, audio, night: () => atmosphere.night });   // other players' vehicles, tags and map dots (multiplayer)
 await world.treeFX.warmup(renderer, camera, scene);
@@ -181,10 +182,19 @@ const respawnHold = createRespawnHold({ world, vehicles: [vehicles.car, vehicles
 vehicles.setRoadHold(v => respawnHold.request(v));
 space = createSpaceIntegration({ renderer, scene, world, vehicles, home: () => sessionSpawn.point, respawnHold });
 minimap.onSpaceTarget?.(bodyId => space.setTarget(bodyId));
+// Earth tab (full map / spawn map): build that place from free worldwide data and go there; H comes back
+earth = createEarthMode({ scene, world, vehicles, respawnHold, space, minimap });
+function goEarth({ lat, lon, name }) {
+  if (sessionSpawn.blocked && !sessionSpawn.chooseEarth()) return Promise.resolve(false);
+  challenges.quit(); respawnHold.cancel();
+  if (minimap.open) minimap.toggle(false);
+  return earth.go(lat, lon, name);
+}
+minimap.onEarthPick?.(goEarth);
 document.body.classList.toggle('space-map-ready', typeof minimap.setSpaceAway === 'function');
 const spaceMapState = { shipPos: new THREE.Vector3(), targetId: null };
 let spaceMapElapsed = .25;
-mp.setVehicleSource(() => space.away ? null : ({ vehicle: car, kind: vehicles.current.kind,
+mp.setVehicleSource(() => space.away || earth.active ? null : ({ vehicle: car, kind: vehicles.current.kind,
   colors: cosmetics.get(vehicles.current.kind), glider: gliderColors.get(vehicles.current.kind) || {} }));
 const garage = createGarage({ cosmetics, vehicles, gliderColors, rewards: challenges.rewards,
   canOpen: () => !sessionSpawn.blocked && challenges.state === 'idle',
@@ -229,7 +239,7 @@ gui.open();
 settings.bindTuning(gui);
 
 // H returns to the point chosen for this session.
-function goHome() { space.restoreWorld(); respawnHold.cancel(); sessionSpawn.goHome(); }
+function goHome() { space.restoreWorld(); earth.leave(); respawnHold.cancel(); sessionSpawn.goHome(); }
 
 // F: put the car back on its wheels right where it is, facing the way it was pointing (keeps the clock running)
 function flipUpright() {
@@ -247,7 +257,7 @@ const letters = new Map();              // e.code → 'KeyW' etc. from e.key
 let weapons;
 const clearKeys = () => { keys.clear(); letters.clear(); weapons?.clearInput(); };
 const builder = createBuilder({ scene, camera, renderer, world, vehicle: car, mp, clearKeys,
-  canOpen: () => !sessionSpawn.blocked && !respawnHold.blocked && challenges.state === 'idle' && !settings.open,
+  canOpen: () => !sessionSpawn.blocked && !respawnHold.blocked && !earth?.active && challenges.state === 'idle' && !settings.open,
   beforeOpen: () => { settings.closeWelcome(); settings.close(); garage.close(); vehicles.close(); challenges.closeMenu(); minimap.toggle(false); },
   onDrive: (hit, yaw) => { respawnHold.cancel(); car.reset(hit.x, hit.z, yaw); car.pos.y = Math.max(car.pos.y, hit.y + (car.wheelReach?.() || 1)); car.savePrev(); },
 });
@@ -346,6 +356,7 @@ weapons = createWeapons({ combat, scene, world, effects, audio, mp, camera, canv
 // Chase cam that follows the car's heading with a little lag, so drifts show the car sideways.
 const cockpitView = createCockpitView(camera);
 let camMode = 0;
+let earthWorld = null;                  // the generated area while in Earth mode (earth/earthmode.js), for camera ground
 const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), tmp = new THREE.Vector3(), fw = new THREE.Vector3();
 let glideCam = 0;                       // 0 = driving camera, 1 = gliding camera (pulled back, follows the flight path)
 let camYaw = null, camPitch = 0, camY = null, shakeT = 0, shake = 0;
@@ -365,7 +376,7 @@ function chaseCeiling(position, rp, velocity, dt) {
   for (let distance = 0; distance <= reach; distance += 2) {
     const x = position.x + lookX / lookLength * distance;
     const z = position.z + lookZ / lookLength * distance;
-    const surfaceWorld = space.planet || world;
+    const surfaceWorld = space.planet || earthWorld || world;
     const low = surfaceWorld.heightAt(x, z, rp.y), deck = surfaceWorld.heightAt(x, z);
     if (deck > low + 0.01 && deck > rp.y + 0.8)
       ceiling = Math.min(ceiling, deck - 1.7 + Math.max(0, distance - 6) * 0.2);
@@ -375,7 +386,7 @@ function chaseCeiling(position, rp, velocity, dt) {
   return camCeiling;
 }
 function clampChaseCamera(rp, clearance) {
-  const surfaceWorld = space.planet || world;
+  const surfaceWorld = space.planet || earthWorld || world;
   const ground = surfaceWorld.heightAt(camPos.x, camPos.z, rp.y);
   // Never enter the slab, including when starting/teleporting beneath one.
   const deck = surfaceWorld.heightAt(camPos.x, camPos.z);
@@ -417,7 +428,7 @@ function updateJetCamera(dt) {
     if (!jFollowing || jMove.lengthSq() > 10000) camPos.copy(target);
     else camPos.add(jMove).lerp(target, 1 - Math.exp(-dt * (v.mode === 'air' ? 9 : 14)));
     if (v.mode === 'air') {
-      const gh = world.heightAt(camPos.x, camPos.z) + 1.2; if (camPos.y < gh) camPos.y = gh;
+      const gh = (earthWorld || world).heightAt(camPos.x, camPos.z) + 1.2; if (camPos.y < gh) camPos.y = gh;
       clampAboveRoof(rp, 1.2);
     } else clampChaseCamera(rp, 1.2);
     camera.position.copy(camPos);
@@ -466,7 +477,7 @@ function updateCamera(dt) {
   // follow the hill's overall slope (sampled 8 m ahead and behind), not the car's bounce over each ground
   // triangle – copying every little pitch and bob is what made the view shake at speed
   const rp = car.renderPos, hx = Math.sin(camYaw), hz = Math.cos(camYaw);
-  const surfaceWorld = space.planet || world;
+  const surfaceWorld = space.planet || earthWorld || world;
   const slope = Math.atan2(surfaceWorld.terrainAt(rp.x + hx * 8, rp.z + hz * 8) - surfaceWorld.terrainAt(rp.x - hx * 8, rp.z - hz * 8), 16);
   const airborne = !car.grounded && car.airTime > 0.2;
   const pathPitch = Math.atan2(car.vel.y, hs + 1);                   // gliding: look along the glide path
@@ -571,6 +582,7 @@ function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   readInput();
   space.update(dt);
+  const home = !space.away && !earth.active;           // in Yamhill (not in space, on a planet or on Earth)
   minimap.setSpaceAway?.(space.away);
   if (space.away && !minimap.setSpaceAway && minimap.open) minimap.toggle(false);
   challenges.holdInput(input);
@@ -580,9 +592,9 @@ function frame(now) {
   // others play on
   const picking = (vehicles.open || challenges.menuOpen) && !mp.inGame, frozen = garage.open || picking || builder.open;
   if (challenges.blocked) acc = 0;
-  acc += sessionSpawn.blocked || frozen || respawnHold.blocked || challenges.blocked ? 0 : dt;
-  while (acc >= STEP && !challenges.blocked && !respawnHold.blocked && !builder.open) { car.savePrev(); if (!combat.stopped) { car.step(STEP, input); if (!space.away) { builder.step(vehicles.current); mpCollisions.step(STEP); challenges.constrain(); rim?.constrain(car); } } acc -= STEP; }
-  if (!space.away) challenges.update(picking || builder.open ? 0 : dt);
+  acc += sessionSpawn.blocked || frozen || respawnHold.blocked || challenges.blocked || earth.blocked ? 0 : dt;
+  while (acc >= STEP && !challenges.blocked && !respawnHold.blocked && !earth.blocked && !builder.open) { car.savePrev(); if (!combat.stopped) { car.step(STEP, input); if (home) { builder.step(vehicles.current); mpCollisions.step(STEP); challenges.constrain(); rim?.constrain(car); } } acc -= STEP; }
+  if (home) challenges.update(picking || builder.open ? 0 : dt);
   car.interpolate(acc / STEP);          // draw the car between physics steps so motion is smooth
   car.input = input;
   car.syncMesh(dt);
@@ -609,17 +621,17 @@ function frame(now) {
   weapons.shakeCamera(dt);
   combat.draw();
   space.prepare(camera);
-  if (!space.away) world.tick?.(now / 1000);
+  earth.update(dt, camera); earthWorld = earth.world;
+  if (home) world.tick?.(now / 1000);
   // the full map being zoomed / dragged (and 300 ms after: minimap.busy) gets the main thread: no world building then.
   // Race loading always builds/renders, even if a map gesture was left active behind its overlay.
   // Paused for ground to load: build faster (not while the spawn map waits for a click: the player may zoom any moment)
   const raceLoading = challenges.blocked, mapBusy = minimap.busy && !raceLoading;
-  if (!space.away && !mapBusy && (!sessionSpawn.blocked || sessionSpawn.loading || !space.unlock.unlocked)) world.updateLOD(camera.position, builder.open ? null : car.vel, respawnHold.blocked || challenges.blocked || sessionSpawn.loading ? 8 : 0);
-  if (!space.away) world.updateShadows(car.renderPos);
+  if (home && !mapBusy && (!sessionSpawn.blocked || sessionSpawn.loading || !space.unlock.unlocked)) world.updateLOD(camera.position, builder.open ? null : car.vel, respawnHold.blocked || challenges.blocked || sessionSpawn.loading ? 8 : 0);
+  if (home) world.updateShadows(car.renderPos);
   sun.position.copy(car.renderPos).addScaledVector(SUN_DIR, 160);   // shadow camera spans 60..260 m from the sun
   sun.target.position.copy(car.renderPos);
-  if (!space.away) { pinGuide.update(dt); directions.update(dt); }
-  rimRing?.update(car.renderPos);
+  if (home) { pinGuide.update(dt); directions.update(dt); rimRing?.update(car.renderPos); }
   remotes.update(dt);
   // vehicle shader warm-up / pictures: not while the full map is open (a shader compile is a long frame), except while
   // the chosen start point loads. Race loading owns scene compilation; defer unrelated vehicle warm-up.
@@ -671,6 +683,9 @@ window.game.inputState = () => ({ keys: [...keys], letters: [...letters] });
 window.game.glider = glider; window.game.bikeGlider = bikeGlider;
 window.game.vehicles = vehicles;
 window.game.space = space;
+// debug hook (tools/earth_browser_test.mjs): game.earth.go(lat, lon, name), .mode, .world
+window.game.earth = { go: (lat, lon, name) => goEarth({ lat, lon, name }), home: goHome,
+  get mode() { return earth.mode; }, get world() { return earth.world; }, get holding() { return earth.holding; }, get active() { return earth.active; } };
 window.game.audio = audio;              // tools/sound_check.mjs
 // Every fresh load starts in the car; V still switches vehicles during play.
 

@@ -1,0 +1,168 @@
+// Earth mode (Stage 1): a place picked on the map's Earth tab (or the spawn picker) is built in the browser
+// (earthworld.js) and every vehicle moves onto it. Meanwhile Yamhill's world is hidden and does not stream, its races,
+// challenges, ramps, pins and directions are off, and nothing is sent to multiplayer (main.js asks earth.active).
+// H goes home: the vehicles get their Yamhill world back exactly and the earth world is disposed. The ship flying up
+// past the atmosphere goes to space as usual; its re-entry (or dying in space) returns to Yamhill.
+//   const earth = createEarthMode({ scene, world, vehicles, respawnHold, space, minimap });
+//   earth.go(lat, lon, name); earth.update(dt, camera) each frame after space.update; earth.leave() before going home.
+import { createEarthWorld } from './earthworld.js';
+
+export const HOLD_MAX = 20;             // s: place the vehicle on whatever ground exists after this
+const HIDE = ['race-markers', 'challenge-markers', 'pin-ribbon', 'pin-beacon', 'map-rim-ring', 'mp-remotes'];
+const CSS = 'body.earth-mode #minimap, body.earth-mode #pin-hud, body.earth-mode .mm-route, body.earth-mode #ch-hud, ' +
+  'body.earth-mode #ch-split { display:none !important; }' +
+  '#earth-credits { position:fixed; left:8px; bottom:4px; max-width:min(62vw, 720px); font:10px/1.3 system-ui, sans-serif; ' +
+  'color:#fffc; text-shadow:0 1px 2px #000c; pointer-events:none; z-index:4; }' +
+  '#earth-label { position:fixed; top:14px; right:14px; padding:4px 9px; border-radius:8px; background:#0007; color:#fff; ' +
+  'font:700 12px system-ui, sans-serif; pointer-events:none; z-index:4; }' +
+  '#earth-status { position:fixed; top:22%; left:50%; transform:translateX(-50%); padding:8px 16px; border-radius:10px; ' +
+  'background:#000a; color:#fff; font:700 16px system-ui, sans-serif; pointer-events:none; z-index:6; }';
+
+const visits = new WeakMap();
+// Like space/planetworld.js usePlanetWorld, but on Earth each vehicle keeps its own tuning (gravity included).
+// Call with the earth world on entry (again after a new aircraft appears or another place is picked), null to restore.
+export function useEarthWorld(vehicles, earthWorld) {
+  let saved = visits.get(vehicles);
+  if (!earthWorld) {
+    if (!saved) return;
+    for (const [v, state] of saved) { v.world.setWorld(state.world); v.safe = state.safe; v._lastLoaded = state.lastLoaded; }
+    visits.delete(vehicles);
+    return;
+  }
+  if (!saved) { saved = new Map(); visits.set(vehicles, saved); }
+  const all = new Set([vehicles.car, vehicles.bike, vehicles.jet, vehicles.heli,
+    ...Object.values(vehicles.all || {}), ...(vehicles.aircraft || [])]);
+  for (const v of all) {
+    if (!v) continue;
+    if (!saved.has(v)) saved.set(v, { world: v.world.setWorld(earthWorld), safe: v.safe, lastLoaded: v._lastLoaded });
+    else if (v.world.setWorld(earthWorld) === earthWorld) continue;
+    v.safe = []; v._lastLoaded = null;
+  }
+}
+
+export function createEarthMode({ scene, world, vehicles, respawnHold = null, space = null, minimap = null,
+  createWorld = createEarthWorld, doc = globalThis.document, log = console.warn }) {
+  let earth = null, loading = null, loads = 0, hold = null, statusTimer = 0;
+  const saved = new Map();
+  let credits = null, label = null, status = null;
+  if (doc) {
+    const style = doc.createElement('style'); style.textContent = CSS; doc.head.append(style);
+    credits = doc.createElement('div'); credits.id = 'earth-credits'; credits.hidden = true;
+    label = doc.createElement('div'); label.id = 'earth-label'; label.hidden = true;
+    status = doc.createElement('div'); status.id = 'earth-status'; status.hidden = true;
+    doc.body.append(credits, label, status);
+  }
+  function say(text, seconds = 0) {
+    statusTimer = seconds;
+    if (status) { status.textContent = text; status.hidden = !text; }
+  }
+  function overlays(away) {
+    doc?.body.classList.toggle('earth-mode', away);
+    for (const name of HIDE) {
+      const o = scene.getObjectByName(name); if (!o) continue;
+      if (away && !saved.has(o)) { saved.set(o, o.visible); o.visible = false; }
+      else if (!away && saved.has(o)) o.visible = saved.get(o);
+    }
+    if (!away) saved.clear();
+    minimap?.setEarthAway?.(away);
+  }
+  // keep the vehicle at the spawn spot while the ground streams in (physics paused: earth.blocked)
+  function freeze(v) {
+    v.pos.set(hold.x, Math.max(v.pos.y, earth.heightAt(hold.x, hold.z) + 2), hold.z);
+    v.vel.set(0, 0, 0); v.ang?.set(0, 0, 0); v._lastLoaded = null;
+    v.savePrev(); v.interpolate?.(0);
+  }
+  function enter(next, place) {
+    if (space?.away) space.restoreWorld();
+    respawnHold?.cancel();
+    const old = earth;
+    if (old) { scene.remove(old.group); old.dispose(); } else overlays(true);
+    earth = next; scene.add(next.group);
+    useEarthWorld(vehicles, next);
+    respawnHold?.setWorld?.(next);
+    world.group.visible = false;
+    if (credits) { credits.textContent = next.credits || ''; credits.hidden = false; }
+    if (label) { label.textContent = `${place.lat.toFixed(4)}, ${place.lon.toFixed(4)} · ${place.name}`; label.hidden = false; }
+    const [x, z, yaw] = next.spawnPoint();
+    hold = { x, z, yaw, t: 0 };
+    const v = vehicles.current; v.pos.y = -Infinity; freeze(v);
+  }
+  function place(v) {
+    const p = earth.loadedAt(hold.x, hold.z) ? earth.spawnPoint() : [hold.x, hold.z, hold.yaw];
+    hold = null;
+    v.reset(p[0], p[1], p[2]); v.safe = []; v._lastLoaded = null;
+    say('');
+  }
+
+  async function go(lat, lon, name) {
+    lat = Number(lat); lon = Number(lon);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 85) return false;
+    name = name || `${lat.toFixed(3)}, ${lon.toFixed(3)}`;
+    const token = ++loads, where = { lat, lon, name };
+    loading = where; say(`Loading ${name}…`);
+    let next;
+    try { next = await createWorld({ lat, lon, name, log }); }
+    catch (e) {
+      if (token === loads) { loading = null; say(`Could not load ${name}: ${e?.message || e}`, 6); }
+      return false;
+    }
+    if (token !== loads) { next.dispose(); return false; }        // another place was picked, or H was pressed
+    loading = null;
+    enter(next, where);
+    return true;
+  }
+  function leave() {
+    loads++;
+    const wasLoading = !!loading; loading = null;
+    if (!earth) { if (wasLoading) say(''); return false; }
+    const w = earth; earth = null; hold = null;
+    useEarthWorld(vehicles, null);
+    respawnHold?.setWorld?.(world); respawnHold?.cancel();
+    scene.remove(w.group); w.dispose();
+    world.group.visible = !space?.away;
+    overlays(false);
+    if (credits) credits.hidden = true;
+    if (label) label.hidden = true;
+    say('');
+    return true;
+  }
+
+  // a new aircraft (Garage type with its own vehicle) joins the earth world; a planet visit keeps its own world
+  vehicles.onTypeChange?.(() => { if (earth && !space?.planet) useEarthWorld(vehicles, earth); });
+  // the ship's re-entry from space lands in Yamhill (Stage 1), so does dying out there
+  const ship = space?.ship;
+  if (ship) {
+    const handler = ship.onEvent;
+    ship.onEvent = (type, info) => {
+      if (earth && (type === 'reentry' || (ship.inSpace && (type === 'burned' || type === 'crushed' || type === 'crashed')))) leave();
+      return handler?.(type, info);
+    };
+  }
+
+  function update(dt, camera) {
+    if (statusTimer > 0 && (statusTimer -= dt) <= 0) say('');
+    if (!earth) return;
+    const away = !!space?.away;
+    world.group.visible = false;               // space/integration.js shows it whenever the ship is not away
+    earth.group.visible = !away;
+    if (away) return;
+    if (hold) {
+      const v = vehicles.current;
+      hold.t += dt;
+      if ((earth.loadedAt(hold.x, hold.z) && earth.pendingTiles() === 0) || hold.t > HOLD_MAX) place(v);
+      else freeze(v);
+    }
+    earth.update(camera.position);
+  }
+
+  return {
+    go, leave, update, useEarthWorld,
+    get active() { return !!earth; },
+    get world() { return earth; },
+    get loading() { return loading; },
+    get holding() { return !!hold; },
+    get blocked() { return !!(hold || loading); },
+    get mode() { return earth ? (hold ? 'placing' : 'earth') : loading ? 'loading' : 'yamhill'; },
+    get credits() { return credits; },
+  };
+}

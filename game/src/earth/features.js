@@ -10,7 +10,7 @@ export const ASPHALT = 3, GRAVEL = 4, TRAIL = 2;
 const ROADS = {
   motorway: [14, ASPHALT], trunk: [14, ASPHALT], primary: [10, ASPHALT], secondary: [8, ASPHALT],
   tertiary: [8, ASPHALT], minor: [6, ASPHALT], residential: [6, ASPHALT], service: [6, ASPHALT],
-  raceway: [10, ASPHALT], busway: [6, ASPHALT], track: [3, GRAVEL], path: [3, TRAIL],
+  raceway: [10, ASPHALT], busway: [6, ASPHALT], track: [6, GRAVEL], path: [6, TRAIL],
 };
 const SKIP_PATHS = new Set(['footway', 'steps', 'corridor', 'platform', 'elevator', 'pedestrian']);
 export const SAMPLE = 4;                              // road centre lines resampled every 4 m

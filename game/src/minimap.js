@@ -144,7 +144,7 @@ export async function createMinimap(base = './assets/') {
   let open = false, viewM = 600, spawnPicker = null, spawnSpacePicker = null, spawnHint = null;
   const normalHint = full.querySelector(".fm-hint").textContent;
   let cornerSpaceMap = null;
-  let spaceMap = null, spacePanel = null, spaceTabs = null, spaceView = false, spaceAway = false, spaceState = {};
+  let spaceMap = null, spacePanel = null, spaceTabs = null, spaceView = false, spaceAway = false, spaceState = {}, earthAway = false;
   let earthPanel = null, earthPicker = null, earthView = false;
   const spaceListeners = [], earthListeners = [];
   function syncTabs() {
@@ -199,7 +199,7 @@ export async function createMinimap(base = './assets/') {
     syncTabs();
     corner.classList.toggle('space-view', unlocked && spaceAway);
     if (cornerSpaceMap) cornerSpaceMap.canvas.hidden = !spaceAway;
-    selectSpace(unlocked && spaceAway);
+    if (earthAway && !spaceAway) selectView('Earth'); else selectSpace(unlocked && spaceAway);
   }
 
   // full map view: zoom 1 = whole map fits; (vx, vy) = image pixel at the centre of the canvas
@@ -543,6 +543,7 @@ export async function createMinimap(base = './assets/') {
     }, setOverlay: o => { overlay = o; }, get open() { return open; },
     setExtraMarkers: f => { extraMarkers = f; },
     onEarthPick: fn => { earthListeners.push(fn); },
+    setEarthAway: away => { earthAway = !!away; },        // Earth mode: M opens on the Earth tab
     onSpaceTarget: fn => { spaceListeners.push(fn); },
     setSpaceState: state => { spaceState = state || {}; },
     setSpaceAway: away => {
