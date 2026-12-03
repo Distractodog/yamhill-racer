@@ -16,10 +16,13 @@ const origin = new THREE.Vector3(0, 0, 0);
 for (let i = 0; i < 4000 && (i < 2 || world.pendingTiles() > 0); i++) { world.update(origin); await tick(); }
 world.update(origin);
 assert.equal(world.pendingTiles(), 0, 'cells around the tower built');
+for (let i = 0; i < 1000 && world.pendingViews(); i++) world.update(origin);   // views are attached a few parts per frame
+assert.equal(world.pendingViews(), 0, 'cells around the tower attached');
 const info = world.cellInfo(0, 0);
 assert.equal(info.missing.terrain + info.missing.vector, 0, 'all fixture tiles used');
-console.log(`Eiffel Tower cell built in ${info.buildMs.toFixed(0)} ms after its data (features ${world.cellRoads(0, 0).length} road pieces)`);
-assert.ok(info.buildMs < 2000, 'cell build ≤ 2 s');
+console.log(`Eiffel Tower cell built in ${info.buildCpuMs.toFixed(0)} ms CPU (${info.buildMs.toFixed(0)} ms wall) after its data (features ${world.cellRoads(0, 0).length} road pieces)`);
+// CPU time of the build, not wall time: a busy machine stretches the wall clock, not the work
+assert.ok(info.buildCpuMs < 2000, `cell build ≤ 2 s CPU (${info.buildCpuMs.toFixed(0)} ms)`);
 
 // road strips flush with the ground: triangle centroids and edge midpoints vs terrainAt (bridges and the ground
 // within 16 m of a bridge deck, where approaches meet decks, are excepted)

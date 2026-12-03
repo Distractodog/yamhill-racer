@@ -6,7 +6,7 @@ import { CELL, cellOrigin, tilesForRect, wrapTileX, tileXToLon, tileYToLat } fro
 import { decodeTerrarium, makeHeightSampler, TERRAIN_Z } from './terrarium.js';
 import { decodeVectorTile } from '../vendor/mvt.js';
 import { LAYERS, VECTOR_Z, processVectorTile } from './features.js';
-import { buildCell, S } from './cellbuild.js';
+import { buildCell, cpuMs, S } from './cellbuild.js';
 
 export const URLS = {
   terrain: 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png',
@@ -111,8 +111,9 @@ export function createEarthSource({ frame, fetchImpl, decodeImage = browserDecod
       if (!vts[i]) return;
       tiles.push(cached(caches.features, `${x}/${y}`, () => processVectorTile(vts[i], x, y, frame, sampler.sample)));
     });
-    const t0 = performance.now(), cell = buildCell({ ci, cj, sample: sampler.sample, tiles });
-    cell.buildMs = performance.now() - t0;              // after the data arrived (target ≤ 2 s)
+    const t0 = performance.now(), c0 = cpuMs(), cell = buildCell({ ci, cj, sample: sampler.sample, tiles });
+    cell.buildMs = performance.now() - t0;              // after the data arrived (wall time)
+    cell.buildCpuMs = cpuMs() - c0;                     // this thread's CPU time where known (target ≤ 2 s)
     cell.missing = { terrain: hts.filter(t => !t).length, vector: vts.filter(t => !t).length, of: list.length };
     return { cell, texture: await texture };
   }

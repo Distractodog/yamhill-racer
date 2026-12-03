@@ -9,7 +9,7 @@ import { createEarthWorld, URLS } from '../game/src/earth/earthworld.js';
 import { lonToTileX, latToTileY, CELL } from '../game/src/earth/geo.js';
 import { decodeTerrarium, makeHeightSampler } from '../game/src/earth/terrarium.js';
 import { decodeVectorTile } from '../game/src/vendor/mvt.js';
-import { buildCell } from '../game/src/earth/cellbuild.js';
+import { buildCell, cpuMs } from '../game/src/earth/cellbuild.js';
 import { roadProfile } from '../game/src/earth/features.js';
 import { Z, TX, TY, LAT, LON, frame, ground, encodeHeight, decodeImage, toTile, tileBytes, BUILDING, rect, fakeFetch } from './earth_fixture.mjs';
 
@@ -40,8 +40,8 @@ const seen = [], fetchImpl = fakeFetch(seen);
 const t0 = performance.now();
 const world = await createEarthWorld({ lat: LAT, lon: LON, name: 'fixture', fetchImpl, decodeImage, imagery: false, log() {} });
 const info = world.cellInfo(0, 0);
-console.log(`centre cell ready in ${(performance.now() - t0).toFixed(0)} ms (build ${info.buildMs.toFixed(0)} ms after data)`);
-assert.ok(info.buildMs < 2000, 'cell build ≤ 2 s');
+console.log(`centre cell ready in ${(performance.now() - t0).toFixed(0)} ms (build ${info.buildCpuMs.toFixed(0)} ms CPU after data)`);
+assert.ok(info.buildCpuMs < 2000, 'cell build ≤ 2 s CPU');
 
 // streaming asked for exactly the zoom-14 tiles over the centre cell, at the documented URLs
 {
@@ -181,8 +181,9 @@ assert.equal(world.loadedTiles(), 0);
   for (let j = -16; j < 16; j++) for (let k = -16; k < 16; k++) for (const [ox, oz] of [[12, 12], [34, 12], [12, 34], [34, 34]]) {
     const x = k * 60 + ox, z = j * 60 + oz; buildings.push({ pts: rect(x, z, x + 16, z + 16), h: 8 + (j * 7 + k) % 20 });
   }
-  const t = performance.now(), c = buildCell({ ci: 0, cj: 0, sample, tiles: [{ roads, buildings, water: [], woods: [] }] }), ms = performance.now() - t;
-  assert.ok(c.buildings.length === 4096 && ms < 2000, `dense cell built in ${ms.toFixed(0)} ms`);
+  // CPU time (cpuMs), not wall time, so a busy machine doesn't fail it
+  const t = cpuMs(), c = buildCell({ ci: 0, cj: 0, sample, tiles: [{ roads, buildings, water: [], woods: [] }] }), ms = cpuMs() - t;
+  assert.ok(c.buildings.length === 4096 && ms < 2000, `dense cell built in ${ms.toFixed(0)} ms CPU`);
   console.log(`dense cell: ${roads.length} streets, ${c.buildings.length} buildings, built in ${ms.toFixed(0)} ms`);
 }
 console.log('earth world test: PASS');
