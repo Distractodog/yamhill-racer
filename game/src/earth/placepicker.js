@@ -12,9 +12,12 @@ export function createPlacePicker({ container, onPick = () => {}, fetchImpl = gl
   const list = document.createElement('div'); list.className = 'pp-results';
   const canvas = document.createElement('canvas'); canvas.className = 'pp-map'; canvas.setAttribute('aria-label', 'World map');
   const credits = document.createElement('div'); credits.className = 'pp-credits'; credits.textContent = CREDITS;
-  root.append(input, list, canvas, credits); container.append(root);
+  const bar = document.createElement('div'); bar.className = 'pp-go'; bar.hidden = true;
+  const barLabel = document.createElement('span'), go = document.createElement('button');
+  go.type = 'button'; go.textContent = 'Go here'; bar.append(barLabel, go);
+  root.append(input, list, canvas, bar, credits); container.append(root);
   const ctx = canvas.getContext('2d'), image = new Image();
-  let cu = .5, cv = .5, zoom = 1, marker = null, drag = null, nextSearch = 0, searching = false, isOpen = false;
+  let cu = .5, cv = .5, zoom = 1, marker = null, pending = null, drag = null, nextSearch = 0, searching = false, isOpen = false;
   image.onload = () => draw();
   image.src = MAP_URL;
 
@@ -47,17 +50,23 @@ export function createPlacePicker({ container, onPick = () => {}, fetchImpl = gl
       ctx.fillText(marker.name, x + 12, y + 4);
     }
   }
-  function choose(place) {
-    marker = place; zoom = Math.max(zoom, 4);
-    cu = (place.lon + 180) / 360; cv = (90 - place.lat) / 180; clamp(); draw();
-    onPick({ lat: place.lat, lon: place.lon, name: place.name });
+  function place(p, commit) {
+    marker = p; pending = commit ? null : p; bar.hidden = !pending; barLabel.textContent = pending ? p.name : '';
+    if (commit) onPick({ lat: p.lat, lon: p.lon, name: p.name });
+  }
+  function goHere() { if (pending) place(pending, true); }
+  go.addEventListener('click', goHere);
+  function choose(place_, commit) {
+    zoom = Math.max(zoom, 4);
+    cu = (place_.lon + 180) / 360; cv = (90 - place_.lat) / 180; clamp();
+    place(place_, commit); draw();
   }
   function note(text) { list.hidden = false; const n = document.createElement('div'); n.className = 'pp-none'; n.textContent = text; list.append(n); }
   function showResults(items) {
     list.innerHTML = ''; list.hidden = !items.length;
     for (const item of items) {
       const b = document.createElement('button'); b.type = 'button'; b.className = 'pp-result';
-      b.textContent = item.name; b.addEventListener('click', () => choose(item)); list.append(b);
+      b.textContent = item.name; b.addEventListener('click', () => choose(item, true)); list.append(b);
     }
   }
   async function search() {
@@ -76,6 +85,7 @@ export function createPlacePicker({ container, onPick = () => {}, fetchImpl = gl
     searching = false;
   }
   input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault?.(); search(); } e.stopPropagation?.(); });
+  root.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target !== input) goHere(); });
   canvas.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, cu, cv, moved: false }; canvas.setPointerCapture?.(e.pointerId); });
   canvas.addEventListener('pointermove', e => {
     if (!drag) return;
@@ -89,7 +99,7 @@ export function createPlacePicker({ container, onPick = () => {}, fetchImpl = gl
     if (!d || d.moved) return;
     const r = canvas.getBoundingClientRect(), p = toLatLon(e.clientX - r.left, e.clientY - r.top);
     if (p.lat > 90 || p.lat < -90 || p.lon > 180 || p.lon < -180) return;
-    choose({ ...p, name: label(p.lat, p.lon) });
+    choose({ ...p, name: label(p.lat, p.lon) }, false);
   });
   canvas.addEventListener('wheel', e => {
     e.preventDefault?.();

@@ -109,6 +109,9 @@ export async function createMinimap(base = './assets/') {
     #fullmap .pp-result:hover { background:#36705b; }
     #fullmap .pp-none { color:#fffb; padding:9px 12px; font:13px system-ui; }
     #fullmap .pp-map { flex:1; min-height:0; width:calc(100% - 16px); margin:0 8px; border-radius:8px; cursor:crosshair; touch-action:none; }
+    #fullmap .pp-go { display:flex; align-items:center; gap:12px; margin:0 8px; color:#fff; font:600 13px system-ui; }
+    #fullmap .pp-go[hidden] { display:none; }
+    #fullmap .pp-go button { border:1px solid #83ffcf; border-radius:8px; background:#36705b; color:#fff; padding:8px 14px; font:600 13px system-ui; cursor:pointer; }
     #fullmap .pp-credits { color:#fff9; font:11px system-ui; margin:0 12px; padding-right:150px; }
     #fullmap .fm-tabs[hidden], #fullmap .fm-space[hidden], #fullmap.space-view > canvas, #fullmap.space-view:not(.spawn-picker) .fm-hint,
     #fullmap.space-view .fm-status, #fullmap.space-view .fm-scale, #fullmap.space-view .mm-route,
@@ -145,7 +148,7 @@ export async function createMinimap(base = './assets/') {
   let earthPanel = null, earthPicker = null, earthView = false;
   const spaceListeners = [], earthListeners = [];
   function syncTabs() {
-    const names = ['Yamhill', ...(spawnPicker ? ['Earth'] : []), ...(spaceMap ? ['Solar system'] : [])];
+    const names = ['Yamhill', 'Earth', ...(spaceMap ? ['Solar system'] : [])];
     spaceTabs?.remove(); spaceTabs = null;
     if (names.length < 2) return;
     spaceTabs = document.createElement('div'); spaceTabs.className = 'fm-tabs'; spaceTabs.setAttribute('role', 'tablist');
@@ -157,7 +160,6 @@ export async function createMinimap(base = './assets/') {
   }
   function selectSpace(value) { selectView(value ? 'Solar system' : 'Yamhill'); }
   function selectView(name) {
-    if (name === 'Earth' && !spawnPicker) name = 'Yamhill';
     spaceView = name === 'Solar system' && !!spaceMap;
     earthView = name === 'Earth';
     if (earthView && !earthPanel) {
@@ -166,7 +168,7 @@ export async function createMinimap(base = './assets/') {
       earthPicker = createPlacePicker({ container: earthPanel, onPick: place => { for (const fn of earthListeners) fn(place); } });
     }
     const hint = spaceView ? 'Click a planet or moon to start in space' : earthView ? 'Search for a place or click the world map to start there' : spawnHint;
-    full.querySelector(".fm-hint").textContent = spawnPicker ? hint : normalHint;
+    full.querySelector(".fm-hint").textContent = spawnPicker || earthView ? hint : normalHint;
     full.classList.toggle('space-view', spaceView || earthView);
     full.classList.toggle('earth-view', earthView);
     if (spacePanel) spacePanel.hidden = !spaceView;

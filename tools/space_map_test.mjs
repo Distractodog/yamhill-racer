@@ -35,11 +35,11 @@ const { BODIES, bodyPositions } = await import('../game/src/space/solarsystem.js
 const m = await createMinimap('./assets/');
 const full = elements.find(e => e.id === 'fullmap');
 m.toggle(true);
-assert(!full.children.some(e => e.className === 'fm-tabs'), 'locked: no tabs');
+assert.deepEqual(full.children.find(e => e.className === 'fm-tabs').children.map(e => e.textContent), ['Yamhill', 'Earth'], 'locked: Earth tab only');
 m.pickSpawn(() => {});
 assert.deepEqual(full.children.find(e => e.className === 'fm-tabs')?.children.map(e => e.textContent), ['Yamhill', 'Earth'], 'locked spawn: Yamhill + Earth tabs');
 m.pickSpawn(null);
-assert(!full.children.some(e => e.className === 'fm-tabs'), 'locked, no spawn picker: no tabs');
+assert.deepEqual(full.children.find(e => e.className === 'fm-tabs').children.map(e => e.textContent), ['Yamhill', 'Earth']);
 const corner = elements.find(e => e.id === 'minimap'), groundCanvas = corner.querySelector('canvas');
 m.toggle(false); m.setSpaceAway(true); m.update(0, 0, 0, 0, .016);
 assert(!corner.children.some(e => e.className === 'corner-space'), 'locked away creates no space corner');
@@ -47,7 +47,7 @@ assert(calls.some(c => c.canvas === groundCanvas && c.op === 'drawImage'), 'lock
 m.setSpaceAway(false);
 unlocked = true; m.toggle(false); m.toggle(true);
 let tabs = full.children.find(e => e.className === 'fm-tabs');
-assert.deepEqual(tabs.children.map(e => e.textContent), ['Yamhill', 'Solar system']);
+assert.deepEqual(tabs.children.map(e => e.textContent), ['Yamhill', 'Earth', 'Solar system']);
 assert.equal(tabs.children[0].attrs['aria-selected'], 'true');
 m.setSpaceAway(true); m.toggle(false); m.toggle(true);
 assert(full.classList.set.has('space-view'), 'away: open solar system by default');
@@ -107,7 +107,7 @@ tabs.children[0].dispatch('click', {});
 assert.match(full.querySelector('.fm-hint').textContent, /Where do you want to start/);
 m.pickSpawn(null);
 unlocked = false; m.toggle(false); m.toggle(true);
-assert(!full.children.some(e => e.className === 'fm-tabs'), 'recheck storage on open');
+assert.deepEqual(full.children.find(e => e.className === 'fm-tabs').children.map(e => e.textContent), ['Yamhill', 'Earth'], 'recheck storage on open');
 assert(!full.classList.set.has('space-view'));
 
 labels.length = 0;
