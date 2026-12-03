@@ -107,10 +107,10 @@ export async function createMinimap(base = './assets/') {
     #fullmap .fm-tabs button { border:1px solid #ffffff30; border-radius:8px; background:#10251fee; color:#fff; padding:8px 12px; font:600 13px system-ui; cursor:pointer; }
     #fullmap .fm-tabs button[aria-selected="true"] { background:#36705b; border-color:#83ffcf; }
     #fullmap .fm-space, #fullmap .fm-earth { position:absolute; inset:3vh 3vw; }
-    #fullmap .place-picker { position:absolute; inset:0; display:flex; flex-direction:column; gap:8px; padding:0 0 8px; }
+    #fullmap .place-picker { position:absolute; inset:0; display:flex; flex-direction:column; gap:8px; padding:50px 0 8px; }
     #fullmap .place-picker[hidden], #fullmap .fm-earth[hidden], #fullmap.earth-view .fm-zoom { display:none; }
     #fullmap .pp-search { margin:0 8px; padding:9px 12px; border:1px solid #ffffff30; border-radius:8px; background:#10251fee; color:#fff; font:14px system-ui; }
-    #fullmap .pp-results { position:absolute; left:8px; top:46px; width:min(520px,60%); z-index:3; display:flex; flex-direction:column; border-radius:8px; overflow:hidden; background:#10251ffa; }
+    #fullmap .pp-results { position:absolute; left:8px; top:96px; width:min(520px,60%); z-index:3; display:flex; flex-direction:column; border-radius:8px; overflow:hidden; background:#10251ffa; }
     #fullmap .pp-results[hidden] { display:none; }
     #fullmap .pp-result { border:0; border-bottom:1px solid #ffffff18; background:none; color:#fff; padding:9px 12px; font:13px system-ui; text-align:left; cursor:pointer; }
     #fullmap .pp-result:hover { background:#36705b; }
