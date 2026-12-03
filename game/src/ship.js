@@ -5,7 +5,7 @@ import { aircraftSpeed } from './units.js';
 import { buildSpaceshipModel, SHIP_AIRFRAME, SHIP_GEAR_H } from './models/spaceship.js';
 import { R_EARTH, C_LIGHT, SPACE_ALT, G_GAME, G_EARTH, worldToSpace, altitude } from './space/solarsystem.js';
 
-const MAX_SPACE = 100 * C_LIGHT;
+const MAX_SPACE = 10000 * C_LIGHT;   // Ethan: "much farther past light speed"
 // Gentle runway thrust; drag scaled with it for ≈ Mach 8 gear-up equilibrium
 // and enough excess thrust for a sustained steep climb to space in two minutes.
 export const SHIP_TUNING = { ...JET, thrust: 30, cd0: .001732, cdK: .02, maxG: 6, minG: -2,

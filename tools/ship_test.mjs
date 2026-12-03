@@ -106,18 +106,18 @@ check('100 km transition fires once and freezes game-world position', () => {
   const frozen = s.pos.clone(); step(s, 2, { thr: 1 }); assert(s.pos.equals(frozen));
   assert.equal(s.events.filter(e => e.type === 'space-enter').length, 1);
 });
-check('space exponential acceleration, hold, deceleration and 100c cap', () => {
+check('space exponential acceleration, hold, deceleration and 10,000c cap', () => {
   const s = space(); step(s, 10, { thr: 1 });
   assert(Math.abs(s.spaceVel.length() / (300 * Math.exp(7)) - 1) < 1e-10);
   const speed = s.spaceVel.length(); step(s, 2); assert.equal(s.spaceVel.length(), speed);
   step(s, 10, { thr: -1 }); assert(Math.abs(s.spaceVel.length() - 300) < 1e-6);
   step(s, 2, { thr: -1 }); assert.equal(s.spaceVel.length(), 0);
   step(s, DT, { thr: 1 }); assert(s.spaceVel.length() >= 300);
-  step(s, 30, { thr: 1 }); assert(Math.abs(s.spaceVel.length() / (100 * C_LIGHT) - 1) < 1e-12);
-  assert(s.spaceVel.length() <= 100 * C_LIGHT);
+  step(s, 45, { thr: 1 }); assert(Math.abs(s.spaceVel.length() / (10000 * C_LIGHT) - 1) < 1e-12);
+  assert(s.spaceVel.length() <= 10000 * C_LIGHT);
 });
-check('swept 100c collision, earliest body wins regardless of list order', () => {
-  const s = space(100 * C_LIGHT), solid = body(s, 'solid', 1e8, 10), star = body(s, 'star', 2e8, 1000);
+check('swept 10,000c collision, earliest body wins regardless of list order', () => {
+  const s = space(10000 * C_LIGHT), solid = body(s, 'solid', 1e8, 10), star = body(s, 'star', 2e8, 1000);
   s.setBodies(() => [star, solid]); step(s, DT);
   assert(has(s, 'crashed')); assert(!has(s, 'burned'));
   assert(Math.abs(s.spacePos.distanceTo(solid.pos) - 10 - SHIP_GEAR_H) < .01);
