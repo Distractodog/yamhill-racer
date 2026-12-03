@@ -1,3 +1,4 @@
+import { createPlacePicker } from './earth/placepicker.js';
 import { createSpaceMap } from './space/spacemap.js';
 import { drawMapImage, prepareMapImage, mapImageRevision, mapImageReady, warmMapImage } from './mapimage.js';
 import { createMapDetail, mapDetailLevel } from './mapdetail.js';
@@ -98,14 +99,24 @@ export async function createMinimap(base = './assets/') {
     #fullmap .fm-tabs { position:absolute; left:calc(3vw + 12px); top:calc(3vh + 12px); display:flex; gap:4px; z-index:2; }
     #fullmap .fm-tabs button { border:1px solid #ffffff30; border-radius:8px; background:#10251fee; color:#fff; padding:8px 12px; font:600 13px system-ui; cursor:pointer; }
     #fullmap .fm-tabs button[aria-selected="true"] { background:#36705b; border-color:#83ffcf; }
-    #fullmap .fm-space { position:absolute; inset:3vh 3vw; }
+    #fullmap .fm-space, #fullmap .fm-earth { position:absolute; inset:3vh 3vw; }
+    #fullmap .place-picker { position:absolute; inset:0; display:flex; flex-direction:column; gap:8px; padding:0 0 8px; }
+    #fullmap .place-picker[hidden], #fullmap .fm-earth[hidden], #fullmap.earth-view .fm-zoom { display:none; }
+    #fullmap .pp-search { margin:0 8px; padding:9px 12px; border:1px solid #ffffff30; border-radius:8px; background:#10251fee; color:#fff; font:14px system-ui; }
+    #fullmap .pp-results { position:absolute; left:8px; top:46px; width:min(520px,60%); z-index:3; display:flex; flex-direction:column; border-radius:8px; overflow:hidden; background:#10251ffa; }
+    #fullmap .pp-results[hidden] { display:none; }
+    #fullmap .pp-result { border:0; border-bottom:1px solid #ffffff18; background:none; color:#fff; padding:9px 12px; font:13px system-ui; text-align:left; cursor:pointer; }
+    #fullmap .pp-result:hover { background:#36705b; }
+    #fullmap .pp-none { color:#fffb; padding:9px 12px; font:13px system-ui; }
+    #fullmap .pp-map { flex:1; min-height:0; width:calc(100% - 16px); margin:0 8px; border-radius:8px; cursor:crosshair; touch-action:none; }
+    #fullmap .pp-credits { color:#fff9; font:11px system-ui; margin:0 12px; padding-right:150px; }
     #fullmap .fm-tabs[hidden], #fullmap .fm-space[hidden], #fullmap.space-view > canvas, #fullmap.space-view:not(.spawn-picker) .fm-hint,
     #fullmap.space-view .fm-status, #fullmap.space-view .fm-scale, #fullmap.space-view .mm-route,
     #fullmap.space-view [data-z="car"], #fullmap.space-view [data-z="directions"], #fullmap.space-view [data-z="unpin"] { display:none; }
     #fullmap.space-view .fm-zoom { z-index:2; }
     #fullmap.space-view .space-map { border-radius:8px; }
     #fullmap .fm-space canvas { width:100%; height:100%; }
-    #fullmap .fm-space { padding-top:50px; box-sizing:border-box; background:#14201e; border-radius:8px; }
+    #fullmap .fm-space, #fullmap .fm-earth { padding-top:50px; box-sizing:border-box; background:#14201e; border-radius:8px; }
     #fullmap .fm-status { position:absolute; left:calc(3vw + 12px); bottom:calc(3vh + 12px); color:#f2f5e9; background:#14291ed9; border-radius:8px; padding:6px 10px; font:12px system-ui,sans-serif; pointer-events:none; }
     #fullmap .fm-scale { position:absolute; right:calc(3vw + 16px); bottom:calc(3vh + 16px); border:solid #fff; border-width:0 2px 2px; height:18px; color:white; font:11px system-ui,sans-serif; text-align:center; text-shadow:0 1px 3px #000; pointer-events:none; }
     #fullmap.spawn-picker .fm-hint { top: 20px; padding: 12px 20px; border-radius: 12px; background: #10251fee; font-size: 18px; font-weight: 700; text-align: center; width: min(700px, 75vw); }
@@ -131,15 +142,39 @@ export async function createMinimap(base = './assets/') {
   const normalHint = full.querySelector(".fm-hint").textContent;
   let cornerSpaceMap = null;
   let spaceMap = null, spacePanel = null, spaceTabs = null, spaceView = false, spaceAway = false, spaceState = {};
-  const spaceListeners = [];
-  function selectSpace(value) {
-    spaceView = value && !!spaceMap;
-    full.querySelector(".fm-hint").textContent = spawnPicker ? (spaceView ? 'Click a planet or moon to start in space' : spawnHint) : normalHint;
-    full.classList.toggle('space-view', spaceView);
+  let earthPanel = null, earthPicker = null, earthView = false;
+  const spaceListeners = [], earthListeners = [];
+  function syncTabs() {
+    const names = ['Yamhill', ...(spawnPicker ? ['Earth'] : []), ...(spaceMap ? ['Solar system'] : [])];
+    spaceTabs?.remove(); spaceTabs = null;
+    if (names.length < 2) return;
+    spaceTabs = document.createElement('div'); spaceTabs.className = 'fm-tabs'; spaceTabs.setAttribute('role', 'tablist');
+    for (const name of names) {
+      const button = document.createElement('button'); button.textContent = name; button.type = 'button';
+      button.setAttribute('role', 'tab'); button.addEventListener('click', () => selectView(name)); spaceTabs.append(button);
+    }
+    full.append(spaceTabs);
+  }
+  function selectSpace(value) { selectView(value ? 'Solar system' : 'Yamhill'); }
+  function selectView(name) {
+    if (name === 'Earth' && !spawnPicker) name = 'Yamhill';
+    spaceView = name === 'Solar system' && !!spaceMap;
+    earthView = name === 'Earth';
+    if (earthView && !earthPanel) {
+      earthPanel = document.createElement('div'); earthPanel.className = 'fm-earth';
+      full.append(earthPanel);
+      earthPicker = createPlacePicker({ container: earthPanel, onPick: place => { for (const fn of earthListeners) fn(place); } });
+    }
+    const hint = spaceView ? 'Click a planet or moon to start in space' : earthView ? 'Search for a place or click the world map to start there' : spawnHint;
+    full.querySelector(".fm-hint").textContent = spawnPicker ? hint : normalHint;
+    full.classList.toggle('space-view', spaceView || earthView);
+    full.classList.toggle('earth-view', earthView);
     if (spacePanel) spacePanel.hidden = !spaceView;
+    if (earthPanel) { earthPanel.hidden = !earthView; earthView ? earthPicker.open() : earthPicker.close(); }
     if (spaceTabs) {
       spaceTabs.hidden = false;
-      spaceTabs.querySelectorAll('button').forEach((button, i) => button.setAttribute('aria-selected', String(i === (spaceView ? 1 : 0))));
+      const current = earthView ? 'Earth' : spaceView ? 'Solar system' : 'Yamhill';
+      spaceTabs.querySelectorAll('button').forEach(button => button.setAttribute('aria-selected', String(button.textContent === current)));
     }
     moving = false; goal = null; quiet.reset();
     if (spaceView) { zoomIn.disabled = zoomOut.disabled = false; spaceMap.draw(spaceState); }
@@ -154,17 +189,12 @@ export async function createMinimap(base = './assets/') {
       cornerSpaceMap.canvas.className = 'corner-space';
       cornerSpaceMap.canvas.hidden = true;
       spaceMap = createSpaceMap({ container: spacePanel, onPick: id => { if (spawnPicker) { spawnSpacePicker?.(id); return; } for (const fn of spaceListeners) fn(id); } });
-      spaceTabs = document.createElement('div'); spaceTabs.className = 'fm-tabs'; spaceTabs.setAttribute('role', 'tablist');
-      for (const [i, name] of ['Yamhill', 'Solar system'].entries()) {
-        const button = document.createElement('button'); button.textContent = name; button.type = 'button';
-        button.setAttribute('role', 'tab'); button.addEventListener('click', () => selectSpace(i === 1)); spaceTabs.append(button);
-      }
-      full.append(spaceTabs);
     }
     if (!unlocked && spaceMap) {
       cornerSpaceMap.canvas.remove(); cornerSpaceMap = null;
-      spaceTabs.remove(); spacePanel.remove(); spaceMap = spaceTabs = spacePanel = null;
+      spacePanel.remove(); spaceMap = spacePanel = null;
     }
+    syncTabs();
     corner.classList.toggle('space-view', unlocked && spaceAway);
     if (cornerSpaceMap) cornerSpaceMap.canvas.hidden = !spaceAway;
     selectSpace(unlocked && spaceAway);
@@ -503,13 +533,14 @@ export async function createMinimap(base = './assets/') {
     },
     pickSpawn(callback, message = 'Where do you want to start? Click a point on the map · scroll to zoom · drag to move', spaceCallback = null) {
       spawnPicker = callback; spawnSpacePicker = spaceCallback; spawnHint = message;
-      if (spaceTabs) selectSpace(false);
+      refreshSpace(); selectSpace(false);
       full.classList.toggle('spawn-picker', !!callback);
       full.querySelector('.fm-hint').textContent = callback ? message : normalHint;
       for (const command of ['close', 'unpin', 'car', 'directions']) full.querySelector(`[data-z="${command}"]`).hidden = !!callback;
       if (callback && !open) toggle(true);
     }, setOverlay: o => { overlay = o; }, get open() { return open; },
     setExtraMarkers: f => { extraMarkers = f; },
+    onEarthPick: fn => { earthListeners.push(fn); },
     onSpaceTarget: fn => { spaceListeners.push(fn); },
     setSpaceState: state => { spaceState = state || {}; },
     setSpaceAway: away => {
