@@ -1,5 +1,6 @@
 // Controller: YR_URL=http://127.0.0.1:8173/ ~/argus-runs/.heavy/heavy node tools/earth_browser_test.mjs
-// Earth mode with the real free data over the network: Paris (drive 10 s, /tmp/yr-earth-paris.png), then Mount Hood
+// Earth mode with the real free data over the network: Paris (drive 10 s, /tmp/yr-earth-paris.png), Portland and
+// Newberg (USGS + 3DEP: street level /tmp/yr-earth-portland.png, /tmp/yr-earth-newberg.png and 300 m up, *-300m.png), then Mount Hood
 // with the fighter placed in the air 2,500 m up at 1,733 km/h and the stealth at 2,170 km/h, 20 s level flight each
 // (frames, slow frames, frames over unbuilt ground, distance; /tmp/yr-earth-hood.png), then H home.
 // Uses an existing server only; owns/closes its Chrome instance. Fails on page errors or missing ground under a jet.
@@ -38,6 +39,39 @@ try {
   const end = await page.evaluate(() => ({ x: game.car.pos.x, z: game.car.pos.z, y: game.car.pos.y, ground: game.earth.world.heightAt(game.car.pos.x, game.car.pos.z, game.car.pos.y) }));
   console.log(`Paris drive: ${Math.hypot(end.x - start[0], end.z - start[1]).toFixed(0)} m, height above ground ${(end.y - end.ground).toFixed(1)} m`);
   await page.screenshot({ path: '/tmp/yr-earth-paris.png' });
+
+  // Portland and Newberg (United States: USGS photo + 3DEP heights, the 3 × 3 fine): street level in the car
+  // (/tmp/yr-earth-<place>.png), then 300 m up in the helicopter (/tmp/yr-earth-<place>-300m.png)
+  for (const [name, lat, lon, file] of [['Portland', 45.5152, -122.6784, 'portland'], ['Newberg', 45.3007, -122.9732, 'newberg']]) {
+    await page.evaluate(() => game.vehicles.choose('car'));
+    t0 = Date.now();
+    await page.evaluate((lat, lon, name) => { game.earth.go(lat, lon, name); }, lat, lon, name);
+    await settle(page, name);
+    const placed = (Date.now() - t0) / 1000;
+    const fine = await page.waitForFunction(() => {
+      const w = game.earth.world; if (!w) return false;
+      for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (!w.cellInfo(i, j)?.fine) return false;
+      return w.pendingViews() === 0;
+    }, { timeout: 120000, polling: 500 }).then(() => true, () => false);
+    const s = await page.evaluate(() => {
+      const w = game.earth.world, c = w.cellInfo(0, 0);
+      return { credits: document.getElementById('earth-credits')?.textContent || '', c, gpu: w.gpuBytes(), pending: w.pendingTiles() };
+    });
+    console.log(`${name} placed in ${placed.toFixed(1)} s, 3 × 3 fine ${fine ? 'in' : 'NOT in'} ${((Date.now() - t0) / 1000).toFixed(1)} s; centre cell ` +
+      `${s.c.region} ${s.c.S} m grid, 3DEP ${s.c.sources?.dem}/${s.c.missing?.of} tiles, USGS photo ${s.c.sources?.usgs}, ` +
+      `build ${s.c.buildMs?.toFixed(0)} ms; Earth GPU ${(s.gpu / 1e6).toFixed(0)} MB; pending ${s.pending}`);
+    assert.match(s.credits, /USGS The National Map/);
+    assert.equal(s.c.region, 'us');
+    await new Promise(r => setTimeout(r, 1500));
+    await page.screenshot({ path: `/tmp/yr-earth-${file}.png` });
+    await page.evaluate(() => {
+      const g = game; g.vehicles.choose('heli');
+      const h = g.vehicles.current, w = g.earth.world;
+      h.placeInAir(h.pos.x, w.heightAt(h.pos.x, h.pos.z) + 300, h.pos.z, 0, 0);
+    });
+    await new Promise(r => setTimeout(r, 2500));
+    await page.screenshot({ path: `/tmp/yr-earth-${file}-300m.png` });
+  }
 
   // Mount Hood: each jet placed in the air 2,500 m above the spawn, level, speed held for 20 s
   t0 = Date.now();

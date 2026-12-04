@@ -3,15 +3,17 @@
 // every vector tile touching the cell (features.js); all outputs are transferable.
 import { CELL, cellOrigin } from './geo.js';
 import { ASPHALT, GRAVEL, TRAIL, clipLine, bedHeight } from './features.js';
-import { CR, NC, COVER, MAX_TREES, hash, canopyGrid, placeTrees } from './canopy.js';
+import { CR, NC, COVER, MAX_TREES, hash, canopyGrid, canopyGridSharp, placeTrees } from './canopy.js';
 
 export const S = 8;                       // height grid spacing (m)
 export const N = CELL / S;                // quads per side (256)
 export const SR = 2;                      // surface raster cell (m)
 export const NR = CELL / SR;              // surface raster per side (1024)
 export const COARSE = 4;                  // far mesh uses every 4th grid line (32 m)
+export const FINE_S = 4;                  // height grid spacing of a fine (near, United States) cell (m)
+const BAND = 64;                          // quad rows per near-ground mesh of a fine cell (16-bit indices)
 export const BUCKET = 64, NB = CELL / BUCKET;
-const PAD = 4;                            // extra grid lines around the cell so seams grade identically
+const PAD = 4;                            // extra grid lines (of S m: 32 m) around the cell so seams grade identically
 const NE = N + 1 + 2 * PAD;
 const BLEND = 10;                         // m from the road shoulder back to raw ground
 const FLAT = 11.5;                        // flat bed beyond the drawn road edge: > one grid diagonal (8√2 m), so every
@@ -118,10 +120,13 @@ function meshBuffer() {
 }
 
 // ------------------------------------------------------------------------------------------------ the cell
-// imagery: the cell's NC × NC RGBA satellite picture (canopy.js composeImagery) or null
-export function buildCell({ ci, cj, sample, tiles, imagery = null, maxTrees = MAX_TREES, keepCanopy = false }) {
-  const [x0, z0] = cellOrigin(ci, cj), ex0 = x0 - PAD * S, ez0 = z0 - PAD * S;
-  const rect = [ex0 - 20, ez0 - 20, ex0 + (NE - 1) * S + 20, ez0 + (NE - 1) * S + 20];
+// imagery: the cell's NC × NC RGBA satellite picture (canopy.js composeImagery) or null; sharp: the 2 m aerial photo
+// (2NC², United States) or null, which finds the trees instead; s: height grid spacing (S, or FINE_S near the player);
+// textured: the ground will wear the picture (fine bands then skip vertex colours)
+export function buildCell({ ci, cj, sample, tiles, imagery = null, sharp = null, s: gs = S, textured = false, maxTrees = MAX_TREES, keepCanopy = false }) {
+  const gn = CELL / gs, pad = PAD * S / gs, ne = gn + 1 + 2 * pad;
+  const [x0, z0] = cellOrigin(ci, cj), ex0 = x0 - pad * gs, ez0 = z0 - pad * gs;
+  const rect = [ex0 - 20, ez0 - 20, ex0 + (ne - 1) * gs + 20, ez0 + (ne - 1) * gs + 20];
   const overlaps = (bb) => bb[2] >= rect[0] && bb[0] <= rect[2] && bb[3] >= rect[1] && bb[1] <= rect[3];
   const bbox = pts => { const b = [Infinity, Infinity, -Infinity, -Infinity]; for (const [x, z] of pts) { if (x < b[0]) b[0] = x; if (z < b[1]) b[1] = z; if (x > b[2]) b[2] = x; if (z > b[3]) b[3] = z; } return b; };
   const roads = [], water = [], woods = [], green = [], bare = [], foot = [], edgeFoot = [];
@@ -139,28 +144,28 @@ export function buildCell({ ci, cj, sample, tiles, imagery = null, maxTrees = MA
   }
 
   // 1. raw ground on the padded grid
-  const raw = new Float32Array(NE * NE);
-  for (let j = 0, i = 0; j < NE; j++) for (let k = 0; k < NE; k++, i++) raw[i] = sample(ex0 + k * S, ez0 + j * S);
+  const raw = new Float32Array(ne * ne);
+  for (let j = 0, i = 0; j < ne; j++) for (let k = 0; k < ne; k++, i++) raw[i] = sample(ex0 + k * gs, ez0 + j * gs);
   const h = Float32Array.from(raw);
 
   // 2. grading: every grid point near a road takes that road's centre-line bed height (the road whose edge is
   // nearest wins), flat FLAT m past the edge, then blended back to raw ground over BLEND m. Where a second road is
   // nearly as close (junctions, tile seams, parallel roads at other levels) the bed eases into the bed height at the
   // point itself, which both roads share, so there is never a crease between them. Bridges don't grade.
-  const near = new Float32Array(NE * NE).fill(Infinity), near2 = new Float32Array(NE * NE).fill(Infinity);
-  const roadH = new Float32Array(NE * NE), owner = new Int32Array(NE * NE).fill(-1);
+  const near = new Float32Array(ne * ne).fill(Infinity), near2 = new Float32Array(ne * ne).fill(Infinity);
+  const roadH = new Float32Array(ne * ne), owner = new Int32Array(ne * ne).fill(-1);
   roads.forEach((r, ri) => {
     if (r.bridge) return;
     const reach = r.w / 2, P = r.pts, Y = r.y;
     for (let s = 0; s + 1 < P.length; s++) {
       const [ax, az] = P[s], [bx, bz] = P[s + 1], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1e-9;
       const m = reach + FLAT + BLEND;
-      const k0 = Math.max(0, Math.ceil((Math.min(ax, bx) - m - ex0) / S)), k1 = Math.min(NE - 1, Math.floor((Math.max(ax, bx) + m - ex0) / S));
-      const j0 = Math.max(0, Math.ceil((Math.min(az, bz) - m - ez0) / S)), j1 = Math.min(NE - 1, Math.floor((Math.max(az, bz) + m - ez0) / S));
+      const k0 = Math.max(0, Math.ceil((Math.min(ax, bx) - m - ex0) / gs)), k1 = Math.min(ne - 1, Math.floor((Math.max(ax, bx) + m - ex0) / gs));
+      const j0 = Math.max(0, Math.ceil((Math.min(az, bz) - m - ez0) / gs)), j1 = Math.min(ne - 1, Math.floor((Math.max(az, bz) + m - ez0) / gs));
       for (let j = j0; j <= j1; j++) for (let k = k0; k <= k1; k++) {
-        const px = ex0 + k * S - ax, pz = ez0 + j * S - az;
+        const px = ex0 + k * gs - ax, pz = ez0 + j * gs - az;
         const t = Math.max(0, Math.min(1, (px * dx + pz * dz) / L2));
-        const d = Math.hypot(px - t * dx, pz - t * dz) - reach, i = j * NE + k;
+        const d = Math.hypot(px - t * dx, pz - t * dz) - reach, i = j * ne + k;
         if (d < near[i]) {
           if (owner[i] !== ri) { near2[i] = near[i]; owner[i] = ri; }
           near[i] = d; roadH[i] = Y[s] + (Y[s + 1] - Y[s]) * t;
@@ -169,23 +174,23 @@ export function buildCell({ ci, cj, sample, tiles, imagery = null, maxTrees = MA
     }
   });
   const smooth = t => t * t * (3 - 2 * t);
-  for (let j = 0, i = 0; j < NE; j++) for (let k = 0; k < NE; k++, i++) {
+  for (let j = 0, i = 0; j < ne; j++) for (let k = 0; k < ne; k++, i++) {
     const d = near[i] - FLAT; if (d >= BLEND) continue;
     let bed = roadH[i];
     const share = near2[i] - near[i];
-    if (share < SHARE) bed += (bedHeight(sample, ex0 + k * S, ez0 + j * S) - bed) * (1 - smooth(share / SHARE));
+    if (share < SHARE) bed += (bedHeight(sample, ex0 + k * gs, ez0 + j * gs) - bed) * (1 - smooth(share / SHARE));
     h[i] = d <= 0 ? bed : bed + (raw[i] - bed) * smooth(d / BLEND);
   }
 
   // 3. water: points inside a water polygon whose ground is near its level sink below it (never a road bed)
-  const wl = new Float32Array(N * N).fill(NaN);
+  const wl = new Float32Array(gn * gn).fill(NaN);
   for (const w of water) {
-    fillRings(w.rings, ex0, ez0, S, NE, NE, 0, (k, j) => {
-      const i = j * NE + k; if (near[i] > FLAT && raw[i] <= w.level + WATER_SLACK) h[i] = Math.min(h[i], w.level - WATER_DEPTH);
+    fillRings(w.rings, ex0, ez0, gs, ne, ne, 0, (k, j) => {
+      const i = j * ne + k; if (near[i] > FLAT && raw[i] <= w.level + WATER_SLACK) h[i] = Math.min(h[i], w.level - WATER_DEPTH);
     });
-    fillRings(w.rings, x0, z0, S, N, N, 0.5, (k, j) => {
-      const i = j * N + k, g = (j + PAD) * NE + k + PAD;
-      if (Math.max(raw[g], raw[g + 1], raw[g + NE], raw[g + NE + 1]) > w.level + WATER_SLACK) return;
+    fillRings(w.rings, x0, z0, gs, gn, gn, 0.5, (k, j) => {
+      const i = j * gn + k, g = (j + pad) * ne + k + pad;
+      if (Math.max(raw[g], raw[g + 1], raw[g + ne], raw[g + ne + 1]) > w.level + WATER_SLACK) return;
       if (!(wl[i] <= w.level)) wl[i] = w.level;
     });
   }
@@ -196,31 +201,31 @@ export function buildCell({ ci, cj, sample, tiles, imagery = null, maxTrees = MA
     if (!r.bridge) continue;
     const hw = r.w / 2, P = r.pts, Y = r.y;
     for (let s = 0; s + 1 < P.length; s++) {
-      const [ax, az] = P[s], [bx, bz] = P[s + 1], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1e-9, m = hw + S;
-      if (Math.max(ax, bx) + m < x0 - S || Math.min(ax, bx) - m > x0 + CELL + S || Math.max(az, bz) + m < z0 - S || Math.min(az, bz) - m > z0 + CELL + S) continue;
+      const [ax, az] = P[s], [bx, bz] = P[s + 1], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1e-9, m = hw + gs;
+      if (Math.max(ax, bx) + m < x0 - gs || Math.min(ax, bx) - m > x0 + CELL + gs || Math.max(az, bz) + m < z0 - gs || Math.min(az, bz) - m > z0 + CELL + gs) continue;
       deckSegs.push(ax, az, Y[s], bx, bz, Y[s + 1], hw);
-      const k0 = Math.max(0, Math.ceil((Math.min(ax, bx) - m - ex0) / S)), k1 = Math.min(NE - 1, Math.floor((Math.max(ax, bx) + m - ex0) / S));
-      const j0 = Math.max(0, Math.ceil((Math.min(az, bz) - m - ez0) / S)), j1 = Math.min(NE - 1, Math.floor((Math.max(az, bz) + m - ez0) / S));
+      const k0 = Math.max(0, Math.ceil((Math.min(ax, bx) - m - ex0) / gs)), k1 = Math.min(ne - 1, Math.floor((Math.max(ax, bx) + m - ex0) / gs));
+      const j0 = Math.max(0, Math.ceil((Math.min(az, bz) - m - ez0) / gs)), j1 = Math.min(ne - 1, Math.floor((Math.max(az, bz) + m - ez0) / gs));
       for (let j = j0; j <= j1; j++) for (let k = k0; k <= k1; k++) {
-        const px = ex0 + k * S - ax, pz = ez0 + j * S - az, u = (px * dx + pz * dz) / L2, t = Math.max(0, Math.min(1, u));
+        const px = ex0 + k * gs - ax, pz = ez0 + j * gs - az, u = (px * dx + pz * dz) / L2, t = Math.max(0, Math.min(1, u));
         if (Math.hypot(px - t * dx, pz - t * dz) > m || (s === 0 && u < 0) || (s === P.length - 2 && u > 1)) continue;
         // road beds are left alone (an approach meets its deck at the same bed height; no dents in streets)
-        const i = j * NE + k; if (near[i] <= FLAT) continue;
+        const i = j * ne + k; if (near[i] <= FLAT) continue;
         h[i] = Math.min(h[i], Y[s] + (Y[s + 1] - Y[s]) * t - DECK_CLEAR);
       }
     }
   }
 
-  // 4. the cell's own grid (N + 1 vertices per side) cut from the padded one
-  const V = N + 1, H = new Float32Array(V * V);
-  for (let j = 0; j < V; j++) H.set(h.subarray((j + PAD) * NE + PAD, (j + PAD) * NE + PAD + V), j * V);
-  const hAt = (x, z) => gridHeight(h, NE, ex0, ez0, S, x, z);
+  // 4. the cell's own grid (gn + 1 vertices per side) cut from the padded one
+  const V = gn + 1, H = new Float32Array(V * V);
+  for (let j = 0; j < V; j++) H.set(h.subarray((j + pad) * ne + pad, (j + pad) * ne + pad + V), j * V);
+  const hAt = (x, z) => gridHeight(h, ne, ex0, ez0, gs, x, z);
 
   // 5. surface raster (2 m): woods, water, building pads, then roads (asphalt last so it wins)
-  const surf = new Uint8Array(NR * NR), wood = new Uint8Array(N * N);
-  for (const w of woods) fillRings(w.rings, x0, z0, S, N, N, 0.5, (k, j) => { wood[j * N + k] = 1 + w.broad; });
+  const surf = new Uint8Array(NR * NR), wood = new Uint8Array(gn * gn);
+  for (const w of woods) fillRings(w.rings, x0, z0, gs, gn, gn, 0.5, (k, j) => { wood[j * gn + k] = 1 + w.broad; });
   for (let j = 0; j < NR; j++) for (let k = 0; k < NR; k++) {
-    const q = (j >> 2) * N + (k >> 2);
+    const q = Math.floor(j * SR / gs) * gn + Math.floor(k * SR / gs);
     surf[j * NR + k] = wl[q] === wl[q] ? SURF.water : wood[q] ? SURF.forest : SURF.grass;
   }
   const buildings = [];
@@ -293,7 +298,7 @@ export function buildCell({ ci, cj, sample, tiles, imagery = null, maxTrees = MA
     }
     return true;
   };
-  const canopy = imagery ? canopyGrid(imagery, built, cover) : null;
+  const canopy = sharp ? canopyGridSharp(sharp, built, cover) : imagery ? canopyGrid(imagery, built, cover) : null;
   const tl = placeTrees({ x0, z0, cover, canopy, free, budget: maxTrees });
   const trees = Float32Array.from(tl), nT = tl.length / 4, treeY = new Float32Array(nT);
   for (let t = 0; t < nT; t++) treeY[t] = hAt(trees[t * 4], trees[t * 4 + 1]);
@@ -324,14 +329,18 @@ export function buildCell({ ci, cj, sample, tiles, imagery = null, maxTrees = MA
     return out;
   });
 
+  // the near ground in bands of BAND quad rows when the grid is finer than S (each band its own upload, 16-bit
+  // indices; no vertex colours under a ground picture); the far one always every COARSE · S m
+  const band = gs < S ? BAND : gn, fine = [];
+  for (let j = 0; j < gn; j += band) fine.push(gridMesh(H, surf, x0, z0, 1, gs, j, j + band, !(textured && gs < S)));
   const meshes = {
-    fine: gridMesh(H, surf, x0, z0, 1), coarse: gridMesh(H, surf, x0, z0, COARSE),
-    water: waterMesh(wl, x0, z0), roads: roadMesh(inCell.filter(r => !r.bridge), hAt, x0, z0),
+    fine, coarse: gridMesh(H, surf, x0, z0, COARSE * S / gs, gs),
+    water: waterMesh(wl, x0, z0, gs), roads: roadMesh(inCell.filter(r => !r.bridge), hAt, x0, z0),
     bridges: roadMesh(inCell.filter(r => r.bridge), hAt, x0, z0), buildings: buildingMesh(buildings, x0, z0),
   };
-  for (const m of Object.values(meshes)) m.sphere = sphereOf(m.position);
+  for (const m of [...fine, ...Object.values(meshes)]) if (!Array.isArray(m)) m.sphere = sphereOf(m.position);
   return {
-    ci, cj, x0, z0, H, surf, water: wl, trees, treeY, treeIndex, buildings, buildingIndex, decks, deckIndex, roads: inCell,
+    ci, cj, x0, z0, S: gs, N: gn, H, surf, water: wl, trees, treeY, treeIndex, buildings, buildingIndex, decks, deckIndex, roads: inCell,
     meshes, treeMeshes: treeInstances(trees, treeY, x0, z0), ...(keepCanopy ? { canopy } : {}),   // canopy: tests only
   };
 }
@@ -391,25 +400,28 @@ export function deckHeight(decks, index, bucket, x, z, y = Infinity, climb = 3) 
 
 // Terrain mesh from the cell grid every `step` lines; positions relative to the cell origin. Far meshes (step > 1)
 // get a 20 m skirt so the gaps to a finer neighbour never show sky.
-function gridMesh(H, surf, x0, z0, step) {
-  const V = N + 1, n = N / step + 1, skirt = step > 1;
-  const count = n * n + (skirt ? 4 * n : 0);
-  const position = new Float32Array(count * 3), color = new Float32Array(count * 3), uv = new Float32Array(count * 2), normal = new Float32Array(count * 3);
+// Rows j0..j1 (quads, of the cell's own grid of spacing gs) only, when given: a band of a fine cell's near ground.
+function gridMesh(H, surf, x0, z0, step, gs = S, j0 = 0, j1 = CELL / gs, colors = true) {
+  const N = CELL / gs, V = N + 1, n = N / step + 1, m = (j1 - j0) / step + 1, skirt = step > 1;
+  const count = n * m + (skirt ? 4 * n : 0);
+  const position = new Float32Array(count * 3), color = colors ? new Float32Array(count * 3) : null, uv = new Float32Array(count * 2), normal = new Float32Array(count * 3);
   const put = (v, k, j, dy) => {
-    const gi = j * V + k, x = k * S, z = j * S;
+    const gi = j * V + k, x = k * gs, z = j * gs;
     position[v * 3] = x; position[v * 3 + 1] = H[gi] + dy; position[v * 3 + 2] = z;
     uv[v * 2] = x / CELL; uv[v * 2 + 1] = z / CELL;
-    const sc = surf[Math.min(NR - 1, j * S / SR) * NR + Math.min(NR - 1, k * S / SR)];
-    const shade = 0.94 + 0.12 * hash(Math.round((x0 + x) / S), Math.round((z0 + z) / S), 9);
-    const c = GROUND[sc] || GROUND[0];
-    color[v * 3] = c[0] * shade; color[v * 3 + 1] = c[1] * shade; color[v * 3 + 2] = c[2] * shade;
+    if (color) {
+      const sc = surf[Math.min(NR - 1, j * gs / SR) * NR + Math.min(NR - 1, k * gs / SR)];
+      const shade = 0.94 + 0.12 * hash(Math.round((x0 + x) / gs), Math.round((z0 + z) / gs), 9);
+      const c = GROUND[sc] || GROUND[0];
+      color[v * 3] = c[0] * shade; color[v * 3 + 1] = c[1] * shade; color[v * 3 + 2] = c[2] * shade;
+    }
     const l = H[j * V + Math.max(0, k - 1)], r = H[j * V + Math.min(N, k + 1)], u = H[Math.max(0, j - 1) * V + k], d = H[Math.min(N, j + 1) * V + k];
-    let nx = (l - r) / (2 * S), nz = (u - d) / (2 * S); const L = Math.hypot(nx, 1, nz);
+    let nx = (l - r) / (2 * gs), nz = (u - d) / (2 * gs); const L = Math.hypot(nx, 1, nz);
     normal[v * 3] = nx / L; normal[v * 3 + 1] = 1 / L; normal[v * 3 + 2] = nz / L;
   };
-  for (let j = 0, v = 0; j < n; j++) for (let k = 0; k < n; k++, v++) put(v, k * step, j * step, 0);
+  for (let j = 0, v = 0; j < m; j++) for (let k = 0; k < n; k++, v++) put(v, k * step, j0 + j * step, 0);
   const index = [];
-  for (let j = 0; j + 1 < n; j++) for (let k = 0; k + 1 < n; k++) {
+  for (let j = 0; j + 1 < m; j++) for (let k = 0; k + 1 < n; k++) {
     const a = j * n + k, b = a + 1, c = a + n, d = c + 1;
     index.push(a, c, b, b, c, d);
   }
@@ -417,7 +429,7 @@ function gridMesh(H, surf, x0, z0, step) {
     // edges in order: north (j = 0), south, west (k = 0), east; each skirt vertex sits 20 m under its edge vertex
     const edges = [k => [k, 0], k => [k, n - 1], k => [0, k], k => [n - 1, k]];
     edges.forEach((e, ei) => {
-      const base = n * n + ei * n;
+      const base = n * m + ei * n;
       for (let i = 0; i < n; i++) { const [k, j] = e(i); put(base + i, k * step, j * step, -20); }
       for (let i = 0; i + 1 < n; i++) {
         const [k0, j0] = e(i), [k1, j1] = e(i + 1), a = j0 * n + k0, b = j1 * n + k1, c = base + i, d = base + i + 1;
@@ -425,12 +437,12 @@ function gridMesh(H, surf, x0, z0, step) {
       }
     });
   }
-  return { position, color, uv, normal, index: Uint32Array.from(index) };
+  return { position, ...(color ? { color } : {}), uv, normal, index: gs < S && step === 1 ? Uint16Array.from(index) : Uint32Array.from(index) };
 }
 
 // water surface: one quad per run of same-level water cells along each grid row
-function waterMesh(wl, x0, z0) {
-  const pos = [];
+function waterMesh(wl, x0, z0, S) {
+  const N = CELL / S, pos = [];
   for (let j = 0; j < N; j++) for (let k = 0; k < N;) {
     const lv = wl[j * N + k]; if (lv !== lv) { k++; continue; }
     let e = k + 1; while (e < N && wl[j * N + e] === lv) e++;
@@ -511,7 +523,7 @@ export function cellTransfers(cell) {
   const add = a => { if (a?.buffer) out.add(a.buffer); };
   for (const k of ['H', 'surf', 'water', 'trees', 'treeY', 'decks']) add(cell[k]);
   for (const ix of [cell.treeIndex, cell.buildingIndex, cell.deckIndex]) { add(ix.start); add(ix.items); }
-  for (const m of Object.values(cell.meshes)) for (const a of Object.values(m)) add(a);
+  for (const m of Object.values(cell.meshes)) for (const x of Array.isArray(m) ? m : [m]) for (const a of Object.values(x)) add(a);
   for (const t of cell.treeMeshes || []) add(t.matrix);
   return [...out];
 }

@@ -4,6 +4,7 @@
 // pitches never) and trunks go into the canopy most likely first with a minimum spacing (dense in woods, single
 // trees along streets), off roads, buildings and water, within a per-cell budget. Without imagery the OSM woods are
 // filled and parks get a few trees. Paris scores (earth_trees_test.mjs vs Meta 1 m canopy height): see that test.
+// In the United States the sharper USGS photo replaces the colour model (canopyGridSharp: greenness and crown texture).
 import { CELL, lonToTileX, latToTileY } from './geo.js';
 
 export const CR = 4, NC = CELL / CR;          // canopy grid (m) and pixels per side (512, also the ground texture)
@@ -27,9 +28,11 @@ export function hash(x, z, s = 0) {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
-// Zoom-z imagery tiles (list of [x, y], imgs {width, height, data RGBA}) → the cell's NC × NC RGBA picture, bilinear,
-// north up (row 0 at z0). The frame is equirectangular, so columns map to tile x and rows to tile y independently.
-export function composeImagery(frame, x0, z0, list, imgs, z) {
+// Zoom-z imagery tiles (list of [x, y], imgs {width, height, data RGBA}) → the cell's n × n RGBA picture (default NC,
+// 4 m pixels), bilinear, north up (row 0 at z0). The frame is equirectangular, so columns map to tile x and rows to
+// tile y independently.
+export function composeImagery(frame, x0, z0, list, imgs, z, n = NC) {
+  const px = CELL / n;
   const W = imgs[0].width, txs = list.map(t => t[0]), tys = list.map(t => t[1]);
   const tx0 = Math.min(...txs), ty0 = Math.min(...tys), nx = Math.max(...txs) - tx0 + 1, ny = Math.max(...tys) - ty0 + 1;
   const grid = new Array(nx * ny).fill(null);
@@ -39,21 +42,32 @@ export function composeImagery(frame, x0, z0, list, imgs, z) {
     return [Math.floor(a / W), a % W, Math.floor(b / W), b % W, p - a];
   };
   const cols = [], rows = [];
-  for (let k = 0; k < NC; k++) cols.push(col(nx, (lonToTileX(frame.toLatLon(x0 + (k + 0.5) * CR, z0)[1], z) - tx0) * W - 0.5));
-  for (let j = 0; j < NC; j++) rows.push(col(ny, (latToTileY(frame.toLatLon(x0, z0 + (j + 0.5) * CR)[0], z) - ty0) * W - 0.5));
-  const out = new Uint8ClampedArray(NC * NC * 4);
-  for (let j = 0; j < NC; j++) {
+  for (let k = 0; k < n; k++) cols.push(col(nx, (lonToTileX(frame.toLatLon(x0 + (k + 0.5) * px, z0)[1], z) - tx0) * W - 0.5));
+  for (let j = 0; j < n; j++) rows.push(col(ny, (latToTileY(frame.toLatLon(x0, z0 + (j + 0.5) * px)[0], z) - ty0) * W - 0.5));
+  const out = new Uint8ClampedArray(n * n * 4);
+  for (let j = 0; j < n; j++) {
     const [ra, ya, rb, yb, v] = rows[j];
-    for (let k = 0; k < NC; k++) {
+    for (let k = 0; k < n; k++) {
       const [ca, xa, cb, xb, u] = cols[k];
       const A = grid[ra * nx + ca], B = grid[ra * nx + cb], C = grid[rb * nx + ca], D = grid[rb * nx + cb];
-      const ia = (ya * W + xa) * 4, ib = (ya * W + xb) * 4, ic = (yb * W + xa) * 4, id = (yb * W + xb) * 4, o = (j * NC + k) * 4;
+      const ia = (ya * W + xa) * 4, ib = (ya * W + xb) * 4, ic = (yb * W + xa) * 4, id = (yb * W + xb) * 4, o = (j * n + k) * 4;
       for (let c = 0; c < 3; c++) {
         const top = (A ? A[ia + c] : 0) * (1 - u) + (B ? B[ib + c] : 0) * u, bot = (C ? C[ic + c] : 0) * (1 - u) + (D ? D[id + c] : 0) * u;
         out[o + c] = top * (1 - v) + bot * v;
       }
       out[o + 3] = 255;
     }
+  }
+  return out;
+}
+
+// n × n RGBA → (n/2) × (n/2), each pixel the mean of its 2 × 2
+export function halve(rgba, n) {
+  const m = n >> 1, out = new Uint8ClampedArray(m * m * 4);
+  for (let j = 0; j < m; j++) for (let k = 0; k < m; k++) {
+    const a = (2 * j * n + 2 * k) * 4, o = (j * m + k) * 4;
+    for (let c = 0; c < 3; c++) out[o + c] = (rgba[a + c] + rgba[a + 4 + c] + rgba[a + n * 4 + c] + rgba[a + n * 4 + 4 + c] + 2) >> 2;
+    out[o + 3] = 255;
   }
   return out;
 }
@@ -169,4 +183,36 @@ export function placeTrees({ x0, z0, cover, canopy, free, budget = MAX_TREES, ru
     scale = Math.max(1, scale * Math.sqrt(m / budget) * (m > budget ? 1.03 : 1));
   }
   return best || out.slice(0, budget * 4);
+}
+
+// Canopy from a sharp aerial photo (USGS, ~1.7 m, composed at 2 m: 2NC × 2NC RGBA). Individual crowns show, so the
+// test is per 4 m pixel: green (excess green 2g − r − b of its 2 × 2, above the cell's grey cast, taken as the 20th
+// percentile, at most CAST: these photos are greenish all over) AND textured (L's standard deviation over the 4 × 4
+// around it, 8 m: crowns and their shadows are rough, lawns and pitches smooth, roofs and building shadows flat). In
+// OSM woods any green will do (dark conifer stands are barely greener than the cast). Not calibrated against canopy
+// truth (no US fixture): set by eye on downtown Portland (street trees, park blocks, waterfront), and
+// tools/earth_us_test.mjs keeps its tree share sane.
+export const SHARP = { green: 24, kGreen: 0.3, rough: 9, kRough: 0.8, cast: 16 };
+export function canopyGridSharp(fine, built, cover, p = SHARP) {
+  const F = 2 * NC, exg = new Float32Array(NC * NC), hist = new Int32Array(512);
+  for (let j = 0; j < NC; j++) for (let k = 0; k < NC; k++) {
+    const a = (2 * j * F + 2 * k) * 4;
+    let e = 0; for (const o of [a, a + 4, a + F * 4, a + F * 4 + 4]) e += 2 * fine[o + 1] - fine[o] - fine[o + 2];
+    exg[j * NC + k] = e / 4; hist[Math.max(0, Math.min(511, Math.round(e / 4) + 256))]++;
+  }
+  let cast = 0;
+  for (let b = 0, c = 0; b < 512; b++) { c += hist[b]; if (c >= 0.2 * NC * NC) { cast = Math.max(-10, Math.min(p.cast, b - 256)); break; } }
+  const out = new Float32Array(NC * NC), sig = x => 1 / (1 + Math.exp(-x));
+  for (let j = 0; j < NC; j++) for (let k = 0; k < NC; k++) {
+    const i = j * NC + k; if (cover[i] === COVER.bare || built[i]) continue;
+    let s = 0, s2 = 0, c = 0;
+    for (let y = Math.max(0, 2 * j - 1); y <= Math.min(F - 1, 2 * j + 2); y++) for (let x = Math.max(0, 2 * k - 1); x <= Math.min(F - 1, 2 * k + 2); x++) {
+      const o = (y * F + x) * 4, L = (fine[o] + fine[o + 1] + fine[o + 2]) / 3; s += L; s2 += L * L; c++;
+    }
+    const sd = Math.sqrt(Math.max(0, s2 / c - (s / c) ** 2));
+    const need = cover[i] === COVER.forest || cover[i] === COVER.wood ? 0 : p.green;
+    out[i] = sig(p.kGreen * (exg[i] - cast - need)) * sig(p.kRough * (sd - p.rough));
+  }
+  out.cast = cast;
+  return out;
 }

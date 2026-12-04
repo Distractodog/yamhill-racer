@@ -9,7 +9,7 @@ import { createEarthWorld, URLS } from '../game/src/earth/earthworld.js';
 import { lonToTileX, latToTileY, CELL } from '../game/src/earth/geo.js';
 import { decodeTerrarium, makeHeightSampler } from '../game/src/earth/terrarium.js';
 import { decodeVectorTile } from '../game/src/vendor/mvt.js';
-import { buildCell, cpuMs } from '../game/src/earth/cellbuild.js';
+import { buildCell, cpuMs, FINE_S } from '../game/src/earth/cellbuild.js';
 import { roadProfile } from '../game/src/earth/features.js';
 import { Z, TX, TY, LAT, LON, frame, ground, encodeHeight, decodeImage, toTile, tileBytes, BUILDING, rect, fakeFetch } from './earth_fixture.mjs';
 
@@ -185,5 +185,9 @@ assert.equal(world.loadedTiles(), 0);
   const t = cpuMs(), c = buildCell({ ci: 0, cj: 0, sample, tiles: [{ roads, buildings, water: [], woods: [] }] }), ms = cpuMs() - t;
   assert.ok(c.buildings.length === 4096 && ms < 2000, `dense cell built in ${ms.toFixed(0)} ms CPU`);
   console.log(`dense cell: ${roads.length} streets, ${c.buildings.length} buildings, built in ${ms.toFixed(0)} ms`);
+  // the same as a fine (United States) cell: 4 m grid
+  const tf = cpuMs(), f = buildCell({ ci: 0, cj: 0, sample, tiles: [{ roads, buildings, water: [], woods: [] }], s: FINE_S }), fms = cpuMs() - tf;
+  assert.ok(f.S === FINE_S && f.H.length === (CELL / FINE_S + 1) ** 2 && fms < 2000, `dense fine cell built in ${fms.toFixed(0)} ms CPU`);
+  console.log(`dense cell, 4 m grid: built in ${fms.toFixed(0)} ms`);
 }
 console.log('earth world test: PASS');
