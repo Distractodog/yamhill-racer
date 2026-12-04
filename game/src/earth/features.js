@@ -1,9 +1,11 @@
-// OpenMapTiles vector-tile features → local-metre roads, buildings, water and woods (pure; worker + tests).
+// OpenMapTiles vector-tile features → local-metre roads, buildings, water, woods and tree cover (pure; worker + tests).
 // Every feature is clipped exactly to its own tile, so a road or footprint split over tiles is drawn once.
 import { tileXToLon, tileYToLat } from './geo.js';
 
 export const VECTOR_Z = 14;
-export const LAYERS = new Set(['transportation', 'building', 'water', 'landcover']);
+export const LAYERS = new Set(['transportation', 'building', 'water', 'landcover', 'landuse']);
+const GREEN = new Set(['park', 'garden', 'scrub', 'shrubbery', 'allotments', 'village_green', 'recreation_ground']);
+const BARE = new Set(['pitch', 'stadium', 'track']);
 // data.js PATH_KINDS surface codes: 2 dirt trail, 3 asphalt, 4 gravel
 export const ASPHALT = 3, GRAVEL = 4, TRAIL = 2;
 // width (m) and surface per OpenMapTiles transportation class; lift orders overlapping strips (bigger on top)
@@ -115,7 +117,7 @@ export function deckProfile(full, endsReal, pts, sample) {
 
 // One decoded vector tile (tx, ty at zoom VECTOR_Z) → local features. sample(x, z) = raw ground height there.
 export function processVectorTile(layers, tx, ty, frame, sample) {
-  const out = { roads: [], buildings: [], water: [], woods: [] };
+  const out = { roads: [], buildings: [], water: [], woods: [], green: [], bare: [] };
   const toLocal = (E) => ([u, v]) => frame.toLocal(tileYToLat(ty + v / E, VECTOR_Z), tileXToLon(tx + u / E, VECTOR_Z));
   const T = layers.transportation;
   if (T) {
@@ -167,5 +169,9 @@ export function processVectorTile(layers, tx, ty, frame, sample) {
     out.water.push({ rings, level: Number.isFinite(level) ? level : 0 });
   });
   polys(layers.landcover, p => p.class === 'wood' || p.class === 'forest', (p, rings) => out.woods.push({ rings, broad: p.subclass === 'forest' ? 0 : 1 }));
+  // tree likelihood for canopy.js: parks, gardens and scrub raise it, sports grounds clear it
+  polys(layers.landcover, p => GREEN.has(p.subclass), (p, rings) => out.green.push({ rings }));
+  polys(layers.landuse, p => p.class === 'cemetery', (p, rings) => out.green.push({ rings }));
+  polys(layers.landuse, p => BARE.has(p.class), (p, rings) => out.bare.push({ rings }));
   return out;
 }
