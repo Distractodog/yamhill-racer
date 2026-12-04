@@ -17,7 +17,7 @@ export function parisFetch(seen = []) {
     if (url === URLS.tilejson) return ok(Buffer.from(JSON.stringify({ tiles: [TEMPLATE], maxzoom: 14 })));
     let m = url.match(/terrarium\/(\d+)\/(\d+)\/(\d+)\.png$/);
     if (m) return file(`terrain_${m[1]}_${m[2]}_${m[3]}.png`);
-    // optional Sentinel-2 cloudless tiles converted to PNG (imagery_z_x_y.png; none are checked in yet)
+    // EOX Sentinel-2 cloudless tiles, converted to PNG (imagery_z_x_y.png)
     m = url.match(/s2cloudless_3857\/default\/g\/(\d+)\/(\d+)\/(\d+)\.jpg$/);
     if (m) return file(`imagery_${m[1]}_${m[3]}_${m[2]}.png`);
     m = url.match(vectorRe);
