@@ -3,6 +3,7 @@
 // every vector tile touching the cell (features.js); all outputs are transferable.
 import { CELL, cellOrigin } from './geo.js';
 import { ASPHALT, GRAVEL, TRAIL, clipLine, bedHeight } from './features.js';
+import { CR, NC, COVER, MAX_TREES, hash, canopyGrid, placeTrees } from './canopy.js';
 
 export const S = 8;                       // height grid spacing (m)
 export const N = CELL / S;                // quads per side (256)
@@ -21,7 +22,6 @@ const WATER_SLACK = 2.5;                  // water is carved only where the grou
                                           // fountain chain or a polygon on a slope never digs a pit in the hillside)
 const DECK_CLEAR = 0.3;                   // ground under a bridge deck stays this far below it
 const DECK_SIDE = 1.2;                    // bridge deck edge depth (m)
-const MAX_TREES = 3000, TREE_STEP = 16;
 export const SURF = { grass: 0, forest: 1, trail: TRAIL, asphalt: ASPHALT, gravel: GRAVEL, water: 5, pad: 6 };
 
 const lin = c => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
@@ -32,11 +32,7 @@ const GROUND = { 0: linear(0x7d9450), 1: linear(0x4e6634), 5: linear(0x5d6a66), 
 const ROAD_COLOR = { [ASPHALT]: linear(0x46474b), [GRAVEL]: linear(0xa08c6c), [TRAIL]: linear(0x806548) };
 const WALLS = [0xc9c2b4, 0xb9b1a3, 0xd6d0c4, 0xa9a39a, 0xc4b59e].map(linear), ROOF = [0x6e6a66, 0x7d5c4c, 0x5f6368].map(linear);
 
-export function hash(x, z, s = 0) {
-  let h = Math.imul(x | 0, 374761393) ^ Math.imul(z | 0, 668265263) ^ Math.imul(s, 2246822519);
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
+export { hash };
 
 // Height of the drawn triangles of a grid (origin ox, oz, spacing s, n vertices per side) at (x, z); both the mesh
 // and the physics split each quad along the same diagonal (b–c).
@@ -120,19 +116,23 @@ function meshBuffer() {
 }
 
 // ------------------------------------------------------------------------------------------------ the cell
-export function buildCell({ ci, cj, sample, tiles }) {
+// imagery: the cell's NC × NC RGBA satellite picture (canopy.js composeImagery) or null
+export function buildCell({ ci, cj, sample, tiles, imagery = null, maxTrees = MAX_TREES }) {
   const [x0, z0] = cellOrigin(ci, cj), ex0 = x0 - PAD * S, ez0 = z0 - PAD * S;
   const rect = [ex0 - 20, ez0 - 20, ex0 + (NE - 1) * S + 20, ez0 + (NE - 1) * S + 20];
   const overlaps = (bb) => bb[2] >= rect[0] && bb[0] <= rect[2] && bb[3] >= rect[1] && bb[1] <= rect[3];
   const bbox = pts => { const b = [Infinity, Infinity, -Infinity, -Infinity]; for (const [x, z] of pts) { if (x < b[0]) b[0] = x; if (z < b[1]) b[1] = z; if (x > b[2]) b[2] = x; if (z > b[3]) b[3] = z; } return b; };
-  const roads = [], water = [], woods = [], foot = [];
+  const roads = [], water = [], woods = [], green = [], bare = [], foot = [];
   for (const t of tiles) {
     for (const r of t.roads) if (overlaps(r.bb ??= bbox(r.pts))) roads.push(r);
     for (const w of t.water) if (overlaps(w.bb ??= bbox(w.rings.flat()))) water.push(w);
     for (const w of t.woods) if (overlaps(w.bb ??= bbox(w.rings.flat()))) woods.push(w);
+    for (const g of t.green || []) if (overlaps(g.bb ??= bbox(g.rings.flat()))) green.push(g);
+    for (const g of t.bare || []) if (overlaps(g.bb ??= bbox(g.rings.flat()))) bare.push(g);
     for (const b of t.buildings) {
       let cx = 0, cz = 0; for (const [x, z] of b.pts) { cx += x; cz += z; } cx /= b.pts.length; cz /= b.pts.length;
       if (cx >= x0 && cx < x0 + CELL && cz >= z0 && cz < z0 + CELL) foot.push(b);
+      else if (overlaps(b.bb ??= bbox(b.pts))) bare.push({ rings: [b.pts] });     // a neighbour's: no trees in it
     }
   }
 
@@ -221,13 +221,12 @@ export function buildCell({ ci, cj, sample, tiles }) {
     const q = (j >> 2) * N + (k >> 2);
     surf[j * NR + k] = wl[q] === wl[q] ? SURF.water : wood[q] ? SURF.forest : SURF.grass;
   }
-  const buildings = [], blocked = new Uint8Array(N * N);
+  const buildings = [];
   for (const b of foot) {
     let lo = Infinity, hi = -Infinity;
     for (const [x, z] of b.pts) { const g = hAt(x, z); lo = Math.min(lo, g); hi = Math.max(hi, g); }
     buildings.push({ pts: b.pts, h: b.h, base: lo - 0.3, top: hi + b.h });
     fillRings([b.pts], x0, z0, SR, NR, NR, 0.5, (k, j) => { surf[j * NR + k] = SURF.pad; });
-    fillRings([b.pts], x0, z0, S, N, N, 0.5, (k, j) => { blocked[j * N + k] = 1; });
   }
   const rank = c => (c === ASPHALT ? 3 : c === GRAVEL ? 2 : 1);
   const inCell = [];
@@ -251,21 +250,21 @@ export function buildCell({ ci, cj, sample, tiles }) {
     } else for (const piece of clipLine(P.map(([x, z]) => [x - x0, z - z0]), CELL)) inCell.push({ cls: r.cls, w: r.w, pts: piece.map(([x, z]) => [x + x0, z + z0]) });
   }
 
-  // 6. trees: one jittered candidate per 16 m block of woods, off roads, water and buildings
-  const tl = [];
-  for (let bj = 0; bj < CELL / TREE_STEP && tl.length < MAX_TREES * 4; bj++) for (let bk = 0; bk < CELL / TREE_STEP; bk++) {
-    const gx = Math.round(x0 / TREE_STEP) + bk, gz = Math.round(z0 / TREE_STEP) + bj;
-    const x = x0 + (bk + 0.15 + 0.7 * hash(gx, gz, 1)) * TREE_STEP, z = z0 + (bj + 0.15 + 0.7 * hash(gx, gz, 2)) * TREE_STEP;
-    const q = Math.floor((z - z0) / S) * N + Math.floor((x - x0) / S);
-    if (!wood[q] || blocked[q] || wl[q] === wl[q] || hash(gx, gz, 3) > 0.75) continue;
-    const g = Math.floor((z - z0) / SR) * NR + Math.floor((x - x0) / SR);
-    if (surf[g] !== SURF.forest) continue;
-    const kk = (x - ex0) / S, jj = (z - ez0) / S, ni = Math.round(jj) * NE + Math.round(kk);
-    if (near[ni] < 4) continue;
-    const broad = wood[q] === 2 ? (hash(gx, gz, 4) < 0.8 ? 1 : 0) : (hash(gx, gz, 4) < 0.25 ? 1 : 0);
-    tl.push(x, z, 9 + 13 * hash(gx, gz, 5), broad);
-    if (tl.length >= MAX_TREES * 4) break;
-  }
+  // 6. trees (canopy.js): satellite canopy where there is imagery, weighed by OSM landcover (parks and woods raise
+  // it, pitches clear it); a trunk needs its 2 m raster cell and the 8 around it clear of roads, buildings and water
+  const cover = new Uint8Array(NC * NC);
+  for (const g of green) fillRings(g.rings, x0, z0, CR, NC, NC, 0.5, (k, j) => { cover[j * NC + k] = COVER.green; });
+  for (const w of woods) fillRings(w.rings, x0, z0, CR, NC, NC, 0.5, (k, j) => { cover[j * NC + k] = w.broad ? COVER.wood : COVER.forest; });
+  for (const g of bare) fillRings(g.rings, x0, z0, CR, NC, NC, 0.5, (k, j) => { cover[j * NC + k] = COVER.bare; });
+  const free = (x, z) => {
+    const k = Math.floor((x - x0) / SR), j = Math.floor((z - z0) / SR);
+    for (let b = Math.max(0, j - 1); b <= Math.min(NR - 1, j + 1); b++) for (let a = Math.max(0, k - 1); a <= Math.min(NR - 1, k + 1); a++) {
+      const s = surf[b * NR + a]; if (s !== SURF.grass && s !== SURF.forest) return false;
+    }
+    return near[Math.round((z - ez0) / S) * NE + Math.round((x - ex0) / S)] >= 4;
+  };
+  const canopy = imagery ? canopyGrid(imagery) : null;
+  const tl = placeTrees({ x0, z0, cover, canopy, free, budget: maxTrees });
   const trees = Float32Array.from(tl), nT = tl.length / 4, treeY = new Float32Array(nT);
   for (let t = 0; t < nT; t++) treeY[t] = hAt(trees[t * 4], trees[t * 4 + 1]);
 

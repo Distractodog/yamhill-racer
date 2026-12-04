@@ -1,0 +1,11 @@
+{
+ "crs": "EPSG:3857",
+ "width": 2796,
+ "height": 2408,
+ "x0": 253808.4390086637,
+ "dx": 1.1943285669558792,
+ "y0": 6252324.134135915,
+ "dy": -1.1943285669558747,
+ "units": "uint8 canopy height (m), row-major from the north-west corner, EPSG:3857 metres",
+ "source": "Meta/WRI 1 m global canopy height (dataforgood-fb-data), test ground truth only"
+}

@@ -2,18 +2,19 @@
 // No three.js/DOM: runs in the module worker (earthworker.js) or, as a fallback and in Node tests, on the caller's
 // thread. Every failure degrades (a missing elevation tile is flat, missing features are just absent, missing
 // imagery leaves the vertex colours); nothing here throws for a network problem.
-import { CELL, cellOrigin, tilesForRect, wrapTileX, tileXToLon, tileYToLat } from './geo.js';
+import { CELL, cellOrigin, tilesForRect, wrapTileX } from './geo.js';
 import { decodeTerrarium, makeHeightSampler, TERRAIN_Z } from './terrarium.js';
 import { decodeVectorTile } from '../vendor/mvt.js';
 import { LAYERS, VECTOR_Z, processVectorTile } from './features.js';
 import { buildCell, cpuMs, S } from './cellbuild.js';
+import { NC, composeImagery } from './canopy.js';
 
 export const URLS = {
   terrain: 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png',
   tilejson: 'https://tiles.openfreemap.org/planet',
   imagery: 'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg',
 };
-export const IMAGERY_Z = 14, TEXTURE = 512;
+export const IMAGERY_Z = 14, TEXTURE = NC;
 export const CREDITS = 'Imagery: Sentinel-2 cloudless – https://s2maps.eu by EOX IT Services GmbH (Contains modified ' +
   'Copernicus Sentinel data 2016) · Map data © OpenStreetMap contributors, OpenFreeMap · Terrain: Mapzen/AWS Open Data';
 const MARGIN = 4 * S + 40;                     // the padded grid plus room for roads that grade it
@@ -81,28 +82,32 @@ export function createEarthSource({ frame, fetchImpl, decodeImage = browserDecod
     return tilesForRect(frame, [x0 - MARGIN, z0 - MARGIN, x0 + CELL + MARGIN, z0 + CELL + MARGIN], TERRAIN_Z);
   }
 
-  async function cellTexture(ci, cj) {
-    if (!imagery || typeof OffscreenCanvas === 'undefined' || typeof createImageBitmap === 'undefined') return null;
+  // the cell's satellite picture (TEXTURE² RGBA, 4 m pixels), decoded once: it finds the trees (canopy.js) and
+  // becomes the ground texture
+  async function cellImagery(ci, cj) {
+    if (!imagery) return null;
     const [x0, z0] = cellOrigin(ci, cj), list = tilesForRect(frame, [x0, z0, x0 + CELL, z0 + CELL], IMAGERY_Z);
-    const bmps = await Promise.all(list.map(async ([x, y]) => {
+    const imgs = await Promise.all(list.map(async ([x, y]) => {
       const buf = await get(url(URLS.imagery, IMAGERY_Z, x, y));
-      try { return buf ? await createImageBitmap(new Blob([buf])) : null; } catch { return null; }
+      try { return buf ? await decodeImage(buf, 'imagery') : null; } catch { return null; }
     }));
-    if (bmps.some(b => !b)) { bmps.forEach(b => b?.close?.()); return null; }
-    const c = new OffscreenCanvas(TEXTURE, TEXTURE), g = c.getContext('2d'), k = TEXTURE / CELL;
-    list.forEach(([x, y], i) => {
-      const [ax, az] = frame.toLocal(tileYToLat(y, IMAGERY_Z), tileXToLon(x, IMAGERY_Z));
-      const [bx, bz] = frame.toLocal(tileYToLat(y + 1, IMAGERY_Z), tileXToLon(x + 1, IMAGERY_Z));
-      g.drawImage(bmps[i], (ax - x0) * k, (az - z0) * k, (bx - ax) * k, (bz - az) * k); bmps[i].close?.();
-    });
-    return c.transferToImageBitmap();
+    return imgs.every(Boolean) ? composeImagery(frame, x0, z0, list, imgs, IMAGERY_Z) : null;
+  }
+  function toTexture(rgba) {
+    if (!rgba || typeof OffscreenCanvas === 'undefined' || typeof ImageData === 'undefined') return null;
+    try {
+      const c = new OffscreenCanvas(TEXTURE, TEXTURE);
+      c.getContext('2d').putImageData(new ImageData(rgba, TEXTURE, TEXTURE), 0, 0);
+      return c.transferToImageBitmap();
+    } catch { return null; }
   }
 
   async function buildCellData(ci, cj) {
-    const list = cellTiles(ci, cj), texture = cellTexture(ci, cj).catch(() => null);
+    const list = cellTiles(ci, cj);
     const terrain = new Map();
-    const [hts, vts] = await Promise.all([
-      Promise.all(list.map(([x, y]) => terrainTile(x, y))), Promise.all(list.map(([x, y]) => vectorTile(x, y)))]);
+    const [hts, vts, rgba] = await Promise.all([
+      Promise.all(list.map(([x, y]) => terrainTile(x, y))), Promise.all(list.map(([x, y]) => vectorTile(x, y))),
+      cellImagery(ci, cj).catch(() => null)]);
     list.forEach(([x, y], i) => terrain.set(`${x}/${y}`, hts[i]));
     const sampler = makeHeightSampler(frame, terrain, TERRAIN_Z);
     // features are processed once per tile and shared by every cell that touches it (identical seams)
@@ -111,11 +116,12 @@ export function createEarthSource({ frame, fetchImpl, decodeImage = browserDecod
       if (!vts[i]) return;
       tiles.push(cached(caches.features, `${x}/${y}`, () => processVectorTile(vts[i], x, y, frame, sampler.sample)));
     });
-    const t0 = performance.now(), c0 = cpuMs(), cell = buildCell({ ci, cj, sample: sampler.sample, tiles });
+    const t0 = performance.now(), c0 = cpuMs(), cell = buildCell({ ci, cj, sample: sampler.sample, tiles, imagery: rgba });
     cell.buildMs = performance.now() - t0;              // after the data arrived (wall time)
     cell.buildCpuMs = cpuMs() - c0;                     // this thread's CPU time where known (target ≤ 2 s)
     cell.missing = { terrain: hts.filter(t => !t).length, vector: vts.filter(t => !t).length, of: list.length };
-    return { cell, texture: await texture };
+    cell.imagery = !!rgba;
+    return { cell, texture: toTexture(rgba) };
   }
   return { buildCellData, cellTiles, caches };
 }
