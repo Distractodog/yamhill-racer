@@ -98,12 +98,45 @@ export function triangulate(pts) {
   return out;
 }
 
-// growable float arrays for non-indexed meshes
+// GPU-compact vertex data (earthworld.js reads them as normalised 3-vectors): a unit normal as 4 signed bytes, a
+// linear colour as 4 unsigned bytes, the 4th unused so every attribute's stride is a multiple of 4 bytes (no format
+// conversion copies on Metal/ANGLE). A float position + these = 20 bytes per vertex instead of 36.
+const putNormal = (a, v, x, y, z) => { a[v * 4] = Math.round(x * 127); a[v * 4 + 1] = Math.round(y * 127); a[v * 4 + 2] = Math.round(z * 127); };
+const putColor = (a, v, r, g, b) => { a[v * 4] = r * 255; a[v * 4 + 1] = g * 255; a[v * 4 + 2] = b * 255; a[v * 4 + 3] = 255; };   // a: Uint8ClampedArray (rounds, clamps)
+
+// growable indexed meshes: a corner at the same spot with the same colour is shared (road strips, wall corners, roof
+// fans), so a triangle costs ~30 bytes instead of 60. The materials shade flat (screen-space normals); the vertex
+// normal (the first triangle's) only offsets shadow lookups.
 function meshBuffer() {
-  let pos = new Float32Array(3 * 1024), col = new Float32Array(3 * 1024), nor = new Float32Array(3 * 1024), n = 0;
-  function grow() {
-    const g = a => { const b = new Float32Array(a.length * 2); b.set(a); return b; };
-    pos = g(pos); col = g(col); nor = g(nor);
+  let pos = new Float32Array(3 * 1024), col = new Uint8ClampedArray(4 * 1024), nor = new Int8Array(4 * 1024), n = 0;
+  let index = new Uint32Array(3 * 1024), m = 0, table = new Int32Array(4096).fill(-1);
+  const f = new Float32Array(3), bits = new Uint32Array(f.buffer), q = new Uint8ClampedArray(3);
+  const g = (a, len) => { const b = new a.constructor(len); b.set(a); return b; };
+  const slot = (v, t) => {                       // open addressing on the position bits and the colour
+    const h = Math.imul(bits[0], 0x9e3779b1) ^ Math.imul(bits[1], 0x85ebca77) ^ Math.imul(bits[2], 0xc2b2ae3d) ^ (q[0] | q[1] << 8 | q[2] << 16);
+    let s = (h ^ h >>> 15) & (t.length - 1);
+    for (;;) {
+      const w = t[s];
+      if (w < 0 || w === v || (pos[w * 3] === f[0] && pos[w * 3 + 1] === f[1] && pos[w * 3 + 2] === f[2] &&
+        col[w * 4] === q[0] && col[w * 4 + 1] === q[1] && col[w * 4 + 2] === q[2])) return s;
+      s = (s + 1) & (t.length - 1);
+    }
+  };
+  function vertex(p, nx, ny, nz) {
+    f[0] = p[0]; f[1] = p[1]; f[2] = p[2];
+    const s = slot(-1, table);
+    if (table[s] >= 0) return table[s];
+    if ((n + 1) * 3 > pos.length) { pos = g(pos, pos.length * 2); col = g(col, col.length * 2); nor = g(nor, nor.length * 2); }
+    pos.set(f, n * 3); col[n * 4] = q[0]; col[n * 4 + 1] = q[1]; col[n * 4 + 2] = q[2]; col[n * 4 + 3] = 255; putNormal(nor, n, nx, ny, nz);
+    table[s] = n;
+    if (2 * ++n > table.length) {                 // rehash at half full
+      table = new Int32Array(table.length * 2).fill(-1);
+      for (let v = 0; v < n; v++) {
+        f[0] = pos[v * 3]; f[1] = pos[v * 3 + 1]; f[2] = pos[v * 3 + 2]; q[0] = col[v * 4]; q[1] = col[v * 4 + 1]; q[2] = col[v * 4 + 2];
+        table[slot(v, table)] = v;
+      }
+    }
+    return n - 1;
   }
   // triangle a, b, c ([x, y, z]); swapped if needed so its normal points along (wx, wy, wz)
   function tri(a, b, c, rgb, wx, wy, wz) {
@@ -111,19 +144,19 @@ function meshBuffer() {
     let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
     if (nx * wx + ny * wy + nz * wz < 0) { [b, c] = [c, b]; nx = -nx; ny = -ny; nz = -nz; }
     const L = Math.hypot(nx, ny, nz) || 1;
-    if ((n + 3) * 3 > pos.length) grow();
-    for (const p of [a, b, c]) {
-      pos.set(p, n * 3); col.set(rgb, n * 3); nor[n * 3] = nx / L; nor[n * 3 + 1] = ny / L; nor[n * 3 + 2] = nz / L; n++;
-    }
+    if (m + 3 > index.length) index = g(index, index.length * 2);
+    for (const p of [a, b, c]) { q[0] = rgb[0] * 255; q[1] = rgb[1] * 255; q[2] = rgb[2] * 255; index[m++] = vertex(p, nx / L, ny / L, nz / L); }
   }
-  return { tri, done: () => ({ position: pos.slice(0, n * 3), color: col.slice(0, n * 3), normal: nor.slice(0, n * 3) }) };
+  return { tri, done: () => ({ position: pos.slice(0, n * 3), color: new Uint8Array(col.buffer.slice(0, n * 4)), normal: nor.slice(0, n * 4),
+    index: n <= 65536 ? Uint16Array.from(index.subarray(0, m)) : index.slice(0, m) }) };
 }
 
 // ------------------------------------------------------------------------------------------------ the cell
 // imagery: the cell's NC × NC RGBA satellite picture (canopy.js composeImagery) or null; sharp: the 2 m aerial photo
 // (2NC², United States) or null, which finds the trees instead; s: height grid spacing (S, or FINE_S near the player);
-// textured: the ground will wear the picture (fine bands then skip vertex colours)
-export function buildCell({ ci, cj, sample, tiles, imagery = null, sharp = null, s: gs = S, textured = false, maxTrees = MAX_TREES, keepCanopy = false }) {
+// textured: the ground will wear the picture (fine bands then skip vertex colours); far: a cell built only to be seen
+// from afar (United States, rebuilt before it comes near): its roads hug the grid loosely (0.6 m), so far fewer triangles
+export function buildCell({ ci, cj, sample, tiles, imagery = null, sharp = null, s: gs = S, textured = false, maxTrees = MAX_TREES, keepCanopy = false, far = false }) {
   const gn = CELL / gs, pad = PAD * S / gs, ne = gn + 1 + 2 * pad;
   const [x0, z0] = cellOrigin(ci, cj), ex0 = x0 - pad * gs, ez0 = z0 - pad * gs;
   const rect = [ex0 - 20, ez0 - 20, ex0 + (ne - 1) * gs + 20, ez0 + (ne - 1) * gs + 20];
@@ -335,7 +368,7 @@ export function buildCell({ ci, cj, sample, tiles, imagery = null, sharp = null,
   for (let j = 0; j < gn; j += band) fine.push(gridMesh(H, surf, x0, z0, 1, gs, j, j + band, !(textured && gs < S)));
   const meshes = {
     fine, coarse: gridMesh(H, surf, x0, z0, COARSE * S / gs, gs),
-    water: waterMesh(wl, x0, z0, gs), roads: roadMesh(inCell.filter(r => !r.bridge), hAt, x0, z0),
+    water: waterMesh(wl, x0, z0, gs), roads: roadMesh(inCell.filter(r => !r.bridge), hAt, x0, z0, far),
     bridges: roadMesh(inCell.filter(r => r.bridge), hAt, x0, z0), buildings: buildingMesh(buildings, x0, z0),
   };
   for (const m of [...fine, ...Object.values(meshes)]) if (!Array.isArray(m)) m.sphere = sphereOf(m.position);
@@ -404,20 +437,24 @@ export function deckHeight(decks, index, bucket, x, z, y = Infinity, climb = 3) 
 function gridMesh(H, surf, x0, z0, step, gs = S, j0 = 0, j1 = CELL / gs, colors = true) {
   const N = CELL / gs, V = N + 1, n = N / step + 1, m = (j1 - j0) / step + 1, skirt = step > 1;
   const count = n * m + (skirt ? 4 * n : 0);
-  const position = new Float32Array(count * 3), color = colors ? new Float32Array(count * 3) : null, uv = new Float32Array(count * 2), normal = new Float32Array(count * 3);
+  // compact: uv as normalised 16-bit (3 cm steps over a cell), normal and colour as bytes (putNormal, putColor). Under a
+  // ground picture (colors false) no normals either: that material supplies an up normal (earthworld.js texturedGround;
+  // the shading is flat, from screen-space derivatives, the normal only offsets shadow lookups)
+  const position = new Float32Array(count * 3), color = colors ? new Uint8ClampedArray(count * 4) : null, uv = new Uint16Array(count * 2), normal = colors ? new Int8Array(count * 4) : null;
   const put = (v, k, j, dy) => {
     const gi = j * V + k, x = k * gs, z = j * gs;
     position[v * 3] = x; position[v * 3 + 1] = H[gi] + dy; position[v * 3 + 2] = z;
-    uv[v * 2] = x / CELL; uv[v * 2 + 1] = z / CELL;
+    uv[v * 2] = Math.round(x / CELL * 65535); uv[v * 2 + 1] = Math.round(z / CELL * 65535);
     if (color) {
       const sc = surf[Math.min(NR - 1, j * gs / SR) * NR + Math.min(NR - 1, k * gs / SR)];
       const shade = 0.94 + 0.12 * hash(Math.round((x0 + x) / gs), Math.round((z0 + z) / gs), 9);
       const c = GROUND[sc] || GROUND[0];
-      color[v * 3] = c[0] * shade; color[v * 3 + 1] = c[1] * shade; color[v * 3 + 2] = c[2] * shade;
+      putColor(color, v, c[0] * shade, c[1] * shade, c[2] * shade);
     }
+    if (!normal) return;
     const l = H[j * V + Math.max(0, k - 1)], r = H[j * V + Math.min(N, k + 1)], u = H[Math.max(0, j - 1) * V + k], d = H[Math.min(N, j + 1) * V + k];
     let nx = (l - r) / (2 * gs), nz = (u - d) / (2 * gs); const L = Math.hypot(nx, 1, nz);
-    normal[v * 3] = nx / L; normal[v * 3 + 1] = 1 / L; normal[v * 3 + 2] = nz / L;
+    putNormal(normal, v, nx / L, 1 / L, nz / L);
   };
   for (let j = 0, v = 0; j < m; j++) for (let k = 0; k < n; k++, v++) put(v, k * step, j0 + j * step, 0);
   const index = [];
@@ -437,7 +474,7 @@ function gridMesh(H, surf, x0, z0, step, gs = S, j0 = 0, j1 = CELL / gs, colors 
       }
     });
   }
-  return { position, ...(color ? { color } : {}), uv, normal, index: gs < S && step === 1 ? Uint16Array.from(index) : Uint32Array.from(index) };
+  return { position, ...(color ? { color: new Uint8Array(color.buffer), normal } : {}), uv, index: gs < S && step === 1 ? Uint16Array.from(index) : Uint32Array.from(index) };
 }
 
 // water surface: one quad per run of same-level water cells along each grid row
@@ -450,15 +487,15 @@ function waterMesh(wl, x0, z0, S) {
     pos.push(xa, lv, za, xa, lv, zb, xb, lv, za, xb, lv, za, xa, lv, zb, xb, lv, zb);
     k = e;
   }
-  const normal = new Float32Array(pos.length);
-  for (let i = 1; i < normal.length; i += 3) normal[i] = 1;
+  const normal = new Int8Array(pos.length / 3 * 4);
+  for (let i = 1; i < normal.length; i += 4) normal[i] = 127;
   return { position: Float32Array.from(pos), normal };
 }
 
 // road strips: three vertices across (left edge, centre, right edge), each on the graded ground plus a small lift
-// (wider roads slightly higher, so crossings of different roads never z-fight). Bridges: flat across at their deck
-// height, with edges DECK_SIDE deep (both windings, seen from below too).
-function roadMesh(roads, hAt, x0, z0) {
+// (wider roads slightly higher, so crossings of different roads never z-fight; split until within 5 cm of it, 60 cm when
+// far). Bridges: flat across at their deck height, with edges DECK_SIDE deep (both windings, seen from below too).
+function roadMesh(roads, hAt, x0, z0, far = false) {
   const mb = meshBuffer(), side = linear(0x8a857c);
   let lift = 0, rgb = null;
   // a strip triangle across a crease of the ground grid is split (new corners on the ground) until it lies flush
@@ -467,7 +504,7 @@ function roadMesh(roads, hAt, x0, z0) {
   function flush(a, b, c, depth) {
     const m = [(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3, (a[2] + b[2] + c[2]) / 3];
     const mid = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2];
-    if (depth >= 4 || Math.max(off(m), off(mid(a, b)), off(mid(b, c)), off(mid(c, a))) <= 0.05) { mb.tri(a, b, c, rgb, 0, 1, 0); return; }
+    if (depth >= (far ? 2 : 4) || Math.max(off(m), off(mid(a, b)), off(mid(b, c)), off(mid(c, a))) <= (far ? 0.6 : 0.05)) { mb.tri(a, b, c, rgb, 0, 1, 0); return; }
     const ab = on(a, b), bc = on(b, c), ca = on(c, a);
     flush(a, ab, ca, depth + 1); flush(ab, b, bc, depth + 1); flush(ca, bc, c, depth + 1); flush(ab, bc, ca, depth + 1);
   }

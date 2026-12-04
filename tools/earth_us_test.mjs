@@ -10,7 +10,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import * as THREE from 'three';
 import UTIF from 'three/examples/jsm/libs/utif.module.js';
 import { createEarthWorld } from '../game/src/earth/earthworld.js';
-import { createEarthSource, areaCredits, demPixels, FINE_TEXTURE, TEXTURE, URLS } from '../game/src/earth/earthsource.js';
+import { createEarthSource, areaCredits, demPixels, FINE_TEXTURE, TEXTURE, FAR_TEXTURE, URLS } from '../game/src/earth/earthsource.js';
 import { inUS, decodeTiff, demUrl, USGS } from '../game/src/earth/usgs.js';
 import { makeFrame, CELL, R_EARTH, tileXToLon, tileYToLat } from '../game/src/earth/geo.js';
 import { cpuMs } from '../game/src/earth/cellbuild.js';
@@ -100,7 +100,7 @@ function usFetch({ dem = true, usgs = true, hole = null, info = { maxImageWidth:
       if (hole && Math.abs(x0 - hole[0]) < 1 && Math.abs(y1 - hole[1]) < 1) for (let j = 0; j < h; j++) for (let i = 0; i < w / 2; i++) v[j * w + i] = -3.4028234663852886e38;
       return ok(tiff(w, h, v, { noData: -3.4028234663852886e38 }));
     }
-    let m = u.match(/USGSImageryOnly\/MapServer\/tile\/16\/(\d+)\/(\d+)$/);
+    let m = u.match(/USGSImageryOnly\/MapServer\/tile\/1[56]\/(\d+)\/(\d+)$/);           // zoom 16, and 15 for quick cells
     if (m) {
       if (!usgs) return NO;
       const f = new URL(`usgs_16_${10435 + ((+m[2] - 10435) & 1)}_${23441 + ((+m[1] - 23441) & 1)}.jpg`, DIR);
@@ -170,19 +170,22 @@ for (const [i, j] of [[-1, -1], [1, 0], [0, 1], [1, 1]]) assert.equal(info(world
 assert.equal(c2.S, 8, 'cells beyond the 3 × 3 keep the 8 m grid'); assert.ok(!c2.fine);
 const px = demPixels(PORTLAND[0]);
 assert.ok(seen.some(u => u.includes(`size=${px},${px}`)), `3DEP asked for ${px} px tiles`);
-assert.ok(!seen.some(u => /s2cloudless|terrarium/.test(u)), 'no worldwide source needed while USGS answers');
+assert.ok(!seen.some(u => /s2cloudless/.test(u)), 'no EOX picture needed while USGS answers');
+assert.ok(seen.some(u => /tile\/15\//.test(u)) && c2.sources.z === 15, 'quick cells: the zoom-15 photo');
 const eFine = rms(world, -CELL / 2, -CELL / 2), eCoarse = rms(world, 2 * CELL - CELL / 2, -CELL / 2);
 console.log(`heights: 3DEP ${px} px per zoom-14 tile (${(2 * Math.PI * R_EARTH * Math.cos(PORTLAND[0] * Math.PI / 180) / 2 ** 14 / px).toFixed(2)} m); ` +
   `RMS error vs the true ground: fine 4 m cell ${eFine.toFixed(3)} m, 8 m cell ${eCoarse.toFixed(3)} m`);
 assert.ok(eFine < 0.12 && eFine < 0.6 * eCoarse, 'the 4 m grid follows the ground closer than the 8 m one');
 
-// textures: fine cells a 2 m picture (FINE_TEXTURE²) on the near ground plus the 4 m one (TEXTURE²) on the far ground
+// textures: fine cells wear a 2 m picture (FINE_TEXTURE²) on the near and the (hidden) far ground, cells beyond the
+// 3 × 3 an 8 m one (FAR_TEXTURE²)
 const views = world.group.children;
 const mats = cell => { const g = views.find(o => o.name === `earth-cell-${cell}`); return g ? g.children.filter(o => o.name.startsWith('earth-ground')).map(o => [o.name, o.material.map?.image?.width || 0, o.visible]) : []; };
 const m0 = mats('0_0'), bands = m0.filter(([n]) => n === 'earth-ground');
-assert.equal(FINE_TEXTURE, 1024); assert.equal(TEXTURE, 512);
+assert.equal(FINE_TEXTURE, 1024); assert.equal(TEXTURE, 512); assert.equal(FAR_TEXTURE, 256);
 assert.ok(bands.length === 8 && bands.every(([, w, v]) => w === FINE_TEXTURE && v), 'fine ground: 8 bands wearing the 2 m picture, shown');
-assert.ok(mats('2_0').some(([n, w, v]) => n === 'earth-ground-far' && w === TEXTURE && v), 'far cell: 4 m picture');
+assert.ok(mats('2_0').some(([n, w, v]) => n === 'earth-ground-far' && w === FAR_TEXTURE && v), 'far cell: 8 m picture');
+assert.ok(m0.some(([n, w, v]) => n === 'earth-ground-far' && w === FINE_TEXTURE && !v), 'fine cell: one picture for both grounds');
 
 // trees from the sharp photo: a sane share of the cell
 let trees = 0; world.treesNear(0, 0, CELL / 2 - 1, () => { trees++; });
@@ -194,8 +197,12 @@ const fineCells = [], coarseCells = [];
 for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const c = info(world, i, j); (c.fine ? fineCells : coarseCells).push(c); }
 const avg = (l, k) => l.reduce((s, c) => s + c[k], 0) / l.length, MB = b => (b / 1e6).toFixed(1);
 console.log(`build CPU after data (Node, this thread): fine cell ${avg(fineCells, 'buildCpuMs').toFixed(0)} ms, 8 m cell ${avg(coarseCells, 'buildCpuMs').toFixed(0)} ms`);
-console.log(`GPU estimate: fine cell ${MB(avg(fineCells, 'gpuBytes'))} MB, far cell ${MB(avg(coarseCells, 'gpuBytes'))} MB; 5 × 5 shown ${MB(world.gpuBytes())} MB`);
-assert.ok(avg(fineCells, 'gpuBytes') < 30e6, 'a fine cell stays under 30 MB of GPU data');
+const gpu = world.gpuBands();
+console.log(`GPU estimate: fine cell ${MB(avg(fineCells, 'gpuBytes'))} MB, far cell ${MB(avg(coarseCells, 'gpuBytes'))} MB; 5 × 5 shown ${MB(world.gpuBytes())} MB ` +
+  `(3 × 3 ${MB(gpu.near)}, beyond ${MB(gpu.far)})`);
+assert.ok(avg(fineCells, 'gpuBytes') < 18e6, 'a fine cell stays under 18 MB of GPU data');
+assert.ok(avg(coarseCells, 'gpuBytes') < 1.5e6, 'a far cell (8 m picture, no near ground) under 1.5 MB');
+assert.ok(Math.abs(gpu.near + gpu.far - world.gpuBytes()) < 1, 'the bands add up');
 { // the worker's whole job for one fine cell: data (Node decode stands in for the browser's) + picture + build
   const src = createEarthSource({ frame, fetchImpl: usFetch(), decodeImage });
   const warm = await src.buildCellData(1, 1, { fine: true });       // warm the tile caches
@@ -224,6 +231,7 @@ assert.equal(open.size, 0, 'every picture closed on dispose');
 { // 3DEP down (502) and no USGS picture: Terrarium heights, no picture, still a 4 m grid; the size limit read from JSON
   const s2 = [];
   const w2 = await createEarthWorld({ lat: PORTLAND[0], lon: PORTLAND[1], name: 'down', fetchImpl: usFetch({ dem: false, usgs: false, info: null }, s2), decodeImage, log() {} });
+  await settle(w2, new THREE.Vector3());
   const c = info(w2, 0, 0);
   assert.equal(c.sources.dem, 0); assert.ok(!c.sources.usgs); assert.equal(c.S, 4); assert.equal(c.missing.terrain, 0, 'Terrarium filled in');
   assert.ok(s2.some(u => u.includes('terrarium')) && s2.some(u => u.includes('s2cloudless')), 'fell back to Terrarium and EOX');
@@ -236,7 +244,7 @@ assert.equal(open.size, 0, 'every picture closed on dispose');
   const list = createEarthSource({ frame, fetchImpl: usFetch() }).cellTiles(0, 0), [tx, ty] = list[Math.floor(list.length / 2)];
   const W = 2 * Math.PI * R_EARTH / 2 ** 14, hole = [tx * W - Math.PI * R_EARTH, Math.PI * R_EARTH - ty * W];
   const src = createEarthSource({ frame, fetchImpl: usFetch({ hole }), decodeImage, imagery: false });
-  const r = await src.buildCellData(0, 0), t = await src.caches.dem.get(`${tx}/${ty}`);
+  const r = await src.buildCellData(0, 0, { fine: true }), t = await src.caches.dem.get(`${tx}/${ty}`);
   assert.ok(t.dem && t.data.every(Number.isFinite), 'no-data pixels filled');
   let worst = 0; for (let i = 0; i < t.data.length; i += 7) worst = Math.max(worst, Math.abs(t.data[i] - t.data[(i + 1) % t.data.length]));
   assert.ok(worst < 5, `no cliff at the filled edge (${worst.toFixed(2)} m between neighbours)`);

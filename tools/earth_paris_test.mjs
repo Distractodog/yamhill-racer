@@ -24,6 +24,12 @@ console.log(`Eiffel Tower cell built in ${info.buildCpuMs.toFixed(0)} ms CPU (${
 // CPU time of the build, not wall time: a busy machine stretches the wall clock, not the work
 assert.ok(info.buildCpuMs < 2000, `cell build ≤ 2 s CPU (${info.buildCpuMs.toFixed(0)} ms)`);
 
+// a mesh's triangles as [x, y, z] × 3 each (roads, bridges and buildings are indexed)
+const triangles = g => {
+  const p = g.attributes.position.array, ix = g.index?.array; if (!ix) return p;
+  const out = new Float32Array(ix.length * 3); for (let i = 0; i < ix.length; i++) out.set(p.subarray(ix[i] * 3, ix[i] * 3 + 3), i * 3);
+  return out;
+};
 // road strips flush with the ground: triangle centroids and edge midpoints vs terrainAt (bridges and the ground
 // within 16 m of a bridge deck, where approaches meet decks, are excepted)
 {
@@ -31,7 +37,7 @@ assert.ok(info.buildCpuMs < 2000, `cell build ≤ 2 s CPU (${info.buildCpuMs.toF
   for (let cj = -1; cj <= 1; cj++) for (let ci = -1; ci <= 1; ci++) {
     const cell = world.group.children.find(g => g.name === `earth-cell-${ci}_${cj}`); if (!cell) continue;
     cellsChecked++;
-    const roads = cell.children.find(o => o.name === 'earth-roads').geometry.attributes.position.array;
+    const roads = triangles(cell.children.find(o => o.name === 'earth-roads').geometry);
     const near = new Set(), bridges = cell.children.find(o => o.name === 'earth-bridges')?.geometry.attributes.position.array || [];
     const bk = (x, z) => `${Math.floor(x / 16)},${Math.floor(z / 16)}`;
     for (let i = 0; i < bridges.length; i += 3) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) near.add(bk(bridges[i] + a * 16, bridges[i + 2] + b * 16));
@@ -52,7 +58,7 @@ assert.ok(info.buildCpuMs < 2000, `cell build ≤ 2 s CPU (${info.buildCpuMs.toF
   let decks = 0, through = 0, high = 0;
   for (const cell of world.group.children) {
     const b = cell.children.find(o => o.name === 'earth-bridges'); if (!b) continue;
-    const P = b.geometry.attributes.position.array;
+    const P = triangles(b.geometry);
     for (let t = 0; t < P.length; t += 9) {
       if (Math.abs(P[t + 1] - P[t + 4]) > 0.5 || Math.abs(P[t + 1] - P[t + 7]) > 0.5) continue;          // deck edges
       const x = (P[t] + P[t + 3] + P[t + 6]) / 3 + cell.position.x, z = (P[t + 2] + P[t + 5] + P[t + 8]) / 3 + cell.position.z;

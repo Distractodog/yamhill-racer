@@ -1,5 +1,5 @@
 // Earth mode wiring (game/src/earth/earthmode.js) with a fake earth world: picking a place switches every vehicle onto
-// it and hides Yamhill; the vehicle waits for loaded cells (or HOLD_MAX); H / the ship's re-entry restore everything
+// it and hides Yamhill; the vehicle waits for loaded cells (the ones around up to AROUND_MAX longer, or HOLD_MAX); H / the ship's re-entry restore everything
 // exactly; the credits line shows only in Earth mode.   node tools/earth_mode_test.mjs
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
@@ -7,7 +7,7 @@ import { createVehicles } from '../game/src/vehicles.js';
 import { TUNING_DEFAULTS } from '../game/src/car.js';
 import { createSpaceIntegration } from '../game/src/space/integration.js';
 import { createRespawnHold } from '../game/src/respawnhold.js';
-import { createEarthMode, HOLD_MAX } from '../game/src/earth/earthmode.js';
+import { createEarthMode, HOLD_MAX, AROUND_MAX } from '../game/src/earth/earthmode.js';
 
 const values = new Map([['yr-space', '1']]);
 globalThis.localStorage = { getItem: k => values.get(k) ?? null, setItem: (k, v) => values.set(k, v), removeItem: k => values.delete(k) };
@@ -78,6 +78,8 @@ assert(earth.holding && earth.blocked, 'held while unloaded');
 assert.equal(car.pos.x, 100); assert.equal(car.pos.z, 200); assert(car.pos.y >= 50, 'held above the earth ground');
 paris.loaded = true; frame(0.1);
 assert(earth.holding, 'still held while tiles are pending');
+for (let t = 0.1; t < AROUND_MAX - 0.15; t += 0.1) frame(0.1);
+assert(earth.holding, `held up to ${AROUND_MAX} s after the spot itself is loaded`);
 paris.pending = 0; frame(0.1);
 assert(!earth.holding && !earth.blocked && earth.mode === 'earth', 'placed once loaded');
 assert(Math.abs(car.pos.x - 100) < 1e-6 && Math.abs(car.pos.z - 200) < 1e-6);

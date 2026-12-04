@@ -8,6 +8,9 @@
 import { createEarthWorld } from './earthworld.js';
 
 export const HOLD_MAX = 20;             // s: place the vehicle on whatever ground exists after this
+// s: once the ground under the spot is built, the cells around it may take this much longer (they stream in after,
+// quick first: earthworld.js), so a slow neighbour never keeps the player waiting
+export const AROUND_MAX = 3;
 const HIDE = ['race-markers', 'challenge-markers', 'pin-ribbon', 'pin-beacon', 'map-rim-ring', 'mp-remotes'];
 // the corner map stays: minimap.js draws the Earth map there (setEarthAway / setEarthFrame)
 const CSS = 'body.earth-mode #pin-hud, body.earth-mode .mm-route, body.earth-mode #ch-hud, ' +
@@ -156,8 +159,10 @@ export function createEarthMode({ scene, world, vehicles, respawnHold = null, sp
       const v = vehicles.current;
       hold.t += dt;
       holdPos.set(hold.x, 0, hold.z); earth.update(holdPos);
-      // placed only once the ground under the spot and the cells around it are built
-      const ready = earth.loadedAt(hold.x, hold.z) && (earth.readyAround ? earth.readyAround(hold.x, hold.z) : earth.pendingTiles() === 0);
+      // placed once the ground under the spot and the cells around it are built (or AROUND_MAX after the spot's own)
+      const loaded = earth.loadedAt(hold.x, hold.z);
+      if (loaded) hold.around = (hold.around || 0) + dt;
+      const ready = loaded && (hold.around > AROUND_MAX || (earth.readyAround ? earth.readyAround(hold.x, hold.z) : earth.pendingTiles() === 0));
       if (ready || hold.t > HOLD_MAX) place(v);
       else freeze(v);
       return;

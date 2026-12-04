@@ -5,19 +5,22 @@
 // velocity (at aircraft speed the cells under the next 14 s of track first, more builds at once; wanted cells are never
 // dropped); 5×5 shown, fine mesh on the 3×3 nearest, built cells cached in memory. The main thread only attaches the
 // workers' typed arrays to three.js, a part per step within a per-frame budget (attach()), and disposes dropped cells
-// lazily. In the United States the 3 × 3 is rebuilt fine (4 m heights, 2 m ground picture: earthsource.js) in the
-// workers and swapped in once its new view is attached; leaving the 3 × 3 drops the fine ground and picture again.
-// Yamhill's world is untouched.
+// lazily. In the United States every cell is first built quick (Terrarium heights, a USGS photo; the cell under the
+// player goes first, alone per worker) and the 3 × 3 is then rebuilt fine (3DEP 4 m heights, 2 m ground picture:
+// earthsource.js) in the background, nearest first and not while flying fast, swapped in once its new view is
+// attached; leaving the 3 × 3 drops the fine ground and picture again (an 8 m picture takes over). Meshes use compact
+// vertex formats (cellbuild.js); gpuBytes() / gpuBands() estimate the GPU memory. Yamhill's world is untouched.
 import * as THREE from 'three';
 import { trunkRadius, BRIDGE_CLIMB } from '../data.js';
 import { CELL, REACH, makeFrame, cellOf } from './geo.js';
-import { createEarthSource, CREDITS, URLS, areaCredits, cellRegion } from './earthsource.js';
+import { createEarthSource, CREDITS, URLS, areaCredits, cellRegion, USGS_Z, QUICK_Z } from './earthsource.js';
 import { buildCell, gridHeight, deckHeight, NR, SR, NB, BUCKET, linear } from './cellbuild.js';
 
 export { CREDITS, URLS };
 const SHOW = 2, FINE = 1, DROP = 3, KEEP = 36, AHEAD_S = 6;
 // fast (aircraft): the cells along the next LOOK_S s of the track come first, with more builds at once
 const MAX_BUILDS = 2, FAST_BUILDS = 4, FAST = 120, LOOK_S = 14, TELEPORT = 3000, WORKERS = 3;
+const UP_BEHIND = 3000;            // m: a fine rebuild waits for quick builds up to this much further away (pump)
 // main thread, per frame: view parts stop after BUDGET ms or once UPLOAD bytes of new GPU data are queued (the first
 // part always goes, so a fine ground mesh goes alone)
 const BUDGET = 4, UPLOAD = 3e6;
@@ -58,13 +61,15 @@ function sharedAssets() {
   return shared;
 }
 
-function geometry(m) {
+// normals and colours come as 4 bytes per vertex (cellbuild.js putNormal / putColor), read as normalised 3-vectors
+const bytes4 = a => new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(a, 4), 3, 0, true);
+function geometry(m, mat) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(m.position, 3));
-  if (m.normal) g.setAttribute('normal', new THREE.BufferAttribute(m.normal, 3));
-  else { const n = new Float32Array(m.position.length); for (let i = 1; i < n.length; i += 3) n[i] = 1; g.setAttribute('normal', new THREE.BufferAttribute(n, 3)); }
-  if (m.color) g.setAttribute('color', new THREE.BufferAttribute(m.color, 3));
-  if (m.uv) g.setAttribute('uv', new THREE.BufferAttribute(m.uv, 2));
+  if (m.normal) g.setAttribute('normal', bytes4(m.normal));
+  else if (!mat?.defaultAttributeValues?.normal) { const n = new Int8Array(m.position.length / 3 * 4); for (let i = 1; i < n.length; i += 4) n[i] = 127; g.setAttribute('normal', bytes4(n)); }
+  if (m.color) g.setAttribute('color', bytes4(m.color));
+  if (m.uv) g.setAttribute('uv', new THREE.BufferAttribute(m.uv, 2, m.uv instanceof Uint16Array));
   if (m.index) g.setIndex(new THREE.BufferAttribute(m.index, 1));
   if (m.sphere) g.boundingSphere = new THREE.Sphere(new THREE.Vector3(m.sphere[0], m.sphere[1], m.sphere[2]), m.sphere[3]);
   else g.computeBoundingSphere();
@@ -79,35 +84,43 @@ function texturedGround(image, anisotropy = 4) {
   const tex = new THREE.Texture(image);
   tex.colorSpace = THREE.SRGBColorSpace; tex.flipY = false; tex.anisotropy = anisotropy; tex.needsUpdate = true;
   const mat = new THREE.MeshLambertMaterial({ map: tex, flatShading: true });
+  mat.defaultAttributeValues = { normal: [0, 1, 0] };        // for fine ground bands, which carry no normals (cellbuild.js gridMesh)
   // RGBA plus mipmaps, uploaded with the first ground part that wears it
   return { mat, bytes: image.width * image.height * 16 / 3, dispose() { tex.dispose(); mat.dispose(); image.close?.(); } };
 }
 // GPU bytes of a view's textures and meshes (for ?earthdebug and the tests)
 const meshBytes = m => Object.values(m).reduce((n, a) => n + (a?.byteLength || 0), 0);
+// A fine cell's far ground wears its 2 m picture too while it is in the 3 × 3; its small picture (c.texture, 8 m) is
+// uploaded only once the cell leaves the 3 × 3 (dropFine), so it costs no GPU memory before.
 function cellView(c) {
   const A = sharedAssets(), d = c.data, group = new THREE.Group(), disposables = [], parts = [];
   group.name = `earth-cell-${d.ci}_${d.cj}`; group.position.set(d.x0, 0, d.z0);
-  let ground = A.ground, nearGround = A.ground, sharp = null;
-  const charged = new Set();
-  if (c.texture) { const t = texturedGround(c.texture); c.texture = null; ground = nearGround = t.mat; disposables.push(t); charged.add(t); }
-  if (c.fineTexture) { sharp = texturedGround(c.fineTexture, 8); c.fineTexture = null; nearGround = sharp.mat; }
+  let sharp = null;
+  const low = c.texture ? texturedGround(c.texture) : null; c.texture = null;
+  if (low) disposables.push(low);
+  if (c.fineTexture) { sharp = texturedGround(c.fineTexture, 8); c.fineTexture = null; }
+  const ground = () => sharp?.mat || low?.mat || A.ground;
   const view = { group, fine: null, coarse: null, fineParts: [], parts, bands: [], gpuBytes: 0,
     dispose() { for (const x of disposables) x.dispose(); this.dropFine(); },
-    // the near ground and its picture go (the cell left the 3 × 3); the far ground stays
+    // the near ground and its picture go (the cell left the 3 × 3); the far ground stays, wearing the small picture
     dropFine() {
       for (const o of this.bands) { group.remove(o); o.geometry.dispose(); this.gpuBytes -= meshBytes(o.userData.m); }
-      if (sharp) { sharp.dispose(); this.gpuBytes -= sharp.bytes; sharp = null; }
+      if (sharp) {
+        if (this.coarse) { this.coarse.material = low?.mat || A.ground; if (low && !low.sent) { low.sent = true; this.gpuBytes += low.bytes; } }
+        sharp.dispose(); if (sharp.sent) this.gpuBytes -= sharp.bytes; sharp = null;
+      }
       this.bands = []; this.fine = null; this.fineParts = [];
     } };
-  const texOf = mat => [...charged].find(t => t.mat === mat) || (sharp?.mat === mat ? sharp : null);
-  const part = (m, mat, name, then) => (m?.position.length ? { name, get bytes() { const t = texOf(mat); return meshBytes(m) + (t && !t.sent ? t.bytes : 0); }, run() {
-    const t = texOf(mat); if (t && !t.sent) { t.sent = true; view.gpuBytes += t.bytes; }
-    const g = geometry(m), o = new THREE.Mesh(g, mat); o.name = name; o.receiveShadow = true; view.gpuBytes += meshBytes(m);
+  const texOf = mat => (sharp?.mat === mat ? sharp : low?.mat === mat ? low : null);
+  // mat: a material, or a function giving it when the part is made
+  const part = (m, mat, name, then) => (m?.position.length ? { name, get bytes() { const t = texOf(mat.isMaterial ? mat : mat()); return meshBytes(m) + (t && !t.sent ? t.bytes : 0); }, run() {
+    const M = mat.isMaterial ? mat : mat(), t = texOf(M); if (t && !t.sent) { t.sent = true; view.gpuBytes += t.bytes; }
+    const g = geometry(m, M), o = new THREE.Mesh(g, M); o.name = name; o.receiveShadow = true; view.gpuBytes += meshBytes(m);
     if (then) then(o, g); else disposables.push(g);
     group.add(o);
   } } : null);
   const bands = d.meshes.fine || [];
-  view.fineParts = bands.map((m, i) => part(m, nearGround, 'earth-ground', (o, g) => {
+  view.fineParts = bands.map((m, i) => part(m, ground, 'earth-ground', (o, g) => {
     o.userData.m = m; view.bands.push(o);
     if (i === bands.length - 1) view.fine = view.bands;
   })).filter(Boolean);
@@ -129,6 +142,7 @@ function cellView(c) {
 export async function createEarthWorld(options) {
   const { lat, lon, name = '', fetchImpl = globalThis.fetch.bind(globalThis), decodeImage, imagery = true, region = 'auto', log = console.warn } = options;
   const frame = makeFrame(lat, lon);
+  const born = performance.now();
   const useWorker = options.useWorker ?? (typeof Worker !== 'undefined' && !('fetchImpl' in options));
   const group = new THREE.Group(); group.name = 'earth-world';
   const cells = new Map();            // key → { ci, cj, state: 'queued'|'building'|'ready', data, texture, view, waiters }
@@ -144,12 +158,16 @@ export async function createEarthWorld(options) {
     source ??= createEarthSource({ frame, fetchImpl, decodeImage, imagery, region, log });
     return source;
   }
-  // a job goes to the least busy worker (each keeps its own tile caches); with none left it is built here
+  // a job goes to the least busy worker (each keeps its own tile caches); a fine rebuild to the worker holding the
+  // cell's zoom-16 photo (its quick build under the player), else by column (neighbours share 3DEP tiles); with no
+  // worker left it is built here
   function send(job) {
-    if (!pool.length) { inline().buildCellData(job.ci, job.cj, { fine: job.fine }).then(job.resolve, job.reject); return; }
+    if (!pool.length) { inline().buildCellData(job.c.ci, job.c.cj, job.opts).then(job.resolve, job.reject); return; }
     let p = pool[0]; for (const q of pool) if (q.jobs.size < p.jobs.size) p = q;
+    if (job.opts.fine) p = pool.includes(job.c.photo) ? job.c.photo : pool[((job.c.ci % pool.length) + pool.length) % pool.length];
+    else job.c.photo = job.opts.z === USGS_Z ? p : null;
     const id = nextId++; p.jobs.set(id, job);
-    p.w.postMessage({ type: 'build', id, ci: job.ci, cj: job.cj, fine: job.fine });
+    p.w.postMessage({ type: 'build', id, ci: job.c.ci, cj: job.c.cj, ...job.opts });
   }
   if (useWorker) {
     const n = Math.max(1, Math.min(WORKERS, (globalThis.navigator?.hardwareConcurrency || 4) - 2));
@@ -173,21 +191,26 @@ export async function createEarthWorld(options) {
       } catch (e) { log(`earth: no module worker (${e?.message || e})`); break; }
     }
   }
-  const requestBuild = (ci, cj, fine = false) => new Promise((resolve, reject) => send({ ci, cj, fine, resolve, reject }));
+  const requestBuild = (c, opts) => new Promise((resolve, reject) => send({ c, opts, resolve, reject }));
+  const ring = c => Math.max(Math.abs(c.ci - pci), Math.abs(c.cj - pcj));
+  const fast = () => Math.hypot(vx, vz) > FAST;
 
-  let building = 0, queue = [], ups = [], disposed = false;
+  let building = 0, upgrading = 0, queue = [], ups = [], disposed = false;
   const closeAll = (...images) => { for (const t of images) t?.close?.(); };
   // the data is ready for physics at once; the view is made later, a part at a time (attach)
   function finish(c, data, texture, fineTexture) {
     c.state = 'ready'; c.data = data; c.texture = texture; c.fineTexture = fineTexture; c.used = performance.now();
     c.lod = data.fine ? 'fine' : 'coarse';
+    c.at ??= performance.now() - born; if (data.fine) c.fineAt ??= performance.now() - born;   // ms after the world was asked for
     for (const w of c.waiters) w(c); c.waiters.length = 0;
     tiles.set(c.k, { ci: c.ci, cj: c.cj });
     replan = true;
   }
   function start(c) {
     c.state = 'building'; building++;
-    requestBuild(c.ci, c.cj, c.wantFine).then(({ cell, texture, fineTexture }) => {
+    // quick (United States: see earthsource.js); the zoom-16 photo for the cell under the player when not flying fast
+    const d = ring(c);
+    requestBuild(c, { far: d > FINE, z: d === 0 && !fast() ? USGS_Z : QUICK_Z, high: d === 0 }).then(({ cell, texture, fineTexture }) => {
       const t0 = DEBUG ? performance.now() : 0;
       building--; if (disposed) { closeAll(texture, fineTexture); return; }
       finish(c, cell, texture, fineTexture);
@@ -205,16 +228,16 @@ export async function createEarthWorld(options) {
   // a built cell rebuilt fine (United States, now in the 3 × 3): its data swaps in on arrival (physics), its new view
   // replaces the old one once wholly attached (showLevel)
   function upgrade(c) {
-    c.upgrading = true; building++;
-    requestBuild(c.ci, c.cj, true).then(({ cell, texture, fineTexture }) => {
-      building--; c.upgrading = false;
+    c.upgrading = true; building++; upgrading++;
+    requestBuild(c, { fine: true, high: ring(c) === 0 }).then(({ cell, texture, fineTexture }) => {
+      building--; upgrading--; c.upgrading = false;
       if (disposed || cells.get(c.k) !== c || c.d > FINE || !cell.fine) { closeAll(texture, fineTexture); pump(); return; }
       closeAll(c.texture, c.fineTexture);
       if (c.view) { if (c.oldView) { group.remove(c.oldView.group); trash.push(c.oldView); } c.oldView = c.view; c.view = null; }
       finish(c, cell, texture, fineTexture);
       pump();
     }, e => {
-      building--; c.upgrading = false; c.noFine = true;            // stays coarse
+      building--; upgrading--; c.upgrading = false; c.noFine = true;            // stays coarse
       if (!disposed) { log(`earth: cell ${c.ci},${c.cj} fine build failed (${e?.message || e})`); pump(); }
     });
   }
@@ -225,14 +248,21 @@ export async function createEarthWorld(options) {
     closeAll(c.fineTexture); c.fineTexture = null;
     if (c.data.fine) c.data.meshes.fine = [];
   }
+  // builds nearest first; a fine rebuild ranks as a quick build UP_BEHIND m further away (so the 3 × 3 is all quick
+  // before the centre's rebuild), at most one per worker at a time and none while flying fast. Until the cell under the
+  // player is built, one build per worker (its requests go out first).
   function pump() {
-    const max = (Math.hypot(vx, vz) > FAST ? FAST_BUILDS : MAX_BUILDS) + 2 * Math.max(0, pool.length - 1);
-    while (building < max && queue.length) start(queue.shift());
-    // upgrades only when nothing new is waiting, one at a time per worker
-    while (!queue.length && ups.length && building < Math.min(max, Math.max(1, pool.length))) {
-      const c = ups.shift(); if (cells.get(c.k) === c && c.state === 'ready' && c.d <= FINE && c.lod !== 'fine' && !c.upgrading) upgrade(c);
+    const home = cells.get(key(pci, pcj))?.state === 'ready';
+    const max = !home ? Math.max(1, pool.length) : (fast() ? FAST_BUILDS : MAX_BUILDS) + 2 * Math.max(0, pool.length - 1);
+    while (building < max) {
+      while (ups.length && !canUpgrade(ups[0])) ups.shift();
+      const up = !fast() && upgrading < Math.max(1, pool.length) && ups[0];
+      if (up && (!queue.length || up.prio + UP_BEHIND < queue[0].prio)) upgrade(ups.shift());
+      else if (queue.length) start(queue.shift());
+      else break;
     }
   }
+  const canUpgrade = c => cells.get(c.k) === c && c.state === 'ready' && c.us && c.d <= FINE && c.lod !== 'fine' && !c.upgrading && !c.noFine;
   function ensure(ci, cj) {
     const k = key(ci, cj); let c = cells.get(k);
     if (!c) cells.set(k, c = { k, ci, cj, state: 'new', data: null, view: null, waiters: [], used: 0, us: cellRegion(frame, ci, cj, region) === 'us' });
@@ -270,7 +300,6 @@ export async function createEarthWorld(options) {
       const c = ensure((k >> 10) - 512, (k & 1023) - 512);
       if (c.state === 'new' || c.state === 'queued') {
         c.state = 'queued'; c.prio = d; queue.push(c);
-        c.wantFine = c.us && Math.max(Math.abs(c.ci - pci), Math.abs(c.cj - pcj)) <= FINE;
       }
     }
     for (const c of cells.values()) if (c.state === 'queued' && !want.has(c.k)) c.state = 'new';
@@ -281,13 +310,13 @@ export async function createEarthWorld(options) {
       if (c.state !== 'ready') continue;
       c.d = Math.max(Math.abs(c.ci - pci), Math.abs(c.cj - pcj));
       if (c.d > FINE && c.lod === 'fine') dropFine(c);
-      else if (c.d <= FINE && c.us && c.lod !== 'fine' && !c.upgrading && !c.noFine) ups.push(c);
+      else if (canUpgrade(c)) { c.prio = want.get(c.k) ?? Infinity; ups.push(c); }
       showLevel(c);
       if (c.d <= SHOW) { c.used = performance.now(); if (nextPart(c)) { c.prio = want.get(c.k) ?? Infinity; views.push(c); } }
       if (c.d > DROP && !want.has(c.k)) ready.push(c);
     }
     views.sort((a, b) => a.prio - b.prio);
-    ups.sort((a, b) => a.d - b.d || (want.get(a.k) ?? Infinity) - (want.get(b.k) ?? Infinity));
+    ups.sort((a, b) => a.prio - b.prio);
     if (tiles.size > KEEP) {
       ready.sort((a, b) => a.used - b.used);
       for (const c of ready.slice(0, tiles.size - KEEP)) {
@@ -520,9 +549,15 @@ export async function createEarthWorld(options) {
     cellTiles: (ci, cj) => inline().cellTiles(ci, cj),
     cellRoads: (ci, cj) => cells.get(key(ci, cj))?.data?.roads || EMPTY,
     cellInfo: (ci, cj) => { const c = cells.get(key(ci, cj)); return c && { state: c.state, buildMs: c.data?.buildMs, buildCpuMs: c.data?.buildCpuMs, meshMs: c.data?.meshMs, missing: c.data?.missing,
-      region: c.data?.region, fine: c.lod === 'fine', S: c.data?.S, sources: c.data?.sources, gpuBytes: (c.view?.gpuBytes || 0) + (c.oldView?.gpuBytes || 0) }; },
+      region: c.data?.region, fine: c.lod === 'fine', S: c.data?.S, sources: c.data?.sources, at: c.at, fineAt: c.fineAt, gpuBytes: (c.view?.gpuBytes || 0) + (c.oldView?.gpuBytes || 0) }; },
     // GPU bytes of every view made (meshes, textures with mipmaps, tree matrices)
     gpuBytes() { let n = 0; for (const c of cells.values()) n += (c.view?.gpuBytes || 0) + (c.oldView?.gpuBytes || 0); return n; },
+    // the same by band: the 3 × 3 around the player (fine in the United States) and the cells beyond
+    gpuBands() {
+      const o = { near: 0, far: 0 };
+      for (const c of cells.values()) o[ring(c) <= FINE ? 'near' : 'far'] += (c.view?.gpuBytes || 0) + (c.oldView?.gpuBytes || 0);
+      return o;
+    },
     dispose() {
       disposed = true; for (const p of pool) { p.w.terminate(); p.jobs.clear(); } pool.length = 0;
       for (const c of cells.values()) {
