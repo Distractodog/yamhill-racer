@@ -23,7 +23,7 @@ const WATER_SLACK = 2.5;                  // water is carved only where the grou
 const DECK_CLEAR = 0.3;                   // ground under a bridge deck stays this far below it
 const DECK_SIDE = 1.2;                    // bridge deck edge depth (m)
 const CLEAR = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]];   // trunk clearance probes for buildings and water (m)
-const TRUNK_CLEAR = 0.5;                  // a trunk stands at least this far outside a road strip (m)
+const TRUNK_CLEAR = 1.0;                  // a trunk stands at least this far outside a road strip (m)
 export const SURF = { grass: 0, forest: 1, trail: TRAIL, asphalt: ASPHALT, gravel: GRAVEL, water: 5, pad: 6 };
 
 const lin = c => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
