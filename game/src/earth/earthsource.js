@@ -81,7 +81,7 @@ async function gunzipIfNeeded(buf) {
 }
 
 // region: 'auto' (USGS inside the United States), 'world' or 'us' (tests)
-export function createEarthSource({ frame, fetchImpl, decodeImage = browserDecode, imagery = true, region = 'auto', concurrency = 10, log = () => {} }) {
+export function createEarthSource({ frame, fetchImpl, decodeImage = browserDecode, imagery = true, region = 'auto', concurrency = 10, log = () => {}, bstyle = 'A' }) {
   // concurrency-limited GET → ArrayBuffer (null on any failure or after `timeout` ms); high: ahead of the queue and
   // a high fetch priority (the cell under the player)
   let active = 0; const waiting = [];
@@ -212,7 +212,7 @@ export function createEarthSource({ frame, fetchImpl, decodeImage = browserDecod
     const texture = toTexture(small && rgba ? halve(rgba, TEXTURE) : rgba, small && rgba ? FAR_TEXTURE : TEXTURE);
     const fineTexture = s < S && pic?.sharp ? toTexture(pic.sharp, FINE_TEXTURE) : null;
     const t0 = performance.now(), c0 = cpuMs();
-    const cell = buildCell({ ci, cj, sample: sampler.sample, tiles, imagery: rgba, sharp: pic?.sharp || null, s, textured: !!fineTexture, far: us && far });
+    const cell = buildCell({ ci, cj, sample: sampler.sample, tiles, imagery: rgba, sharp: pic?.sharp || null, s, textured: !!fineTexture, far: us && far, bstyle });
     cell.buildMs = performance.now() - t0;              // after the data arrived (wall time)
     cell.buildCpuMs = cpuMs() - c0;                     // this thread's CPU time where known (target ≤ 2 s)
     cell.missing = { terrain: hts.filter(t => !t).length, vector: vts.filter(t => !t).length, of: list.length };

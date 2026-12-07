@@ -1,5 +1,5 @@
 // Module worker: fetches, decodes and builds Earth cells off the main thread (no three.js here; import maps don't
-// reach workers). Messages: {type:'init', lat, lon, imagery, region} then {type:'build', id, ci, cj, fine, far, z, high} → {type:'cell'|'error'}.
+// reach workers). Messages: {type:'init', lat, lon, imagery, region, bstyle} then {type:'build', id, ci, cj, fine, far, z, high} → {type:'cell'|'error'}.
 import { makeFrame } from './geo.js';
 import { createEarthSource } from './earthsource.js';
 import { cellTransfers } from './cellbuild.js';
@@ -7,7 +7,7 @@ import { cellTransfers } from './cellbuild.js';
 let source = null;
 self.onmessage = async ({ data: m }) => {
   if (m.type === 'init') {
-    source = createEarthSource({ frame: makeFrame(m.lat, m.lon), fetchImpl: globalThis.fetch.bind(globalThis), imagery: m.imagery, region: m.region, log: console.warn });
+    source = createEarthSource({ frame: makeFrame(m.lat, m.lon), fetchImpl: globalThis.fetch.bind(globalThis), imagery: m.imagery, region: m.region, bstyle: m.bstyle, log: console.warn });
     return;
   }
   if (m.type !== 'build') return;

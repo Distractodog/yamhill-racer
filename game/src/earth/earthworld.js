@@ -15,6 +15,8 @@ import { trunkRadius, BRIDGE_CLIMB } from '../data.js';
 import { CELL, REACH, makeFrame, cellOf } from './geo.js';
 import { createEarthSource, CREDITS, URLS, areaCredits, cellRegion, USGS_Z, QUICK_Z } from './earthsource.js';
 import { buildCell, gridHeight, deckHeight, NR, SR, NB, BUCKET, linear } from './cellbuild.js';
+import { FLOOR, SHOP_H, bstyleOf } from './buildings.js';
+import { nightUniform } from '../nightlights.js';
 
 export { CREDITS, URLS };
 const SHOW = 2, FINE = 1, DROP = 3, KEEP = 36, AHEAD_S = 6;
@@ -54,21 +56,88 @@ function sharedAssets() {
     broad: tree(new THREE.IcosahedronGeometry(0.34, 0).translate(0, 0.62, 0), 0.35, linear(0x4d7134)),
     ground: new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }),
     roads: new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
-    buildings: new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }),
+    buildings: buildingMaterial(),
     trees: new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }),
     water: new THREE.MeshLambertMaterial({ color: 0x3d6e86, transparent: true, opacity: 0.82, depthWrite: false }),
   };
   return shared;
 }
 
+// Building walls draw their windows (buildings.js): wuv = (bays along the wall · 256, m above the base · 32), the
+// colour's 4th byte = pattern << 5 | seed, the normal's 4th byte = storeys with windows. Panes smaller than a few
+// pixels blend into their average colour (no shimmer far away); at night a seeded share of them glows warm, each
+// switching on at its own night value (nightlights.js nightUniform, set by the atmosphere). One program for all looks.
+const WINDOWS_GLSL = `
+uniform float townNight; varying vec2 vWuv; varying float vTag; varying float vStoreys;
+float bHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float bBox(float x, float a, float b) { return step(a, x) * step(x, b); }
+vec3 earthWindows(inout vec3 col) {
+  float u = vWuv.x, v = vWuv.y, s = v / ${FLOOR.toFixed(2)}, storey = floor(s);
+  vec2 fw = fwidth(vec2(u, s));                           // before any branch (derivatives need uniform flow)
+  float fade = smoothstep(0.18, 0.45, max(fw.x, fw.y));
+  float t = floor(vTag + 0.5), mode = floor(t / 32.0), seed = t - mode * 32.0;
+  if (mode < 0.5) return vec3(0.0);
+  if (storey > vStoreys - 0.5) {                          // above the top row: plain wall (C: a light cornice)
+    if (mode > 5.5) col = min(col * 1.25 + 0.03, vec3(1.0));
+    return vec3(0.0);
+  }
+  float fu = fract(u), fs = fract(s), m = 0.0, cover = 0.0;
+  vec2 cell = vec2(floor(u), storey);
+  vec3 pane = vec3(0.03, 0.04, 0.055), warm = vec3(1.35, 0.67, 0.22);
+  if (((mode > 3.5 && mode < 4.5) || mode > 6.5) && v < ${SHOP_H.toFixed(2)}) {   // shopfront: wide glass, a sign band
+    float su = u * 0.5; fu = fract(su); cell = vec2(floor(su), -1.0);
+    m = bBox(fu, 0.05, 0.95) * bBox(v, 0.35, 3.05); cover = 0.6; pane = vec3(0.07, 0.09, 0.11);
+    if (v > 3.15 && v < 3.85) col = mix(col, vec3(0.04 + 0.3 * fract(seed * 0.37), 0.04 + 0.12 * fract(seed * 0.71), 0.05 + 0.25 * fract(seed * 0.53)), 0.85);
+  } else if (mode < 1.5) {                                // rows: a band of windows per storey
+    m = bBox(fs, 0.3, 0.72); cover = 0.42; pane = mix(col, pane, 0.55);
+  } else if (mode < 2.5) {                                // glass ribbons
+    m = bBox(fs, 0.12, 0.9); cover = 0.78; pane = vec3(0.09, 0.14, 0.21); warm = vec3(1.1, 0.95, 0.7);
+  } else if (mode < 4.5) {                                // a grid of panes
+    m = bBox(fu, 0.22, 0.78) * bBox(fs, 0.28, 0.72); cover = 0.25; pane = mix(col, pane, 0.85);
+  } else if (mode < 5.5) {                                // curtain wall
+    m = bBox(fu, 0.06, 0.94) * bBox(fs, 0.1, 0.92); cover = 0.72; pane = vec3(0.09, 0.14, 0.21) * (0.8 + 0.4 * bHash(cell)); warm = vec3(1.1, 0.95, 0.7);
+  } else {                                                // inset: light frame and sill round a deep, dark pane; dark plinth
+    float fr = max(bBox(fu, 0.16, 0.84) * bBox(fs, 0.2, 0.8), bBox(fu, 0.12, 0.88) * bBox(fs, 0.17, 0.22));
+    col = mix(mix(col, min(col * 1.3 + 0.04, vec3(1.0)), fr), col, fade);
+    if (v < 0.55) col *= 0.6;
+    m = bBox(fu, 0.23, 0.77) * bBox(fs, 0.27, 0.74); cover = 0.28;
+    pane = vec3(0.012, 0.016, 0.024) * (2.5 - 1.5 * smoothstep(0.3, 0.74, fs));
+  }
+  float share = 0.3 + 0.25 * fract(seed * 0.618), on = 0.12 + 0.6 * bHash(cell.yx + 3.7 + seed);
+  float lit = step(bHash(cell + seed * 7.13), share);
+  float glow = mix(m * lit * smoothstep(on, on + 0.16, townNight), cover * share * smoothstep(0.3, 0.75, townNight), fade);
+  col = mix(mix(col, pane, m), mix(col, pane, cover), fade);
+  return warm * glow * 0.9;
+}`;
+export function buildingMaterial() {
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  mat.onBeforeCompile = sh => {
+    sh.uniforms.townNight = nightUniform;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec2 wuv; attribute float btag; attribute float bstorey; varying vec2 vWuv; varying float vTag; varying float vStoreys;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWuv = wuv * vec2(1.0 / 256.0, 1.0 / 32.0); vTag = btag * 255.0; vStoreys = floor(bstorey * 127.0 + 0.5);');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>\n${WINDOWS_GLSL}`)
+      .replace('#include <color_fragment>', '#include <color_fragment>\nvec3 bCol = diffuseColor.rgb; vec3 bGlow = earthWindows(bCol); diffuseColor.rgb = bCol;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += bGlow;');
+  };
+  mat.customProgramCacheKey = () => 'earth-buildings-v1';
+  return mat;
+}
+
 // normals and colours come as 4 bytes per vertex (cellbuild.js putNormal / putColor), read as normalised 3-vectors
 const bytes4 = a => new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(a, 4), 3, 0, true);
-function geometry(m, mat) {
+export function geometry(m, mat) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(m.position, 3));
   if (m.normal) g.setAttribute('normal', bytes4(m.normal));
   else if (!mat?.defaultAttributeValues?.normal) { const n = new Int8Array(m.position.length / 3 * 4); for (let i = 1; i < n.length; i += 4) n[i] = 127; g.setAttribute('normal', bytes4(n)); }
   if (m.color) g.setAttribute('color', bytes4(m.color));
+  if (m.wuv && m.color && m.normal) {                  // building walls: their window data (the spare 4th bytes)
+    g.setAttribute('wuv', new THREE.BufferAttribute(m.wuv, 2));
+    g.setAttribute('btag', new THREE.InterleavedBufferAttribute(g.attributes.color.data, 1, 3, true));
+    g.setAttribute('bstorey', new THREE.InterleavedBufferAttribute(g.attributes.normal.data, 1, 3, true));
+  }
   if (m.uv) g.setAttribute('uv', new THREE.BufferAttribute(m.uv, 2, m.uv instanceof Uint16Array));
   if (m.index) g.setIndex(new THREE.BufferAttribute(m.index, 1));
   if (m.sphere) g.boundingSphere = new THREE.Sphere(new THREE.Vector3(m.sphere[0], m.sphere[1], m.sphere[2]), m.sphere[3]);
@@ -141,6 +210,8 @@ function cellView(c) {
 
 export async function createEarthWorld(options) {
   const { lat, lon, name = '', fetchImpl = globalThis.fetch.bind(globalThis), decodeImage, imagery = true, region = 'auto', log = console.warn } = options;
+  // ?bstyle=A|B|C: the look of the buildings (buildings.js), A until one is picked
+  const bstyle = bstyleOf(options.bstyle ?? new URLSearchParams(globalThis.location?.search || '').get('bstyle'));
   const frame = makeFrame(lat, lon);
   const born = performance.now();
   const useWorker = options.useWorker ?? (typeof Worker !== 'undefined' && !('fetchImpl' in options));
@@ -155,7 +226,7 @@ export async function createEarthWorld(options) {
 
   // ---------------------------------------------------------------- building (worker pool, else this thread)
   function inline() {
-    source ??= createEarthSource({ frame, fetchImpl, decodeImage, imagery, region, log });
+    source ??= createEarthSource({ frame, fetchImpl, decodeImage, imagery, region, log, bstyle });
     return source;
   }
   // a job goes to the least busy worker (each keeps its own tile caches); a fine rebuild to the worker holding the
@@ -186,7 +257,7 @@ export async function createEarthWorld(options) {
           const i = pool.indexOf(p); if (i >= 0) pool.splice(i, 1);
           const jobs = [...p.jobs.values()]; p.jobs.clear(); jobs.forEach(send);
         };
-        p.w.postMessage({ type: 'init', lat, lon, imagery, region });
+        p.w.postMessage({ type: 'init', lat, lon, imagery, region, bstyle });
         pool.push(p);
       } catch (e) { log(`earth: no module worker (${e?.message || e})`); break; }
     }

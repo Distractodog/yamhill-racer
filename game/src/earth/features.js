@@ -1,9 +1,14 @@
 // OpenMapTiles vector-tile features → local-metre roads, buildings, water, woods and tree cover (pure; worker + tests).
 // Every feature is clipped exactly to its own tile, so a road or footprint split over tiles is drawn once.
 import { tileXToLon, tileYToLat } from './geo.js';
+import { parseColour, seedOf } from './buildings.js';
 
 export const VECTOR_Z = 14;
-export const LAYERS = new Set(['transportation', 'building', 'water', 'landcover', 'landuse']);
+export const LAYERS = new Set(['transportation', 'building', 'water', 'landcover', 'landuse', 'poi']);
+// OpenMapTiles poi classes that put a shopfront on the building they stand in
+const SHOP_POI = new Set(['shop', 'grocery', 'fast_food', 'clothing_store', 'bar', 'restaurant', 'cafe', 'bakery', 'beer',
+  'alcohol_shop', 'bank', 'pharmacy', 'hairdresser', 'jewelry', 'books', 'mobile_phone', 'optician', 'florist', 'furniture',
+  'hardware', 'electronics', 'gift', 'ice_cream', 'laundry', 'office', 'cinema', 'shoe', 'butcher', 'deli', 'music']);
 const GREEN = new Set(['park', 'garden', 'scrub', 'shrubbery', 'allotments', 'village_green', 'recreation_ground']);
 const BARE = new Set(['pitch', 'stadium', 'track']);
 // data.js PATH_KINDS surface codes: 2 dirt trail, 3 asphalt, 4 gravel
@@ -115,6 +120,55 @@ export function deckProfile(full, endsReal, pts, sample) {
   return y;
 }
 
+// Where a building stands, for its look (buildings.js): ring (tile units of `extent`) → { use: the class of the
+// smallest landuse polygon round its centre ('' if none), shop: a shop / café / office point inside it, worship }.
+function buildingContext(layers, extent) {
+  const uses = [], pois = [], G = 16, grid = new Map();
+  const L = layers.landuse;
+  if (L) for (const f of L.features) {
+    if (f.type !== 3 || !f.props.class) continue;
+    const k = extent / L.extent, rings = f.rings.map(r => r.map(([u, v]) => [u * k, v * k]));
+    const bb = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const [u, v] of rings[0] || []) { bb[0] = Math.min(bb[0], u); bb[1] = Math.min(bb[1], v); bb[2] = Math.max(bb[2], u); bb[3] = Math.max(bb[3], v); }
+    uses.push({ cls: f.props.class, rings, bb, area: Math.abs(signedArea(rings[0] || [])) });
+  }
+  const P = layers.poi;
+  if (P) for (const f of P.features) {
+    const shop = SHOP_POI.has(f.props.class), worship = f.props.class === 'place_of_worship';
+    if (f.type !== 1 || !(shop || worship)) continue;
+    const k = extent / P.extent;
+    for (const [u, v] of f.rings.flat()) {
+      const key = Math.floor(u * k * G / extent) * 1024 + Math.floor(v * k * G / extent);
+      if (!grid.has(key)) grid.set(key, []);
+      grid.get(key).push([u * k, v * k, shop, worship]); pois.push(1);
+    }
+  }
+  const inside = (rings, u, v) => {
+    let c = false;
+    for (const r of rings) for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+      if ((r[i][1] > v) !== (r[j][1] > v) && u < (r[j][0] - r[i][0]) * (v - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) c = !c;
+    }
+    return c;
+  };
+  return ring => {
+    let cu = 0, cv = 0, u0 = Infinity, v0 = Infinity, u1 = -Infinity, v1 = -Infinity;
+    for (const [u, v] of ring) { cu += u; cv += v; u0 = Math.min(u0, u); v0 = Math.min(v0, v); u1 = Math.max(u1, u); v1 = Math.max(v1, v); }
+    cu /= ring.length; cv /= ring.length;
+    let use = '', best = Infinity, shop = false, worship = false;
+    for (const l of uses) {
+      if (l.area < best && cu >= l.bb[0] && cu <= l.bb[2] && cv >= l.bb[1] && cv <= l.bb[3] && inside(l.rings, cu, cv)) { use = l.cls; best = l.area; }
+    }
+    if (pois.length) {
+      for (let gu = Math.floor(u0 * G / extent); gu <= Math.floor(u1 * G / extent); gu++) {
+        for (let gv = Math.floor(v0 * G / extent); gv <= Math.floor(v1 * G / extent); gv++) {
+          for (const p of grid.get(gu * 1024 + gv) || []) if (inside([ring], p[0], p[1])) { shop ||= p[2]; worship ||= p[3]; }
+        }
+      }
+    }
+    return { use, shop, worship };
+  };
+}
+
 // One decoded vector tile (tx, ty at zoom VECTOR_Z) → local features. sample(x, z) = raw ground height there.
 export function processVectorTile(layers, tx, ty, frame, sample) {
   const out = { roads: [], buildings: [], water: [], woods: [], green: [], bare: [] };
@@ -139,17 +193,22 @@ export function processVectorTile(layers, tx, ty, frame, sample) {
   }
   const B = layers.building;
   if (B) {
-    const loc = toLocal(B.extent);
+    const loc = toLocal(B.extent), ctx = buildingContext(layers, B.extent);
     for (const f of B.features) {
-      if (f.type !== 3 || f.props.hide_3d || (f.props.render_min_height || 0) >= 2) continue;
-      const h = f.props.render_height > 0 ? f.props.render_height : 4 * Math.max(1, f.props.levels || 1);
-      for (const ring of f.rings) {
-        if (signedArea(ring) <= 0) continue;         // holes and degenerate rings
-        const c = clipRing(ring, B.extent); if (!c) continue;
+      if (f.type !== 3 || f.props.hide_3d) continue;
+      const h = Math.min(400, f.props.render_height > 0 ? f.props.render_height : 4 * Math.max(1, f.props.levels || 1));
+      const minH = f.props.render_min_height > 0 ? f.props.render_min_height : 0;
+      if (minH >= h - 0.5) continue;
+      const colour = parseColour(f.props.colour);
+      f.rings.forEach((ring, ri) => {
+        if (signedArea(ring) <= 0) return;           // holes and degenerate rings
+        const c = clipRing(ring, B.extent); if (!c) return;
         const pts = c.map(loc);
-        if (Math.abs(signedArea(pts)) < 4) continue;
-        out.buildings.push({ pts, h: Math.min(h, 400) });
-      }
+        if (Math.abs(signedArea(pts)) < 4) return;
+        // the seed follows the OSM id, so a building cut by a tile edge keeps its colour on both sides
+        const seed = seedOf(f.id || (tx * B.extent + ring[0][0]) * 7919 + ty * B.extent + ring[0][1], ri);
+        out.buildings.push({ pts, h, minH, colour, seed, ...ctx(c) });
+      });
     }
   }
   const polys = (layer, keep, push) => {

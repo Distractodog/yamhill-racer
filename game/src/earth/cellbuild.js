@@ -4,6 +4,7 @@
 import { CELL, cellOrigin } from './geo.js';
 import { ASPHALT, GRAVEL, TRAIL, clipLine, bedHeight } from './features.js';
 import { CR, NC, COVER, MAX_TREES, hash, canopyGrid, canopyGridSharp, placeTrees } from './canopy.js';
+import { buildingsMesh, pointIn } from './buildings.js';
 
 export const S = 8;                       // height grid spacing (m)
 export const N = CELL / S;                // quads per side (256)
@@ -34,7 +35,6 @@ export const linear = hex => [lin((hex >> 16 & 255) / 255), lin((hex >> 8 & 255)
 // ground colour per surface class; under road strips the ground is plain grass (the strip draws the road)
 const GROUND = { 0: linear(0x7d9450), 1: linear(0x4e6634), 5: linear(0x5d6a66), 6: linear(0x8f8c80) };
 const ROAD_COLOR = { [ASPHALT]: linear(0x46474b), [GRAVEL]: linear(0xa08c6c), [TRAIL]: linear(0x806548) };
-const WALLS = [0xc9c2b4, 0xb9b1a3, 0xd6d0c4, 0xa9a39a, 0xc4b59e].map(linear), ROOF = [0x6e6a66, 0x7d5c4c, 0x5f6368].map(linear);
 
 export { hash };
 
@@ -106,49 +106,61 @@ const putColor = (a, v, r, g, b) => { a[v * 4] = r * 255; a[v * 4 + 1] = g * 255
 
 // growable indexed meshes: a corner at the same spot with the same colour is shared (road strips, wall corners, roof
 // fans), so a triangle costs ~30 bytes instead of 60. The materials shade flat (screen-space normals); the vertex
-// normal (the first triangle's) only offsets shadow lookups.
-function meshBuffer() {
+// normal (the first triangle's) only offsets shadow lookups. With walls on (buildings.js), the colour's 4th byte is a
+// tag, the normal's 4th byte a storey count and wuv two 16-bit wall coordinates per vertex: points are then
+// [x, y, z, u, v, storeys] (missing = 0), and a corner is shared only when all of them match.
+export function meshBuffer(walls = false) {
   let pos = new Float32Array(3 * 1024), col = new Uint8ClampedArray(4 * 1024), nor = new Int8Array(4 * 1024), n = 0;
+  let wuv = walls ? new Uint16Array(2 * 1024) : null;
   let index = new Uint32Array(3 * 1024), m = 0, table = new Int32Array(4096).fill(-1);
-  const f = new Float32Array(3), bits = new Uint32Array(f.buffer), q = new Uint8ClampedArray(3);
+  const f = new Float32Array(3), bits = new Uint32Array(f.buffer), q = new Uint8ClampedArray(4), e = new Uint16Array(2), ns = new Int8Array(1);
+  q[3] = 255;
   const g = (a, len) => { const b = new a.constructor(len); b.set(a); return b; };
-  const slot = (v, t) => {                       // open addressing on the position bits and the colour
-    const h = Math.imul(bits[0], 0x9e3779b1) ^ Math.imul(bits[1], 0x85ebca77) ^ Math.imul(bits[2], 0xc2b2ae3d) ^ (q[0] | q[1] << 8 | q[2] << 16);
+  const slot = (v, t) => {                       // open addressing on the position bits, the colour and the wall data
+    const h = Math.imul(bits[0], 0x9e3779b1) ^ Math.imul(bits[1], 0x85ebca77) ^ Math.imul(bits[2], 0xc2b2ae3d) ^
+      (q[0] | q[1] << 8 | q[2] << 16 | q[3] << 24) ^ Math.imul(e[0] | e[1] << 16, 0x27d4eb2d);
     let s = (h ^ h >>> 15) & (t.length - 1);
     for (;;) {
       const w = t[s];
       if (w < 0 || w === v || (pos[w * 3] === f[0] && pos[w * 3 + 1] === f[1] && pos[w * 3 + 2] === f[2] &&
-        col[w * 4] === q[0] && col[w * 4 + 1] === q[1] && col[w * 4 + 2] === q[2])) return s;
+        col[w * 4] === q[0] && col[w * 4 + 1] === q[1] && col[w * 4 + 2] === q[2] && col[w * 4 + 3] === q[3] &&
+        (!wuv || (wuv[w * 2] === e[0] && wuv[w * 2 + 1] === e[1] && nor[w * 4 + 3] === ns[0])))) return s;
       s = (s + 1) & (t.length - 1);
     }
   };
   function vertex(p, nx, ny, nz) {
     f[0] = p[0]; f[1] = p[1]; f[2] = p[2];
+    if (wuv) { e[0] = Math.min(65535, Math.max(0, Math.round(p[3] || 0))); e[1] = Math.min(65535, Math.max(0, Math.round(p[4] || 0))); ns[0] = p[5] || 0; }
     const s = slot(-1, table);
     if (table[s] >= 0) return table[s];
-    if ((n + 1) * 3 > pos.length) { pos = g(pos, pos.length * 2); col = g(col, col.length * 2); nor = g(nor, nor.length * 2); }
-    pos.set(f, n * 3); col[n * 4] = q[0]; col[n * 4 + 1] = q[1]; col[n * 4 + 2] = q[2]; col[n * 4 + 3] = 255; putNormal(nor, n, nx, ny, nz);
+    if ((n + 1) * 3 > pos.length) {
+      pos = g(pos, pos.length * 2); col = g(col, col.length * 2); nor = g(nor, nor.length * 2); if (wuv) wuv = g(wuv, wuv.length * 2);
+    }
+    pos.set(f, n * 3); col[n * 4] = q[0]; col[n * 4 + 1] = q[1]; col[n * 4 + 2] = q[2]; col[n * 4 + 3] = q[3]; putNormal(nor, n, nx, ny, nz);
+    if (wuv) { wuv[n * 2] = e[0]; wuv[n * 2 + 1] = e[1]; nor[n * 4 + 3] = ns[0]; }
     table[s] = n;
     if (2 * ++n > table.length) {                 // rehash at half full
       table = new Int32Array(table.length * 2).fill(-1);
       for (let v = 0; v < n; v++) {
-        f[0] = pos[v * 3]; f[1] = pos[v * 3 + 1]; f[2] = pos[v * 3 + 2]; q[0] = col[v * 4]; q[1] = col[v * 4 + 1]; q[2] = col[v * 4 + 2];
+        f[0] = pos[v * 3]; f[1] = pos[v * 3 + 1]; f[2] = pos[v * 3 + 2];
+        q[0] = col[v * 4]; q[1] = col[v * 4 + 1]; q[2] = col[v * 4 + 2]; q[3] = col[v * 4 + 3];
+        if (wuv) { e[0] = wuv[v * 2]; e[1] = wuv[v * 2 + 1]; ns[0] = nor[v * 4 + 3]; }
         table[slot(v, table)] = v;
       }
     }
     return n - 1;
   }
-  // triangle a, b, c ([x, y, z]); swapped if needed so its normal points along (wx, wy, wz)
-  function tri(a, b, c, rgb, wx, wy, wz) {
+  // triangle a, b, c ([x, y, z]); swapped if needed so its normal points along (wx, wy, wz); tag: the colour's 4th byte
+  function tri(a, b, c, rgb, wx, wy, wz, tag = 255) {
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
     let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
     if (nx * wx + ny * wy + nz * wz < 0) { [b, c] = [c, b]; nx = -nx; ny = -ny; nz = -nz; }
     const L = Math.hypot(nx, ny, nz) || 1;
     if (m + 3 > index.length) index = g(index, index.length * 2);
-    for (const p of [a, b, c]) { q[0] = rgb[0] * 255; q[1] = rgb[1] * 255; q[2] = rgb[2] * 255; index[m++] = vertex(p, nx / L, ny / L, nz / L); }
+    for (const p of [a, b, c]) { q[0] = rgb[0] * 255; q[1] = rgb[1] * 255; q[2] = rgb[2] * 255; q[3] = tag; index[m++] = vertex(p, nx / L, ny / L, nz / L); }
   }
   return { tri, done: () => ({ position: pos.slice(0, n * 3), color: new Uint8Array(col.buffer.slice(0, n * 4)), normal: nor.slice(0, n * 4),
-    index: n <= 65536 ? Uint16Array.from(index.subarray(0, m)) : index.slice(0, m) }) };
+    ...(wuv ? { wuv: wuv.slice(0, n * 2) } : {}), index: n <= 65536 ? Uint16Array.from(index.subarray(0, m)) : index.slice(0, m) }) };
 }
 
 // ------------------------------------------------------------------------------------------------ the cell
@@ -156,13 +168,13 @@ function meshBuffer() {
 // (2NC², United States) or null, which finds the trees instead; s: height grid spacing (S, or FINE_S near the player);
 // textured: the ground will wear the picture (fine bands then skip vertex colours); far: a cell built only to be seen
 // from afar (United States, rebuilt before it comes near): its roads hug the grid loosely (0.6 m), so far fewer triangles
-export function buildCell({ ci, cj, sample, tiles, imagery = null, sharp = null, s: gs = S, textured = false, maxTrees = MAX_TREES, keepCanopy = false, far = false }) {
+export function buildCell({ ci, cj, sample, tiles, imagery = null, sharp = null, s: gs = S, textured = false, maxTrees = MAX_TREES, keepCanopy = false, far = false, bstyle = 'A' }) {
   const gn = CELL / gs, pad = PAD * S / gs, ne = gn + 1 + 2 * pad;
   const [x0, z0] = cellOrigin(ci, cj), ex0 = x0 - pad * gs, ez0 = z0 - pad * gs;
   const rect = [ex0 - 20, ez0 - 20, ex0 + (ne - 1) * gs + 20, ez0 + (ne - 1) * gs + 20];
   const overlaps = (bb) => bb[2] >= rect[0] && bb[0] <= rect[2] && bb[3] >= rect[1] && bb[1] <= rect[3];
   const bbox = pts => { const b = [Infinity, Infinity, -Infinity, -Infinity]; for (const [x, z] of pts) { if (x < b[0]) b[0] = x; if (z < b[1]) b[1] = z; if (x > b[2]) b[2] = x; if (z > b[3]) b[3] = z; } return b; };
-  const roads = [], water = [], woods = [], green = [], bare = [], foot = [], edgeFoot = [];
+  const roads = [], water = [], woods = [], green = [], bare = [], foot = [], edgeFoot = [], air = [], raised = [];
   for (const t of tiles) {
     for (const r of t.roads) if (overlaps(r.bb ??= bbox(r.pts))) roads.push(r);
     for (const w of t.water) if (overlaps(w.bb ??= bbox(w.rings.flat()))) water.push(w);
@@ -171,7 +183,10 @@ export function buildCell({ ci, cj, sample, tiles, imagery = null, sharp = null,
     for (const g of t.bare || []) if (overlaps(g.bb ??= bbox(g.rings.flat()))) bare.push(g);
     for (const b of t.buildings) {
       let cx = 0, cz = 0; for (const [x, z] of b.pts) { cx += x; cz += z; } cx /= b.pts.length; cz /= b.pts.length;
-      if (cx >= x0 && cx < x0 + CELL && cz >= z0 && cz < z0 + CELL) foot.push(b);
+      // parts starting 2 m or more up (set-backs, bridges between blocks) are drawn and keep trees out: no pad, no collision
+      const mine = cx >= x0 && cx < x0 + CELL && cz >= z0 && cz < z0 + CELL;
+      if (b.minH >= 2) { if (mine) air.push(b); if (overlaps(b.bb ??= bbox(b.pts))) raised.push(b); }
+      else if (mine) foot.push(b);
       else if (overlaps(b.bb ??= bbox(b.pts))) edgeFoot.push(b);                  // a neighbour's: no trees in it
     }
   }
@@ -261,11 +276,13 @@ export function buildCell({ ci, cj, sample, tiles, imagery = null, sharp = null,
     const q = Math.floor(j * SR / gs) * gn + Math.floor(k * SR / gs);
     surf[j * NR + k] = wl[q] === wl[q] ? SURF.water : wood[q] ? SURF.forest : SURF.grass;
   }
-  const buildings = [];
-  for (const b of foot) {
+  const buildings = [], drawn = [];
+  for (const b of foot.concat(air)) {
     let lo = Infinity, hi = -Infinity;
     for (const [x, z] of b.pts) { const g = hAt(x, z); lo = Math.min(lo, g); hi = Math.max(hi, g); }
+    if (b.minH >= 2) { drawn.push({ b, base: hi + b.minH, top: hi + b.h, hi }); continue; }
     buildings.push({ pts: b.pts, h: b.h, base: lo - 0.3, top: hi + b.h });
+    drawn.push({ b, base: lo - 0.3, top: hi + b.h, hi });
     fillRings([b.pts], x0, z0, SR, NR, NR, 0.5, (k, j) => { surf[j * NR + k] = SURF.pad; });
   }
   const rank = c => (c === ASPHALT ? 3 : c === GRAVEL ? 2 : 1);
@@ -303,7 +320,7 @@ export function buildCell({ ci, cj, sample, tiles, imagery = null, sharp = null,
     const g = 2 * j * NR + 2 * k;
     if ((surf[g] === SURF.pad) + (surf[g + 1] === SURF.pad) + (surf[g + NR] === SURF.pad) + (surf[g + NR + 1] === SURF.pad) >= 2) built[j * NC + k] = 1;
   }
-  for (const b of edgeFoot) fillRings([b.pts], x0, z0, CR, NC, NC, 0.5, (k, j) => { built[j * NC + k] = 1; });
+  for (const b of edgeFoot.concat(raised)) fillRings([b.pts], x0, z0, CR, NC, NC, 0.5, (k, j) => { built[j * NC + k] = 1; });
   for (let i = 0; i < NC * NC; i++) if (built[i]) cover[i] = COVER.bare;
   // road segments by 32 m bucket [ax, az, bx, bz, half width + trunk], for an exact kerb test
   const RB = 32, nrb = CELL / RB, segs = Array.from({ length: nrb * nrb }, () => []);
@@ -321,6 +338,10 @@ export function buildCell({ ci, cj, sample, tiles, imagery = null, sharp = null,
       const k = Math.floor((x + CLEAR[d][0] - x0) / SR), j = Math.floor((z + CLEAR[d][1] - z0) / SR);
       if (k < 0 || j < 0 || k >= NR || j >= NR) continue;
       const s = surf[j * NR + k]; if (s === SURF.pad || s === SURF.water) return false;
+    }
+    for (const b of raised) {                       // raised parts (no pad under them): their footprint 1 m around
+      if (x < b.bb[0] - 1 || x > b.bb[2] + 1 || z < b.bb[1] - 1 || z > b.bb[3] + 1) continue;
+      for (let d = 0; d < 5; d++) if (pointIn(b.pts, x + CLEAR[d][0], z + CLEAR[d][1])) return false;
     }
     const bj = Math.min(nrb - 1, Math.max(0, Math.floor((z - z0) / RB))), bk = Math.min(nrb - 1, Math.max(0, Math.floor((x - x0) / RB)));
     const L = segs[bj * nrb + bk];
@@ -369,7 +390,7 @@ export function buildCell({ ci, cj, sample, tiles, imagery = null, sharp = null,
   const meshes = {
     fine, coarse: gridMesh(H, surf, x0, z0, COARSE * S / gs, gs),
     water: waterMesh(wl, x0, z0, gs), roads: roadMesh(inCell.filter(r => !r.bridge), hAt, x0, z0, far),
-    bridges: roadMesh(inCell.filter(r => r.bridge), hAt, x0, z0), buildings: buildingMesh(buildings, x0, z0),
+    bridges: roadMesh(inCell.filter(r => r.bridge), hAt, x0, z0), buildings: buildingMesh(drawn, x0, z0, bstyle, hAt),
   };
   for (const m of [...fine, ...Object.values(meshes)]) if (!Array.isArray(m)) m.sphere = sphereOf(m.position);
   return {
@@ -533,24 +554,10 @@ function roadMesh(roads, hAt, x0, z0, far = false) {
   return mb.done();
 }
 
-// buildings: walls from base to top and a flat roof, flat-shaded low-poly boxes
-function buildingMesh(buildings, x0, z0) {
-  const mb = meshBuffer();
-  buildings.forEach((b, bi) => {
-    const P = b.pts, n = P.length, wall = WALLS[Math.floor(hash(bi, n, 7) * WALLS.length)], roof = ROOF[Math.floor(hash(bi, n, 8) * ROOF.length)];
-    let area = 0; for (let i = 0, j = n - 1; i < n; j = i++) area += P[j][0] * P[i][1] - P[i][0] * P[j][1];
-    const sg = area >= 0 ? 1 : -1;
-    for (let i = 0, j = n - 1; i < n; j = i++) {
-      const [ax, az] = P[j], [bx, bz] = P[i], ex = bx - ax, ez = bz - az;
-      const A = [ax - x0, b.base, az - z0], B = [bx - x0, b.base, bz - z0], C = [bx - x0, b.top, bz - z0], D = [ax - x0, b.top, az - z0];
-      mb.tri(A, B, C, wall, sg * ez, 0, -sg * ex); mb.tri(A, C, D, wall, sg * ez, 0, -sg * ex);
-    }
-    const t = triangulate(P);
-    for (let i = 0; i < t.length; i += 3) {
-      const [a, c, d] = [P[t[i]], P[t[i + 1]], P[t[i + 2]]];
-      mb.tri([a[0] - x0, b.top, a[1] - z0], [c[0] - x0, b.top, c[1] - z0], [d[0] - x0, b.top, d[1] - z0], roof, 0, 1, 0);
-    }
-  });
+// buildings (buildings.js): walls carrying window coordinates, inferred roofs and the look's extras
+function buildingMesh(drawn, x0, z0, bstyle, ground) {
+  const mb = meshBuffer(true);
+  buildingsMesh(mb, triangulate, drawn, x0, z0, bstyle, ground);
   return mb.done();
 }
 
