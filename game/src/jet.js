@@ -488,8 +488,11 @@ export class Jet extends Vehicle {
     _fw.set(0, 0, 1).applyQuaternion(this.quat);
     this.yaw = Math.atan2(_fw.x, _fw.z);
     this.v = Math.max(0, this.vel.x * Math.sin(this.yaw) + this.vel.z * Math.cos(this.yaw));
-    this.mode = 'ground'; this.rot = clamp(Math.asin(clamp(_fw.y, -1, 1)), 0, this.air.rotMax); this.vy = 0;
+    this.mode = 'ground'; this.rot = clamp(Math.asin(clamp(_fw.y, -1, 1)), 0, this.air.rotMax);
     this.pos.y = this.groundPose(this.pos.x, this.pos.z, this.yaw, this.rot, this.pos.y);
+    // vertical speed along the ground under the wheels (groundPose leaves its slope in _fw), not 0: a touchdown on a
+    // road falling away at speed would otherwise read as a crest and throw it straight back up (stepGround)
+    this.vy = this.v * _fw.y / Math.max(0.1, Math.hypot(_fw.x, _fw.z));
     this.landing = Math.min(1, sink / 9); this.stall = false; this.pullUp = false;
   }
 

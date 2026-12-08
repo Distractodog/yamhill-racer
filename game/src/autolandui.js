@@ -1,14 +1,16 @@
 // Autoland in the game (autoland.js does the flying): K or the HUD's LAND button, shown while flying a fixed-wing plane
 // more than 30 m up in free roam / open multiplayer (not in races). While it flies: "AUTOLAND · 3.2 km to runway" on the
 // button (click = off), and the chosen road marked in the pin guide's magenta (a beacon at the touchdown point, a strip
-// along the road). The whole map's road graph (assets/navigation.json, as Directions uses) is fetched on first use.
+// along the road). The whole map's road graph (assets/navigation.json, as Directions uses) is fetched on first use;
+// the chosen runway's tiles are loaded straight away so it can be checked early.
 import * as THREE from 'three';
 import { Autoland, isPlane, navRoads, landingSpec } from './autoland.js';
 import { PIN_COLOR } from './minimap.js';
 import { fmtDist } from './units.js';
 
 export function createAutolandUI({ scene, world, hud, current, allowed }) {
-  const pilot = new Autoland(world);
+  // the chosen runway's ground loads at once (the races' tile pinning; autoland never runs in a race)
+  const pilot = new Autoland(world, null, points => { if (allowed()) world.setRaceLoadPoints?.(points); });
   const btn = Object.assign(document.createElement('button'), { id: 'autoland-btn', type: 'button', textContent: 'LAND', title: 'Autoland (K)' });
   btn.style.cssText = 'display:none;pointer-events:auto;margin:0 0 6px;padding:4px 10px;border:1px solid #f8efdc80;border-radius:8px;' +
     'background:#0008;color:#fff;font:700 12px system-ui,sans-serif;letter-spacing:.04em;cursor:pointer;font-variant-numeric:tabular-nums;';
