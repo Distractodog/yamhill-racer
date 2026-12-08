@@ -31,9 +31,15 @@ try {
     window.missileTest = { d };
   }, start);
   await page.waitForFunction(() => game.weapons.guided.practice && game.weapons.guided.lock.locked, { timeout: 15000 });
-  const locked = await page.evaluate(() => ({ box: !document.querySelector('.weapons-lock').hidden, solid: document.querySelector('.weapons-lock').classList.contains('locked'),
-    id: game.weapons.guided.lock.id, hud: document.querySelector('.weapons-ready').textContent }));
+  await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));   // a full frame after LOCKED
+  const locked = await page.evaluate(() => {
+    const el = document.querySelector('.weapons-lock'), r = el.getBoundingClientRect(), c = game.camera ?? null;
+    return { box: !el.hidden, solid: el.classList.contains('locked'), at: [Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2)], size: [Math.round(r.width), Math.round(r.height)],
+      id: game.weapons.guided.lock.id, range: Math.round(game.vehicles.current.pos.distanceTo(missileTest.d.pos)), far: c?.far, hud: document.querySelector('.weapons-ready').textContent };
+  });
+  console.log('lock box', JSON.stringify(locked));
   assert.ok(locked.box && locked.solid && locked.id === 'drone0', `lock box solid on drone0: ${JSON.stringify(locked)}`);
+  assert.ok(locked.size[0] > 20 && locked.at[0] > 0 && locked.at[0] < 1280 && locked.at[1] > 0 && locked.at[1] < 800, 'lock box on screen');
   await page.screenshot({ path: join(out, '01-locked.png') });
   await page.keyboard.down('KeyQ'); await sleep(120); await page.keyboard.up('KeyQ');
   await sleep(500);

@@ -247,9 +247,12 @@ export function createWeapons({ scene, world, effects, audio, mp, camera, canvas
     pose.position.set(p.x, p.y, p.z); pose.scale.setScalar(scale); pose.updateMatrix(); mesh.setMatrixAt(n, pose.matrix);
   }
   // Screen placement of a world point for the lock box / drone markers (rounded so styles change rarely).
+  // Only "in front of the camera" counts: locks reach 4 km, beyond the camera far plane (2200 m at default graphics).
   function place(el, p) {
-    screen.set(p.x, p.y, p.z).project(camera);
-    if (screen.z > 1 || Math.abs(screen.x) > 1 || Math.abs(screen.y) > 1) return false;
+    screen.set(p.x, p.y, p.z).applyMatrix4(camera.matrixWorldInverse);
+    if (screen.z >= -1e-3) return false;
+    screen.applyMatrix4(camera.projectionMatrix);
+    if (Math.abs(screen.x) > 1 || Math.abs(screen.y) > 1) return false;
     const x = Math.round((screen.x + 1) * 5000) / 100, y = Math.round((1 - screen.y) * 5000) / 100;
     if (x !== el.x) { el.x = x; el.style.left = x + '%'; }
     if (y !== el.y) { el.y = y; el.style.top = y + '%'; }
