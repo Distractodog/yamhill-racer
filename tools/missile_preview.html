@@ -1,0 +1,48 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Guided missile review</title>
+<style>body{margin:0;background:#86a9c4;color:white;font:14px system-ui}header{position:absolute;top:12px;left:16px;z-index:5;text-shadow:0 1px 4px black}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"../node_modules/three/build/three.module.js","three/addons/":"../node_modules/three/examples/jsm/"}}</script>
+<header>Guided missile review — fighter 1.2 km behind practice drone 0: lock (1.2 s), Q at 1.5 s, X at 1.6 s.
+  <code>?at=seconds</code> (fixed simulation time), <code>?view=drone</code> close-up.<br><span id="stats"></span></header>
+<script type="module">
+import * as THREE from 'three';
+import { createWeapons } from '../game/src/weapons.js';
+import { Effects } from '../game/src/effects.js';
+import { CarAudio } from '../game/src/audio.js';
+import { buildVehicleTypeModel } from '../game/src/vehicletypes.js';
+const params = new URLSearchParams(location.search), at = Number(params.get('at') ?? 1.3), droneView = params.get('view') === 'drone';
+const renderer = new THREE.WebGLRenderer({ antialias: true }); renderer.setSize(innerWidth, innerHeight); renderer.setPixelRatio(devicePixelRatio); document.body.append(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x86a9c4); scene.fog = new THREE.Fog(0x86a9c4, 3000, 9000);
+scene.add(new THREE.HemisphereLight(0xe1f0ff, 0x586b36, 2.5)); const sun = new THREE.DirectionalLight(0xffffff, 3); sun.position.set(40, 70, -20); scene.add(sun);
+const camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, .5, 12000);
+scene.add(new THREE.Mesh(new THREE.PlaneGeometry(40000, 40000).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x536b38, roughness: 1 })));
+const vehicle = { kind: 'jet', type: params.get('type') || 'fighter', mode: 'air', pos: new THREE.Vector3(), vel: new THREE.Vector3(), quat: new THREE.Quaternion() };
+vehicle.mesh = buildVehicleTypeModel('jet', vehicle.type); scene.add(vehicle.mesh);
+const world = { heightAt: () => 0, terrainAt: () => 0, buildingsNear: () => [], treesNear() {} };
+const effects = new Effects(scene), audio = new CarAudio(), sent = [];
+const weapons = createWeapons({ scene, world, effects, audio, camera, canvas: renderer.domElement, vehicle: () => vehicle, blocked: () => false, practice: () => true,
+  mp: { send: m => sent.push(m), on: () => () => {}, me: { id: 'preview' }, inGame: false } });
+const g = weapons.guided, drone = g.drones.list[0]; g.drones.update = () => {};   // hold the drones still
+const yaw = Math.atan2(drone.vel.x, drone.vel.z);
+vehicle.pos.set(drone.pos.x - Math.sin(yaw) * 1200, drone.pos.y, drone.pos.z - Math.cos(yaw) * 1200);
+vehicle.vel.set(Math.sin(yaw) * 150, 0, Math.cos(yaw) * 150); vehicle.quat.setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+const keys = new Set(), fwd = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+function step(dt, t) {
+  vehicle.pos.addScaledVector(vehicle.vel, dt);
+  vehicle.mesh.position.copy(vehicle.pos); vehicle.mesh.quaternion.copy(vehicle.quat); vehicle.mesh.updateMatrixWorld(true);
+  keys.clear(); if (t > 1.5 && t < 1.55) keys.add('KeyQ'); if (t > 1.6 && t < 1.65) keys.add('KeyX');
+  weapons.update(dt, keys, null); effects.advance(dt);
+}
+let t = 0; while (t < at - 1e-9) { const dt = Math.min(.01, at - t); step(dt, t); t += dt; }
+function frame() {
+  step(0, t);
+  fwd.set(0, 0, 1).applyQuaternion(vehicle.quat);
+  if (droneView) { camera.position.set(drone.pos.x + 18, drone.pos.y + 7, drone.pos.z - 14); camera.lookAt(drone.pos.x, drone.pos.y, drone.pos.z); }
+  else { camera.position.copy(vehicle.pos).addScaledVector(fwd, -28).addScaledVector(up, 7); camera.lookAt(vehicle.pos.x + fwd.x * 300, vehicle.pos.y + fwd.y * 300 + 2, vehicle.pos.z + fwd.z * 300); }
+  weapons.shakeCamera(0); renderer.render(scene, camera);
+  const s = { t: +t.toFixed(2), locked: g.lock.locked, lockId: g.lock.id, guided: g.stores.guided, flares: g.stores.flares, droneAlive: drone.alive,
+    flying: weapons.core.pool.filter(p => p.active && p.kind === 'guided').length, salvos: g.salvos.filter(s => s.active).length, sent: sent.map(m => m.k), calls: renderer.info.render.calls };
+  document.querySelector('#stats').textContent = JSON.stringify(s); window.review = s;
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script></html>

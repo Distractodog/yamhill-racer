@@ -6,7 +6,7 @@ const id = '000000000001', from = '000000000002';
 let n = 0;
 const hit = (k = 'missile', extra = {}) => ({ t: 'hit', to: id, from, k, n: n++, d: DAMAGE[k], p: [0, 0, 0], ...extra });
 const vehicle = { kind: 'car', type: 'race', pos: { x: 0, y: 0, z: 0 } };
-assert.deepEqual(DAMAGE, { cannon: 6, missile: 70, rocket: 55, shell: 80 });
+assert.deepEqual(DAMAGE, { cannon: 6, missile: 70, rocket: 55, shell: 80, guided: 70 });
 for (const [kind, damage] of Object.entries(DAMAGE)) {
   assert.equal(damageFor(kind), damage); assert.equal(damageFor(kind, 0, true), damage / 2);
   assert.equal(damageFor(kind, 12), 0); assert.equal(damageFor(kind, 30), 0);

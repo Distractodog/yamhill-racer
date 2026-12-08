@@ -338,6 +338,8 @@ function readInput() {
 
 weapons = createWeapons({ combat, scene, world, effects, audio, mp, camera, canvas: renderer.domElement,
   vehicle: () => vehicles.current,
+  // Practice drones: single player, free roam, on Earth.
+  practice: () => !mp.inGame && challenges.state === 'idle' && !space.away,
   blocked: () => combat.blocked || challenges.state !== 'idle' || sessionSpawn.blocked || respawnHold.blocked || challenges.blocked ||
     settings.open || garage.open || vehicles.open || challenges.menuOpen || builder.open || minimap.open || document.hidden || editingInput(document.activeElement),
 });

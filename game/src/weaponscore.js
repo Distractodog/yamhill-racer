@@ -1,4 +1,5 @@
 import { isTank } from './tankgun.js';
+import { GUIDED_LIFE } from './guidedcore.js';
 // Fixed storage and swept world queries. Local contacts pass through onHit; remote replays never cause damage.
 export const ROUND_CAP = 200, MISSILE_CAP = 24, CANNON_INTERVAL = 1 / 12, MISSILE_COOLDOWN = 1.5;
 export const SHELL_SPEED = 450, SHELL_GRAVITY = 9.8, SHELL_RELOAD = 2.5;
@@ -7,7 +8,8 @@ export const armed = v => isTank(v) || v?.kind === 'jet' && (v.type === 'fighter
 const noop = () => {};
 const point = () => ({ x: 0, y: 0, z: 0 });
 export function createWeaponsCore({ world, onFire = noop, onImpact = noop, onTrail = noop, roofAt = null }) {
-  const pool = Array.from({ length: ROUND_CAP + MISSILE_CAP }, () => ({ active: false, p: point(), v: point(), life: 0, trail: 0, travel: 0, kind: '', remote: false, from: '', n: 0 }));
+  const pool = Array.from({ length: ROUND_CAP + MISSILE_CAP }, () => ({ active: false, p: point(), v: point(), life: 0, trail: 0, travel: 0, kind: '', remote: false, from: '', n: 0,
+    to: '', decoy: null, checked: [-1, -1, -1, -1, -1, -1], checkCursor: 0 }));
   const hit = { type: '', id: null }, contact = point(), impact = { dx: 0, dz: 0 };
   let cannon = 0, cooldown = 0, shellCooldown = 0, lastSecondary = false, serial = 0, roundCursor = 0, missileCursor = 0;
   let ax, ay, az, dx, dy, dz, best, buildingMin;
@@ -93,6 +95,9 @@ export function createWeaponsCore({ world, onFire = noop, onImpact = noop, onTra
   }
   const api = {
     pool, sweepPlayers: null,
+    // guide(p, dt, hit): steers a 'guided' round; true = proximity fuse fired (p.p and hit already set).
+    guide: null,
+    serial() { return serial++ % 65536; },
     get shellCooldown() { return shellCooldown; },
     aimShell(origin, velocity, out) {
       prediction.travel = 0; Object.assign(prediction.p, origin); Object.assign(prediction.v, velocity);
@@ -110,11 +115,12 @@ export function createWeaponsCore({ world, onFire = noop, onImpact = noop, onTra
       if (target.type === 'tree') world.breakTree?.(target.id, impact);
       if (kind !== 'cannon') { blastPoint = p; world.treesNear?.(p.x, p.z, 12, blastTree); }
     },
-    spawn(kind, origin, velocity, remote = false, from = '', n = serial++ % 65536) {
+    spawn(kind, origin, velocity, remote = false, from = '', n = serial++ % 65536, to = '') {
       const index = kind === 'cannon' ? roundCursor++ % ROUND_CAP : ROUND_CAP + missileCursor++ % MISSILE_CAP;
       const p = pool[index]; p.active = true; p.kind = kind; p.remote = remote; p.from = from; p.n = n;
       p.p.x = origin.x; p.p.y = origin.y; p.p.z = origin.z; p.v.x = velocity.x; p.v.y = velocity.y; p.v.z = velocity.z;
-      p.travel = 0; p.life = kind === 'cannon' ? 1.2 : 6; p.trail = 0; onFire(p); return p;
+      p.travel = 0; p.life = kind === 'cannon' ? 1.2 : kind === 'guided' ? GUIDED_LIFE : 6; p.trail = 0;
+      p.to = to; p.decoy = null; p.checked.fill(-1); p.checkCursor = 0; onFire(p); return p;
     },
     clear() { for (const p of pool) p.active = false; cannon = 0; },
     control(dt, vehicle, primary, secondary, blocked, fire) {
@@ -136,7 +142,7 @@ export function createWeaponsCore({ world, onFire = noop, onImpact = noop, onTra
       while (remaining > 1e-9) {
         const step = Math.min(1 / 120, remaining); remaining -= step;
         for (const p of pool) if (p.active) {
-          const collision = p.kind === 'shell' ? shellSweep(p, step) : sweep(p, step); p.life -= step;
+          const collision = p.kind === 'shell' ? shellSweep(p, step) : p.kind === 'guided' && api.guide?.(p, step, hit) || sweep(p, step); p.life -= step;
           if (collision || p.life <= 0) {
             p.active = false;
             if (!collision && p.kind === 'cannon') continue;
