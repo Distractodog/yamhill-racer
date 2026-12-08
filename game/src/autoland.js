@@ -30,11 +30,13 @@ export function landingSpec(v) {
   return {
     vStall, vApp, light,
     need: RUNWAY[v.type] ?? clamp(Math.round(t.landKmh * 1.8), 350, 2000),
-    dFinal: clamp(vApp * 30, 3000, 3600),           // final-approach fix: 157 m+ up the glide path
+    dFinal: clamp(vApp * 25, 1000, 3000),           // final-approach fix: ~25 s out on the glide path
     aim: clamp(vApp * 2.5, 60, 300),                    // touchdown aim point past the threshold
     stop: vApp * 3 + vApp * vApp / (1.6 * t.brakes) + 100,   // past the aim point: float, braking, margin
-    wing: A.wing ?? 4, span: A.half?.x ?? 5, treeR: A.treeR ?? 1.3,
-    bankMax: light ? 0.6 : 0.5,
+    wing: A.wing ?? 4, span: A.half?.x ?? 5, treeR: A.treeR ?? 1.3, gear: A.gear, poseK: A.poseK ?? 0.2, tailWheel: !!A.tail,
+    bankMax: light ? 0.7 : 0.6,
+    dive: light ? 0.4 : 0.26,                          // steepest descent before final (sine of the path angle)
+    far: (RUNWAY[v.type] ?? 0) >= 1200 ? 15000 : SEARCH_R,   // long-strip types look further when nothing is near
   };
 }
 
@@ -183,9 +185,9 @@ export function approachCost(rw, spec, x, z, yaw, v) {
 }
 
 // every long-enough straight both ways around (x, z) (the expensive part: kept by Autoland for its replans)
-export function runwayStrips(world, v, { x = v.pos.x, z = v.pos.z, nav = null } = {}) {
+export function runwayStrips(world, v, { x = v.pos.x, z = v.pos.z, nav = null, radius = SEARCH_R } = {}) {
   const spec = landingSpec(v), out = [];
-  for (const C of chains(knownPaths(world, x, z, SEARCH_R, nav))) {
+  for (const C of chains(knownPaths(world, x, z, radius, nav))) {
     for (const st of straights(C, spec.need + 50)) for (const rev of [false, true]) {
       for (let off = 0; ; off += 200) {
         const rw = strip(st, rev, spec, v.pos.y, off);
@@ -197,16 +199,16 @@ export function runwayStrips(world, v, { x = v.pos.x, z = v.pos.z, nav = null } 
   return out;
 }
 
-// those within SEARCH_R of the aircraft, cheapest approach first (not yet checked)
+// those within radius (default SEARCH_R) of the aircraft, cheapest approach first (not yet checked)
 export function runwayCandidates(world, v, opts = {}) {
-  const { exclude = [] } = opts, strips = opts.strips || runwayStrips(world, v, opts);
+  const { exclude = [], radius = SEARCH_R } = opts, strips = opts.strips || runwayStrips(world, v, opts);
   const spec = landingSpec(v), x = v.pos.x, z = v.pos.z, yaw = Math.atan2(v.vel.x, v.vel.z);
   const sp = Math.max(spec.vApp, Math.hypot(v.vel.x, v.vel.z)), list = [];
   for (const rw of strips) {
     // distance to the nearest point of the strip
     const px = x - rw.tx, pz = z - rw.tz, a = clamp(px * rw.ux + pz * rw.uz, 0, rw.len);
     const dist = Math.hypot(px - rw.ux * a, pz - rw.uz * a);
-    if (dist > SEARCH_R) continue;
+    if (dist > radius) continue;
     if (exclude.some(e => Math.hypot(e.tx - rw.tx, e.tz - rw.tz) < 50 && Math.abs(wrap(e.yaw - rw.yaw)) < 0.3)) continue;
     rw.dist = dist; rw.cost = approachCost(rw, spec, x, z, yaw, sp) - 0.2 * Math.min(rw.len - spec.need, 1000);
     list.push(rw);
@@ -246,21 +248,50 @@ export function checkRunway(world, rw, spec, from = -Infinity) {
   const pathAt = a => yAt(a) + (a < 0 ? -a * GS : 0);           // planned wheel height above that on the glide path
   const s0 = Math.max(-spec.dFinal, from - 100), sA = Math.max(-1200, from - 100), sEnd = spec.need - spec.aim + 25;
   let unknown = false;
-  // the strip: paved, dry, no jump ramps, as level as the road data said, and no crest sharp enough to throw the
-  // aircraft back into the air while it is still fast (ground curving away faster than g / v²)
-  let paved = 0, n = 0, h1 = NaN, h2 = NaN, k = 0;
-  const crest = -0.6 * 12 / (spec.vApp * spec.vApp) * 400;     // second difference over 20 m steps
-  for (let a = Math.max(-spec.aim, from - 100); a <= sEnd; a += 10, k++) {
+  // the strip: paved, dry, no jump ramps, as level as the road data said
+  let paved = 0, n = 0;
+  for (let a = Math.max(-spec.aim, from - 100); a <= sEnd; a += 10) {
     const x = ax + ux * a, z = az + uz * a;
-    if (!world.loadedAt(x, z)) { if (a <= spec.stop) unknown = true; h1 = h2 = NaN; continue; }   // past the stop: checked later
+    if (!world.loadedAt(x, z)) { if (a <= spec.stop) unknown = true; continue; }       // past the stop: checked later
     const h = world.heightAt(x, z);
     n++; if (world.surfaceAt(x, z, h) === 3) paved++;
     if (world.waterLevelAt(x, z) >= h - 0.3) return { state: 'blocked', why: 'water' };
     if (world.rampAt?.(x, z) > 0.05) return { state: 'blocked', why: 'ramp' };
     if (Math.abs(h - yAt(a)) > 2) return { state: 'blocked', why: 'uneven' };
-    if (a < spec.stop * 0.6 && (k & 1) === 0) { if (h - 2 * h1 + h2 < crest) return { state: 'blocked', why: 'bumpy' }; h2 = h1; h1 = h; }
   }
   if (n && paved < 0.9 * n) return { state: 'blocked', why: 'unpaved' };
+  // bumps that would throw it back into the air while still fast: jet.js's own rule (over 50 m/s, the ground falling
+  // away faster than gravity from one 1/120 s step to the next), run along the roll-out at the speed it would have
+  // (the height it rides at: between its main wheels, toward the nose wheel by poseK, as Jet.groundPose)
+  // (on the centreline and 3 m either side of it: it doesn't always roll exactly down the middle)
+  const G = spec.gear;
+  let off = 0;
+  const at = (a, [gx, gz]) => world.heightAt(ax + ux * (a + gz) + lx * (gx + off), az + uz * (a + gz) + lz * (gx + off));
+  for (off of [0, 3, -3]) {
+    let bumps = 0, vyLast = NaN, hLast = NaN;
+    for (let a = Math.max(0, from), sp = spec.vApp; !spec.tailWheel && sp > 50 && a < sEnd; a += sp / 120) {
+      const x = ax + ux * a, z = az + uz * a;
+      if (!world.loadedAt(x, z)) { hLast = vyLast = NaN; sp = Math.sqrt(Math.max(0, sp * sp - 2 * 8 * sp / 120)); continue; }
+      const m = (at(a, G[1]) + at(a, G[2])) / 2, h = m + (at(a, G[0]) - m) * spec.poseK, vy = (h - hLast) * 120;
+      if (vy < vyLast - 12 / 120 * 1.2 - 0.05) bumps += vyLast - vy > 1 ? 3 : 1;     // a crest that throws it up hard: out
+      hLast = h; vyLast = vy;
+      sp = Math.sqrt(Math.max(0, sp * sp - 2 * 8 * sp / 120));      // braking at ~8 m/s²
+    }
+    if (bumps > 2) return { state: 'blocked', why: 'bumpy' };
+  }
+  off = 0;
+  // downhill through the touchdown zone: each touchdown zeroes its sink, so a road falling away by more than ~0.15 m/s
+  // at landing speed throws it straight back up (jet.js) — bounce after bounce
+  const zone = (a0, a1) => {
+    if (!world.loadedAt(ax + ux * a0, az + uz * a0) || !world.loadedAt(ax + ux * a1, az + uz * a1)) return 0;
+    const p = a => { const m = (at(a, G[1]) + at(a, G[2])) / 2; return m + (at(a, G[0]) - m) * spec.poseK; };
+    return (p(a1) - p(a0)) / (a1 - a0);
+  };
+  // (over the whole roll-out while it's over 50 m/s, 100 m at a time, at the speed it would have there)
+  if (!spec.tailWheel && from < 0) for (off of [0, 3, -3])
+    for (let a = -50, sp = spec.vApp; sp > 50 && a < sEnd; a += 100, sp = Math.sqrt(Math.max(0, sp * sp - 2 * 8 * 100)))
+      if (-zone(a, a + 100) * sp > 0.25) return { state: 'blocked', why: 'downhill' };
+  off = 0;
   // the approach and the turn onto it stay over the map (its edges and gaps turn aircraft back)
   if (world.mapContains) {
     const fx = ax - ux * (spec.dFinal + 200), fz = az - uz * (spec.dFinal + 200);
@@ -283,7 +314,7 @@ export function checkRunway(world, rw, spec, from = -Infinity) {
   for (let a = sA; a <= sEnd && !tree; a += 15) {
     const x = ax + ux * a, z = az + uz * a;
     if (!world.loadedAt(x, z)) continue;
-    world.treesNear(x, z, spec.wing + 14, (tx, tz, tr, h = 15, broad, id) => {
+    world.treesNear(x, z, spec.wing + 25, (tx, tz, tr, h = 15, broad, id) => {
       if (tree || _seen.has(id ?? `${tx},${tz}`)) return;
       _seen.add(id ?? `${tx},${tz}`);
       const dx = tx - ax, dz = tz - az, along = dx * ux + dz * uz, lat = Math.abs(dx * lx + dz * lz);
@@ -291,7 +322,7 @@ export function checkRunway(world, rw, spec, from = -Infinity) {
       const base = world.terrainAt ? world.terrainAt(tx, tz) : world.heightAt(tx, tz);
       if (along < air) {
         const crown = broad ? 0.3 * h : 0.15 * h + tr;
-        if (pathAt(along) - (base + h) < 8 && lat < crown + spec.wing + 3) tree = true;
+        if (pathAt(along) - (base + h) < 8 && lat < crown + spec.wing + 12) tree = true;     // (+ room to be off the line)
       } else if (lat < tr + spec.treeR + 3) tree = true;
     });
   }
@@ -319,24 +350,44 @@ export function checkRunway(world, rw, spec, from = -Infinity) {
 // controls; cancelled(input) is true when the player touched the controls. phase: route | final | flare | rollout |
 // goaround; distance: metres to the touchdown point; msg / result: how it ended ('landed', 'none', 'failed', 'off').
 export class Autoland {
-  constructor(world, nav = null) { this.world = world; this.nav = nav; this.active = false; this.v = null; this.rw = null; this.phase = ''; this.msg = ''; }
+  // preload(points): optional, asks the world to load the ground around [[x, z], …] now (the runway and its approach,
+  // so a blocked road shows up while there's still height and room to pick another); [] lets go
+  constructor(world, nav = null, preload = null) {
+    this.world = world; this.nav = nav; this.preload = preload; this.active = false; this.v = null; this.rw = null; this.phase = ''; this.msg = '';
+  }
+
+  use(rw) {
+    this.rw = rw;
+    if (!this.preload) return;
+    const S = this.spec, pts = [];
+    for (let a = -S.dFinal - 200; a <= S.need - S.aim; a += 250) pts.push([rw.ax + rw.ux * a, rw.az + rw.uz * a]);
+    this.preload(pts);
+  }
 
   start(v) {
     if (!isPlane(v)) return this.say(v, 'Autoland is for planes');
     if (v.mode !== 'air') return this.say(v, 'Autoland works in the air');
+    this.radius = SEARCH_R;
     this.strips = runwayStrips(this.world, v, { nav: this.nav });
-    const rw = findRunway(this.world, v, { strips: this.strips });
+    let rw = findRunway(this.world, v, { strips: this.strips });
+    // nothing long enough within 8 km for a Blackbird / jumbo: look out to 15 km before giving up
+    const far = landingSpec(v).far;
+    if (!rw && far > SEARCH_R) {
+      this.radius = far;
+      this.strips = runwayStrips(this.world, v, { nav: this.nav, radius: far });
+      rw = findRunway(this.world, v, { strips: this.strips, radius: far });
+    }
     if (!rw) return this.say(v, 'No runway nearby');
-    this.v = v; this.rw = rw; this.spec = landingSpec(v); this.active = true; this.phase = 'route';
+    this.v = v; this.spec = landingSpec(v); this.use(rw); this.active = true; this.phase = 'route';
     this.tried = [rw]; this.goArounds = 0; this.turn = 0; this.vsI = 0; this.thrI = v.throttle; this.eI = 0;
-    this.checkT = 0; this.t = 0; this.result = null; this.gaT = 0; this.hold = false; this.aheadT = 0; this.side = 0; this.touched = false; this.last = null;
+    this.checkT = 0; this.t = 0; this.result = null; this.gaT = 0; this.hold = false; this.aheadT = 0; this.side = 0; this.sideT = 0; this.touched = false; this.last = null; this.whys = [];
     this.say(v, 'Autoland on');
     return true;
   }
 
   stop(msg, result = 'off') {
     if (!this.active) return;
-    this.active = false; this.result = result;
+    this.active = false; this.result = result; this.preload?.([]);
     if (this.v) { this.say(this.v, msg); const J = this.lastJ; if (J) { J.thr = J.pitch = J.roll = J.yaw = 0; J.brake = false; } }
     this.v = null;
   }
@@ -363,9 +414,13 @@ export class Autoland {
     if (v.mode === 'crashed') { this.stop('Autoland failed', 'crashed'); return; }
     const J = input.jet || (input.jet = { thr: 0, pitch: 0, roll: 0, yaw: 0 });
     this.lastJ = J; input.handbrake = false; J.manual = false; J.hold = false;
-    // moved by something else (R / F / H, a respawn): not the flight it was flying
+    // moved by something else: put on the ground (a respawn, H) is not the flight it was flying; still flying (the
+    // map edge turned it back) it just plans its way round again
     const jump = this.last && Math.hypot(v.pos.x - this.last.x, v.pos.z - this.last.z);
-    if (jump > Math.max(30, v.vel.length() * dt * 4)) { this.stop('Autoland off'); return; }
+    if (jump > Math.max(30, v.vel.length() * dt * 4)) {
+      if (v.mode !== 'air') { this.stop('Autoland off'); return; }
+      this.side = 0; if (this.phase === 'final') this.phase = 'route';
+    }
     (this.last ??= { x: 0, z: 0 }).x = v.pos.x; this.last.z = v.pos.z;
     this.t += dt;
     const rw = this.rw, S = this.spec, W = this.world;
@@ -384,12 +439,14 @@ export class Autoland {
     const sp = v.vel.length(), course = Math.atan2(v.vel.x, v.vel.z), hRw = rw.ay + rw.grade * Math.max(s, 0);
     const agl = v.agl, wheels = v.pos.y - (v.air.gearH ?? 1.6) - hRw;
     let yawD, yT, vT = S.vApp, bankMax = S.bankMax, glide = false, ff = 0;
-    const vsLo = -Math.min(20, sp * (S.light ? 0.25 : 0.17)), vsHi = Math.min(15, sp * 0.17);
+    // descend steeply (idle, air brakes) while well up; gentler within 600 m of the ground
+    const vsLo = agl > 600 ? -Math.min(50, sp * S.dive) : -Math.min(25, sp * (S.light ? 0.25 : 0.17)), vsHi = Math.min(15, sp * 0.17);
     const toAim = -s, hdgErr = wrap(course - rw.yaw);
     // the route turns onto the final approach round a circle tangent to the extended centreline at the fix, on the
     // side the aircraft is on; radius: the turn at route speed with a little bank in hand
-    const vR = S.vApp * 1.2, R = vR * vR / (v.t.gravity * Math.tan(bankMax * 0.75)), fixD = S.dFinal + 200;
-    const wx = rw.ax - rw.ux * fixD, wz = rw.az - rw.uz * fixD;
+    const vR = S.vApp * 1.35, R = vR * vR / (v.t.gravity * Math.tan(bankMax * 0.8)), fixD = S.dFinal + 200;
+    const wx = rw.ax - rw.ux * fixD, wz = rw.az - rw.uz * fixD, toFix = Math.hypot(wx - v.pos.x, wz - v.pos.z);
+    const fixY = hRw + fixD * GS * 1.25;                         // over the fix: a little above the glide path
 
     if (this.phase === 'goaround') {
       yawD = rw.yaw; yT = hRw + 300; vT = S.vApp * 1.3;
@@ -397,42 +454,68 @@ export class Autoland {
       if (this.gaT > 25 && v.pos.y > hRw + 220) { this.phase = 'route'; this.side = 0; }
     } else if (this.phase === 'route' || this.phase === 'final') {
       // lost the line far out: round again
-      if (this.phase === 'final' && toAim > 1500 && (Math.abs(e) > 0.3 * toAim + 200 || Math.abs(hdgErr) > 1.2)) { this.phase = 'route'; this.side = 0; }
-      const way = this.phase === 'final' ? toAim : fixD + Math.hypot(wx - v.pos.x, wz - v.pos.z);
-      const high = v.pos.y - hRw - Math.max(way * GS, 30);
+      if (this.phase === 'final' && toAim > 1500 && (Math.abs(e) > toAim - 0.6 * S.dFinal + 400 || Math.abs(hdgErr) > 1.6)) { this.phase = 'route'; this.side = 0; }
+      const way = this.phase === 'final' ? toAim : fixD + toFix;
       if (this.phase === 'route') {
-        if (!this.side) this.side = e >= 0 ? 1 : -1;
+        // which circle: the shorter way round (re-picked every 2 s until it's flying round one)
+        if (!this.side || (this.sideT -= dt) <= 0) {
+          const a = this.wayRound(v, course, wx, wz, rw, R, 1), b = this.wayRound(v, course, wx, wz, rw, R, -1);
+          const pick = a <= b ? 1 : -1, cur = this.side ? (this.side > 0 ? a : b) : Infinity;
+          if (!this.side || Math.min(a, b) < 0.85 * cur && !this.hold) this.side = pick;
+          this.sideT = 2;
+        }
         const sg = this.side, cx = wx + rw.uz * R * sg, cz = wz - rw.ux * R * sg;
         const r = Math.hypot(v.pos.x - cx, v.pos.z - cz), th = Math.atan2(v.pos.x - cx, v.pos.z - cz);
-        yawD = th + sg * (Math.PI / 2 + Math.atan(1.5 * (r - R) / R));
-        ff = sg * sp / R;                                         // the circle's own turn rate
-        vT = vR;
-        // far too high to get down by the runway: keep circling down (air brakes as needed)
-        if (high > 150 + 0.03 * way) this.hold = true; else if (high < 60) this.hold = false;
-        // already behind the fix, near the line, pointing up it: straight in; or round the circle onto the line
-        const straightIn = s < -fixD && Math.abs(e) < 0.25 * (-s - S.dFinal) + 100 && Math.abs(hdgErr) < 0.8;
+        // flying round its circle: keep it
+        if (Math.abs(r - R) < 0.25 * R && Math.abs(wrap(course - th - sg * Math.PI / 2)) < 0.5) this.sideT = Infinity;
+        // straight along the tangent to the circle, then round it onto the centreline
+        if (r > 1.15 * R) yawD = Math.atan2(cx - v.pos.x, cz - v.pos.z) - sg * Math.asin(R / r);
+        else { yawD = th + sg * (Math.PI / 2 + Math.atan(1.5 * (r - R) / R)); ff = sg * sp / R; }
+        // too high to get down to the fix on the way there, even diving: circle down where it is until it can
+        const high = v.pos.y - fixY, canLose = this.wayRound(v, course, wx, wz, rw, R, sg) * S.dive * 0.8;
+        if (!this.hold && high > 100 + canLose) { this.hold = true; this.holdDir = sg; }
+        else if (this.hold && high < 30 + 0.7 * canLose) { this.hold = false; this.sideT = 0; }
+        if (this.hold) { yawD = course + this.holdDir; ff = this.holdDir * sp / R; }
+        // fast while far (and while circling down), slowing to just over the approach speed by the fix
+        vT = this.hold ? vR : S.vApp * (1.1 + 0.25 * clamp((toFix - 1500) / 3000, 0, 1));
+        // already behind the fix and closing on the centreline, with room to settle on it: straight in; or round the
+        // circle onto the line
+        const straightIn = s < -0.8 * fixD && Math.abs(e) < 0.5 * (-s - 0.6 * S.dFinal) && Math.abs(hdgErr) < 1.2 && -Math.sign(e) * hdgErr > -0.25;
         const atFix = Math.abs(hdgErr) < 0.3 && Math.abs(e) < 300 && Math.hypot(v.pos.x - wx, v.pos.z - wz) < 0.5 * R + 300;
         if (!this.hold && (straightIn || atFix)) this.phase = 'final';
       }
       if (this.phase === 'final') {
-        const intercept = (Math.abs(e) > 300 ? 1.05 : 0.9) * 2 / Math.PI;
+        const intercept = (Math.abs(e) > 300 ? 0.67 : 0.9) * 2 / Math.PI;     // far off the line: a 60° intercept
         this.eI = clamp(this.eI + (Math.abs(e) < 40 ? e * dt : 0), -400, 400);
         yawD = rw.yaw - intercept * Math.atan((e + 0.04 * this.eI) / Math.max(60, Math.min(R * 0.5, toAim * 0.15)));
         if (Math.abs(e) < 150 && Math.abs(hdgErr) < 0.35) glide = true;
-        vT = S.vApp * (1 + 0.2 * clamp((toAim - 0.7 * S.dFinal) / 2000, 0, 1));
+        vT = S.vApp * (1 + 0.1 * clamp((toAim - 0.6 * S.dFinal) / (0.4 * S.dFinal), 0, 1));
       }
-      // height: down the glide path from the aim point (60 m over the fix's height until established on it)
-      yT = hRw + Math.max(way * GS, glide ? 0 : 30);
-      if (!glide) yT = Math.max(yT, hRw + Math.min(way, fixD) * GS + 60);
+      // height: on the way, straight down to the fix's height; on final down the glide path from the aim point
+      // (a little over it until established on it)
+      if (this.phase === 'route') yT = fixY;
+      else yT = hRw + way * GS + (glide ? 0 : 15);
       // badly off on final, or the runway still not known to be clear: go around (once), then give up
-      if (this.phase === 'final' && toAim < 900 && (Math.abs(e) > 60 + toAim * 0.05 || v.pos.y - (hRw + toAim * GS) > 70 + toAim * 0.04 ||
-          Math.abs(hdgErr) > 0.4 || rw.check.state !== 'ok' && toAim < 300)) { this.goAround(v); return this.step(dt, v, input); }
+      // (and from 1 km out: a stable approach, on the glide path and the approach speed, or it'd float long)
+      if (this.phase === 'final' && toAim < Math.min(900, 0.6 * S.dFinal)) {
+        const off = v.pos.y - hRw - toAim * GS;
+        const why = Math.abs(e) > 60 + toAim * 0.05 ? 'off the centreline' : Math.abs(hdgErr) > 0.4 ? 'heading' :
+          rw.check.state !== 'ok' && toAim < 300 ? 'runway not checked' :
+          toAim > S.aim && Math.abs(off) > 15 + toAim * 0.02 ? (off > 0 ? 'too high' : 'too low') :
+          toAim > S.aim && sp > S.vApp * 1.2 + 3 ? 'too fast' : '';
+        if (why) { this.goAround(v, why); return this.step(dt, v, input); }
+      }
       if (this.phase === 'final' && glide && wheels < this.flareH() && toAim < S.aim + 600) this.phase = 'flare';
-      if (this.phase === 'final' && toAim < 0 && wheels > 30) { this.goAround(v); return this.step(dt, v, input); }
+      if (this.phase === 'final' && toAim < 0 && wheels > 30) { this.goAround(v, 'too high'); return this.step(dt, v, input); }
       // never into the ground short of the runway
-      if (this.phase === 'final' && toAim > S.aim + 700 && agl < 20) { this.goAround(v); return this.step(dt, v, input); }
+      if (this.phase === 'final' && toAim > S.aim + 700 && agl < 20) { this.goAround(v, 'ground'); return this.step(dt, v, input); }
     }
     if (this.phase === 'flare') {
+      // still floating with too little road left to stop on: go around
+      // (and after a bounce, when bouncing on would leave too little: it's still flying fast, so it can climb away)
+      if (rw.len - S.aim - s < (this.touched ? 0.8 : 1) * (sp + sp * sp / (1.6 * v.t.brakes)) && (!this.touched || sp > S.vStall * 1.1)) {
+        this.goAround(v, this.touched ? 'bouncing' : 'long'); return this.step(dt, v, input);
+      }
       yawD = rw.yaw - (2 / Math.PI) * Math.atan(e / 40);
       bankMax = 0.12; vT = S.vStall * 1.05;
     }
@@ -443,18 +526,22 @@ export class Autoland {
       // a bounce off the road (bumps at speed) is put straight back down, gently
       vsD = this.touched ? -2 : -Math.max(S.light ? 1 : 1.5, sp * GS * clamp(wheels / this.flareH(), 0, 1));
     } else if (glide) {
-      vsD = clamp(-sp * GS + 0.25 * (yT - v.pos.y), -sp * 0.1, sp * 0.05);
+      vsD = clamp(-sp * GS + 0.25 * (yT - v.pos.y), -sp * 0.17, sp * 0.05);
     } else {
       vsD = clamp(0.12 * (yT - v.pos.y), vsLo, vsHi);
     }
-    // terrain ahead, except over the checked final approach: 150 m clear before final, on final 60 m until the fix
+    // terrain ahead, except over the checked final approach: 150 m clear on the way (100 m within 3 km of the fix,
+    // 50 m within 1.5 km: the checked approach terrain there is ≥ 60 m under the glide path), on final 40 m before the
+    // fix; over 340 m where the map ends ahead (the edge turns low aircraft back)
     if (this.phase !== 'flare') {
-      const final = this.phase === 'final', reach = final ? toAim - S.dFinal + 300 : sp * 25;
+      const final = this.phase === 'final', reach = final ? toAim - fixD : sp * 25;
+      let clear = final ? 40 : toFix < 1500 ? 50 : toFix < 3000 ? 100 : 150;
+      if (!final && W.mapContains) for (let k = 0; k <= 20; k += 10) if (!W.mapContains(v.pos.x + v.vel.x * k, v.pos.z + v.vel.z * k, 400)) clear = 340;
       if (reach > 0) {
-        const floor = this.groundAhead(v, sp, reach) + (final ? 60 : 150);
+        const floor = this.groundAhead(v, sp, reach) + clear;
         if (v.pos.y < floor + 40) vsD = Math.max(vsD, clamp(0.2 * (floor - v.pos.y) + 4, 0, vsHi));
       }
-      if (!final && agl < 150) vsD = Math.max(vsD, 3);
+      if (!final && agl < clear) vsD = Math.max(vsD, 3);
     }
     if (this.phase === 'goaround') vsD = clamp(0.1 * (yT - v.pos.y), 0, vsHi);
     const t = v.t, g = t.gravity, path = Math.atan2(v.vel.y, Math.hypot(v.vel.x, v.vel.z));
@@ -464,6 +551,7 @@ export class Autoland {
     this.vsI = clamp(this.vsI + err * dt * 0.012, -0.3, 0.3);
     const dn = clamp((realism.on ? 0.5 : 0.6) * err / g + this.vsI, -0.6, Math.min(1.2, t.maxG - base - 0.2));
     J.pitch = clamp(dn >= 0 ? dn / Math.max(0.5, t.maxG - base) : dn / Math.max(0.5, base - t.minG), -1, 1);
+    if (this.phase === 'flare' && this.touched) J.pitch = Math.max(J.pitch, -0.15);   // after a bounce: never nose into the road
 
     // ---- lateral: heading error → bank → roll stick
     let hErr = wrap(yawD - course);
@@ -475,15 +563,27 @@ export class Autoland {
     const auth = clamp(sp / v.air.authV, 0.15, 1);
     J.roll = clamp(2.2 * (bankD - bank) / (t.rollRate * auth), -1, 1);
     if (J.roll === 0) J.roll = 1e-4;
-    J.yaw = 0;
+    // flaring / bouncing: the rudder lines the nose up with the road, so it doesn't touch down rolling across it
+    J.yaw = this.phase === 'flare' ? clamp(-wrap(rw.yaw - v.heading()) * 4, -1, 1) : 0;
 
     // ---- speed: throttle lever toward a trimmed setting; air brakes when well fast
     const vErr = vT - sp;
-    if (this.phase === 'flare') { J.thr = -1; J.brake = this.touched || vErr < -15; this.thrI = v.throttle; return; }
+    // (spoilers out for the last few metres: fully out when the wheels touch, lift dumped at once, so it doesn't hop)
+    if (this.phase === 'flare') { J.thr = -1; J.brake = this.touched || wheels < 4; this.thrI = v.throttle; return; }
     this.thrI = clamp(this.thrI + vErr * dt * 0.01, 0, 1);
     const want = clamp(this.thrI + vErr * 0.05, 0, 1);
     J.thr = clamp((want - v.throttle) * 4, -1, 1);
-    J.brake = vErr < -12 && v.throttle < 0.05 || vErr < -40;
+    J.brake = vErr < -5 && v.throttle < 0.05 || vErr < -30;
+  }
+
+  // roughly how far round to the fix via the circle on side sg (+1 left of the centreline, turning left onto it):
+  // turn toward the circle's tangent, fly to it, follow the circle round to the runway heading
+  wayRound(v, course, wx, wz, rw, R, sg) {
+    const cx = wx + rw.uz * R * sg, cz = wz - rw.ux * R * sg, d = Math.hypot(cx - v.pos.x, cz - v.pos.z);
+    const toC = Math.atan2(cx - v.pos.x, cz - v.pos.z), entry = toC - sg * Math.asin(Math.min(1, R / Math.max(d, 1)));
+    const arc = ((sg * (rw.yaw - entry)) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI);
+    // (inside the circle: it has to get out of it first)
+    return R * Math.abs(wrap(entry - course)) + Math.sqrt(Math.max(0, d * d - R * R)) + R * arc + (d < 1.05 * R ? Math.PI * R : 0);
   }
 
   flareH() { return Math.max(this.spec.light ? 3 : 5, 2.6 * this.spec.vApp * GS); }
@@ -501,20 +601,22 @@ export class Autoland {
     return (this.ahead = Number.isFinite(top) ? top : v.pos.y - v.agl);
   }
 
-  goAround(v) {
+  // why: what was wrong (kept in this.whys for tests and the debug)
+  goAround(v, why) {
+    (this.whys ??= []).push(why);
     if (this.goArounds >= 1) { this.stop('Autoland failed', 'failed'); return; }
-    this.goArounds++; this.phase = 'goaround'; this.gaT = 0; this.eI = 0; this.hold = false;
+    this.goArounds++; this.phase = 'goaround'; this.gaT = 0; this.eI = 0; this.hold = false; this.touched = false;
     this.say(v, 'Going around');
   }
 
   // the runway turned out blocked: the next best one, or give up
   replan(v) {
-    const find = () => this.tried.length < 10 && findRunway(this.world, v, { exclude: this.tried, strips: this.strips });
+    const find = () => this.tried.length < 10 && findRunway(this.world, v, { exclude: this.tried, strips: this.strips, radius: this.radius });
     let rw = find();
     // none left of those found where it started: look again around here (it may have flown a long way)
-    if (!rw && this.tried.length < 10) { this.strips = runwayStrips(this.world, v, { nav: this.nav }); rw = find(); }
+    if (!rw && this.tried.length < 10) { this.strips = runwayStrips(this.world, v, { nav: this.nav, radius: this.radius }); rw = find(); }
     if (!rw) { this.stop('No runway nearby', 'none'); return false; }
-    this.tried.push(rw); this.rw = rw; this.phase = 'route'; this.eI = 0; this.side = 0;
+    this.tried.push(rw); this.use(rw); this.phase = 'route'; this.eI = 0; this.side = 0;
     return true;
   }
 
