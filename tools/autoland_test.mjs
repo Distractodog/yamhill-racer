@@ -4,7 +4,8 @@
 // beyond 2.6 km; roads of tiles seen before stay known (world.knownRoadTiles), as in the game. Before each run the
 // aircraft "has flown" 6 km to its start, so the tiles along that track are known too.
 // Each run: a type placed in the air (1,000–2,500 m above the ground, 400–900 km/h, capped by the type), autoland
-// pressed; it must end 'Landed', stopped on asphalt, never crashed, in a sensible time. Realism on and off.
+// pressed; it must end 'Landed', stopped on asphalt (on a field: on open ground), never crashed, no tree crown clipped
+// on the way down. Realism on and off. Prints the median time to a stop per type.
 // Also: player input cancels it ('Autoland off'), and with no paved road nearby it says 'No runway nearby'.
 import fs from 'fs';
 import assert from 'node:assert/strict';
@@ -32,6 +33,8 @@ async function tile(tx, tz) {
   return cache.get(k);
 }
 const ti = v => Math.floor((v + T / 2) / T);
+let hideRoads = false;
+const roadless = td => hideRoads ? { ...td, sourcePaths: [] } : td;
 // world.js streaming in miniature: load near (x, z) and ahead along the velocity, drop far tiles. Autoland's preload
 // (world.setRaceLoadPoints in the game): tiles within 160 m of its points load 2 s later and are kept.
 let simT = 0, pinned = new Set(), pinnedAt = 0;
@@ -46,11 +49,11 @@ async function stream(x, z, vx = 0, vz = 0) {
   for (const t of [...W.tiles.values()]) if (dist(t.tx, t.tz, x, z) > DROP_R && !pinned.has(`${t.tx}_${t.tz}`)) W.remove(t.tx, t.tz);
   for (let tz = ti(z - 2600); tz <= ti(z + 2600); tz++) for (let tx = ti(x - 2600); tx <= ti(x + 2600); tx++) {
     if (!avail.has(`${tx}_${tz}`) || W.has(tx, tz)) continue;
-    if (dist(tx, tz, x, z) < LOAD_R || dist(tx, tz, fx, fz) < LOAD_R) W.add(await tile(tx, tz));
+    if (dist(tx, tz, x, z) < LOAD_R || dist(tx, tz, fx, fz) < LOAD_R) W.add(roadless(await tile(tx, tz)));
   }
   if (simT - pinnedAt > 2) for (const k of pinned) {
     const [tx, tz] = k.split('_').map(Number);
-    if (avail.has(k) && !W.has(tx, tz)) W.add(await tile(tx, tz));
+    if (avail.has(k) && !W.has(tx, tz)) W.add(roadless(await tile(tx, tz)));
   }
 }
 async function flyIn(x, z, yaw) {             // the tiles it passed over on its way here
@@ -77,19 +80,25 @@ const STARTS = [
   ['Carlton', 11000, -19000, 120, 2200, 650],
 ];
 const TYPES = ['fighter', 'prop', 'airliner', 'blackbird'];
-const MIN_LANDINGS = 4;                    // per type and physics mode: start points with a long enough road within 8 km
-const fails = [], rows = [], landed = {}, noRunway = [], searchMs = [], replanMs = [];
+const MIN_LANDINGS = 7;                    // per type and physics mode, of the 8 start points
+// trees broken by the aircraft (a crown clipped: treebreak.js) count against the landing
+let treesHit = 0;
+const breakTree = W.breakTree;
+W.breakTree = (...a) => { const r = breakTree(...a); if (r) treesHit++; return r; };
+const fails = [], rows = [], landed = {}, times = {}, noRunway = [], searchMs = [], replanMs = [];
 
-async function run(type, [name, x, z, hdg, alt, kmh], realOn) {
+// fields: no road known (none in the tiles, no road graph), so it has to pick an open field
+async function run(type, [name, x, z, hdg, alt, kmh], realOn, fields = false) {
   realism.set(realOn);
   const yaw = hdg * Math.PI / 180;
+  hideRoads = fields;
   await flyIn(x, z, yaw);
   const j = makePlane(type);
   j.placeInAir(x, W.heightAt(x, z) + alt, z, yaw, kmh);
-  const al = new Autoland(W, NAV, preload), input = { jet: { thr: 0, pitch: 0, roll: 0, yaw: 0 } };
+  const al = new Autoland(W, fields ? null : NAV, preload), input = { jet: { thr: 0, pitch: 0, roll: 0, yaw: 0 } };
   const t0 = performance.now(); al.start(j); al.stop(''); searchMs.push(performance.now() - t0);      // the K-press search time
   if (al.rw) { const t1 = performance.now(); findRunway(W, j, { strips: al.strips, exclude: [al.rw] }); replanMs.push(performance.now() - t1); }
-  const label = `${type.padEnd(9)} ${name.padEnd(10)} ${realOn ? 'real  ' : 'arcade'}`, key = `${type} ${realOn ? 'real' : 'arcade'}`;
+  const label = `${type.padEnd(9)} ${name.padEnd(10)} ${realOn ? 'real  ' : 'arcade'}${fields ? ' no roads' : ''}`, key = `${type} ${fields ? 'fields' : realOn ? 'real' : 'arcade'}`;
   if (!al.start(j)) {
     const why = {}; for (const r of runwayCandidates(W, j, { nav: NAV })) { const c = checkRunway(W, r, landingSpec(j)); why[c.why || c.state] = (why[c.why || c.state] || 0) + 1; }
     rows.push(`${label} -    ${al.msg} (straights long enough: ${JSON.stringify(why)})`);
@@ -98,12 +107,13 @@ async function run(type, [name, x, z, hdg, alt, kmh], realOn) {
   }
   const along = p => (p.pos.x - al.rw.tx) * al.rw.ux + (p.pos.z - al.rw.tz) * al.rw.uz;     // metres past the threshold
   let lastRw = null, t = 0, crashed = false, touch = null, phases = [], lastPhase = '';
+  treesHit = 0;
   while (al.active && t < 900) {
     if (Math.round(t / DT) % 12 === 0) await stream(j.pos.x, j.pos.z, j.vel.x, j.vel.z);
     al.step(DT, j, input);
     const was = j.mode;
     j.step(DT, input);
-    if (was === 'air' && j.mode === 'ground' && !touch) touch = { t, sink: -j._prevVel.y, kmh: j.v * 3.6, at: along(j), bounces: 0 };
+    if (was === 'air' && j.mode === 'ground' && !touch) touch = { t, sink: -j._prevVel.y, kmh: j.v * 3.6, at: along(j), bounces: 0, lat: Math.abs((j.pos.x - al.rw.tx) * al.rw.uz - (j.pos.z - al.rw.tz) * al.rw.ux) };
     if (was === 'ground' && j.mode === 'air' && touch) {
       touch.bounces++;
       if (VERBOSE && touch.bounces < 5) console.log(`   bounce at ${along(j) | 0} m, ${((j.pos.x - al.rw.tx) * al.rw.uz - (j.pos.z - al.rw.tz) * al.rw.ux).toFixed(1)} m left, heading off ${((j.yaw - al.rw.yaw) * 57.3).toFixed(1)}°: ${(j.vel.length() * 3.6) | 0} km/h, vy ${j.vel.y.toFixed(2)} (was ${j._prevVel.y.toFixed(2)}), rot ${j.rot.toFixed(3)}, spoilers ${j.speedBrake.toFixed(2)}, surface ${W.surfaceAt(j.pos.x, j.pos.z)}`);
@@ -120,11 +130,11 @@ async function run(type, [name, x, z, hdg, alt, kmh], realOn) {
     t += DT; simT = t;
   }
   const surf = W.surfaceAt(j.pos.x, j.pos.z), rw = al.rw, spec = landingSpec(j);
-  const ok = !crashed && al.result === 'landed' && j.mode === 'ground' && Math.abs(j.v) < 0.5 && surf === 3 && touch && touch.sink < 3;
-  rows.push(`${label} ${ok ? 'ok  ' : al.result === 'none' ? '-   ' : 'FAIL'} ${al.msg}${crashed ? ' CRASHED: ' + crashed : ''} · ${t.toFixed(0)} s · runway ${(rw.dist / 1000).toFixed(1)} km off` +
-    (touch ? ` · touchdown ${touch.sink.toFixed(1)} m/s at ${touch.kmh.toFixed(0)} km/h (limit ${j.t.landKmh}), ${touch.at | 0} m past the threshold, stopped at ${along(j) | 0} m of ${rw.len | 0} (needs ${spec.need})${touch.bounces ? `, ${touch.bounces} bounces` : ''}` : '') +
-    `${al.whys?.length ? ` · went around (${al.whys.join(', ')})` : ''}` + (ok ? '' : ` · surface ${surf} · ${phases.slice(-5).join(' ')} · last check ${JSON.stringify(rw.check)}`));
-  if (ok) landed[key] = (landed[key] || 0) + 1;
+  const ok = !crashed && al.result === 'landed' && j.mode === 'ground' && Math.abs(j.v) < 0.5 && (rw.field ? surf !== 1 && surf !== 5 : surf === 3) && touch && touch.sink < 3 && !treesHit && (!fields || rw.field);
+  rows.push(`${label} ${ok ? 'ok  ' : al.result === 'none' ? '-   ' : 'FAIL'} ${al.msg}${crashed ? ' CRASHED: ' + crashed : ''} · ${t.toFixed(0)} s · ${rw.field ? 'field' : 'road'} ${(rw.dist / 1000).toFixed(1)} km off` +
+    (touch ? ` · touchdown ${touch.sink.toFixed(1)} m/s at ${touch.kmh.toFixed(0)} km/h (limit ${j.t.landKmh}), ${touch.at | 0} m past the threshold ${touch.lat.toFixed(1)} m off the centreline (room ${rw.check?.room?.toFixed(1)}), stopped at ${along(j) | 0} m of ${rw.len | 0} (needs ${spec.need})${touch.bounces ? `, ${touch.bounces} bounces` : ''}` : '') +
+    `${treesHit ? ` · ${treesHit} TREES HIT` : ''}${al.whys?.length ? ` · went around (${al.whys.join(', ')})` : ''}` + (ok ? '' : ` · surface ${surf} · ${phases.slice(-5).join(' ')} · last check ${JSON.stringify(rw.check)}`));
+  if (ok) { landed[key] = (landed[key] || 0) + 1; if (!fields) (times[type] ??= []).push(t); }
   // every road found fell through on the way (tiles loaded: trees, terrain…): said so and let go in the air, no crash
   else if (al.result === 'none' && !crashed && j.mode === 'air') noRunway.push(label.trim() + ' (on the way)');
   else fails.push(label.trim());
@@ -139,8 +149,11 @@ for (const realOn of [true, false]) for (const type of TYPES) for (const st of s
 if (!ONLY && !QUICK) for (const realOn of ['real', 'arcade']) for (const type of TYPES)
   if ((landed[`${type} ${realOn}`] || 0) < MIN_LANDINGS) fails.push(`${type} ${realOn}: landed from ${landed[`${type} ${realOn}`] || 0} starts (< ${MIN_LANDINGS})`);
 
-// player input cancels; no road → 'No runway nearby'
+// player input cancels; no road → 'No runway nearby'; no road known over farmland → lands on a field
 if (!ONLY) {
+  await run('fighter', STARTS[3], true, true);
+  console.log(rows.at(-1));
+  hideRoads = false;
   realism.set(true);
   const [, x, z, hdg] = STARTS[0];
   await flyIn(x, z, hdg * Math.PI / 180);
@@ -162,6 +175,7 @@ if (!ONLY) {
 realism.set(true);
 const ms = a => a.length ? `median ${a.sort((p, q) => p - q)[a.length >> 1].toFixed(0)} ms, worst ${a.at(-1).toFixed(0)} ms` : '-';
 console.log(`runway search in Node: on K ${ms(searchMs)} · a replan ${ms(replanMs)}`);
+console.log(`median time to a stop: ${Object.entries(times).map(([k, a]) => `${k} ${a.sort((p, q) => p - q)[a.length >> 1].toFixed(0)} s`).join(', ')}`);
 console.log(`landings per type: ${JSON.stringify(landed)}${noRunway.length ? ` · no runway within 8 km (reported, no crash): ${noRunway.length}` : ''}`);
 console.log(fails.length ? `FAILED ${fails.length}: ${fails.join('; ')}` : 'all ok');
 process.exit(fails.length ? 1 : 0);
