@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { addCockpit } from './cockpit.js';
 import { speedBrakePanels } from '../speedbrakes.js';
+import { flapPanels } from '../flaps.js';
 
 export const AIRLINER_AIRFRAME = {
   gear: [[0, 11], [2.3, -2], [-2.3, -2]], gearH: 3.2, wb: 13, poseK: 2 / 13,
@@ -108,11 +109,12 @@ export function buildAirlinerModel() {
     }
     for (const [m,parts] of batches) { add(g,mergeGeometries(parts),m); parts.forEach(p => p.dispose()); }
   }
+  const setFlaps = flapPanels(root,trim,[{ x:3, y:0, z:-3.96, w:7, d:.9, k:-.157 }]);
   const setSpeedBrake = speedBrakePanels(root,trim,[-1,1].flatMap(s => [4,7,10].map(x => ({
     x:s*x, y:.17, z:1.3-x*.44, w:2.3, d:.8, axis:'x', side:0, angle:1.1,
   }))));
   root.userData = {
-    setGear, setSpeedBrake, wheels, noseWheel:wheels[0].holder, elevator, rudder, aileronL, aileronR,
+    setGear, setSpeedBrake, setFlaps, wheels, noseWheel:wheels[0].holder, elevator, rudder, aileronL, aileronR,
     canopy, wreck, wreckMats, wreckColor, blob:[32,36],
     animate(vehicle) { for (const w of rolling) w.axle.rotation.x = vehicle.wheels[w.i].spin; },
     lights: {

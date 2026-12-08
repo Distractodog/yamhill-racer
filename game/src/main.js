@@ -281,6 +281,7 @@ addEventListener('keydown', e => {
   if ((e.code === 'KeyL' || e.key?.toLowerCase() === 'l') && !e.repeat) vehicleLights.toggle(atmosphere.night);
   if (e.code === 'KeyU' && !e.repeat) toggleUnits();
   if (e.code === 'KeyG' && !e.repeat) { if (vehicles.current.glide) vehicles.current.glide.toggle(); else vehicles.current.say?.(vehicles.current.mesh.userData.mainRotor ? 'The helicopter has no glider' : 'The jet has its own wings', 1.5); }
+  if (e.key?.toLowerCase() === 'z' && e.code !== 'KeyW' && !e.repeat && !e.ctrlKey && !e.metaKey) vehicles.current.stepFlaps?.(e.shiftKey ? -1 : 1);   // flaps down / up a notch (not the AZERTY throttle key)
   if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
 });
 addEventListener('keyup', e => { keys.delete(e.code); letters.delete(e.code); });
@@ -291,7 +292,8 @@ const held = c => keys.has(c) || [...letters.values()].includes(c);
 // Gamepad: the first one with the standard (Xbox-style) layout, and only once it has been touched. Other devices
 // (joysticks, wheels, odd drivers) number their buttons differently or read "pressed" at rest: one like that used to
 // force the jet's throttle down and hold the brakes every frame, so W seemed to do nothing.
-const padRest = new Map();              // gamepad index → resting snapshot, or 'live' once something moved
+let padFlapsPrev = 0;
+const padRest = new Map();             // gamepad index → resting snapshot, or 'live' once something moved
 addEventListener('gamepaddisconnected', e => padRest.delete(e.gamepad.index));
 function activePad() {
   for (const gp of navigator.getGamepads?.() || []) {
@@ -329,6 +331,9 @@ function readInput() {
     if (gp.buttons[6]?.value > 0.05) input.brake = gp.buttons[6].value;
     if (gp.buttons[0]?.pressed) input.handbrake = true;
     if (gp.buttons[1]?.pressed) input.lean = true;
+    const padFlaps = (gp.buttons[13]?.pressed ? 1 : 0) - (gp.buttons[12]?.pressed ? 1 : 0);     // d-pad down / up = flaps down / up a notch
+    if (padFlaps && padFlaps !== padFlapsPrev) vehicles.current.stepFlaps?.(padFlaps);
+    padFlapsPrev = padFlaps;
     if (!J.thr) J.thr = (gp.buttons[7]?.value > 0.05 ? gp.buttons[7].value : 0) - (gp.buttons[6]?.value > 0.05 ? gp.buttons[6].value : 0);   // W/S win
     if (Math.abs(gp.axes[3] ?? 0) > 0.12) J.pitch = gp.axes[3];
     if (Math.abs(gp.axes[2] ?? 0) > 0.12) J.roll = gp.axes[2];
