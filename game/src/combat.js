@@ -73,6 +73,9 @@ export function createCombat({ mp, vehicles, remotes, racing }) {
     get stopped() { return mp.inGame && state.wrecked && vehicles.current.kind !== 'jet'; },
     get blocked() { return mp.inGame && (mp.weaponsEnabled === false || state.wrecked); },
     fired() { refresh(); state.fired(); vehicles.current.combatProtected = false; },
+    // Lock-on candidates: other players while weapons are allowed (fn(id, position, kind, type)).
+    forEachTarget(fn) { if (enabled()) remotes.forEachCombat(fn); },
+    get enabled() { return enabled(); },
     sweep(x, y, z, vx, vy, vz, limit, hit) {
       if (!enabled()) return limit;
       ax = x; ay = y; az = z; dx = vx; dy = vy; dz = vz; best = limit; target = hit;

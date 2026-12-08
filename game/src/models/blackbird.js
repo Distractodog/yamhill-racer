@@ -3,6 +3,7 @@ import { addCockpit } from './cockpit.js';
 // Static pieces are merged by paint role; moving parts share the Jet.syncMesh contract.
 import * as THREE from 'three';
 import { speedBrakePanels } from '../speedbrakes.js';
+import { flapPanels } from '../flaps.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const BLACKBIRD_AIRFRAME = {
@@ -140,10 +141,11 @@ export function buildBlackbirdModel() {
     for (const [material, parts] of batches) { add(group, mergeGeometries(parts), material); parts.forEach(g => g.dispose()); }
   }
   // Two dorsal bay doors hinge along the outside of the flat upper fuselage.
+  const setFlaps = flapPanels(root, trim, [{ x: .9, y: 0, z: -7.4, w: 2.4, d: .5, k: .25 }]);
   const setSpeedBrake = speedBrakePanels(root, trim, [-1, 1].map(s => ({
     x: s * .65, y: .50, z: -3.9, w: .55, d: 1.5, axis: 'z', side: -s, angle: -s * 1.15,
   })));
-  root.userData = { setSpeedBrake, wheels, noseWheel: wheels[0].holder, setGear, flame, elevator, rudder, aileronL, aileronR,
+  root.userData = { setSpeedBrake, setFlaps, wheels, noseWheel: wheels[0].holder, setGear, flame, elevator, rudder, aileronL, aileronR,
     canopy, wreck, wreckMats, wreckColor, blob: [10.14,19.6],
     decalPanels: [[.8,.6,4.1,.065,-4.9,-Math.PI/2],[.8,.6,-4.1,.065,-4.9,-Math.PI/2]],
     lights: { head: [], tail: [], nav: {

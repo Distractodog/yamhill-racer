@@ -1,6 +1,7 @@
 import { addCockpit } from './models/cockpit.js';
 import { driftAir } from './wind.js';
 import { realism } from './realism.js';
+import { flapCl, flapCd, flapPitch, flapLimitKmh, FLAP_NAMES } from './flaps.js';
 // Jet. Fixed 120 Hz step. Local axes: +z forward (nose), +y up, +x = left wing.
 //
 // Two modes:
@@ -18,6 +19,7 @@ import { realism } from './realism.js';
 import * as THREE from 'three';
 import { breakTreeClip } from './treebreak.js';
 import { speedBrakePanels, speedBrakeDrag } from './speedbrakes.js';
+import { flapPanels } from './flaps.js';
 import { Vehicle } from './vehicle.js';
 import { wetBraking } from './wetgrip.js';
 import { LEDGE, onRoofAt, roofLedge } from './roofs.js';
@@ -62,7 +64,7 @@ export class Jet extends Vehicle {
   constructor(world, tuning = JET) {
     super(world, 'jet');
     this.name = 'Jet'; this.t = tuning;
-    this.speedBrake = 0; this.braking = false;
+    this.speedBrake = 0; this.braking = false; this.flaps = 0; this.flapPos = 0;
     this.mode = 'ground'; this.throttle = 0; this.yaw = 0; this.v = 0; this.rot = 0; this.vy = 0;
     this.alpha = 0; this.bank = 0; this.gLoad = 1; this.stall = false; this.stallT = 0; this.agl = 0;
     this._pitchTrim = 0;
@@ -114,8 +116,8 @@ export class Jet extends Vehicle {
   reset(x, z, yaw, y) {
     this._pitchTrim = 0;
     this.sit = this.air.tail;
-    this.speedBrake = 0; this.braking = false;
-    this.mesh.userData.setSpeedBrake?.(0);
+    this.speedBrake = 0; this.braking = false; this.flaps = 0; this.flapPos = 0;
+    this.mesh.userData.setSpeedBrake?.(0); this.mesh.userData.setFlaps?.(0);
     this.mode = 'ground'; this.yaw = yaw; this.v = 0; this.rot = 0; this.vy = 0; this.throttle = 0;
     this.crashT = 0; this.crashReason = null; this.stall = false; this.gear = 1; this.mesh.userData.wreck(false);
     // the ground queries (roofs) go by where the aircraft is: reset where it stands (a vehicle switch, F, a type change)
@@ -190,6 +192,8 @@ export class Jet extends Vehicle {
     this.hit = 0;
     this.braking = this.mode !== 'crashed' && !!(input.handbrake || J.brake);
     this.speedBrake += clamp((this.braking ? 1 : 0) - this.speedBrake, -dt * 3, dt * 3);
+    if (this.flaps && this.speedKmh() > flapLimitKmh(this.t)) { this.flaps = 0; this.say('Flaps retracted: too fast', 2.5); }
+    this.flapPos += clamp(this.flaps - this.flapPos, -dt * 2, dt * 2);       // 0 → 2 in about a second
     if (this.grace > 0 && this.mode !== 'crashed') this.grace -= dt;
     if (this.mode === 'crashed') {
       this.stepWreck(dt);
@@ -221,10 +225,10 @@ export class Jet extends Vehicle {
     if (wet && Math.abs(this.v) > 2) { this.crash('water'); return; }
     // lift from the wings at the rotation angle (takes weight off the wheels; enough of it = take-off)
     const q = this.v * this.v;
-    const cl = t.cl0 + t.clA * (this.rot + 0.035);
+    const cl = t.cl0 + flapCl(t, this.flapPos) + t.clA * (this.rot + 0.035);
     const L = this.v > 0 ? t.liftK * q * cl * (1 - 0.65 * this.speedBrake) : 0;
     const load = Math.max(0, 1 - L / g);
-    let a = this.throttle * t.thrust - t.liftK * q * (t.cd0 + t.cdK * cl * cl + 0.012) * Math.sign(this.v);
+    let a = this.throttle * t.thrust - t.liftK * q * (t.cd0 + t.cdK * cl * cl + 0.012 + flapCd(this.flapPos)) * Math.sign(this.v);
     // Spoilers dump lift, add drag, and let the wheel brakes use more of the aircraft's weight.
     a -= this.speedBrake * speedBrakeDrag(t, Math.abs(this.v), false) * Math.sign(this.v);
     a -= worstRoll * load * Math.sign(this.v) * Math.min(1, Math.abs(this.v));
@@ -240,7 +244,7 @@ export class Jet extends Vehicle {
     this.yaw += yawRate * dt;
     // rotation: ↓ lifts the nose once fast enough (max ~13°, tail strike)
     const rotKmh = this.v * 3.6;
-    if (J.pitch > 0 && rotKmh > t.rotateKmh) this.rot = Math.min(A.rotMax, this.rot + 0.3 * J.pitch * dt);
+    if (J.pitch > 0 && rotKmh > t.rotateKmh * (1 - 0.08 * this.flapPos)) this.rot = Math.min(A.rotMax, this.rot + 0.3 * J.pitch * dt);
     else this.rot = Math.max(0, this.rot - 0.25 * dt);
     // tail-wheel plane: the tail comes up between ~30% and ~90% of the rotation speed
     if (A.tail) this.sit = A.tail * clamp(1.5 - Math.abs(rotKmh) / (0.6 * t.rotateKmh), 0, 1);
@@ -326,9 +330,10 @@ export class Jet extends Vehicle {
     const aMax = J.pitch > 0.9 ? t.stallA + 0.14 : t.stallA - 0.03;
     const brakeDrag = this.speedBrake * speedBrakeDrag(t, s);
     const brakePitch = 0.006 * this.speedBrake * Math.min(1, brakeDrag / 3);
-    let alphaT = clamp((clNeed - t.cl0) / t.clA + brakePitch, -0.3, aMax);
+    const cl0 = t.cl0 + flapCl(t, this.flapPos);
+    let alphaT = clamp((clNeed - cl0) / t.clA + brakePitch + flapPitch(this.flapPos), -0.3, aMax);
     // stalled: past the stall angle, or too slow to make the lift asked for even at the limit (mushing)
-    const clMax0 = t.cl0 + t.clA * t.stallA;
+    const clMax0 = cl0 + t.clA * t.stallA;
     this.stall = alpha > t.stallA || (clNeed > clMax0 && nCmd > 0.5 && alpha > aMax - 0.05 && s < Math.sqrt(g / (t.liftK * clMax0)) * 1.05);
     this.stallT = this.stall ? this.stallT + dt : 0;
     if (this.stallT > 0.6) alphaT = Math.min(alphaT, t.stallA - 0.08);           // stalled a while: the nose drops
@@ -375,12 +380,12 @@ export class Jet extends Vehicle {
     }
 
     // ------------------------------------------------ forces
-    const clMax = t.cl0 + t.clA * t.stallA;
-    let cl = alpha < t.stallA ? Math.max(-0.9, t.cl0 + t.clA * alpha) : clMax * Math.max(0.35, 1 - (alpha - t.stallA) * 2.5);
+    const clMax = cl0 + t.clA * t.stallA;
+    let cl = alpha < t.stallA ? Math.max(-0.9, cl0 + t.clA * alpha) : clMax * Math.max(0.35, 1 - (alpha - t.stallA) * 2.5);
     if (vF <= 1) cl = 0;
     let L = clamp(t.liftK * q * cl, t.minG * g * 1.2, t.maxG * g * 1.15);
     const clEff = q > 1 ? L / (t.liftK * q) : cl;
-    const cd = t.cd0 + t.cdK * clEff * clEff + this.gear * 0.012 + (this.stall ? 0.15 : 0) + 0.4 * Math.sin(beta) ** 2;
+    const cd = t.cd0 + t.cdK * clEff * clEff + this.gear * 0.012 + flapCd(this.flapPos) + (this.stall ? 0.15 : 0) + 0.4 * Math.sin(beta) ** 2;
     const D = t.liftK * q * cd;
     _a.set(0, -g, 0);
     if (s > 0.5) {
@@ -483,8 +488,11 @@ export class Jet extends Vehicle {
     _fw.set(0, 0, 1).applyQuaternion(this.quat);
     this.yaw = Math.atan2(_fw.x, _fw.z);
     this.v = Math.max(0, this.vel.x * Math.sin(this.yaw) + this.vel.z * Math.cos(this.yaw));
-    this.mode = 'ground'; this.rot = clamp(Math.asin(clamp(_fw.y, -1, 1)), 0, this.air.rotMax); this.vy = 0;
+    this.mode = 'ground'; this.rot = clamp(Math.asin(clamp(_fw.y, -1, 1)), 0, this.air.rotMax);
     this.pos.y = this.groundPose(this.pos.x, this.pos.z, this.yaw, this.rot, this.pos.y);
+    // vertical speed along the ground under the wheels (groundPose leaves its slope in _fw), not 0: a touchdown on a
+    // road falling away at speed would otherwise read as a crest and throw it straight back up (stepGround)
+    this.vy = this.v * _fw.y / Math.max(0.1, Math.hypot(_fw.x, _fw.z));
     this.landing = Math.min(1, sink / 9); this.stall = false; this.pullUp = false;
   }
 
@@ -546,9 +554,20 @@ export class Jet extends Vehicle {
     return hit;
   }
 
+  speedKmh() { return (this.mode === 'ground' ? Math.abs(this.v) : this.vel.length()) * 3.6; }
+
+  // dir +1 = down a notch, -1 = up; true when it changed. Not above the flap speed limit; models without flaps (the ship) ignore it.
+  stepFlaps(dir) {
+    if (!this.mesh.userData.setFlaps) { this.say('This craft has no flaps', 1.5); return false; }
+    const n = clamp(this.flaps + dir, 0, 2);
+    if (n === this.flaps) return false;
+    if (n > this.flaps && this.speedKmh() > flapLimitKmh(this.t)) { this.say('Too fast for flaps', 2); return false; }
+    this.flaps = n; this.say(`Flaps: ${FLAP_NAMES[n]}`, 1.5); return true;
+  }
+
   hudInfo() {
     if (this.mode === 'crashed') return '';
-    const thr = `THR ${Math.round(this.throttle * 100)}%${this.braking ? ' · AIR BRAKE' : ''}`;
+    const thr = `THR ${Math.round(this.throttle * 100)}%${this.braking ? ' · AIR BRAKE' : ''}${this.flaps ? ` · FLAPS ${this.flaps}` : ''}`;
     if (this.mode === 'ground') {
       const hint = this.v * 3.6 > this.t.rotateKmh ? ' · ↓ to lift the nose' : this.throttle < 0.3 && this.v < 3 ? ' · hold W to throttle up' : '';
       return `${thr} · on the ground${hint} · `;
@@ -563,6 +582,7 @@ export class Jet extends Vehicle {
     m.position.copy(this.renderPos); m.quaternion.copy(this.renderQuat);
     ud.setGear(this.gear);
     ud.setSpeedBrake?.(this.speedBrake || 0);
+    ud.setFlaps?.(this.flapPos || 0);
     if (ud.flame) {
       ud.flame.scale.set(1, 1, 0.3 + this.throttle * 1.4);
       ud.flame.material.opacity = 0.25 + this.throttle * 0.6;
@@ -634,6 +654,7 @@ export function buildJetModel() {
   const setGear = k => {
     for (const w of wheels) { w.leg.scale.y = Math.max(0.05, k); w.leg.visible = k > 0.06; }
   };
+  const setFlaps = flapPanels(root, orange, [{ x: 0.9, y: 0, z: -2.56, w: 1.1, d: 0.34, k: 0.14 }]);
   const setSpeedBrake = speedBrakePanels(root, orange, [
     { x: 0, y: 0.78, z: -1.8, w: 1.05, d: 1.8 },
     { x: 1.25, y: 0.14, z: -4.9, w: 0.85, d: 0.7 },
@@ -655,7 +676,7 @@ export function buildJetModel() {
     aileronR.rotation.z = on ? -0.7 : 0;
   };
   // wreckMats / wreckColor / canopy: what wreck() changes, for copies with merged paint (mp/remotes.js)
-  root.userData = { guns: [new THREE.Vector3(0, -.15, 7.8)], missiles: [new THREE.Vector3(2, -.4, 1)], wheels, setGear, setSpeedBrake, flame, noseWheel, elevator, rudder, aileronL, aileronR, wreck, canopy, wreckMats: mats, wreckColor: WRECK, blob: [9.8, 13], lights: { head: [], tail: [], nav: {
+  root.userData = { guns: [new THREE.Vector3(0, -.15, 7.8)], missiles: [new THREE.Vector3(2, -.4, 1)], wheels, setGear, setSpeedBrake, setFlaps, flame, noseWheel, elevator, rudder, aileronL, aileronR, wreck, canopy, wreckMats: mats, wreckColor: WRECK, blob: [9.8, 13], lights: { head: [], tail: [], nav: {
     left: new THREE.Vector3(5.02, 0, -1.6), right: new THREE.Vector3(-5.02, 0, -1.6),     // on the tip caps' ends
     tail: new THREE.Vector3(0, .58, -5.82), strobe: new THREE.Vector3(0, .82, -.6),
   } } };

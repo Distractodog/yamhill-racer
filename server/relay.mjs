@@ -149,12 +149,23 @@ export class Room {
       this.onChat(line);
     } else if (msg.t === 'shot') {
       if (this.host?.weapons === false || !validShot(msg)) return;
+      // A guided shot names an admitted player other than the shooter.
+      if (msg.k === 'guided' && (msg.to === session.id || !this.players.some(p => p.id === msg.to))) return;
       // Token bucket survives Durable Object hibernation in the session attachment.
       const tokens = Math.min(24, (session.shotTokens ?? 24) + Math.max(0, srvT - (session.shotTime ?? srvT)) * .018);
       session.shotTime = srvT;
       if (tokens < 1) { session.shotTokens = tokens; return; }
+      // Flares also spend a small bucket of their own: 6 salvos, one more every 5 s.
+      if (msg.k === 'flare') {
+        const flares = Math.min(6, (session.flareTokens ?? 6) + Math.max(0, srvT - (session.flareTime ?? srvT)) * .0002);
+        session.flareTime = srvT;
+        if (flares < 1) { session.flareTokens = flares; session.shotTokens = tokens; return; }
+        session.flareTokens = flares - 1;
+      }
       session.shotTokens = tokens - 1;
-      this.broadcast({ t: 'shot', k: msg.k, n: msg.n, p: msg.p, v: msg.v, from: session.id, srvT }, client);
+      const shot = { t: 'shot', k: msg.k, n: msg.n, p: msg.p, v: msg.v, from: session.id, srvT };
+      if (msg.k === 'guided') shot.to = msg.to;
+      this.broadcast(shot, client);
     } else if (msg.t === 'hit') {
       if (this.host?.weapons === false || !validHit(msg) || msg.to === session.id) return;
       const target = [...this.clients].find(([, s]) => s.id === msg.to && s.player);

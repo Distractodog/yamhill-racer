@@ -349,6 +349,28 @@ test('shot validation, identity, rate limiting and persisted bucket', () => {
   assert.equal(ofType(guest, 'shot').length, 25);
 });
 
+test('guided shots name an admitted target; flares are bounded and spend shot tokens', () => {
+  const { host, join, send, tick } = fixture(), guest = join(2);
+  const guided = { t: 'shot', k: 'guided', n: 2, p: [0, 900, 0], v: [0, 0, 250], to: id(2), extra: 1 };
+  send(host, guided);
+  assert.deepEqual(ofType(guest, 'shot')[0], { t: 'shot', k: 'guided', n: 2, p: guided.p, v: guided.v, from: id(1), srvT: 1000, to: id(2) });
+  for (const patch of [{ to: undefined }, { to: 'short' }, { to: id(1) }, { to: id(99) }, { to: 7 }]) send(host, { ...guided, ...patch });
+  send(host, { t: 'shot', k: 'cannon', n: 3, p: [0, 20, 0], v: [0, 0, 1000], to: id(2) });
+  assert.equal(ofType(guest, 'shot').length, 1, 'bad or self target, unknown player, or a target on an unguided shot');
+  const flare = { t: 'shot', k: 'flare', n: 4, p: [0, 900, 0], v: [0, 0, 0], to: undefined };
+  send(host, flare);
+  assert.deepEqual(ofType(guest, 'shot')[1], { t: 'shot', k: 'flare', n: 4, p: flare.p, v: flare.v, from: id(1), srvT: 1000 });
+  for (let i = 0; i < 20; i++) send(host, flare);
+  assert.equal(ofType(guest, 'shot').filter(m => m.k === 'flare').length, 6, 'flare spam is capped at six salvos');
+  // 24 shot tokens - 1 guided - 6 flares; refused flares cost nothing.
+  for (let i = 0; i < 40; i++) send(host, { t: 'shot', k: 'cannon', n: i, p: [0, 20, 0], v: [0, 0, 1000] });
+  assert.equal(ofType(guest, 'shot').filter(m => m.k === 'cannon').length, 17);
+  tick(5000); send(host, flare); send(host, flare);
+  assert.equal(ofType(guest, 'shot').filter(m => m.k === 'flare').length, 7, 'one salvo back every 5 s');
+  send(host, { t: 'weapons-policy', enabled: false }); tick(60000); send(host, flare); send(host, guided);
+  assert.equal(ofType(guest, 'shot').length, 1 + 7 + 17, 'host weapons toggle blocks guided shots and flares');
+});
+
 test('combat hits reach only an admitted target, validate damage and rate limit the authenticated sender', () => {
   const { host, join, send, tick } = fixture(), guest = join(2), other = join(3);
   const hit = { t: 'hit', to: id(2), k: 'missile', n: 1, d: 70, p: [0, 0, 0], from: 'forged', extra: true };

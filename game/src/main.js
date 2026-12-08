@@ -24,6 +24,7 @@ import { createMinimap, preloadMinimap } from './minimap.js';
 import { draw3D } from './mapview.js';
 import { createChallenges } from './challenges.js';
 import { createPinGuide } from './pin.js';
+import { createAutolandUI } from './autolandui.js';
 import { Glider, BIKE_GLIDER } from './glider.js';
 import { createGliderColors } from './glidercolors.js';
 import { mp } from './mp/net.js';
@@ -263,6 +264,9 @@ const chat = createChat({ mp, clearKeys, canOpen: () => !settings.open && !garag
 const mpCollisions = createCollisions({ mp, player: () => vehicles.current, vehicles: [vehicles.car, vehicles.bike, ...vehicles.aircraft],
   predictedState: remotes.predictedState, enabled: () => mpMenu.world.bump });
 combat = createCombat({ mp, vehicles, remotes, racing: () => challenges.state !== 'idle' });
+// K / the HUD's LAND button: automatic landing for the planes (autolandui.js); free roam and open multiplayer only
+const autoland = createAutolandUI({ scene, world, hud: document.getElementById('hud'), current: () => vehicles.current,
+  allowed: () => challenges.state === 'idle' && !space.away && !builder.open });
 addEventListener('keydown', e => {
   if (e.gameUI || builder.open || editingInput(e.target) || editingInput(document.activeElement)) return;
   // Repeat continues an owned press; it must not resurrect one after key-up or focus/UI clearing.
@@ -275,12 +279,15 @@ addEventListener('keydown', e => {
     else if (space.away) goHome();
     else car.resetToSafe();
   }
+  if (e.code === 'KeyR' || e.code === 'KeyF' || e.code === 'KeyH') autoland.off();
+  if (e.code === 'KeyK' && !e.repeat && !combat.stopped) autoland.toggle();
   if (e.code === 'KeyF' && !combat.stopped) flipUpright();
   if (e.code === 'KeyH' && !e.repeat && !combat.stopped) goHome();
   if (e.code === 'KeyC') camMode = (camMode + 1) % 3;
   if ((e.code === 'KeyL' || e.key?.toLowerCase() === 'l') && !e.repeat) vehicleLights.toggle(atmosphere.night);
   if (e.code === 'KeyU' && !e.repeat) toggleUnits();
   if (e.code === 'KeyG' && !e.repeat) { if (vehicles.current.glide) vehicles.current.glide.toggle(); else vehicles.current.say?.(vehicles.current.mesh.userData.mainRotor ? 'The helicopter has no glider' : 'The jet has its own wings', 1.5); }
+  if (e.key?.toLowerCase() === 'z' && e.code !== 'KeyW' && !e.repeat && !e.ctrlKey && !e.metaKey) vehicles.current.stepFlaps?.(e.shiftKey ? -1 : 1);   // flaps down / up a notch (not the AZERTY throttle key)
   if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
 });
 addEventListener('keyup', e => { keys.delete(e.code); letters.delete(e.code); });
@@ -291,7 +298,8 @@ const held = c => keys.has(c) || [...letters.values()].includes(c);
 // Gamepad: the first one with the standard (Xbox-style) layout, and only once it has been touched. Other devices
 // (joysticks, wheels, odd drivers) number their buttons differently or read "pressed" at rest: one like that used to
 // force the jet's throttle down and hold the brakes every frame, so W seemed to do nothing.
-const padRest = new Map();              // gamepad index → resting snapshot, or 'live' once something moved
+let padFlapsPrev = 0;
+const padRest = new Map();             // gamepad index → resting snapshot, or 'live' once something moved
 addEventListener('gamepaddisconnected', e => padRest.delete(e.gamepad.index));
 function activePad() {
   for (const gp of navigator.getGamepads?.() || []) {
@@ -329,6 +337,9 @@ function readInput() {
     if (gp.buttons[6]?.value > 0.05) input.brake = gp.buttons[6].value;
     if (gp.buttons[0]?.pressed) input.handbrake = true;
     if (gp.buttons[1]?.pressed) input.lean = true;
+    const padFlaps = (gp.buttons[13]?.pressed ? 1 : 0) - (gp.buttons[12]?.pressed ? 1 : 0);     // d-pad down / up = flaps down / up a notch
+    if (padFlaps && padFlaps !== padFlapsPrev) vehicles.current.stepFlaps?.(padFlaps);
+    padFlapsPrev = padFlaps;
     if (!J.thr) J.thr = (gp.buttons[7]?.value > 0.05 ? gp.buttons[7].value : 0) - (gp.buttons[6]?.value > 0.05 ? gp.buttons[6].value : 0);   // W/S win
     if (Math.abs(gp.axes[3] ?? 0) > 0.12) J.pitch = gp.axes[3];
     if (Math.abs(gp.axes[2] ?? 0) > 0.12) J.roll = gp.axes[2];
@@ -338,6 +349,8 @@ function readInput() {
 
 weapons = createWeapons({ combat, scene, world, effects, audio, mp, camera, canvas: renderer.domElement,
   vehicle: () => vehicles.current,
+  // Practice drones: single player, free roam, on Earth.
+  practice: () => !mp.inGame && challenges.state === 'idle' && !space.away,
   blocked: () => combat.blocked || challenges.state !== 'idle' || sessionSpawn.blocked || respawnHold.blocked || challenges.blocked ||
     settings.open || garage.open || vehicles.open || challenges.menuOpen || builder.open || minimap.open || document.hidden || editingInput(document.activeElement),
 });
@@ -574,6 +587,7 @@ function frame(now) {
   minimap.setSpaceAway?.(space.away);
   if (space.away && !minimap.setSpaceAway && minimap.open) minimap.toggle(false);
   challenges.holdInput(input);
+  autoland.frame(input);
   respawnHold.update(dt);
   combat.update(dt);
   // the V picker and the race menu pause the game like the Garage (race clock too), except in multiplayer where the
@@ -581,7 +595,7 @@ function frame(now) {
   const picking = (vehicles.open || challenges.menuOpen) && !mp.inGame, frozen = garage.open || picking || builder.open;
   if (challenges.blocked) acc = 0;
   acc += sessionSpawn.blocked || frozen || respawnHold.blocked || challenges.blocked ? 0 : dt;
-  while (acc >= STEP && !challenges.blocked && !respawnHold.blocked && !builder.open) { car.savePrev(); if (!combat.stopped) { car.step(STEP, input); if (!space.away) { builder.step(vehicles.current); mpCollisions.step(STEP); challenges.constrain(); rim?.constrain(car); } } acc -= STEP; }
+  while (acc >= STEP && !challenges.blocked && !respawnHold.blocked && !builder.open) { car.savePrev(); if (!combat.stopped) { autoland.step(STEP, input); car.step(STEP, input); if (!space.away) { builder.step(vehicles.current); mpCollisions.step(STEP); challenges.constrain(); rim?.constrain(car); } } acc -= STEP; }
   if (!space.away) challenges.update(picking || builder.open ? 0 : dt);
   car.interpolate(acc / STEP);          // draw the car between physics steps so motion is smooth
   car.input = input;
@@ -665,7 +679,7 @@ addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight); drawn3D = false;    // resizing cleared it: draw one behind an open map
 });
 // for debugging / automated test drives
-window.game = { scene, sun, effects, setCam: m => { camMode = m; }, teleport: (x, z, cls = 2) => { car.reset(...world.placeOn(x, z, cls)); car.safe = []; }, car, world, input, keys, tuning, camera, renderer, minimap, challenges, pinGuide, directions };
+window.game = { scene, sun, effects, setCam: m => { camMode = m; }, teleport: (x, z, cls = 2) => { car.reset(...world.placeOn(x, z, cls)); car.safe = []; }, car, world, input, keys, tuning, camera, renderer, minimap, challenges, pinGuide, directions, autoland };
 // Read-only snapshots let input stress tests distinguish physical keys, layout aliases and smoothed steering.
 window.game.inputState = () => ({ keys: [...keys], letters: [...letters] });
 window.game.glider = glider; window.game.bikeGlider = bikeGlider;

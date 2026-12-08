@@ -2,8 +2,14 @@
 const caches = new WeakMap();
 export function weaponBuffer(ctx, kind) {
   let cache = caches.get(ctx); if (!cache) caches.set(ctx, cache = new Map());
-  const name = kind === 'shell' ? 'shell' : kind === 'cannon' ? 'cannon' : kind === 'explosion' ? 'explosion' : 'launch';
+  const name = kind === 'shell' ? 'shell' : kind === 'cannon' ? 'cannon' : kind === 'explosion' ? 'explosion' : kind === 'lock' ? 'lock' : 'launch';
   if (cache.has(name)) return cache.get(name);
+  if (name === 'lock') {
+    // Short seeker tone: LOCKED and the missile warning.
+    const buffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * .16), ctx.sampleRate), data = buffer.getChannelData(0);
+    for (let i = 0; i < data.length; i++) { const t = i / ctx.sampleRate; data[i] = Math.sin(t * 2 * Math.PI * 1250) * .5 * Math.min(1, t * 400, (.16 - t) * 400); }
+    cache.set(name, buffer); return buffer;
+  }
   const life = name === 'shell' ? .8 : name === 'cannon' ? .09 : name === 'launch' ? .5 : 1.1;
   const buffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * life), ctx.sampleRate), data = buffer.getChannelData(0);
   let seed = 31, low = 0;
