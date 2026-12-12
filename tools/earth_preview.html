@@ -1,0 +1,59 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>earth preview</title>
+<style>body{margin:0;background:#9cc3e0;overflow:hidden}#s{position:fixed;left:8px;top:8px;font:13px monospace;background:#fffc;padding:6px;white-space:pre}</style>
+<script type="importmap">{"imports":{"three":"../node_modules/three/build/three.module.js","three/addons/":"../node_modules/three/examples/jsm/"}}</script>
+</head><body><div id="s">loading…</div>
+<script type="module">
+// Earth world offline preview (fixture data from earth_fixture.mjs, no network). Also checks, in a real browser:
+// the module worker loads and builds a cell (its fetches fail offline → flat fallback), and the PNG decode path keeps
+// Terrarium bytes exact. ?view=road|city|wood picks the camera. Results go to #s and the page title.
+import * as THREE from 'three';
+import { createEarthWorld } from '../game/src/earth/earthworld.js';
+import { browserDecode } from '../game/src/earth/earthsource.js';
+import { LAT, LON, decodeImage, fakeFetch } from './earth_fixture.mjs';
+const out = [], say = t => { out.push(t); document.getElementById('s').textContent = out.join('\n'); };
+try {
+  // 1. browser PNG round-trip: Terrarium values must survive encode → createImageBitmap → canvas unchanged
+  const c = new OffscreenCanvas(4, 1), g = c.getContext('2d'), img = g.createImageData(4, 1);
+  img.data.set([128, 0, 0, 255, 127, 200, 77, 255, 162, 144, 64, 255, 1, 2, 3, 255]); g.putImageData(img, 0, 0);
+  const png = await (await c.convertToBlob({ type: 'image/png' })).arrayBuffer(), back = await browserDecode(png);
+  say(`png decode exact: ${[...back.data].every((v, i) => v === img.data[i])}`);
+  // 2. the real module worker (offline: every fetch fails, so the cell must come back flat, not throw)
+  const w = new Worker(new URL('../game/src/earth/earthworker.js', import.meta.url), { type: 'module' });
+  const t0 = performance.now();
+  const res = await new Promise((resolve, reject) => {
+    w.onmessage = e => resolve(e.data); w.onerror = e => reject(new Error(e.message || 'worker error'));
+    w.postMessage({ type: 'init', lat: LAT, lon: LON, imagery: true });
+    w.postMessage({ type: 'build', id: 1, ci: 0, cj: 0 });
+  });
+  w.terminate();
+  say(`worker: ${res.type} in ${(performance.now() - t0).toFixed(0)} ms, missing ${JSON.stringify(res.cell?.missing)}`);
+  // 3. the fixture world rendered, with frame times while neighbours stream in
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setSize(innerWidth, innerHeight); document.body.appendChild(renderer.domElement);
+  const scene = new THREE.Scene(); scene.background = new THREE.Color(0x9cc3e0); scene.fog = new THREE.Fog(0x9cc3e0, 1500, 5000);
+  scene.add(new THREE.HemisphereLight(0xdfeaff, 0x5a5040, 1.4));
+  const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(-300, 500, 200); scene.add(sun);
+  const world = await createEarthWorld({ lat: LAT, lon: LON, name: 'fixture', fetchImpl: fakeFetch(), decodeImage, imagery: false, log() {} });
+  scene.add(world.group);
+  const [sx, sz] = world.spawnPoint(), view = new URLSearchParams(location.search).get('view') || 'road';
+  const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.5, 8000);
+  const y = (x, z) => world.heightAt(x, z);
+  if (view === 'city') { camera.position.set(60, y(60, 30) + 25, 30); camera.lookAt(140, y(140, -40) + 5, -40); }
+  else if (view === 'wood') { camera.position.set(-150, y(-150, 60) + 60, 60); camera.lookAt(-370, y(-370, 270), 270); }
+  else if (view === 'high') { camera.position.set(-400, y(0, 0) + 700, 900); camera.lookAt(0, y(0, 0), 0); }
+  else { camera.position.set(sx - 40, y(sx - 40, sz + 6) + 4, sz + 6); camera.lookAt(sx + 80, y(sx + 80, sz), sz); }
+  let worst = 0, last = performance.now(), frames = 0;
+  await new Promise(done => renderer.setAnimationLoop(() => {
+    const now = performance.now(); if (frames > 2) worst = Math.max(worst, now - last); last = now;
+    world.update(camera.position); renderer.render(scene, camera);
+    if (++frames > 90 && world.pendingTiles() === 0) { renderer.setAnimationLoop(null); done(); }
+  }));
+  renderer.render(scene, camera);
+  let meshMs = 0;
+  for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) meshMs = Math.max(meshMs, world.cellInfo(i, j)?.meshMs || 0);
+  say(`world: ${world.loadedTiles()} cells, ${frames} frames, worst frame ${worst.toFixed(0)} ms (inline build here, no worker); main-thread mesh per cell ≤ ${meshMs.toFixed(1)} ms`);
+  say(world.credits.replace(' · ', '\n'));
+  document.title = `earth ok ${view}`;
+} catch (e) { say(`ERROR ${e.stack || e}`); document.title = 'earth error'; }
+</script></body></html>
