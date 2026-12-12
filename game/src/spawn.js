@@ -42,6 +42,14 @@ export function createSpawn() {
   function chooseSpace(bodyId) {
     if (!choosing || loading || !api.space?.unlock.unlocked) return false;
     if (!api.space.startAt(bodyId)) return false;
+    return startElsewhere();
+  }
+  // the Earth tab starts the session somewhere on Earth: earth/earthmode.js loads the area and places the vehicle
+  function chooseEarth() {
+    if (!choosing || loading) return false;
+    return startElsewhere();
+  }
+  function startElsewhere() {
     // Home is session-only even when no Yamhill point was selected. H loads it on demand.
     spawn = [...(api.world.spawn || [-542, 440])];
     choosing = false; api.clearKeys();
@@ -50,7 +58,7 @@ export function createSpawn() {
     return true;
   }
   return {
-    chooseSpace,
+    chooseSpace, chooseEarth,
     get blocked() { return choosing || loading; },
     get loading() { return loading; },      // a chosen point (or H) is streaming in
     get pickerAllowed() { return !choosing; },

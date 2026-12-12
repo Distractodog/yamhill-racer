@@ -32,7 +32,7 @@ try {
   });
   await page.goto(process.env.YR_URL || GAME_URL, { waitUntil: 'load', timeout: 120000 });
   await page.waitForFunction(() => window.game?.sessionSpawn?.blocked);
-  await page.click('#fullmap .fm-tabs button:nth-child(2)');
+  await page.evaluate(() => [...document.querySelectorAll('#fullmap .fm-tabs button')].find(b => /solar/i.test(b.textContent)).click());
   await page.waitForFunction(() => window.moonSpawnClick);
   await page.mouse.click(...await page.evaluate(() => window.moonSpawnClick));
   await page.waitForFunction(() => !game.sessionSpawn.blocked && game.space.ship.inSpace);

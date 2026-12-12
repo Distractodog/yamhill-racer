@@ -1,0 +1,61 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>earth buildings preview</title>
+<style>body{margin:0;background:#222;overflow:hidden}#s{position:fixed;left:8px;bottom:8px;font:13px monospace;background:#fffc;padding:4px 6px;white-space:pre}
+.l{position:fixed;font:bold 15px sans-serif;color:#fff;text-shadow:0 0 3px #000}</style>
+<script type="importmap">{"imports":{"three":"../node_modules/three/build/three.module.js","three/addons/":"../node_modules/three/examples/jsm/"}}</script>
+</head><body><div id="s">loading…</div>
+<script type="module">
+// The three Earth building looks side by side, offline (no map data): a made-up street (houses, shops, a tower, a
+// shed, a church, a raised part) built by the real cell builder and drawn with the game's building material.
+// Columns A / B / C, rows day / night. ?view=street|air (120 m up, 45° down). Results in #s and the page title.
+//   argus browse tools/earth_buildings_preview.html?view=air
+import * as THREE from 'three';
+import { buildCell } from '../game/src/earth/cellbuild.js';
+import { seedOf, BSTYLES } from '../game/src/earth/buildings.js';
+import { buildingMaterial, geometry } from '../game/src/earth/earthworld.js';
+import { nightUniform } from '../game/src/nightlights.js';
+const say = t => { document.getElementById('s').textContent = t; document.title = t; };
+try {
+  const view = new URLSearchParams(location.search).get('view') || 'street';
+  const rect = (x0, z0, x1, z1) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
+  const list = []; let n = 0;
+  const add = (pts, h, more = {}) => list.push({ pts, h, minH: 0, colour: null, seed: seedOf(++n * 7), use: '', shop: false, worship: false, ...more });
+  for (let x = -90; x < 90; x += 15) add(rect(x, -26, x + 10 + (n % 3), -17 + (n % 2)), 5 + (n % 3), { use: 'residential' });
+  for (let x = -90; x < 90; x += 21) add(rect(x, 14, x + 19, 32), 10 + (n % 4) * 3, n % 3 ? { shop: true } : { use: 'residential' });
+  add([[100, -40], [114, -40], [114, -33], [107, -33], [107, -26], [100, -26]], 5, { use: 'residential' });
+  add(rect(-20, 55, 15, 85), 110); add(rect(40, 55, 95, 85), 9, { use: 'industrial' }); add(rect(-75, 50, -50, 64), 16, { worship: true });
+  add(rect(-130, 10, -100, 40), 24, { colour: 0xc9b48c }); add(rect(-125, 15, -105, 35), 40, { minH: 24 });
+  const scene = new THREE.Scene(), meshes = {}, mat = buildingMaterial();
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(600, 600).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x6f7f55 }));
+  const road = new THREE.Mesh(new THREE.PlaneGeometry(600, 22).rotateX(-Math.PI / 2).translate(0, 0.02, 3), new THREE.MeshLambertMaterial({ color: 0x46474b }));
+  scene.add(ground, road);
+  const hemi = new THREE.HemisphereLight(0xdfefff, 0x6b5a45, 1.4), sun = new THREE.DirectionalLight(0xfff4e0, 2.6);
+  sun.position.set(-60, 100, -40); scene.add(hemi, sun);
+  let tris = [];
+  for (const s of BSTYLES) {
+    const t0 = performance.now(), c = buildCell({ ci: 0, cj: 0, sample: () => 0, tiles: [{ roads: [], buildings: list, water: [], woods: [] }], bstyle: s });
+    const m = c.meshes.buildings, o = new THREE.Mesh(geometry(m, mat), mat);
+    o.position.set(c.x0, 0, c.z0); scene.add(o); meshes[s] = o;
+    tris.push(`${s} ${m.index.length / 3} tris ${(performance.now() - t0).toFixed(0)} ms`);
+  }
+  const W = innerWidth, H = innerHeight, renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setSize(W, H); document.body.appendChild(renderer.domElement); renderer.setScissorTest(true);
+  const cam = new THREE.PerspectiveCamera(60, (W / 3) / (H / 2), 0.5, 2000);
+  if (view === 'air') { cam.position.set(-85, 120, -85); cam.lookAt(0, 0, 10); } else { cam.position.set(-75, 1.7, -2); cam.lookAt(40, 9, 2); }
+  BSTYLES.forEach((s, i) => { for (const [r, name] of [[0, 'day'], [1, 'night']]) {
+    const l = document.createElement('div'); l.className = 'l'; l.style.left = `${i * W / 3 + 8}px`; l.style.top = `${r * H / 2 + 6}px`; l.textContent = `${s} ${name}`; document.body.appendChild(l);
+  } });
+  for (const [row, night] of [[0, 0], [1, 1]]) {
+    scene.background = new THREE.Color(night ? 0x0b1020 : 0x9cc3e0);
+    hemi.intensity = night ? 0.12 : 1.4; sun.intensity = night ? 0.05 : 2.6; nightUniform.value = night;
+    BSTYLES.forEach((s, i) => {
+      for (const k of BSTYLES) meshes[k].visible = k === s;
+      const y = H / 2 * (1 - row);                     // WebGL viewports count from the bottom
+      renderer.setViewport(i * W / 3, y, W / 3, H / 2); renderer.setScissor(i * W / 3, y, W / 3, H / 2);
+      renderer.render(scene, cam);
+    });
+  }
+  const gl = renderer.getContext(), prog = renderer.info.programs?.length;
+  say(`buildings preview ok (${view}): ${tris.join(', ')}; programs ${prog}; gl error ${gl.getError()}`);
+} catch (e) { say(`buildings preview FAILED: ${e?.message || e}`); console.error(e); }
+</script></body></html>
