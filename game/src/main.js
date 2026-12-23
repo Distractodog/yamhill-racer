@@ -1,6 +1,7 @@
 import { lazy, ignoreLoadError } from './lazy.js';
 import { loadEarth, loadSpaceMap } from './minimap.js';
 import { editingInput, protectChatKeys } from './chatkeys.js';
+import { createPad, padValue, padDown } from './gamepad.js';
 import { isKey, keyDown, onKeys, ownKey, promptText } from './keys.js';
 import { createSpaceUnlock } from './spaceunlock.js';
 import { isTank, tankGunRay } from './tankgun.js';
@@ -437,26 +438,35 @@ addEventListener('keyup', e => { keys.delete(e.code); letters.delete(e.code); })
 addEventListener('pointerdown', () => audio.start());   // a click / tap counts as the first input too
 addEventListener('blur', clearKeys);
 addEventListener('visibilitychange', clearKeys);
-// Gamepad: the first one with the standard (Xbox-style) layout, and only once it has been touched. Other devices
-// (joysticks, wheels, odd drivers) number their buttons differently or read "pressed" at rest: one like that used to
-// force the jet's throttle down and hold the brakes every frame, so W seemed to do nothing.
+// The controller (gamepad.js): a button's action goes through the same handlers as its key
+const padEvent = (type, code, action) => Object.assign(new KeyboardEvent(type, { code, key: code, bubbles: true, cancelable: true }), action && { action });
+const fullScreenMenu = () => {
+  if (vehicles.open || challenges.menuOpen) return 'keys';
+  if (garage.open) return document.getElementById('cosmetic-garage');
+  if (settings.open) return settings.panel;
+  if (sessionSpawn.screen?.open) return document.getElementById('start-screen');
+  if (minimap.open) return 'map';
+  if (challenges.blocked) return document.getElementById('race-loading');
+  return challenges.state === 'finished' ? document.getElementById('ch-done') : null;
+};
+const pad = createPad({
+  menu: fullScreenMenu,
+  key(code) {
+    const at = document.activeElement || document.body;
+    if (code === 'Enter' && at.matches('#ch-menu button:not(.rm-card)')) { at.click(); return; }
+    at.dispatchEvent(padEvent('keydown', code)); at.dispatchEvent(padEvent('keyup', code));
+  },
+  act(action) {
+    if (action === 'menu') { document.getElementById('menu-button').click(); return; }
+    if (builder.open) return;
+    document.body.dispatchEvent(padEvent('keydown', 'Pad', action)); document.body.dispatchEvent(padEvent('keyup', 'Pad', action));
+  },
+});
+settings.bindPad(pad);
 let padFlapsPrev = 0;
-const padRest = new Map();             // gamepad index → resting snapshot, or 'live' once something moved
-addEventListener('gamepaddisconnected', e => padRest.delete(e.gamepad.index));
-function activePad() {
-  for (const gp of navigator.getGamepads?.() || []) {
-    if (!gp || gp.connected === false || gp.mapping !== 'standard') continue;
-    const r = padRest.get(gp.index);
-    if (r === 'live') return gp;
-    const snap = gp.buttons.map(b => (b.value > 0.5 || b.pressed) ? 1 : 0).join('') + '|' + gp.axes.map(a => Math.round(a * 2)).join(',');
-    if (r === undefined) padRest.set(gp.index, snap);
-    else if (snap !== r) { padRest.set(gp.index, 'live'); return gp; }
-  }
-  return null;
-}
 let weaponPad = null;
 const input = { throttle: 0, brake: 0, steer: 0, handbrake: false, lean: false, jet: { thr: 0, pitch: 0, roll: 0, yaw: 0 } };
-function readInput() {
+function readInput(dt = 0) {
   const tank = isTank(vehicles.current);
   const typing = editingInput(document.activeElement);
   const free = !typing && !builder.open && !settings.open && !garage.open && !vehicles.open;
@@ -473,17 +483,18 @@ function readInput() {
   J.pitch = (k('noseUp') ? 1 : 0) - (k('noseDown') ? 1 : 0);
   J.roll = (k('rollRight') ? 1 : 0) - (k('rollLeft') ? 1 : 0);
   J.yaw = (k('rudderRight') ? 1 : 0) - (k('rudderLeft') ? 1 : 0);
-  const gp = activePad(); weaponPad = gp;
-  if (gp && !typing && !builder.open && !settings.open && !garage.open && !vehicles.open) {
+  const gp = pad.step(dt); weaponPad = gp;
+  if (gp && free) {
+    const gas = padValue(gp, 'throttle'), stop = padValue(gp, 'brake');
     const ax = gp.axes[0]; if (Math.abs(ax) > 0.12) input.steer = ax;
-    if (gp.buttons[7]?.value > 0.05) input.throttle = gp.buttons[7].value;
-    if (gp.buttons[6]?.value > 0.05) input.brake = gp.buttons[6].value;
-    if (gp.buttons[0]?.pressed) input.handbrake = true;
-    if (gp.buttons[1]?.pressed) input.lean = true;
-    const padFlaps = (gp.buttons[13]?.pressed ? 1 : 0) - (gp.buttons[12]?.pressed ? 1 : 0);     // d-pad down / up = flaps down / up a notch
+    if (gas > 0.05) input.throttle = gas;
+    if (stop > 0.05) input.brake = stop;
+    if (padDown(gp, 'handbrake')) input.handbrake = true;
+    if (padDown(gp, 'lean')) input.lean = true;
+    const padFlaps = (padDown(gp, 'flapsDown') ? 1 : 0) - (padDown(gp, 'flapsUp') ? 1 : 0);
     if (padFlaps && padFlaps !== padFlapsPrev) vehicles.current.stepFlaps?.(padFlaps);
     padFlapsPrev = padFlaps;
-    if (!J.thr) J.thr = (gp.buttons[7]?.value > 0.05 ? gp.buttons[7].value : 0) - (gp.buttons[6]?.value > 0.05 ? gp.buttons[6].value : 0);   // W/S win
+    if (!J.thr) J.thr = (gas > 0.05 ? gas : 0) - (stop > 0.05 ? stop : 0);   // W/S win
     if (Math.abs(gp.axes[3] ?? 0) > 0.12) J.pitch = gp.axes[3];
     if (Math.abs(gp.axes[2] ?? 0) > 0.12) J.roll = gp.axes[2];
     if (Math.abs(ax) > 0.12) J.yaw = ax;
@@ -696,7 +707,7 @@ function updateDebug(dt) {
   const v = vehicles.current, J = input.jet, f2 = x => (+x).toFixed(2);
   const held = [...keys].map(c => letters.has(c) && letters.get(c) !== c ? `${c}→${letters.get(c).slice(3)}` : c).join(' ') || '(none)';
   const pads = [...(navigator.getGamepads?.() || [])].filter(Boolean).map(gp => {
-    const st = gp.mapping !== 'standard' ? 'IGNORED (not standard layout)' : padRest.get(gp.index) === 'live' ? 'in use' : 'waiting to be touched';
+    const st = gp.mapping !== 'standard' ? 'IGNORED (not standard layout)' : pad.live(gp.index) ? 'in use' : 'waiting to be touched';
     const ax = gp.axes.map((a, i) => Math.abs(a) > 0.05 ? `a${i}=${f2(a)}` : '').filter(Boolean).join(' ');
     const bt = gp.buttons.map((b, i) => b.pressed || b.value > 0.05 ? `b${i}=${f2(b.value)}` : '').filter(Boolean).join(' ');
     return `  #${gp.index} ${gp.id.slice(0, 48)} [${gp.mapping || 'no mapping'}] ${st}\n     ${ax || 'axes at rest'} · ${bt || 'no buttons'}`;
@@ -720,7 +731,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   wind.update(Math.max(0, (now - last) / 1000));
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
-  readInput();
+  readInput(dt);
   space.update(dt);
   const home = !space.away && !earth.active;           // in Yamhill (not in space, on a planet or on Earth)
   minimap.setSpaceAway?.(space.away);
@@ -826,6 +837,7 @@ function frame(now) {
   v.msgT = (v.msgT || 0) - dt;
   const msg = v.msgT > 0 && v.kind !== 'car' ? v.msg : '';
   if (msg !== vmsgEl._last) { vmsgEl.textContent = promptText(msg); vmsgEl._last = msg; }
+  if (weaponPad && !frozen) pad.feel(v, weaponPad);
   updateDebug(dt);
 }
 requestAnimationFrame(frame);

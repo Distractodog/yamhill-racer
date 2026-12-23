@@ -102,7 +102,7 @@ export function createSpawn() {
   }
   return {
     chooseSpace, chooseEarth,
-    get blocked() { return choosing || loading; },
+    get blocked() { return choosing || loading; }, get screen() { return api?.screen; },
     get loading() { return loading; },      // a chosen point (or H) is streaming in
     get pickerAllowed() { return !choosing; },
     get point() { return spawn && spawn.slice(0, 2); },

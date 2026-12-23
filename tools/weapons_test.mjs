@@ -123,15 +123,15 @@ for (const fps of [30, 60, 120]) {
   const { readFileSync } = await import('node:fs');
   const { runInNewContext } = await import('node:vm');
   const { editingInput } = await import('../game/src/mp/chat.js');
-  const { keyDown } = await import('../game/src/keys.js');
+  const { keyDown } = await import('../game/src/keys.js'), { padValue, padDown } = await import('../game/src/gamepad.js');
   const { isTank, updateTankGun, tankGunRay, TURRET_RATE, PITCH_MIN, PITCH_MAX } = await import('../game/src/tankgun.js');
   const { buildVehicleTypeModel } = await import('../game/src/vehicletypes.js');
   const THREE = await import('three');
   const keys = new Set(), tank = { kind: 'car', type: 'tank', mesh: buildVehicleTypeModel('car', 'tank') };
   const input = { jet: {} }, context = { input, isTank, keyDown, keys, letters: new Map(), editingInput, document: { activeElement: null }, vehicles: { current: tank },
-    builder: {}, settings: {}, garage: {}, activePad: () => null };
+    builder: {}, settings: {}, garage: {}, pad: { step: () => null }, padValue, padDown };
   const source = readFileSync(new URL('../game/src/main.js', import.meta.url), 'utf8');
-  runInNewContext(source.slice(source.indexOf('function readInput()'), source.indexOf('\n// ---', source.indexOf('function readInput()'))), context);
+  runInNewContext(source.slice(source.indexOf('function readInput('), source.indexOf('\n// ---', source.indexOf('function readInput('))), context);
   for (const type of ['tank', 'sports', 'race', 'suv']) {
     tank.type = type;
     for (const [key, field, expected] of [['ArrowUp', 'throttle', 1], ['ArrowDown', 'brake', 1], ['ArrowLeft', 'steer', -1], ['ArrowRight', 'steer', 1]]) {
@@ -142,7 +142,7 @@ for (const fps of [30, 60, 120]) {
   tank.type = 'tank';
   keys.clear(); keys.add('KeyW'); keys.add('KeyD'); context.readInput();
   assert.equal(input.throttle, 1); assert.equal(input.steer, 1);
-  keys.clear(); context.activePad = () => ({ axes: [.6, 0, -.8, -.4], buttons: Array.from({ length: 8 }, (_, i) => ({ value: i === 7 ? .8 : i === 6 ? .3 : 0 })) });
+  keys.clear(); context.pad.step = () => ({ axes: [.6, 0, -.8, -.4], buttons: Array.from({ length: 8 }, (_, i) => ({ value: i === 7 ? .8 : i === 6 ? .3 : 0 })) });
   context.readInput(); assert.equal(input.steer, .6); assert.equal(input.throttle, .8); assert.equal(input.brake, .3);
   context.document.activeElement = { matches: () => true };
   context.readInput(); assert.equal(input.throttle, 0); assert.equal(input.brake, 0); assert.equal(input.steer, 0);

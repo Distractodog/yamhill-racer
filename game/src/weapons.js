@@ -8,6 +8,7 @@ import { createLock, createStores, createDrones, steerGuided, fuseAt, inSeeker, 
 import { isTank, updateTankGun, tankGunRay } from './tankgun.js';
 import { buildingRoofAt } from './roofs.js';
 import { keyDown, keyText, actionKeys, onKeys } from './keys.js';
+import { padDown, padButton, buttonName, onPad } from './gamepad.js';
 
 // Caller updates the camera matrices after its chase/cockpit pose; out is reused every frame.
 export function projectWeaponAim(mesh, camera, out) {
@@ -70,7 +71,9 @@ export function createWeapons({ scene, world, effects, audio, mp, camera, canvas
   document.head.append(style); document.body.append(hud, help, lockBox, warn, ...markers);
   const ready = hud.querySelector('.weapons-ready');
   let hudTick = -1, hudType = '', hudStock = -1, hintVehicle = null, hintType = '', hintTime = 0, hudVisible = false, aimX = NaN, aimY = NaN;
-  onKeys(() => { hudType = ''; hudTick = -1; });
+  const renamed = () => { hudType = ''; hudTick = -1; };
+  onKeys(renamed); onPad(renamed);
+  const padName = id => (padButton(id) === null ? '' : ' / ' + buttonName(padButton(id)));
   function clearInput() { mousePrimary = mouseSecondary = false; }
   function down(e) {
     if (blocked() || !armed(vehicle())) return;
@@ -286,11 +289,11 @@ export function createWeapons({ scene, world, effects, audio, mp, camera, canvas
         if (lock.update(dt, v.pos, forward, lockTargets)) audio.weapon?.('lock', .5);
       } else if (lock.id) lock.reset();
       flareCooldown = Math.max(0, flareCooldown - dt);
-      const flarePress = keyDown('flares', keys);
+      const flarePress = keyDown('flares', keys) || padDown(pad, 'flares');
       if (flarePress && !flareKey && visible && guidedJet && v.mode === 'air') flare(v);
       flareKey = flarePress;
-      core.control(dt, v, keyDown('cannon', keys) || mousePrimary || !!pad?.buttons[4]?.pressed,
-        keyDown('missile', keys) || mouseSecondary || !!pad?.buttons[5]?.pressed, locked, fire);
+      core.control(dt, v, keyDown('cannon', keys) || mousePrimary || padDown(pad, 'cannon'),
+        keyDown('missile', keys) || mouseSecondary || padDown(pad, 'missile'), locked, fire);
       core.step(dt); clock += dt;
       let rounds = 0, rockets = 0, balls = 0, smokeCount = 0, cores = 0;
       warning = false;
@@ -347,8 +350,9 @@ export function createWeapons({ scene, world, effects, audio, mp, camera, canvas
         }
         if (label !== hudType) {
           hudType = label;
-          help.textContent = tank ? keyText('{turretLeft} {turretRight} {gunUp} {gunDown} / Right stick · Aim    {cannon} / LMB / LB · Cannon    ') + actionKeys('throttle steerLeft brake steerRight', { tank: true }) + ' / Left stick + triggers · Drive'
-            : guidedJet ? keyText('Hold {cannon} / LMB / LB · Cannon    {missile} / RMB / RB · Missile (guided when LOCKED)    {flares} · Flares') : keyText(`Hold {cannon} / LMB / LB · Cannon    Press {missile} / RMB / RB · ${label}`);
+          const gun = `{cannon} / LMB${padName('cannon')}`, second = `{missile} / RMB${padName('missile')}`;
+          help.textContent = tank ? keyText(`{turretLeft} {turretRight} {gunUp} {gunDown} / Right stick · Aim    ${gun} · Cannon    `) + actionKeys('throttle steerLeft brake steerRight', { tank: true }) + ' / Left stick + triggers · Drive'
+            : keyText(guidedJet ? `Hold ${gun} · Cannon    ${second} · Missile (guided when LOCKED)    {flares}${padName('flares')} · Flares` : `Hold ${gun} · Cannon    Press ${second} · ${label}`);
         }
       }
     },

@@ -115,3 +115,6 @@ body { font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI'
 .help-tabs button[aria-selected='true'] { color: var(--yr-paper); border-color: var(--yr-gold); }
 #help-content button:disabled { opacity: .5; cursor: default; }
 #help-content dl { grid-template-columns: 118px 1fr; }
+
+/* moving through a menu with the controller always shows where you are */
+.pad-menu :is(button, input, select, a, textarea):focus { outline: 2px solid #ffd23f; outline-offset: 3px; }

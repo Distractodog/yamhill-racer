@@ -11,3 +11,5 @@
 .cp-reset { border: 0; background: none; color: var(--yr-muted); font-size: 16px; cursor: pointer; padding: 2px; }
 #controls-content .cp-reset-all { margin-top: 18px; }
 #controls-content .cp-reset-all:disabled { opacity: .5; cursor: default; }
+#controls-content .help-tabs + .cp-status { top: 26px; margin-top: -16px; }
+.cp-row.cp-pad { grid-template-columns: 1fr 190px 28px; }

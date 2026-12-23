@@ -23,8 +23,8 @@ export function createSettings() {
   createHelp(help);
   // Menu → Controls (controlspage.js), loaded when it is first opened
   const controls = document.getElementById('controls-content'), controlsButton = document.getElementById('controls-button');
-  let capture = null, controlsPage = null;             // capture: the page is waiting for a key, and gets every one
-  const loadControls = lazy(async () => { controlsPage = (await import('./controlspage.js')).createControlsPage(controls, { capture: fn => { capture = fn; } }); });
+  let capture = null, controlsPage = null, pad = null;             // capture: the page is waiting for a key, and gets every one
+  const loadControls = lazy(async () => { controlsPage = (await import('./controlspage.js')).createControlsPage(controls, { capture: fn => { capture = fn; }, pad }); });
   const closeButton = document.getElementById('settings-close');
   const unitsSelect = document.getElementById('units-select');
   let current = null, ready = false, changed = () => {}, beforeOpen = () => {}, returnFocus = null;
@@ -105,6 +105,9 @@ export function createSettings() {
     }
   }, true);
   return {
+    bindPad(value) { pad = value; },
+    // what the controller moves in: this panel, the ☰ Menu or the multiplayer panel
+    get panel() { return external?.panel || (menu.open ? document.getElementById('menu-panel') : panel); },
     get open() { return current !== null || external !== null || menu.open; }, close() { menu.close(); close(); closeExternal(); },
     openExternal(panel, onClose) { menu.close(); closeExternal(); close(); beforeOpen(); external = { panel, close: onClose }; changed(); },
     // How to play → Play the first drive again; canStart(): free roam only

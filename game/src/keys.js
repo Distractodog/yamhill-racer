@@ -124,8 +124,9 @@ export function slots(id) {
   return mine.get(id) || defaults(id).map(code => code && [code, keyName(code)]);
 }
 
-// a key press is this action's
+// a key press is this action's; the controller sends presses with the action itself (e.action)
 export function isKey(e, id) {
+  if (e.action) return e.action === target(id);
   const { codes, letters } = live.get(id), kind = ACTIONS[target(id)].letter;
   if (kind === 'only') {
     if (own.has(e.code)) return codes.includes(e.code);

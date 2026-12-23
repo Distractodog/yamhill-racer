@@ -1,5 +1,5 @@
 // The player's own controls in a real browser: changed keys, controller, photo mode, replay, options.
-//   node tools/controls_test.mjs <picture directory> [part ...]     parts: keys (default: all); server: YR_URL
+//   node tools/controls_test.mjs <picture directory> [part ...]     parts: keys pad (default: all); server: YR_URL
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import puppeteer from 'puppeteer-core';
@@ -59,6 +59,35 @@ const parts = {
     // typing and the builder keep their protection
     await page.keyboard.press('KeyB'); await until(page, () => game.builder.open, 'the builder opens'); await page.keyboard.press('KeyM'); await page.keyboard.press('KeyR'); assert(!await page.evaluate(() => game.minimap.open)); await page.keyboard.press('KeyB'); await until(page, () => !game.builder.open, 'the builder closes');
     console.log('keys: changed, driven with, shown in help, first drive, map and vehicle picker, kept over a reload, reset');
+  },
+  // a simulated controller: wake it, drive, menus, a changed button
+  async pad() {
+    const page = await open('pad', {}, () => {
+      const gp = window.simPad = { index: 0, id: 'Xbox (STANDARD GAMEPAD)', connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })), rumbles: [],
+        vibrationActuator: { playEffect: (type, o) => { simPad.rumbles.push(o); return Promise.resolve(); } } };
+      navigator.getGamepads = () => [gp];
+    });
+    const frames = n => page.evaluate(n => new Promise(done => { const f = () => (n-- > 0 ? requestAnimationFrame(f) : done()); f(); }), n);
+    const down = (i, value = 1) => page.evaluate((i, value) => { simPad.buttons[i] = { pressed: value > .5, value }; }, i, value);
+    const tap = async (i, n = 1) => { while (n--) { await down(i); await frames(4); await down(i, 0); await frames(4); } };
+    const focus = () => page.evaluate(() => document.activeElement.textContent.trim().slice(0, 40) || document.activeElement.id), axis = (i, v) => page.evaluate((i, v) => { simPad.axes[i] = v; }, i, v);
+    await frames(5); await down(7); await until(page, () => game.car.vel.length() > 8, 'driving with the trigger'); await axis(0, .8); await frames(5); assert.equal(await page.evaluate(() => game.input.steer), .8); await axis(0, 0); await down(7, 0);
+    await down(6); await until(page, () => game.car.vel.length() < 2, 'braking'); await down(6, 0); await tap(2);
+    // ☰ Menu: down the list to Settings, open it, move a slider, back out
+    await tap(9); assert(await shown(page, '#menu-panel')); const seen = [await focus()]; for (let i = 0; i < 6; i++) { await tap(13); seen.push(await focus()); } console.log('  menu by d-pad: ' + seen.join(' > '));
+    assert(new Set(seen).size >= 6, 'every step moves'); await page.shot('pad-1-menu'); while (await focus() !== 'Settings') await tap(12); await tap(0); await until(page, () => !document.getElementById('settings-panel').hidden, 'Settings opens');
+    let steps = 0; while (await focus() !== 'sound-master' && steps++ < 40) await tap(13); assert.equal(await focus(), 'sound-master'); const volume = () => page.$eval('#sound-master', el => +el.value), before = await volume(); await tap(before > 50 ? 14 : 15, 2); assert.notEqual(await volume(), before); await page.shot('pad-2-settings');
+    await tap(1); assert(!await shown(page, '#settings-panel'), 'B goes back');
+    // vehicle picker, race list, map
+    await tap(15); await until(page, () => game.vehicles.open, 'the picker'); await wait(200); await tap(15); await page.shot('pad-3-vehicles'); await tap(0); await until(page, () => game.vehicles.current.kind === 'bike', 'the bike chosen'); assert(!await page.evaluate(() => game.input.handbrake));
+    await tap(14); await until(page, () => game.challenges.menuOpen, 'the race list'); await tap(13); await tap(15); await page.shot('pad-4-races'); await tap(1); assert(!await page.evaluate(() => game.challenges.menuOpen));
+    await tap(8); assert(await page.evaluate(() => game.minimap.open)); const zoom = await page.evaluate(() => game.minimap.targetZoom); await tap(12, 2); assert(await page.evaluate(() => game.minimap.targetZoom) > zoom); await tap(1); assert(!await page.evaluate(() => game.minimap.open));
+    // change a button on the Controls page with the pad itself
+    await tap(9); while (await focus() !== 'Controls') await tap(13); await tap(0); await page.waitForSelector('#controls-tab-pad', { visible: true }); await page.click('#controls-tab-pad'); await page.focus('[data-pad="camera"] .cp-key'); await tap(0); await page.shot('pad-5-press-a-button'); await tap(11);
+    assert.match(await text(page, '.cp-status'), /already used for “Flip upright”/); await tap(0); assert.equal(await text(page, '[data-pad="camera"] .cp-key'), 'Right stick press'); await page.shot('pad-6-changed'); await tap(1);
+    const fov = () => page.evaluate(() => game.camera.position.distanceTo(game.car.renderPos)), near = await fov(); await tap(11); await wait(600); assert(Math.abs(await fov() - near) > 1, 'the new button changes the camera');
+    // a crash is felt
+    await page.evaluate(() => { simPad.rumbles.length = 0; }); await tap(3); await page.evaluate(() => { const v = game.vehicles.current; v.pos.y += 9; v.vel.set(0, 0, 6); }); await until(page, () => simPad.rumbles.length > 0, 'rumble on a landing', 15000); console.log('  landing rumble', JSON.stringify(await page.evaluate(() => simPad.rumbles[0])));
   },
 };
 try {
