@@ -13,6 +13,24 @@ try {
   await startGame(page);
   await page.evaluate(()=>game.earth.go(48.8584,2.2945,'Paris'));
   await page.waitForFunction(()=>game.earth.mode==='earth',{timeout:90000});
+  const destination = await page.evaluate(async()=>{
+    const {makeCourse}=await import('./src/earth/courses.js');
+    const w=game.earth.world,race=makeCourse(w,game.car.pos,500,false,'car');
+    const {x,z}=race.gates[1], [lat,lon]=w.frame.toLatLon(x,z);
+    game.minimap.toggle(true);
+    return {lat,lon,display_name:'Paris street'};
+  });
+  await page.setRequestInterception(true);
+  page.on('request',req=>req.url().startsWith('https://nominatim.openstreetmap.org/') ?
+    req.respond({status:200,contentType:'application/json',headers:{'Access-Control-Allow-Origin':'*'},body:JSON.stringify([destination])}) : req.continue());
+  await page.waitForSelector('.pp-search',{visible:true});
+  await page.type('.pp-search','Paris street'); await page.keyboard.press('Enter');
+  await page.waitForSelector('.pp-result',{visible:true}); await page.click('.pp-result');
+  await page.click('.pp-go button:last-child');
+  await page.screenshot({path:out+'/places.png'});
+  await page.click('.pp-go button:nth-of-type(2)');
+  await page.waitForFunction(()=>game.directions.active && !game.minimap.open,{timeout:10000});
+  await page.screenshot({path:out+'/directions.png'});
   await page.keyboard.press('j');
   await page.waitForSelector('dialog[open]');
   await page.screenshot({path:out+'/picker.png'});
