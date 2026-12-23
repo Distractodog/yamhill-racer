@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 
 const SIDE = 64, GRID = 32, ROW = GRID + 1, TILE = 2000, EDGE = 16;
+const HILLS = 500, BLEND = '0.32';   // m: height of most hills; sine of the angle the sky takes to clear
 const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve));
 
 export function* decodeFar(buffer, world) {
@@ -162,6 +163,34 @@ function landscape(tiles, world, positions, texture) {
   return { mesh, update, restore };
 }
 
+// The sky behind everything: the fog colour at and below the horizon, blending up to the sky colour, so fully hazed
+// land has no edge. One screen-filling triangle, drawn first. `low` is the height (sine of the angle) where the blend
+// starts; up to there fogged hills can stand in front. The colours are the live scene ones, set by atmosphere.js.
+function backdrop(scene) {
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 1, 3, -1, 1, -1, 3, 1], 3));
+  const low = { value: 0 };
+  const mat = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, fog: false, toneMapped: false,
+    uniforms: { sky: { value: scene.background }, haze: { value: scene.fog.color }, low },
+    vertexShader: `varying vec3 ray;
+void main() {
+  ray = vec3(position.x / projectionMatrix[0][0], position.y / projectionMatrix[1][1], -1.0) * mat3(viewMatrix);
+  gl_Position = vec4(position, 1.0);
+}`,
+    // half a colour step of noise either way hides the bands of a soft 8-bit gradient
+    fragmentShader: `uniform vec3 sky, haze; uniform float low; varying vec3 ray;
+void main() {
+  gl_FragColor = vec4(mix(haze, sky, smoothstep(low, low + ${BLEND}, normalize(ray).y)), 1.0);
+  #include <colorspace_fragment>
+  gl_FragColor.rgb += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
+}` });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.name = 'sky-backdrop'; mesh.frustumCulled = false; mesh.renderOrder = -1000; mesh.visible = false;
+  mesh.raycast = () => {};
+  scene.add(mesh);
+  return { mesh, low };
+}
+
 export async function createHorizon(world, scene) {
   const [buffer, bitmap] = await Promise.all([
     fetch('./assets/far.bin.gz').then(r => new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()),
@@ -178,6 +207,7 @@ export async function createHorizon(world, scene) {
   const land = landscape(tiles, world, positions, texture);
   land.mesh.visible = false;
   scene.add(land.mesh);
+  const sky = backdrop(scene);
   // Keep the angular sizes of the sky sprites, but depth-test them at infinity.
   for (const name of ['sky-sun', 'sky-sun-halo', 'sky-moon', 'night-stars']) {
     const material = scene.getObjectByName(name).material;
@@ -195,7 +225,9 @@ export async function createHorizon(world, scene) {
     const reach = low ? Math.min(5000, range * graphics.settings.view) : range * graphics.settings.view;
     fog.far += (reach - original) * clear;
     land.update(camera.position, low);
-    land.mesh.visible = true;
+    land.mesh.visible = sky.mesh.visible = true;
+    // Thick haze hides hills close by, which stand higher in the view
+    sky.low.value = THREE.MathUtils.clamp((HILLS - camera.position.y) / fog.far, .025, .2);
     // Perspective depth = A + B / distance. Shift only A so the far
     // plane reaches past the map diagonal. B (depth spacing at every
     // road, decal and vehicle) stays identical. The implicit near plane
@@ -206,7 +238,7 @@ export async function createHorizon(world, scene) {
     try { space.render(camera); }
     finally {
       p[10] = old; camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
-      land.restore(); land.mesh.visible = false; fog.far = original;
+      land.restore(); land.mesh.visible = sky.mesh.visible = false; fog.far = original;
     }
   };
 }

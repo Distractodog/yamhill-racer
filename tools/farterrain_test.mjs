@@ -39,7 +39,7 @@ const terrainAt = (x, z) => H[((z + 1000) / 4 + W.hm) * NN + (x + 1000) / 4 + W.
 const world = { W, key, extent: W.extent, tileGroup: k => k === 0 ? group : undefined,
   tiles: new Map([[0, { x0: -1000, z0: -1000, H, NN, terrainAt }]]) };
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(70, 1, .3, 2200);
-scene.fog = new THREE.Fog(0, 250, 1500);
+scene.fog = new THREE.Fog(0, 250, 1500); scene.background = new THREE.Color(0xa9cbe3);
 for (const name of ['sky-sun', 'sky-sun-halo', 'sky-moon', 'night-stars']) {
   const sky = new THREE.Mesh(); sky.name = name; scene.add(sky);
 }
@@ -48,6 +48,8 @@ globalThis.createImageBitmap = async () => ({});
 globalThis.requestAnimationFrame = setImmediate;
 globalThis.location = { search: '' };
 const render = await createHorizon(world, scene);
+const sky = scene.getObjectByName('sky-backdrop');
+assert.ok(!sky.visible && sky.material.uniforms.sky.value === scene.background && sky.material.uniforms.haze.value === scene.fog.color);
 const mesh = scene.getObjectByName('far-terrain'), geo = mesh.geometry;
 const original = camera.projectionMatrix.clone();
 for (const y of [300, 2200, 300]) {
@@ -56,7 +58,7 @@ for (const y of [300, 2200, 300]) {
     assert.equal(scene.fog.far, 30000);
     assert.equal(camera.projectionMatrix.elements[14], original.elements[14]);
     assert.equal(group.visible, y === 300);
-    assert.ok(mesh.visible && geo.drawRange.count <= 600000);
+    assert.ok(sky.visible && mesh.visible && geo.drawRange.count <= 600000);
     const p = geo.attributes.position.array, ix = geo.index.array, edge = new Set();
     let area = 0;
     for (let i = 0; i < geo.drawRange.count; i += 3) {
@@ -74,7 +76,7 @@ for (const y of [300, 2200, 300]) {
     assert.equal(area, (tiles.length - Number(group.visible)) * W.tile ** 2);
     if (group.visible) assert.equal(edge.size, 2000);
   } });
-  assert.ok(group.visible && !mesh.visible && camera.projectionMatrix.equals(original));
+  assert.ok(group.visible && !mesh.visible && !sky.visible && camera.projectionMatrix.equals(original));
   assert.equal(scene.fog.far, 1500);
 }
 console.log('PASS full coverage, winding, exact seams, budget, depth spacing and restoration');
