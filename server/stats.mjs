@@ -204,7 +204,7 @@ export async function hit(request, env) {
     browser: ['Chrome', 'Edge', 'Firefox', 'Safari'].includes(b.browser) ? b.browser : 'Other',
     vehicles: Array.isArray(b.vehicles) ? b.vehicles.filter(v => typeof v === 'string' && /^(car|bike|aircraft):[a-z0-9_-]{1,32}$/.test(v)).slice(0, 40) : [],
     races: { started: num(b.races?.started), finished: num(b.races?.finished), medals: { gold: num(medals?.gold), silver: num(medals?.silver), bronze: num(medals?.bronze) } },
-    builder: b.builder === true, graphics: ['auto', 'low', 'medium', 'high'].includes(b.graphics) ? b.graphics : 'unknown',
+    builder: b.builder === true, graphics: ['auto', 'low', 'medium', 'high', 'ultra'].includes(b.graphics) ? b.graphics : 'unknown',
     mp: b.mp && typeof b.mp === 'object' ? { id: str(b.mp.id), code: str(b.mp.code, 5), nickname: str(b.mp.nickname), maxPlayers: num(b.mp.maxPlayers, 16) } : null,
   } : {}) };
   await statsObject(env).fetch(new Request('https://stats/hit', { method: 'POST', body: JSON.stringify(body) }));
