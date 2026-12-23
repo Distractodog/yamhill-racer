@@ -65,6 +65,7 @@ export const ACTIONS = {
   chatClose: K('multiplayer', 'Close the message box', 'Escape', { fixed: true }),
   // camera and photos
   photo: K('view', 'Photo mode', 'KeyO'),
+  replay: K('view', 'Replay of the last 20 seconds', 'KeyI'),
   photoTake: K('view', 'Save the photo', 'Enter', { used: 'P' }),
   flyUp: K('view', 'Photo camera up', 'KeyE', { used: 'P' }),
   flyDown: K('view', 'Photo camera down', 'KeyQ', { used: 'P' }),
@@ -155,7 +156,7 @@ export function keyDown(id, keys, labels = null, tank = false) {
 }
 
 // ---- changing them
-const usedIn = id => ACTIONS[id].used || (id === 'photo' ? 'GTFP' : null) || { flying: 'F', building: 'B' }[ACTIONS[id].group] || 'GTF';
+const usedIn = id => ACTIONS[id].used || (id === 'photo' || id === 'replay' ? 'GTFP' : null) || { flying: 'F', building: 'B' }[ACTIONS[id].group] || 'GTF';
 // the turret may take one of a driving key's two (rebuild); after a race Enter is the finish screen's, not the chat's
 const APART = [['chat', 'raceRetry'], ['chat', 'raceNext']];
 function together(a, b) {

@@ -3,7 +3,8 @@ import { loadEarth, loadSpaceMap } from './minimap.js';
 import { editingInput, protectChatKeys } from './chatkeys.js';
 import { createMouseLook } from './mouselook.js';
 import { createPad, padValue, padDown } from './gamepad.js';
-import { isKey, keyDown, onKeys, ownKey, promptText } from './keys.js';
+import { createMoments, createReplayBuffer } from './replaybuffer.js';
+import { isKey, keyDown, keyText, onKeys, ownKey, promptText } from './keys.js';
 import { createSpaceUnlock } from './spaceunlock.js';
 import { isTank, tankGunRay } from './tankgun.js';
 import { createCockpitView } from './models/cockpit.js';
@@ -440,6 +441,7 @@ addEventListener('keydown', e => {
   if (isKey(e, 'camera')) camMode = (camMode + 1) % 3;
   if (isKey(e, 'lights') && !e.repeat) vehicleLights.toggle(atmosphere.night);
   if (isKey(e, 'photo') && !e.repeat) openStage(loadPhoto);
+  if (isKey(e, 'replay') && !e.repeat) openReplay();
   if (isKey(e, 'units') && !e.repeat) toggleUnits();
   if (isKey(e, 'glider') && !e.repeat) { if (vehicles.current.glide) vehicles.current.glide.toggle(); else vehicles.current.say?.(vehicles.current.mesh.userData.mainRotor ? 'The helicopter has no glider' : 'The jet has its own wings', 1.5); }
   if (isKey(e, 'flapsDown') && !e.repeat && !e.ctrlKey && !e.metaKey) vehicles.current.stepFlaps?.(e.shiftKey ? -1 : 1);   // flaps down / up a notch
@@ -752,6 +754,25 @@ let horizon, horizonRequested = false;
 // Not in multiplayer races (the others play on), nor while something else has the screen or the ground is loading.
 const stageHolds = () => !sessionSpawn.blocked && !respawnHold.blocked && !challenges.blocked && !space.away && !earth.loading && !earth.blocked && !builder.open && !(mp.inGame && challenges.state !== 'idle');
 const stageAllowed = () => !stage && stageHolds();
+// The replay: always recording the last seconds (replaybuffer.js); the view (replay.js) loads when first used. A small
+// button offers it after a crash or a jump.
+const replayBuffer = createReplayBuffer(), moment = createMoments(), replayOffer = document.getElementById('replay-offer');
+let offerT = 0;
+const offerReplay = (text, s) => { offerT = s; replayOffer.firstElementChild.textContent = text; replayOffer.lastElementChild.textContent = keyText('{replay}'); replayOffer.hidden = false; };
+const loadReplay = lazy(async () => {
+  const { createReplay } = await import('./replay.js');
+  loadReplay.ready = createReplay({ camera, buffer: replayBuffer, vehicle: () => vehicles.current, groundAt, close: closeStage,
+    ready: (x, z) => earth.active || world.loadedAt(x, z) || !world.mapContains(x, z, 0), trees: (x, z, r, cb) => { if (!earth.active) world.treesNear(x, z, r, cb); } });
+});
+const openReplay = () => openStage(loadReplay);
+replayOffer.addEventListener('click', () => { replayOffer.blur(); openReplay(); });
+const replayButton = document.getElementById('replay-button');
+replayButton.disabled = false; replayButton.addEventListener('click', openReplay);
+function recordReplay(dt) {
+  replayBuffer.record(vehicles.current, dt, camMode === 2);
+  const what = moment(vehicles.current, dt);
+  if (what) { replayBuffer.mark(what); if (stageAllowed()) offerReplay('Watch the replay', 8); }
+}
 const loadPhoto = lazy(async () => {
   const { createPhotoMode } = await import('./photomode.js');
   loadPhoto.ready = createPhotoMode({ camera, renderer, canvas: renderer.domElement, scene, at: () => car.renderPos, groundAt, atmosphere,
@@ -763,19 +784,21 @@ function openStage(load) {
   load().then(() => {
     if (!stageAllowed()) return;
     settings.close(); garage.close(); vehicles.close(); challenges.closeMenu(); if (minimap.open) minimap.toggle(false);
-    clearKeys(); if (load.ready.open() === false) return;
+    clearKeys(); cockpitView(vehicles.current.mesh, false, vehicles.current);
+    if (load.ready.open() === false) { offerReplay('Drive a little first, then watch the replay', 3); return; }
+    offerT = 0; replayOffer.hidden = true;
     stage = load.ready; stage.vehicle = vehicles.current; document.body.classList.add('stage-open'); audio.ctx?.suspend?.();
   }).catch(ignoreLoadError);
 }
-function closeStage() {
-  if (!stage) return;
+function closeStage(now = false) {
+  if (!stage || (now !== true && stage.leave?.() === false)) return;
   const was = stage; stage = null; was.end(); document.body.classList.remove('stage-open'); clearKeys(); audio.ctx?.resume?.();
 }
 const photoButton = document.getElementById('photo-button');
 photoButton.disabled = false; photoButton.addEventListener('click', () => openStage(loadPhoto));
 function frame(now) {
   requestAnimationFrame(frame);
-  if (stage && (stage.vehicle !== vehicles.current || !stageHolds())) closeStage();     // a multiplayer race began, or a respawn
+  if (stage && (stage.vehicle !== vehicles.current || !stageHolds())) closeStage(true);     // a multiplayer race began, or a respawn
   if (!stage) wind.update(Math.max(0, (now - last) / 1000));
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   readInput(dt);
@@ -796,12 +819,14 @@ function frame(now) {
   if (home) challenges.update(picking || builder.open || stage ? 0 : dt);
   car.interpolate(acc / STEP);          // draw the car between physics steps so motion is smooth
   car.input = input;
-  if (!stage) car.syncMesh(dt);
+  if (stage) stage.pose?.(dt); else car.syncMesh(dt);
   vehicleLights.update(dt, vehicles.current, atmosphere.night, input);
   if (!stage) { glider.update(dt, vehicles.current === vehicles.car); bikeGlider.update(dt, vehicles.current === vehicles.bike); }
   car.mesh.updateMatrixWorld(true);
   if (!stage) weapons.update(dt, keys, weaponPad);
-  effects.update(frozen || sessionSpawn.blocked ? 0 : dt, car);
+  if (!frozen && !sessionSpawn.blocked && !respawnHold.blocked && !challenges.blocked) recordReplay(dt);
+  if (offerT > 0 && (offerT -= dt) <= 0) replayOffer.hidden = true;
+  effects.update(frozen || sessionSpawn.blocked ? 0 : dt, stage?.actor || car);
   drivingFX.update(frozen || sessionSpawn.blocked ? 0 : dt, car);
   cosmetics.setWetness(atmosphere.wetness);
   cosmetics.update(frozen || sessionSpawn.blocked ? 0 : dt, vehicles.current);
@@ -902,7 +927,7 @@ window.game = { scene, sun, effects, setCam: m => { camMode = m; }, teleport: (x
 window.game.inputState = () => ({ keys: [...keys], letters: [...letters] });
 window.game.glider = glider; window.game.bikeGlider = bikeGlider;
 window.game.vehicles = vehicles;
-Object.defineProperty(window.game, 'stage', { get: () => stage }); Object.assign(window.game, { look, closeStage });
+Object.defineProperty(window.game, 'stage', { get: () => stage }); Object.assign(window.game, { look, closeStage, replayBuffer });
 window.game.space = space;
 // debug hook (tools/earth_browser_test.mjs): game.earth.go(lat, lon, name), .mode, .world
 window.game.earth = { go: (lat, lon, name) => goEarth({ lat, lon, name }), home: goHome,

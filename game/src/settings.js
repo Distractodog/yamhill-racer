@@ -95,7 +95,7 @@ export function createSettings() {
     if (!current) return;
     if (e.code === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); close(); return; }
     // Existing game shortcuts still work: dismiss the panel and hand the key to the game.
-    if (!editing && shortcut(e, 'vehicles races map removePin reset upright home camera glider photo')) { close(); return; }
+    if (!editing && shortcut(e, 'vehicles races map removePin reset upright home camera glider photo replay')) { close(); return; }
     e.gameUI = true; // Let controls receive the event; game listeners ignore it.
     if (e.code === 'Tab') {
       const items = [...panel.querySelectorAll('button, input, select, textarea, a[href], [tabindex="0"]')].filter(el => el.getClientRects().length && !el.disabled);

@@ -3,7 +3,7 @@ import { PAD_ACTIONS, padButton, buttonName, setPadButton, resetPad, padChanged,
 import { createTabs } from './help.js';
 import { ACTIONS, slots, changeable, assignable, setKey, resetKeys, isChanged, takenBy, onKeys } from './keys.js';
 
-const GROUPS = [['driving', 'Driving and general'], ['flying', 'Flying'], ['view', 'Camera and photos'], ['races', 'Races'], ['multiplayer', 'Multiplayer'], ['building', 'Building']];
+const GROUPS = [['driving', 'Driving and general'], ['flying', 'Flying'], ['view', 'Camera, photos and replay'], ['races', 'Races'], ['multiplayer', 'Multiplayer'], ['building', 'Building']];
 const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = new URL('./controlspage.css', import.meta.url).href;
 
 // capture(fn): settings.js sends every key press to fn until capture(null)

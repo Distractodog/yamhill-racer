@@ -1,5 +1,5 @@
 // The player's own controls in a real browser: changed keys, controller, photo mode, replay, options.
-//   node tools/controls_test.mjs <picture directory> [part ...]     parts: keys pad photo (default: all); server: YR_URL
+//   node tools/controls_test.mjs <picture directory> [part ...]     parts: keys pad photo replaycar replaybike replayjet replayrace (default: all); server: YR_URL
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import puppeteer from 'puppeteer-core';
@@ -27,6 +27,33 @@ const shown = (page, sel) => page.$eval(sel, el => el.getClientRects().length > 
 const speed = page => page.evaluate(() => game.car.vel.length());
 const until = (page, fn, what, timeout = 40000) => page.waitForFunction(fn, { timeout }).catch(() => { throw Error('never happened: ' + what); });
 
+// the last seconds again after a jump and a crash, from every angle
+async function replay(only) {
+    const page = await open('replay ' + only);
+    await page.keyboard.press('KeyI'); await wait(300);
+    const set = kind => page.evaluate(kind => {
+      game.vehicles.switchTo(kind); const v = game.vehicles.current; game.replayBuffer.clear(); game.teleport(-476, 146, 3); const yaw = v.heading();
+      if (kind === 'jet') { v.placeInAir(v.pos.x, v.pos.y + 90, v.pos.z, yaw, 380); }
+    }, kind);
+    for (const what of only === 'jet' ? ['crash'] : ['jump', 'crash']) {
+      const kind = only;
+      await set(kind); await wait(700);
+      if (kind === 'jet') { await page.evaluate(() => { const v = game.vehicles.current, f = v.vel.clone().normalize(); v.vel.copy(f).multiplyScalar(90); v.vel.y = -45; v.quat.setFromUnitVectors(f.set(0, 0, 1), v.vel.clone().normalize()); }); await page.keyboard.down('ArrowUp'); }
+      else if (what === 'jump') await page.evaluate(() => { const v = game.vehicles.current, y = v.heading(); v.vel.set(Math.sin(y) * 24, 16, Math.cos(y) * 24); });
+      else await page.evaluate(async () => {      // off at speed one way after another until something is in the way
+        const v = game.vehicles.current;
+        for (let k = 0; k < 16 && game.replayBuffer.event?.kind !== 'crash'; k++) { const y = k * Math.PI / 8; game.teleport(-476, 146, 3); v.quat.setFromAxisAngle({ x: 0, y: 1, z: 0 }, y); if ('yaw' in v) v.yaw = y; v.vel.set(Math.sin(y) * 32, 0, Math.cos(y) * 32); await new Promise(r => setTimeout(r, 1800)); }
+      });
+      await page.waitForFunction(k => game.replayBuffer.event?.kind === k, { timeout: 40000 }, what); if (kind === 'jet') await page.keyboard.up('ArrowUp');
+      await wait(500); if (kind === 'car') { assert(await shown(page, '#replay-offer'), 'the button offers it'); await page.shot(`replay-0-${what}-offer`); }
+      await page.evaluate(() => document.getElementById('replay-offer').click()); await until(page, () => game.stage, 'the replay opens'); assert.equal(await page.evaluate(() => game.stage.kind), 'replay');
+      const time = await page.evaluate(() => { const [from] = game.replayBuffer.span(); return game.replayBuffer.event.t - from; });
+      const look = Math.max(0, time - (what === 'jump' ? .7 : .25));
+      for (const angle of ['behind', 'front', 'roadside', 'above']) { assert.equal(await page.evaluate(() => game.stage.angle), angle); await page.evaluate(s => game.stage.seek(s), look); await wait(350); await page.shot(`replay-${kind}-${what}-${angle}`); await page.keyboard.press('KeyC'); }
+      await page.keyboard.press('Space'); await wait(400); assert(await page.evaluate(() => game.stage.time) !== look, 'it plays');
+      await page.keyboard.press('KeyI'); await until(page, () => !game.stage, 'the replay closed');
+    }
+  }
 const parts = {
   // change keys on the Controls page, drive with them, see them in help and prompts, reload, reset
   async keys() {
@@ -117,6 +144,20 @@ const parts = {
       await page.keyboard.press('KeyO'); await until(page, () => game.stage, 'again'); const one = await state(); await wait(600); assert.equal(await state(), one, 'nothing moves while it is open'); await page.keyboard.press('KeyO'); await until(page, () => !game.stage, 'closed again'); assert(Math.abs(await page.evaluate(() => game.camera.fov) - fov) < 15);
     }
     assert(await shown(page, '#hud'));
+  },
+  replaycar: () => replay('car'), replaybike: () => replay('bike'), replayjet: () => replay('jet'),
+  // the same state bit for bit before and after a replay, in a race with its clock running
+  async replayrace() {
+    const page = await open('replayrace');
+    await page.evaluate(() => { game.teleport(-476, 146, 3); }); await wait(2000); await page.keyboard.press('KeyI'); await until(page, () => game.stage, 'a replay'); await page.keyboard.press('Escape'); await until(page, () => !game.stage, 'closed');
+    await page.evaluate(() => { game.challenges.start(game.challenges.list.findIndex(c => (c.vehicle || 'car') === 'car')); });
+    await until(page, () => game.challenges.state === 'running', 'a race running', 90000); await page.keyboard.down('KeyW'); await wait(2500); await page.keyboard.up('KeyW');
+    // both states are read with no frame of play in between: the moment it opens, and the moment it closes
+    const [one, two, clock] = await page.evaluate(read => new Promise(async done => {
+      const state = eval(read), one = state(); document.getElementById('replay-button').click(); await new Promise(r => setTimeout(r, 0)); if (!game.stage) return done(['', 'not open at once', 0]);
+      await new Promise(r => setTimeout(r, 2500)); const moved = state() !== one; game.closeStage(true); done([one, state(), moved]);
+    }), `(() => { const v = game.vehicles.current, parts = []; v.mesh.traverse(o => parts.push(o.uuid, o.position.toArray(), o.quaternion.toArray(), o.rotation.toArray(), o.scale.toArray(), o.visible)); return JSON.stringify([v.pos, v.quat, v.vel, v.ang, v.prevPos, v.prevQuat, v.renderPos, v.renderQuat, v.steer, v.airTime, v.hit, v.landing, v.msgT, v.damage?.sites, v.wheels?.map(w => [w.comp, w.spin, w.contact]), game.atmosphere.time, game.challenges.time, game.challenges.state, parts]); })`);
+    assert(clock, 'the model did move in the replay'); assert.equal(two, one, 'bit for bit as before'); assert(JSON.parse(one)[16] > 0, 'the race clock was running: ' + JSON.parse(one)[16]); console.log('  race clock', JSON.parse(one)[16], 'the same after');
   },
 };
 try {

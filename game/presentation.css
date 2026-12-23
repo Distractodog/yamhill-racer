@@ -105,6 +105,9 @@ body { font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI'
 #first-drive.done p { opacity: .55; }
 #first-drive.done span { color: #98e5c5; font-size: 22px; font-weight: 800; }
 #first-drive span:empty { display: none; }
+#replay-offer { position: fixed; left: 50%; bottom: 120px; transform: translateX(-50%); z-index: 20; border: 1px solid #eac17c66; border-radius: 8px; background: #122b26e6; color: var(--yr-paper); padding: 9px 14px; font: 600 14px system-ui, sans-serif; cursor: pointer; }
+#replay-offer[hidden] { display: none; }
+#replay-offer kbd { margin-left: 6px; padding: 1px 7px; border: 1px solid #eac17c80; border-radius: 6px; font: 700 .9em ui-sans-serif, system-ui, sans-serif; color: var(--yr-gold); }
 #first-drive button { flex: none; border: 1px solid #f8efdc40; border-radius: 8px; background: #ffffff0d; color: var(--yr-paper); padding: 8px 12px; font: 600 13px system-ui, sans-serif; cursor: pointer; }
 #first-drive button:hover { background: #ffffff1c; }
 

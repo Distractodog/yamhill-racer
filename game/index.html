@@ -107,6 +107,7 @@
     setInterval(() => { if (Date.now() - moved > 60000) fail('The game is taking a long time to load. Check your internet connection.'); }, 5000);
   })();
 </script>
+<button id="replay-offer" type="button" hidden><span></span> <kbd></kbd></button>
 <div id="hud"><div id="speed"><span id="speed-num">0</span><span id="speed-unit">km/h</span></div><div id="info"></div></div>
 <nav id="menu-bar" aria-label="Game options">
   <button id="menu-button" class="menu-button" type="button" aria-controls="menu-panel" aria-expanded="false" disabled><svg class="menu-icon" aria-hidden="true" focusable="false" width="14" height="10" viewBox="0 0 14 10"><rect width="14" height="2"/><rect y="4" width="14" height="2"/><rect y="8" width="14" height="2"/></svg><span class="menu-label">Menu</span></button>
@@ -116,6 +117,7 @@
   <button id="races-button" class="menu-button" aria-controls="ch-menu" aria-haspopup="dialog" disabled>Races</button>
   <button id="garage-button" class="menu-button" disabled>Garage</button>
   <button id="photo-button" class="menu-button" disabled>Photo mode</button>
+  <button id="replay-button" class="menu-button" disabled>Replay</button>
   <button id="settings-button" class="menu-button" aria-controls="settings-panel" aria-expanded="false" disabled>Settings</button>
   <button id="controls-button" class="menu-button" aria-controls="settings-panel" aria-expanded="false" disabled>Controls</button>
   <button id="help-button" class="menu-button" aria-controls="settings-panel" aria-expanded="false" disabled>How to play?</button>
@@ -216,13 +218,14 @@
       <dt><kbd data-key="units"></kbd></dt><dd>km/h and metres, or mph and feet</dd>
       <dt><kbd data-key="settings"></kbd></dt><dd>Settings: time, weather, sound, graphics, tuning</dd>
       <dt><kbd data-key="close"></kbd></dt><dd>Close a menu or the map</dd></dl>
-      <h3>Looking around and photos</h3>
+      <h3>Looking around, photos and replay</h3>
       <dl><dt>Right mouse button</dt><dd>Hold it and move the mouse to look around; the middle button in vehicles whose right button fires. <strong>Menu → Controls</strong> has a mode without holding</dd>
       <dt><kbd data-key="photo"></kbd></dt><dd>Photo mode: the game stops and you fly the camera</dd>
       <dt><kbd data-key="flyForward flyLeft flyBack flyRight"></kbd></dt><dd>Move the photo camera; drag to look</dd>
       <dt><kbd data-key="flyUp flyDown"></kbd></dt><dd>Photo camera up or down</dd>
-      <dt><kbd data-key="photoTake"></kbd></dt><dd>Save the photo</dd></dl>
-      <p>Photo mode is not open in multiplayer races.</p>
+      <dt><kbd data-key="photoTake"></kbd></dt><dd>Save the photo</dd>
+      <dt><kbd data-key="replay"></kbd></dt><dd>Replay of the last 20 seconds, from four sides. A small button also offers it after a crash or a jump</dd></dl>
+      <p>Photo mode and the replay are not open in multiplayer races.</p>
       <h3>Controller</h3>
       <p>The left stick steers and the triggers drive. <strong>Menu → Controls</strong> shows every button and lets you change them.</p>
       <h3>Glider (car or dirt bike)</h3>
