@@ -21,6 +21,8 @@ const word = text => /^[\w-]{1,40}$/.test(text);
 const each = test => v => isObject(v) && Object.entries(v).every(([k, x]) => k.length <= 100 && test(x));
 
 const KEYS = {
+  'yr-earth-favourites-1': json(v => Array.isArray(v) && v.length <= 100 && v.every(p => isObject(p) && typeof p.name === 'string' &&
+    p.name.length <= 100 && Number.isFinite(p.lat) && Math.abs(p.lat) <= 85 && Number.isFinite(p.lon) && Math.abs(p.lon) <= 180)),
   [COSMETIC_KEY]: settings, 'yr-garage-presets-1': settings, 'yr-glider-colors-1': settings, 'yr-vtype-1': settings,
   // the date is shown on the race cards, so it is digits and nothing else
   'yr-best-1': json(each(b => isObject(b) && b.time > 0 && seconds(b.time) && (b.splits == null || (Array.isArray(b.splits) && b.splits.length <= 1000 && b.splits.every(seconds))) &&
@@ -33,7 +35,7 @@ const KEYS = {
   'yr-comfort-1': settings, 'yr-atmo-2': settings, 'yr-atmosphere-1': word, 'yr-realism-1': word, 'yr-switch-placement-1': word,
   'yr-tuning-2': settings, 'yr-tuning-bike-1': settings, 'yr-tuning-jet-1': settings, 'yr-first-drive-1': word, 'yr-welcome-hidden-1': word,
 };
-const SETTING_NAMES = { 'yr-units-1': 'units', 'yr-graphics-2': 'graphics', 'yr-sound-1': 'sound', 'yr-keys-1': 'keys', 'yr-pad-1': 'controller', 'yr-look-1': 'mouse look',
+const SETTING_NAMES = { 'yr-earth-favourites-1': 'Earth favourites', 'yr-units-1': 'units', 'yr-graphics-2': 'graphics', 'yr-sound-1': 'sound', 'yr-keys-1': 'keys', 'yr-pad-1': 'controller', 'yr-look-1': 'mouse look',
   'yr-comfort-1': 'seeing and reading', 'yr-atmo-2': 'time and weather', 'yr-realism-1': 'physics', 'yr-switch-placement-1': 'vehicle switching', 'yr-tuning-2': 'car tuning', 'yr-tuning-bike-1': 'bike and jet tuning' };
 const EXTRA = 'yr-space';
 

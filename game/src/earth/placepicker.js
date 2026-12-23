@@ -1,8 +1,11 @@
 // Place picker: Nominatim search (Enter only) + the zoomable Earth map (earthmap.js: world → streets).
 // Clicking a place name picks that place; clicking elsewhere picks the point, named after the nearest place name
 // within LABEL_PX (else 'lat, lon'). Either way 'Go here' (or Enter) confirms; a search result is picked at once.
+import { spotControls } from './spots.js';
 import { createEarthMap, CREDITS as MAP_CREDITS } from './earthmap.js';
 
+let nextSearch = 0;
+const searches = new Map();
 const SEARCH = 'https://nominatim.openstreetmap.org/search?format=json&limit=5&q=';
 const CREDITS = `Map: ${MAP_CREDITS} · Search: Nominatim`;
 const LABEL_PX = 30;
@@ -24,9 +27,11 @@ export function createPlacePicker({ container, route = () => null, onPick = () =
   root.append(input, list, canvas, bar, credits); container.append(root);
   const map = createEarthMap({ canvas, ...mapOptions });
   map.setView(30, 0, 0);                                    // the whole world (the lowest zoom that fills the width)
-  let pending = null, nextSearch = 0, searching = false, isOpen = false;
+  let pending = null, searching = false, isOpen = false;
 
+  const resetSave = spotControls(root,bar,list,()=>pending,choose,note);
   function place(p, commit) {
+    resetSave();
     guide.hidden = !route();
     pending = commit ? null : p; bar.hidden = !pending; barLabel.textContent = pending ? p.name : '';
     map.setMarker(p.lat, p.lon, commit ? p.name : '');
@@ -58,16 +63,19 @@ export function createPlacePicker({ container, route = () => null, onPick = () =
     const q = input.value.trim();
     if (!q || searching || !fetchImpl) return;
     searching = true;
+    if (searches.has(q)) { showResults(searches.get(q)); searching=false; return; }
     const wait = nextSearch - Date.now();                       // Nominatim: max 1 request per second
     if (wait > 0) await new Promise(r => setTimeout(r, wait));
     nextSearch = Date.now() + 1000;
     try {
       const res = await fetchImpl(SEARCH + encodeURIComponent(q));
       const rows = res.ok ? await res.json() : [];
-      showResults(rows.slice(0, 5).map(r => ({ lat: +r.lat, lon: +r.lon, name: r.display_name, box: box(r.boundingbox) }))
-        .filter(r => isFinite(r.lat) && isFinite(r.lon)));
+      const items = rows.slice(0, 5).map(r => ({ lat: +r.lat, lon: +r.lon, name: r.display_name, box: box(r.boundingbox) }))
+        .filter(r => isFinite(r.lat) && isFinite(r.lon));
+      if (res.ok) searches.set(q,items); else nextSearch=Date.now()+10000;
+      showResults(items);
       if (!list.children.length) note(res.ok ? 'No places found' : 'Search failed');
-    } catch { showResults([]); note('Search failed'); }
+    } catch { nextSearch=Date.now()+10000; showResults([]); note('Search failed'); }
     searching = false;
   }
   input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault?.(); search(); } e.stopPropagation?.(); });

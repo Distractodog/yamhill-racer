@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {favourites,spots} from '../game/src/earth/spots.js';
+import {makeBackup,readBackup,applyBackup} from '../game/src/backup.js';
+const data=new Map(), storage={getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)};
+const fav=favourites(storage);
+fav.save(spots[0]); fav.save(spots[0]); assert.equal(fav.list.length,1);
+fav.rename(fav.list[0],'City');
+const backup=readBackup(makeBackup(storage).text);
+fav.remove(fav.list[0]); assert.equal(favourites(storage).list.length,0);
+applyBackup(storage,backup);
+assert.equal(favourites(storage).list[0].name,'City');
+console.log('Earth favourites round trip passed');
