@@ -41,6 +41,10 @@ const live = extra => { const r = fresh(extra); r[1].step(.016); r[0].axes[0] = 
   loadPad(store); assert.equal(padButton('camera'), 2, 'kept'); assert.equal(padButton('reset'), null); resetPad('reset'); assert.equal(padButton('reset'), 2); assert.equal(padButton('camera'), null);
   resetPad(); assert(!padChanged()); let asked = null; pad.ask(i => { asked = i; }); acts = []; set(gp, 3); pad.step(.016); assert.equal(asked, 3); assert.deepEqual(acts, [], 'a button being chosen does nothing else'); set(gp, 3, 0); pad.step(.016);
   assert(!setPadButton('camera', 40)); assert(!setPadButton('nothing', 1)); assert.equal(buttonName(9), 'Menu'); }
+// A controller can open quick chat on a chosen button without triggering the old action.
+{ const [gp,pad]=live(); resetPad(); setPadButton('quickChat',3); acts=[];
+  set(gp,3); pad.step(.016); assert.deepEqual(acts,['quickChat']);
+  set(gp,3,0); pad.step(.016); resetPad(); }
 // a DualSense shows its own names
 { live({ id: 'DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c)' }); assert.equal(buttonName(0), '✕'); live(); assert.equal(buttonName(0), 'A'); }
 // damaged saved data

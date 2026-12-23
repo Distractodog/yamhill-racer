@@ -70,3 +70,18 @@ test('only three anonymous errors, no free text, URL, identity or saved data', a
     countVisit(g.scope); await g.emit('error',e); assert.equal(g.fetches.length,0);
   }
 });
+
+test('future bundle hashes decode from stacks without the invite or exception text', async () => {
+  const { describeError, cleanReport } = await import('../game/src/errorreport.js');
+  const report = describeError({type:'unhandledrejection', reason:{message:'Private name #join=ABCDE.1234',
+    stack:'at drive (https://example.org/code/abcdef0123456789/chunk-A23BCDEF.js:1:456789)'}});
+  assert.equal(report.version,'abcdef0123456789');
+  assert.equal(report.file,'chunk-A23BCDEF.js');
+  assert.equal(report.column,456789);
+  assert.equal(report.message,'Unhandled rejection');
+  assert.doesNotMatch(JSON.stringify(report),/Private|join=|example\.org/);
+  for (const file of ['chunk-A23BCDEF.js#join=ABCDE.1234','../main.js','chunk-secret.js','chunk-12345678.js']) {
+    assert.equal(cleanReport({...report,file}).file,'unknown');
+  }
+  assert.equal(cleanReport({...report,version:'abcdef0123456789?'}).version,'unknown');
+});
