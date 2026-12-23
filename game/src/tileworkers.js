@@ -41,7 +41,7 @@ export function createTileWorkers() {
     });
   }
   return {
-    decode: (raw, simple, W) => request({ raw, simple, W: simple && W }),
+    decode: (raw, view, W) => request({ raw, view, W }),
     meshes(td, W) {
       if (disabled) return null;
       const { tx, tz, x0, z0, gx0, gz0, hs, H, NN, trees, treeCount, renderRoads, renderJunctions } = td;

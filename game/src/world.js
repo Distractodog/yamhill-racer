@@ -17,6 +17,7 @@ import { TRACK } from './campustrack.js';
 import { buildTrackMeshes } from './campustrackmodel.js';
 import { placeLandmarks } from './landmarksmodel.js';
 import { townRange } from './townmodel.js';
+import { aerialRoads } from './aerialroads.js';
 import { createTileWorkers } from './tileworkers.js';
 import { tileMeshes, simpleChunks, restoreGeometry, restoreRoad } from './tilemeshes.js';
 import { PROP_R, addProps, propGeometries, showProps } from './propsmodel.js';
@@ -88,7 +89,7 @@ export async function loadWorld(renderer, detailIn = {}) {
     return fetchTileParts(
       async () => {
         const raw = await readTileRaw(fetchReader(dir, options), W.packed);
-        return (await workers.decode(raw, simple && { tx, tz }, W)) || raw;
+        return (await workers.decode(raw, { tx, tz, simple }, W)) || raw;
       },
       // ground colours as four 1024^2 quarters (cropped off the main thread), so each uploads in its own slice
       () => fetch(dir + groundFile(W.packed), options).then(r => {
@@ -101,16 +102,27 @@ export async function loadWorld(renderer, detailIn = {}) {
   // builds one tile's data and meshes, yielding between pieces so the frame budget can pause it. job.partial holds what
   // is built so far, so a failure part-way (tilequeue.js) can free it
   function* buildTile(tx, tz, raw, img, job = {}) {
-    const td = job.previous?.td || (yield* makeTileDataSteps(W, tx, tz, raw.hbuf ? raw : yield* decodeTileSteps(raw)));
+    const decoded = job.previous ? null : raw.hbuf ? raw : yield* decodeTileSteps(raw);
+    const td = job.previous?.td || (yield* makeTileDataSteps(W, tx, tz, decoded));
     const g = new THREE.Group(), out = { td, group: new THREE.Group(), detail: g, simple: job.simple, chunks: [], treeLods: [], buildingLods: [], propLods: [], campusLods: [], campusItemLods: [], treeMats: null, tgrid: null };
     out.textures = []; out.materials = []; job.partial = out;
     out.group.add(g);
     const quarterMats = job.previous?.materials || [];
+    if (!job.previous) {
+      const image = decoded.roadBitmap ?? aerialRoads(decoded.tile, tx, tz, T);
+      if (image) {
+        const map = new THREE.Texture(image);
+        map.flipY = false; map.colorSpace = THREE.SRGBColorSpace; map.needsUpdate = true;
+        out.textures.push(map);
+        out.roads = { map, origin: new THREE.Vector2(td.x0, td.z0), show: { value: false } };
+        if (job.simple) { renderer.initTexture(map); yield 'texture'; }
+      }
+    }
     for (const bmp of img) {
       const tex = new THREE.Texture(bmp); tex.flipY = false; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
       tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
       tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.needsUpdate = true;
-      const m = groundMaterial(tex, T, TERRAIN_CHUNK * HS); out.textures.push(tex); out.materials.push(m); quarterMats.push(m);
+      const m = groundMaterial(tex, T, TERRAIN_CHUNK * HS, out.roads); out.textures.push(tex); out.materials.push(m); quarterMats.push(m);
       renderer.initTexture(tex);                   // upload now, one quarter per slice, not on the tile's first frame
       yield 'texture';
     }
@@ -221,7 +233,8 @@ export async function loadWorld(renderer, detailIn = {}) {
   const lastUser = m => { const ps = renderer.properties?.get(m)?.programs; return !!ps && [...ps.values()].some(p => p.usedTimes === 1); };
   function dispose(v) {
     v.group.traverse(o => { if (o.isInstancedMesh) o.dispose(); if (o.geometry && !SHARED.has(o.geometry)) o.geometry.dispose(); });
-    v.textures.forEach(t => t.dispose()); v.materials.forEach(m => { if (lastUser(m)) keepers.add(m); else m.dispose(); });
+    v.textures.forEach(t => { t.dispose(); t.image?.close?.(); });
+    v.materials.forEach(m => { if (lastUser(m)) keepers.add(m); else m.dispose(); });
     group.remove(v.group);
   }
 
@@ -235,6 +248,7 @@ export async function loadWorld(renderer, detailIn = {}) {
       if (job.previous) {
         const old = job.previous;
         if (vis.get(job.k) !== old) { dispose(v); return; }
+        v.roads = old.roads;
         v.materials.push(...old.materials.splice(0));
         v.textures.push(...old.textures.splice(0));
         dispose(old);
@@ -347,6 +361,7 @@ export async function loadWorld(renderer, detailIn = {}) {
     update(cam, vel, extraMs);
     for (const v of vis.values()) {
       v.group.userData.aerial = high;
+      if (v.roads) v.roads.show.value = high || v.simple;
       v.detail.visible = !high && !v.simple;
       for (const c of v.chunks) {
         const d = Math.hypot(c.cx - cam.x, c.cz - cam.z) / detail.terrain;
@@ -416,7 +431,7 @@ export function coniferGeometry() {
 }
 // Ground: flat-colour map + two layers of world-space grain (fine 3 m and coarse 23 m) so speed reads up
 // close, plus flat shading for the low-poly facet look.
-function groundMaterial(tex, tileSize, chunkSize) {
+function groundMaterial(tex, tileSize, chunkSize, roads) {
   const mat = tex ? new THREE.MeshLambertMaterial({ map: tex, flatShading: true })
     : new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   const detail = grainTexture();                 // one shared texture, built once
@@ -433,7 +448,22 @@ function groundMaterial(tex, tileSize, chunkSize) {
         float camD = length(vWorld - cameraPosition);
         float fade = 1.0 - smoothstep(60.0, 260.0, camD);
         diffuseColor.rgb *= mix(1.0, 0.82 + g1 * 0.32, fade) * (0.9 + g2 * 0.2);`);
-    if (tex) terrainEdgeShader(sh, tileSize, chunkSize);
+    if (tex) {
+      terrainEdgeShader(sh, tileSize, chunkSize);
+      sh.uniforms.showRoads = roads?.show || { value: false };
+      sh.uniforms.roadMap = { value: roads?.map || null };
+      sh.uniforms.tileOrigin = { value: roads?.origin || new THREE.Vector2() };
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', `#include <common>
+          uniform bool showRoads;
+          uniform sampler2D roadMap;
+          uniform vec2 tileOrigin;`)
+        .replace('#include <map_fragment>', `#include <map_fragment>
+          if (showRoads) {
+            vec4 road = texture2D(roadMap, (vWorld.xz - tileOrigin) / ${tileSize.toFixed(1)});
+            diffuseColor.rgb = mix(diffuseColor.rgb, road.rgb, road.a);
+          }`);
+    }
   };
   return mat;
 }
