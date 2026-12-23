@@ -2,7 +2,7 @@
 // only a flat picture), the name over the doors, and lamp posts. Flagpoles and steps are
 // real footprints in campus.js. Lamp posts are not.
 import { nightAttribute, nightMaterial, addLampPools } from './nightlights.js';
-import * as THREE from 'three';
+import * as THREE from '../vendor/three/three.module.js';
 import { ENTRANCE } from './campus.js';
 
 const STONE = [0.93, 0.90, 0.82];

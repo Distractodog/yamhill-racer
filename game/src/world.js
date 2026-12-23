@@ -7,18 +7,17 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeWorld, makeTileDataSteps } from './data.js';
 import { readTileRaw, decodeTileSteps, fetchReader, groundFile } from './tilepack.js';
 import { createTileQueue, fetchTileParts, frameBudget, REF_FRAME_MS } from './tilequeue.js';
-import { roadLODSteps, roadBatches, buildJunctions } from './roads.js';
 import { buildBridgeSteps, showBridges } from './bridges.js';
-import { mergeRoadBatches, placeRoadBlockSteps } from './meshmerge.js';
 import { installPerf } from './perf.js';
 import { createTileScenery } from './scenery.js';
-import { terrainGeometry, terrainEdgeShader, TERRAIN_CHUNK, TERRAIN_STEPS } from './terrainmesh.js';
+import { terrainEdgeShader, TERRAIN_CHUNK } from './terrainmesh.js';
 import { buildCampusGateGeometry } from './campusgate.js';
 import { placeCampus } from './campusmodel.js';
 import { TRACK } from './campustrack.js';
 import { buildTrackMeshes } from './campustrackmodel.js';
 import { placeLandmarks } from './landmarksmodel.js';
-import { blockOf, footprintMeshes, mergeBlock, planFootprint, roadContext, townRange } from './townmodel.js';
+import { townRange } from './townmodel.js';
+import { tileMeshes, restoreGeometry, restoreRoad } from './tilemeshes.js';
 import { PROP_R, addProps, propGeometries, showProps } from './propsmodel.js';
 import { CAMPUS_ITEM_R, addCampusItems, campusItemGeometries, showCampusItems } from './campusitemsmodel.js';
 
@@ -111,58 +110,47 @@ export async function loadWorld(renderer, detailIn = {}) {
       yield 'texture';
     }
     const { H, NN } = td, HM = W.hm, HN = W.hn;
-    // near roads, the coarser terrain levels take the lowest height around each vertex, so a big coarse triangle can
-    // never bulge up through a road the fine terrain was carved under
-    const near = new Uint8Array(NN * NN);
-    const markBox = (x0, x1, z0, z1) => {
-      const j0 = Math.max(0, Math.floor((x0 - td.gx0) / HS)), j1 = Math.min(NN - 1, Math.ceil((x1 - td.gx0) / HS));
-      const i0 = Math.max(0, Math.floor((z0 - td.gz0) / HS)), i1 = Math.min(NN - 1, Math.ceil((z1 - td.gz0) / HS));
-      for (let i = i0; i <= i1; i++) near.fill(1, i * NN + j0, i * NN + j1 + 1);
-    };
-    for (const r of td.roads) for (let k = 0; k < r.n; k += 2) { const m = r.hw + 6; markBox(r.x[k] - m, r.x[k] + m, r.z[k] - m, r.z[k] + m); }
-    for (const j of td.renderJunctions) {
-      let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity;
-      for (const q of j.ring) { a0 = Math.min(a0, q[0]); a1 = Math.max(a1, q[0]); b0 = Math.min(b0, q[1]); b1 = Math.max(b1, q[1]); }
-      markBox(a0 - 6, a1 + 6, b0 - 6, b1 + 6);
-    }
-    const dilated = st => {                    // any road-near vertex within st cells (box), separable
-      const a = new Uint8Array(NN * NN), b = new Uint8Array(NN * NN);
-      for (let i = 0; i < NN; i++) for (let j = 0; j < NN; j++) {
-        if (!near[i * NN + j]) continue;
-        a.fill(1, i * NN + Math.max(0, j - st), i * NN + Math.min(NN - 1, j + st) + 1);
-      }
-      for (let i = 0; i < NN; i++) for (let j = 0; j < NN; j++) {
-        if (!a[i * NN + j]) continue;
-        for (let q = Math.max(0, i - st); q <= Math.min(NN - 1, i + st); q++) b[q * NN + j] = 1;
-      }
-      return b;
-    };
-    const lowMask = {};
-    for (const st of [2, 4, 8]) { lowMask[st] = dilated(st); yield 'roadmask'; }
-    const heightFor = (gi, gj, st) => {         // gi, gj: height-grid indices (with margin)
-      if (st === 1 || !lowMask[st][gi * NN + gj]) return H[gi * NN + gj];
-      let h = Infinity;
-      for (let q = Math.max(0, gi - st); q <= Math.min(NN - 1, gi + st); q++)
-        for (let p = Math.max(0, gj - st); p <= Math.min(NN - 1, gj + st); p++) h = Math.min(h, H[q * NN + p]);
-      return h;
-    };
-    // Shared fine boundaries at every LOD; coarse interiors retain road clearance.
-    const CHUNK = TERRAIN_CHUNK, QN = (HN - 1) / 2, STEPS = TERRAIN_STEPS;
-    for (let i0 = 0; i0 < HN - 1; i0 += CHUNK) for (let j0 = 0; j0 < HN - 1; j0 += CHUNK) {
-      const i1 = Math.min(i0 + CHUNK, HN - 1), j1 = Math.min(j0 + CHUNK, HN - 1);
-      const levels = [], qi0 = i0 >= QN ? QN : 0, qj0 = j0 >= QN ? QN : 0, mat = quarterMats[(qi0 ? 2 : 0) + (qj0 ? 1 : 0)];
-      for (const st of STEPS) {
-        const m = new THREE.Mesh(terrainGeometry(td, W, heightFor, i0, j0, i1, j1, st, qi0, qj0), mat); m.receiveShadow = true; m.visible = false;
-        g.add(m); levels.push(m); yield 'terrain' + st;
-      }
-      out.chunks.push({ levels, cx: td.x0 + (j0 + j1) / 2 * HS, cz: td.z0 + (i0 + i1) / 2 * HS, lv: -1 });
-    }
     // Copy bridge metadata onto rendering strips before drawing the shallow road skirts.
     out.bridges = yield* buildBridgeSteps(td, campusMat);
-    // road / trail strips
-    for (const batch of mergeRoadBatches(roadBatches(td.renderRoads))) g.add(yield* placeRoadBlockSteps(td, stripMat, batch, roadLODSteps));   // one near + far pair per block
     if (out.bridges) g.add(out.bridges.near, out.bridges.far);
-    for (let k = 0; k < td.renderJunctions.length; k += 300) { g.add(buildJunctions(td.renderJunctions.slice(k, k + 300), stripMat)); yield 'junctions'; }
+    // Keep collision bounds on the original footprints, including on the fallback path.
+    for (const b of td.buildings) {
+      if (b.campusPart || b.landmarkPart || !b.pts || b.pts.length < 3) continue;
+      let lo = Infinity, hi = -Infinity;
+      for (const [x, z] of b.pts) { const h = td.terrainAt(x, z); lo = Math.min(lo, h); hi = Math.max(hi, h); }
+      b.lo = lo; b.top = hi + (b.h || 6);
+    }
+    const pack = yield* tileMeshes(td, W);
+    for (const chunk of pack.chunks) {
+      const levels = [];
+      for (const geo of chunk.levels) {
+        const m = new THREE.Mesh(restoreGeometry(geo), quarterMats[chunk.quarter]);
+        m.receiveShadow = true; m.visible = false; g.add(m); levels.push(m);
+      }
+      out.chunks.push({ levels, cx: chunk.cx, cz: chunk.cz, lv: -1 });
+      yield 'terrain';
+    }
+    for (const road of pack.roads) { g.add(restoreRoad(road, stripMat)); yield 'roads'; }
+    out.treeMats = pack.treeMats; out.treeSlots = pack.treeSlots;
+    for (const { broad, cx, cz, matrices, colors } of pack.treeLods) {
+      const near = new THREE.InstancedMesh(broad ? broadleaf : conifer, treeMat, matrices.length / 16);
+      const far = new THREE.InstancedMesh(broad ? broadFar : coniferFar, treeMat, near.count);
+      near.instanceMatrix.array = matrices;
+      far.instanceMatrix = near.instanceMatrix;
+      near.instanceColor = far.instanceColor = new THREE.InstancedBufferAttribute(colors, 3);
+      near.computeBoundingSphere(); far.computeBoundingSphere();
+      near.receiveShadow = true; near.visible = far.visible = false;
+      g.add(near, far); out.treeLods.push({ near, far, cx, cz });
+      yield 'trees';
+    }
+    for (const cell of pack.buildingLods) {
+      const near = new THREE.Mesh(restoreGeometry(cell.near), buildingMat);
+      const far = new THREE.Mesh(restoreGeometry(cell.far), buildingMat);
+      near.receiveShadow = far.receiveShadow = true;
+      near.visible = far.visible = false;
+      g.add(near, far); out.buildingLods.push({ near, far, cx: cell.cx, cz: cell.cz });
+      yield 'buildings';
+    }
     // ponds + river pools: a quad per height cell touching one. Each corner sits at its own pool's level (a corner
     // outside any pool: the highest one next to it), so a river's stepped pools join into one smooth surface
     const wpos = [], lvAt = (a, b) => { const k = td.pondId[(a + HM) * NN + (b + HM)]; return k ? td.waterLevel[k] : undefined; };
@@ -185,44 +173,9 @@ export async function loadWorld(renderer, detailIn = {}) {
       const m = new THREE.Mesh(wg, waterMat); m.receiveShadow = true; m.renderOrder = 1; g.add(m);
     }
     yield;
-    // trees: 250 m chunks, near (full) and far (simple) versions
-    const trees = td.trees, nT = td.treeCount, CH = 250, NC = Math.ceil(T / CH), buckets = new Map();
-    for (let t = 0; t < nT; t++) {
-      const cx = Math.min(NC - 1, Math.floor((trees[t * 4] - td.x0) / CH)), cz = Math.min(NC - 1, Math.floor((trees[t * 4 + 1] - td.z0) / CH));
-      const k = (cz * NC + cx) * 2 + trees[t * 4 + 3]; let l = buckets.get(k); if (!l) buckets.set(k, l = []); l.push(t);
-    }
-    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), tp = new THREE.Vector3();
-    const col = new THREE.Color(), up = new THREE.Vector3(0, 1, 0);
-    let seed = 1 + Math.abs(td.tx * 7919 + td.tz * 104729);
-    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    const treeMats = new Float32Array(nT * 16);
-    out.treeSlots = new Int32Array(nT * 2).fill(-1); // tree index -> chunk index, instance slot
-    for (const [k, list] of buckets) {
-      const broad = k % 2 === 1, cell = (k / 2) | 0;
-      const near = new THREE.InstancedMesh(broad ? broadleaf : conifer, treeMat, list.length);
-      const far = new THREE.InstancedMesh(broad ? broadFar : coniferFar, treeMat, list.length);
-      list.forEach((t, n) => {
-        out.treeSlots[t * 2] = out.treeLods.length; out.treeSlots[t * 2 + 1] = n;
-        const x = trees[t * 4], z = trees[t * 4 + 1], h = trees[t * 4 + 2];
-        const w = broad ? h * (0.55 + rnd() * 0.2) : h * (0.24 + rnd() * 0.08);
-        q.setFromAxisAngle(up, rnd() * Math.PI * 2);
-        m4.compose(tp.set(x, td.terrainAt(x, z) - 0.3, z), q, sc.set(w, h, w));
-        near.setMatrixAt(n, m4); m4.toArray(treeMats, t * 16);
-        if (broad) col.setHSL(0.24 + rnd() * 0.06, 0.45, 0.85 + rnd() * 0.3); else col.setHSL(0.30 + rnd() * 0.05, 0.25, 0.75 + rnd() * 0.35);
-        near.setColorAt(n, col);
-      });
-      far.instanceMatrix.copyArray(near.instanceMatrix.array); far.instanceColor = near.instanceColor;
-      near.computeBoundingSphere(); far.computeBoundingSphere();
-      near.receiveShadow = true; near.visible = false; far.visible = false;
-      g.add(near, far);
-      out.treeLods.push({ near, far, cx: td.x0 + (cell % NC + 0.5) * CH, cz: td.z0 + (((cell / NC) | 0) + 0.5) * CH });
-      yield 'trees';
-    }
-    out.treeMats = treeMats;
     // buildings: planned town blocks, plus the hand-made campus
-    const cGeos = [], lGeos = [], cells = new Map(), roads = roadContext(td.renderRoads);
+    const cGeos = [], lGeos = [];
     if (td.tx === 0 && td.tz === 0) cGeos.push(buildCampusGateGeometry(td.terrainAt));
-    let planned = 0;
     for (const b of td.buildings) {
       if (b.campusPart) {      // hand-made campus building (campus.js), drawn once from its first footprint
         if (b.campus) { placeCampus(g, out.campusLods, cGeos, b.campus, td.terrainAt, campusMat); yield 'buildings'; }
@@ -232,30 +185,6 @@ export async function loadWorld(renderer, detailIn = {}) {
         if (b.landmark) { placeLandmarks(lGeos, b.landmark, td.terrainAt); yield 'buildings'; }
         continue;
       }
-      if (!b.pts || b.pts.length < 3) continue;
-      let lo = Infinity, hi = -Infinity;
-      for (const [x, z] of b.pts) { const h = td.terrainAt(x, z); lo = Math.min(lo, h); hi = Math.max(hi, h); }
-      const plan = planFootprint(b, roads);
-      const meshes = footprintMeshes(plan, td.terrainAt);
-      b.lo = lo; b.top = hi + (b.h || 6);   // collision keeps the footprint height so drive times stay put
-      if (meshes) {
-        const block = blockOf(plan);
-        let cell = cells.get(block.key);
-        if (!cell) cells.set(block.key, cell = { cx: block.cx, cz: block.cz, near: [], far: [] });
-        cell.near.push(meshes.near); cell.far.push(meshes.far);
-      }
-      if (++planned % 8 === 0) yield 'buildings';
-    }
-    for (const cell of cells.values()) {
-      const nearG = mergeBlock(cell.near), farG = mergeBlock(cell.far);
-      if (!nearG || !farG) { nearG?.dispose(); farG?.dispose(); continue; }
-      const near = new THREE.Mesh(nearG, buildingMat), far = new THREE.Mesh(farG, buildingMat);
-      near.receiveShadow = far.receiveShadow = true;
-      near.castShadow = false; far.castShadow = false;
-      near.visible = false; far.visible = false;
-      g.add(near, far);
-      out.buildingLods.push({ near, far, cx: cell.cx, cz: cell.cz });
-      yield 'buildings';
     }
     if (cGeos.length) {
       const cm = new THREE.Mesh(mergeGeometries(cGeos.map(g => nightAttribute(g))), campusMat); cm.name = 'campus'; cm.castShadow = cm.receiveShadow = true; g.add(cm);

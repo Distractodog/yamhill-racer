@@ -1,7 +1,7 @@
 // Render-only terrain boundaries. Every LOD keeps the same 4 m edge polyline;
 // only the outer row of coarse cells is triangulated differently. Physics and
 // interior heights/triangles are unchanged, including the road clearance rule.
-import * as THREE from 'three';
+import * as THREE from '../vendor/three/three.module.js';
 
 export const TERRAIN_CHUNK = 125;
 export const TERRAIN_STEPS = [1, 2, 4, 8];

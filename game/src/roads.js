@@ -1,6 +1,6 @@
 // 3D meshes for the road / trail strips and junction pieces of one tile (data.js `renderRoads` / `renderJunctions`).
 // Heights are baked by the build (tools/roadnet.py), which also carved the ground just below every road.
-import * as THREE from 'three';
+import * as THREE from '../vendor/three/three.module.js';
 import { trackRadius, TRACK } from './campustrack.js';
 import { campusDrive } from './campusdrive.js';
 import { roadHalfWidth } from './ramps.js';
