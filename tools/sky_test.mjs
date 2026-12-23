@@ -1,4 +1,4 @@
-// Seasons, snow, thunderstorms and grass without a browser: node tools/sky_test.mjs
+// Seasons, snow, and thunderstorms without a browser: node tools/sky_test.mjs
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createDayCycle, cleanSettings, STORM_EVERY } from '../game/src/daycycle.js';
@@ -6,7 +6,6 @@ import { createAtmosphere } from '../game/src/atmosphere.js';
 import { lookUniforms, setSeason, weathered } from '../game/src/groundlook.js';
 import { createLightning, flashAt, calmAt } from '../game/src/lightning.js';
 import { wetGrip, wetBraking } from '../game/src/wetgrip.js';
-import { CELL, fillSquare, growsOn } from '../game/src/grass.js';
 import { GRAPHICS } from '../game/src/graphics.js';
 
 // ---- what falls
@@ -56,17 +55,8 @@ for (const calm of [false, true]) {
   bolts.update(1, camera, 0); bolts.dispose();
 }
 
-// ---- grass: only on grass-coloured, unpainted ground of surface 0
-assert.equal(growsOn(118, 172, 70), 1); assert.equal(growsOn(212, 186, 112), 2); assert.equal(growsOn(156, 116, 80), 0); assert.equal(growsOn(64, 96, 50), 0); assert.equal(growsOn(196, 196, 190), 0);
-const N = 1024, data = new Uint8Array(N * N * 4); for (let i = 0; i < N * N; i++) data.set([118, 172, 70, 0], i * 4);
-const field = { key: () => 'a', tileIndex: () => [0, 0], views: new Map([['a', { td: { x0: -1000, z0: -1000 }, aerial: { map: { image: { data, width: N, height: N } } } }]]),
-  loadedAt: () => true, terrainAt: () => 5, heightAt: () => 5, waterLevelAt: x => x > 60 ? 9 : -Infinity, surfaceAt: x => x < 0 ? 3 : 0 };
-const out = new Float32Array(40 * 8);
-assert.equal(fillSquare(field, 3, 0, 40, out, 0), 40); assert.equal(fillSquare(field, -3, 0, 40, out, 0), 0, 'not on a road'); assert.equal(fillSquare(field, 12, 0, 40, out, 0), 0, 'not in water');
-assert.equal(fillSquare({ ...field, views: new Map() }, 3, 0, 40, out, 0), -1); assert(CELL === 6);
-fillSquare(field, 0, 0, 40, out, 0); for (let i = 0; i < 40; i++) if (out[i * 8 + 3]) assert(out[i * 8] >= 1, 'a metre clear of the road');
-assert.equal(GRAPHICS.low.grass, null); assert.equal(GRAPHICS.low.farShadow, 0);
+assert.equal(GRAPHICS.low.farShadow, 0);
 
 // ---- each kind of material has its own program, whatever else patches it
-const keys = ['ground', 'road', 'far', 'tree', 'roof', 'grass'].map(k => weathered(new THREE.MeshLambertMaterial(), k).customProgramCacheKey()); assert.equal(new Set(keys).size, 6);
-console.log('PASS sky: what falls by season, sharing with old and new rooms, snow lying and melting within wet grip, lightning and calm mode, where grass grows, programs');
+const keys = ['ground', 'road', 'far', 'tree', 'roof'].map(k => weathered(new THREE.MeshLambertMaterial(), k).customProgramCacheKey()); assert.equal(new Set(keys).size, 5);
+console.log('PASS sky: what falls by season, sharing with old and new rooms, snow lying and melting within wet grip, lightning and calm mode, programs');

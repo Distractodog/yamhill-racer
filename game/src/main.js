@@ -26,7 +26,6 @@ import { createVehicleLights } from './lights.js';
 import { createAtmosphere } from './atmosphere.js';
 import { createClouds } from './clouds.js';
 import { createFarShadows } from './farshadows.js';
-import { createGrass } from './grass.js';
 import { CarAudio } from './audio.js';
 import { createDirections } from './directions.js';
 import { createMinimap, LABELS } from './minimap.js';
@@ -247,7 +246,7 @@ function rememberPlace() {
   const v = vehicles.current, { x, y, z } = v.pos, yaw = v.heading(), kmh = v.vel.length() * 3.6, air = v.mode === 'air' && !!v.placeInAir;
   return () => { if (air) car.placeInAir(x, y, z, yaw, kmh); else car.reset(x, z, yaw); car._lastLoaded = null; respawnHold.request(vehicles.current); };
 }
-const farShadows = createFarShadows({ renderer, world }), grass = createGrass({ scene, world, wind });
+const farShadows = createFarShadows({ renderer, world });
 const pinGuide = createPinGuide({ scene, world, car, minimap, challenges });
 
 booted(.85);
@@ -959,7 +958,6 @@ function frame(now) {
   if (home) world.updateShadows(focus);
   const inValley = home && !sessionSpawn.blocked;
   farShadows.update(dt, camera.position, SUN_DIR, graphics.settings, inValley);
-  grass.update(dt, now / 1000, camera.position, car.renderPos, vehicles.current.kind === 'bike' ? .5 : 1.9, stage ? 0 : car.vel.length(), graphics.settings.grass, inValley);
   sun.position.copy(focus).addScaledVector(SUN_DIR, 160);   // shadow camera spans 60..260 m from the sun
   sun.target.position.copy(focus);
   if (!space.away) directions.update(dt);
@@ -1065,7 +1063,7 @@ sessionSpawn.start({ world, car, minimap, challenges, clearKeys, rim, vehicles, 
 });
 window.game.sessionSpawn = sessionSpawn; window.game.firstDrive = firstDrive; window.game.lastPlace = lastPlace;
 
-Object.assign(window.game, { weapons, combat, graphics, builder, wind, windView, clouds, farShadows, grass, garage, cosmetics, atmosphere, drivingFX, vehicleLights, respawnHold, warmup, vehicleThumbs });
+Object.assign(window.game, { weapons, combat, graphics, builder, wind, windView, clouds, farShadows, garage, cosmetics, atmosphere, drivingFX, vehicleLights, respawnHold, warmup, vehicleThumbs });
 Object.assign(window.game, { multiplayer: { mp, chat, menu: { open: openMultiplayer }, collisions: mpCollisions, tuning: { car: tuning, bike: bikeTuning, jet: jetTuning } } });
 window.game.remotes = remotes;
 

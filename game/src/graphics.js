@@ -15,17 +15,16 @@ export const LEVEL_NAMES = { auto: 'Auto', low: 'Low', medium: 'Medium', high: '
 // at a flat angle (0 = as built, graphicsapply.js); load stays 1 on Ultra: look-ahead + load radius must fit world.js DROP_R;
 // terrain stays 1 too: only the coarser ground levels are lowered under roads, finer ones far away show through them
 // farShadow / farShadowRadius: the coarse shadow picture beyond the sharp one, px and m (farshadows.js; 0 = none);
-// grass: moving blades around the camera, m and tufts per 6 m square (grass.js; null = none)
 // headlights: beam reach and strength factors (the light itself always stays: removing it recompiles every material)
 export const GRAPHICS = {
   ultra: { pixelCap: 2, maxPixels: 3840 * 2160, view: 1, load: 1, terrain: 1, treeNear: 700, treeFar: Infinity, props: 2, scenery: 1.6, campusItems: 2,
-    townNear: 1.8, townFar: 1.4, campusNear: 500, shadow: 4096, farShadow: 4096, farShadowRadius: 900, grass: { radius: 66, tufts: 64 }, anisotropy: 16, water: true, particles: 900, effectCaps: { puffs: 900, chips: 420, marks: 12000, discs: 64 }, headlights: { range: 1, power: 1 } },
+    townNear: 1.8, townFar: 1.4, campusNear: 500, shadow: 4096, farShadow: 4096, farShadowRadius: 900, anisotropy: 16, water: true, particles: 900, effectCaps: { puffs: 900, chips: 420, marks: 12000, discs: 64 }, headlights: { range: 1, power: 1 } },
   high: { pixelCap: 1.5, view: 1, load: 1, terrain: 1, treeNear: 420, treeFar: Infinity, props: 1, scenery: 1, campusItems: 1,
-    townNear: 1, townFar: 1, campusNear: 250, shadow: 2048, farShadow: 2048, farShadowRadius: 600, grass: { radius: 48, tufts: 56 }, water: true, particles: 900, effectCaps: { puffs: 900, chips: 420, marks: 12000, discs: 64 }, headlights: { range: 1, power: 1 } },
+    townNear: 1, townFar: 1, campusNear: 250, shadow: 2048, farShadow: 2048, farShadowRadius: 600, water: true, particles: 900, effectCaps: { puffs: 900, chips: 420, marks: 12000, discs: 64 }, headlights: { range: 1, power: 1 } },
   medium: { pixelCap: 1.25, view: 0.8, load: 1, terrain: 1, treeNear: 300, treeFar: Infinity, props: 1, scenery: 1, campusItems: 1,
-    townNear: 1, townFar: 0.8, campusNear: 250, shadow: 1024, farShadow: 1024, farShadowRadius: 420, grass: { radius: 32, tufts: 40 }, water: true, particles: 600, effectCaps: { puffs: 600, chips: 280, marks: 8000, discs: 48 }, headlights: { range: 1, power: 1 } },
+    townNear: 1, townFar: 0.8, campusNear: 250, shadow: 1024, farShadow: 1024, farShadowRadius: 420, water: true, particles: 600, effectCaps: { puffs: 600, chips: 280, marks: 8000, discs: 48 }, headlights: { range: 1, power: 1 } },
   low: { pixelCap: 1, view: 0.6, load: 0.7, terrain: 0.75, treeNear: 250, treeFar: 600, props: 0.6, scenery: 0.5, campusItems: 0.6,
-    townNear: 0.65, townFar: 0.6, campusNear: 150, shadow: 0, farShadow: 0, farShadowRadius: 0, grass: null, water: false, particles: 300, effectCaps: { puffs: 300, chips: 140, marks: 4000, discs: 32 }, headlights: { range: 0.8, power: 0.9 } },
+    townNear: 0.65, townFar: 0.6, campusNear: 150, shadow: 0, farShadow: 0, farShadowRadius: 0, water: false, particles: 300, effectCaps: { puffs: 300, chips: 140, marks: 4000, discs: 32 }, headlights: { range: 0.8, power: 0.9 } },
 };
 export const WEAK_PIXEL_RATIO = 0.85;     // Low on a very weak device
 export const MIN_CAMERA_FAR = 1600;       // the sun / moon discs sit 1500 m out (atmosphere.js)

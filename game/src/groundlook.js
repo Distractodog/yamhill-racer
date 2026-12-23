@@ -54,7 +54,6 @@ const SNOW = {
   road: `0.55 * smoothstep(0.0, 0.6, snowCover * 1.15 - g2 * 0.8 - g1 * 0.4) * smoothstep(0.5, 0.8, up)`,
   far: `snowCover * smoothstep(0.4, 0.75, up)`,
   tree: `snowCover * smoothstep(0.08, 0.5, up)`,
-  grass: `0.6 * snowCover`,
   roof: `snowCover * smoothstep(0.35, 0.7, up)`,
 };
 
@@ -67,13 +66,13 @@ const spotAt = SHADE_CHUNK.indexOf('NUM_SPOT_LIGHTS');
 const GROUND_CHUNK = spotAt < 0 ? SHADE_CHUNK : SHADE_CHUNK.slice(0, spotAt)
   + SHADE_CHUNK.slice(spotAt).replace('geometryPosition, geometryNormal,', 'geometryPosition, normalize(vEdgeNormal),');
 
-// kind: 'ground' | 'road' (the ground's grain g1, g2 must exist) | 'far' | 'tree' | 'roof' | 'grass'
+// kind: 'ground' | 'road' (the ground's grain g1, g2 must exist) | 'far' | 'tree' | 'roof'
 export function weathered(material, kind) {
   const before = material.onBeforeCompile, key = material.customProgramCacheKey();
   material.onBeforeCompile = (shader, renderer) => {
     before?.call(material, shader, renderer);
     Object.assign(shader.uniforms, lookUniforms, shadeUniforms);
-    const plants = kind === 'ground' || kind === 'far' || kind === 'grass', tree = kind === 'tree';
+    const plants = kind === 'ground' || kind === 'far', tree = kind === 'tree';
     // a tree is in the shade as a whole, by what stands over its top: no speckles between its own faces
     // a building is not shaded by what is within 4 m (its own eaves: too fine for this picture; 1.0 is 8 km deep)
     const at = tree ? 'vec4(0.0, 1.12, 0.0, 1.0)' : 'vec4(transformed, 1.0)';

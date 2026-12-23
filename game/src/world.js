@@ -92,7 +92,7 @@ export async function loadWorld(renderer, detailIn = {}) {
   const SHARED = new Set([conifer, broadleaf, coniferFar, broadFar, ...Object.values(propGeos), ...Object.values(campusItemGeos)]);
 
   const vis = new Map();            // key -> { group, chunks, treeLods, treeMats, textures, materials }
-  let version = 0;                  // counts tiles arriving and leaving (farshadows.js, grass.js)
+  let version = 0;                  // counts tiles arriving and leaving (farshadows.js)
   let lastShadowAt = null;          // where the shadow casters were last rebuilt
   const treeFX = createTreeBreakFX(world, group, [conifer, broadleaf], vis, () => { lastShadowAt = null; });
   SHARED.add(treeFX.stumpGeo);
