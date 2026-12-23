@@ -8,11 +8,9 @@ if (typeof addEventListener === 'function') addEventListener('keydown', e => act
 const PRESET_KEY = 'yr-garage-presets-1';
 const NAMES = { car: 'Car', bike: 'Bike', jet: 'Jet' };
 const RIDERS = ['bike'], NO_WHEELS = ['jet'];   // which kinds show rider / wheel colours
+// opened from the V picker (its Garage button), or with show(kind)
 export function createGarage({ cosmetics, vehicles, gliderColors = null, onOpen = () => {}, onClose = () => {}, canOpen = () => true, rewards = null }) {
   const link = document.createElement('link'); link.rel = 'stylesheet'; link.href = new URL('./garage.css', import.meta.url).href; document.head.append(link);
-  let button = document.getElementById('garage-button');
-  if (!button) { button = document.createElement('button'); button.id = 'garage-button'; button.className = 'menu-button'; button.textContent = 'Garage'; (document.getElementById('menu-panel') || document.getElementById('menu-bar') || document.body).append(button); }
-  button.disabled = false;
   const dialog = document.createElement('section'); dialog.id = 'cosmetic-garage'; dialog.hidden = true; dialog.setAttribute('role','dialog'); dialog.setAttribute('aria-modal','true'); dialog.setAttribute('aria-labelledby','garage-title');
   dialog.innerHTML = `<div class="garage-shell"><header><div><h2 id="garage-title">Garage</h2></div><button type="button" class="garage-close" aria-label="Close garage">✕</button></header>
     <nav class="garage-tabs" aria-label="Customize vehicle">${Object.entries(NAMES).map(([k,n])=>`<button type="button" data-kind="${k}" aria-pressed="false">${n}</button>`).join('')}</nav>
@@ -26,7 +24,7 @@ export function createGarage({ cosmetics, vehicles, gliderColors = null, onOpen 
   document.body.append(dialog);
   const canvasHost = dialog.querySelector('.garage-canvas'), status = dialog.querySelector('.garage-status');
   let open = false, kind = vehicles.current.kind, renderer = null, scene = null, camera = null, model = null, platform = null;
-  let rotation = .65, zoom = 1, pitch = .27, drag = null, previousFocus = null, presets = {}, modelRadius = 1, modelHeight = 1;
+  let rotation = .65, zoom = 1, pitch = .27, drag = null, previousFocus = null, goBack = null, presets = {}, modelRadius = 1, modelHeight = 1;
   try { const saved = JSON.parse(localStorage.getItem(PRESET_KEY) || '{}'); if (saved && typeof saved === 'object' && !Array.isArray(saved)) presets = Object.fromEntries(Object.keys(NAMES).filter(k => Array.isArray(saved[k])).map(k => [k, saved[k]])); } catch {}
   const message = text => { status.textContent = text; };
   function preview() {
@@ -99,12 +97,13 @@ export function createGarage({ cosmetics, vehicles, gliderColors = null, onOpen 
     preview();
     if (focusedLivery) list.querySelector(`[data-livery="${focusedLivery}"]`)?.focus();
   }
-  function show() {
+  // back(): where Esc goes, one level up; ✕ and Done go to the game
+  function show(which = vehicles.current.kind, back = null) {
     if(open||!canOpen())return;
-    previousFocus=document.activeElement;onOpen();open=true;kind=vehicles.current.kind;dialog.hidden=false;button.setAttribute('aria-expanded','true');
+    onOpen();previousFocus=document.activeElement;goBack=back;open=true;kind=which;dialog.hidden=false;
     initRenderer();refresh();dialog.querySelector('.garage-close').focus();update(0);
   }
-  function close() { if(!open)return;open=false;dialog.hidden=true;button.setAttribute('aria-expanded','false');onClose();previousFocus?.focus?.(); }
+  function close() { if(!open)return;open=false;dialog.hidden=true;onClose();previousFocus?.focus?.(); }
   function update() {
     if(!open||!renderer||!model)return;
     const r={width:canvasHost.clientWidth,height:canvasHost.clientHeight};if(r.width<1||r.height<1)return;
@@ -113,7 +112,6 @@ export function createGarage({ cosmetics, vehicles, gliderColors = null, onOpen 
     renderer.render(scene,camera);
   }
   dialog.querySelector('.garage-close').addEventListener('click',close);dialog.querySelector('.garage-done').addEventListener('click',close);
-  button.addEventListener('click',()=>open?close():show());button.setAttribute('aria-controls','cosmetic-garage');button.setAttribute('aria-expanded','false');
   dialog.querySelector('form').addEventListener('submit',e=>e.preventDefault());
   dialog.querySelectorAll('[data-kind]').forEach(b=>b.addEventListener('click',()=>{kind=b.dataset.kind;rotation=.65;zoom=1;refresh();}));
   dialog.querySelectorAll('input[name],select[name]').forEach(field=>field.addEventListener('input',()=>{if(field.name==='vehicleType'){const saved=vehicles.setType(kind,field.value,{activate:true});refresh();message(saved?'Type saved to this browser.':'Browser storage is unavailable; changes last until you reload.');return;}if(field.name==='number'&&!/^\d{1,2}$/.test(field.value))return;const saved=cosmetics.set(kind,{[field.name]:field.value});message(saved?'Saved to this browser.':'Browser storage is unavailable; changes last until you reload.');}));
@@ -132,7 +130,7 @@ export function createGarage({ cosmetics, vehicles, gliderColors = null, onOpen 
   canvasHost.addEventListener('wheel',e=>{e.preventDefault();zoom=Math.max(.65,Math.min(1.7,zoom+e.deltaY*.001));orbit();},{passive:false});
   const keyboard=e=>{
     if(!open)return;e.gameUI=true;
-    if(e.code==='Escape'){e.preventDefault();e.stopImmediatePropagation();close();return;}
+    if(e.code==='Escape'){e.preventDefault();e.stopImmediatePropagation();close();goBack?.();return;}
     if(e.code==='Tab'){
       const items=[...dialog.querySelectorAll('button,input,select')].filter(el=>!el.disabled&&el.getClientRects().length);const first=items[0],last=items.at(-1);
       if(!items.length){e.preventDefault();return;}

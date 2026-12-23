@@ -49,7 +49,7 @@ const parts = {
     await page.reload(); await started(page);
     assert(!await visible(page, '#start-welcome'), 'the welcome text is shown once');
     await page.click('#start-drive'); await driving(page); await wait(500); assert(!await visible(page, '#first-drive'), 'does not come back');
-    // replay from How to play, and skip it with the button and with Esc
+    // replay from Help, and skip it with the button and with Esc
     for (const how of ['click', 'Escape']) {
       await openMenu(page); await page.click('#help-button'); await page.click('#help-first-drive'); await wait(300);
       assert(await visible(page, '#first-drive')); assert(!await visible(page, '#settings-panel'));

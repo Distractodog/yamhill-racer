@@ -53,7 +53,13 @@
 #veh-menu .vp-desc{margin:12px 2px 2px;color:#d1d8d2;font-size:13px;min-height:18px}
 #veh-menu .vp-desc strong{color:#fff;margin-right:4px}
 #veh-menu .vp-help{margin:2px 2px 0;color:#acc5b4;font-size:12px}
-#veh-menu .vp-hint{margin:10px 2px 0;padding-top:9px;border-top:1px solid #ffffff15;color:#8fa898;font-size:12px}
+#veh-menu .vp-foot{display:flex;align-items:center;justify-content:space-between;gap:20px;margin:12px -22px 0;padding:8px 22px;position:sticky;bottom:-16px;background:#12251f;z-index:1}
+#veh-menu .vp-foot .vp-desc{margin-top:0}
+#veh-menu .vp-garage{flex:none;padding:9px 16px;border:1px solid #ffffff35;border-radius:10px;background:#ffffff0d;color:#acc5b4;font-size:13px}
+#veh-menu .vp-garage strong{color:#fff;margin-right:5px}
+#veh-menu .vp-garage:hover:not(:disabled){background:#ffffff1c}
+#veh-menu .vp-garage:disabled{opacity:.45;cursor:default}
+#veh-menu .vp-hint{margin:0 2px;padding-top:9px;border-top:1px solid #ffffff15;color:#8fa898;font-size:12px}
 @media (max-width:640px){
   #veh-menu{padding:8px}
   #veh-menu .vp-panel{padding:14px 12px 12px}

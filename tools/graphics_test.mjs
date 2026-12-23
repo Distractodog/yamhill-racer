@@ -13,7 +13,7 @@ import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import puppeteer from 'puppeteer-core';
-import { startGame, holdCar, openMenu, watchErrors } from './lib/startgame.mjs';
+import { startGame, holdCar, openSettings, watchErrors } from './lib/startgame.mjs';
 
 const { values } = parseArgs({ options: { out: { type: 'string' }, seconds: { type: 'string' }, dpr: { type: 'string' }, only: { type: 'string' }, 'no-auto': { type: 'boolean' } } });
 const out = values.out || '/tmp/yr-graphics', seconds = Number(values.seconds) || 15, dpr = Number(values.dpr) || 2;
@@ -106,8 +106,7 @@ try {
 
   // ---- Settings → Graphics: the section, and a click applies at once
   await page.evaluate(() => game.graphics.set('high'));
-  await openMenu(page); await page.click('#settings-button'); await page.waitForSelector('#graphics-content', { visible: true });
-  await page.evaluate(() => document.getElementById('graphics-content').scrollIntoView());
+  await openSettings(page, 'graphics'); await page.waitForSelector('#graphics-content', { visible: true });
   const buttons = await page.$$eval('#graphics-modes button', bs => bs.map(b => [b.dataset.graphics, b.getAttribute('aria-pressed')]));
   assert.deepEqual(buttons, [['auto', 'false'], ['low', 'false'], ['medium', 'false'], ['high', 'true'], ['ultra', 'false']], 'five buttons, High pressed');
   await page.screenshot({ path: `${out}/settings-high.png` });

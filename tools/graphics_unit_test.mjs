@@ -221,22 +221,21 @@ function rig(storage = memory(), env = { dpr: 2, cores: 8, mobile: false }) {
   lods[0].x = Infinity; showProps(lods, { x: 0, z: 0 }, PROP_R * GRAPHICS.low.props); eq(mesh.count, 1, 'Low radius drops the far one');
 }
 
-// ---- Settings → Graphics section (graphicsui.js) on a stand-in DOM: five buttons, pressed state, status, Measure again
+// ---- Settings → Graphics section (graphicsui.js) on a stand-in DOM: five buttons, pressed state, one line about the level, Measure again
 {
   const el = (tag = 'div') => ({ tag, children: [], dataset: {}, attrs: {}, listeners: {}, hidden: false, textContent: '',
     replaceChildren(...c) { this.children = c; }, append(...c) { this.children.push(...c); },
     addEventListener(t, fn) { (this.listeners[t] ||= []).push(fn); }, click() { (this.listeners.click || []).forEach(fn => fn()); },
     setAttribute(k, v) { this.attrs[k] = String(v); }, getAttribute(k) { return this.attrs[k] ?? null; } });
-  const nodes = { 'graphics-modes': el(), 'graphics-status': el('p'), 'graphics-measure': el('button'), 'graphics-about': el('dl'), 'graphics-resolution': el('input') };
+  const nodes = { 'graphics-modes': el(), 'graphics-status': el('p'), 'graphics-measure': el('button'), 'graphics-scale': el('small'), 'graphics-resolution': el('input') };
   const doc = { getElementById: id => nodes[id] || null, createElement: el };
   const r = rig(memory({ [GRAPHICS_KEY]: JSON.stringify({ mode: 'auto', auto: { level: 'medium', weak: false, fps: 44 } }) }));
   const ui = bindGraphicsSettings(r.g, doc);
   const buttons = nodes['graphics-modes'].children, pressed = () => buttons.filter(b => b.attrs['aria-pressed'] === 'true').map(b => b.dataset.graphics);
   eq(buttons.map(b => [b.dataset.graphics, b.textContent, b.type]), [['auto', 'Auto', 'button'], ['low', 'Low', 'button'], ['medium', 'Medium', 'button'], ['high', 'High', 'button'], ['ultra', 'Ultra', 'button']]);
-  eq(nodes['graphics-about'].children.length, 10, 'every level explained'); ok(nodes['graphics-about'].children.every(n => n.textContent.length > 2));
   ok(nodes['graphics-resolution'].checked, 'automatic resolution on by default');
   eq(pressed(), ['auto']); ok(/Auto picked Medium \(44 fps measured\)/.test(nodes['graphics-status'].textContent), nodes['graphics-status'].textContent);
-  buttons[1].click(); eq([r.g.level, pressed()], ['low', ['low']], 'a click applies at once'); ok(/^Low is on/.test(nodes['graphics-status'].textContent));
+  buttons[1].click(); eq([r.g.level, pressed()], ['low', ['low']], 'a click applies at once'); ok(/^Low is on\. ./.test(nodes['graphics-status'].textContent) && nodes['graphics-measure'].hidden, 'one line about the level');
   buttons[3].click(); eq([r.g.level, r.renderer.ratio, r.sun.castShadow], ['high', 1.5, true]);
   nodes['graphics-resolution'].checked = false; nodes['graphics-resolution'].listeners.change[0](); eq(r.g.autoResolution, false, 'the switch');
   nodes['graphics-resolution'].checked = true; nodes['graphics-resolution'].listeners.change[0]();

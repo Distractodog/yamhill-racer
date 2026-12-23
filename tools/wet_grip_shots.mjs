@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import puppeteer from 'puppeteer-core';
-import { startGame, openMenu, watchErrors } from './lib/startgame.mjs';
+import { startGame, openMenu, openItem, watchErrors } from './lib/startgame.mjs';
 const { values } = parseArgs({ options: { out: { type: 'string' } } });
 const out = values.out || '/tmp/yr-wet-grip'; await mkdir(out, { recursive: true });
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true,
@@ -35,10 +35,9 @@ try {
   assert.equal(report.dry.wetness, 0); assert.equal(report.rain.wetness, 1);
   assert(report.drying.wetness > .4 && report.drying.wetness < .65);
   await openMenu(page); await page.click('#settings-button');
-  await page.waitForSelector('#atmosphere-content', { visible: true });
-  await page.$eval('#atmosphere-content', el => el.scrollIntoView()); await shot('settings');
-  assert((await page.$eval('#settings-panel', el => el.textContent)).includes('Roads get slippery in the rain'));
-  await page.click('#settings-help'); await page.waitForSelector('#help-content', { visible: true });
+  await page.waitForSelector('#atmosphere-content', { visible: true }); await shot('settings');
+  assert((await page.$eval('#settings-panel', el => el.textContent)).includes('Roads are slippery in rain'));
+  await page.click('#settings-close'); await openItem(page, 'help-button'); await page.waitForSelector('#help-content', { visible: true });
   await page.$eval('#help-content', el => [...el.querySelectorAll('p')].find(p => p.textContent.includes('Roads get slippery')).scrollIntoView());
   await shot('how-to-play');
   assert.deepEqual(errors, []); report.errors = errors;

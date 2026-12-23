@@ -1,5 +1,5 @@
 // The first drive: six small prompts for a new player, each cleared by doing it. Shown once per browser, skippable,
-// and replayed from How to play. The step logic is pure (tools/firstdrive_test.mjs); createFirstDrive draws it.
+// and replayed from Help. The step logic is pure (tools/firstdrive_test.mjs); createFirstDrive draws it.
 import { actionKeys, fillKeys, onKeys } from './keys.js';
 const KEY = 'yr-first-drive-1', OLD_WELCOME = 'yr-welcome-hidden-1';   // a player who hid the old welcome card knows the game
 const TICK_S = 0.8, END_S = 7;
@@ -13,7 +13,7 @@ export const STEPS = [
   { id: 'camera', html: 'Change the camera with <kbd data-key="camera"></kbd>', done: (s, from) => s.camera !== from.camera },
   { id: 'map', html: 'Open the map with <kbd data-key="map"></kbd>, and close it the same way', done: s => s.map },
 ];
-const END = 'You know the basics. <kbd data-key="vehicles"></kbd> changes vehicle and <kbd data-key="races"></kbd> lists the races. The rest is in Menu → How to play.';
+const END = 'You know the basics. <kbd data-key="vehicles"></kbd> changes vehicle and <kbd data-key="races"></kbd> lists the races. The rest is in Menu → Help.';
 
 export function firstDriveSteps(from) {
   const start = { resets: from.resets, camera: from.camera }, done = new Set();

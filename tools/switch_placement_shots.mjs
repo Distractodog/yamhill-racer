@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import puppeteer from 'puppeteer-core';
-import { startGame, openMenu, watchErrors } from './lib/startgame.mjs';
+import { startGame, openSettings, watchErrors } from './lib/startgame.mjs';
 const out = process.argv[2] || '/tmp/yr-switch-placement';
 await mkdir(out, { recursive: true });
 const browser = await puppeteer.launch({
@@ -18,8 +18,7 @@ try {
   watchErrors(page, 'switch placement', errors);
   await startGame(page);
   const settings = async () => {
-    await openMenu(page);
-    await page.click('#settings-button');
+    await openSettings(page, 'driving');
     await page.waitForSelector('#switch-placement', { visible: true });
   };
   await settings();

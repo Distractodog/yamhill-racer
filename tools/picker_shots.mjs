@@ -81,8 +81,8 @@ try {
   assert.deepEqual(s.chips, ['fighter*<', 'stealth', 'blackbird', 'airliner', 'prop', 'stunt', 'heli']);
   await shot('picker-aircraft-types');
 
-  // 4. → → to the Prop plane, Enter: vehicle + type in one go; then paint it blue and reopen
-  await press('ArrowRight', 'ArrowRight', 'Enter'); await wait(300);
+  // 4. → × 4 to the Prop plane, Enter: vehicle + type in one go; then paint it blue and reopen
+  await press('ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'Enter'); await wait(300);
   s = await state(); console.log('after Enter:', JSON.stringify(s));
   assert(!s.open && !s.visible && s.driving === 'jet/prop', 'chose the prop plane and closed');
   await page.evaluate(() => game.cosmetics.set('jet', { body: '#1e88ff' }));

@@ -1,4 +1,4 @@
-// Settings → Backup: what a player has made and won, as one file, and back (no DOM; tools/backup_test.mjs).
+// Settings → More → Backup: what a player has made and won, as one file, and back (no DOM; tools/backup_test.mjs).
 // Only the keys listed here are ever read or written, so nothing about multiplayer or visits can get into a file.
 // { game, version, saved: 'YYYY-MM-DD', data: { key: the saved text, or null for nothing saved }, check }.
 // A key missing from a file (one made before that option existed) stays as it is when the file is loaded.

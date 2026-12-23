@@ -14,7 +14,7 @@ try {
   await startGame(page,{storage:{'yr-builder-1':JSON.stringify({enabled:false,current:{version:1,pieces:[]},named:{}})}});
   const shot=name=>page.screenshot({path:`${out}/${name}.png`});
   // Real settings toggle and keyboard entry.
-  await page.keyboard.press('KeyT');await page.click('#builder-enabled');await page.keyboard.press('Escape');await page.keyboard.press('KeyB');
+  await page.keyboard.press('KeyT');await page.click('#group-more');await page.click('#builder-enabled');await page.keyboard.press('Escape');await page.keyboard.press('KeyB');
   await page.waitForFunction(()=>game.builder.open);await wait(800);await shot('01-palette');
   const before=await page.evaluate(()=>game.car.pos.toArray());await page.keyboard.down('KeyW');await wait(300);await page.keyboard.up('KeyW');assert.deepEqual(await page.evaluate(()=>game.car.pos.toArray()),before,'builder pauses physics');
   // Place a ramp, a road and a building using pointer placement, not the debug API.

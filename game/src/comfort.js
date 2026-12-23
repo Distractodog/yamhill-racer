@@ -32,13 +32,10 @@ export function onComfort(f, now = false) { listeners.add(f); if (now) f(comfort
 
 // The page's part: classes for the style sheet, and the controls in Settings
 export function createComfortSettings(root, body = document.body) {
-  root.innerHTML = `<h3 id="comfort-heading">Seeing and reading</h3>
-    <label class="atmo-switch"><input id="comfort-clear" type="checkbox"> Color-blind friendly colours</label>
-    <p class="graphics-status">Race gates, map marks and medals in blue, orange and white, with shapes and letters as well.</p>
-    <div class="units-row"><label for="comfort-text">Text size:</label><select id="comfort-text">${TEXT_SIZES.map((s, i) => `<option value="${s}">${['Normal', 'Large', 'Larger', 'Largest'][i]}</option>`).join('')}</select></div>
+  root.innerHTML = `<div class="set-row"><label for="comfort-text">Text size</label><select id="comfort-text">${TEXT_SIZES.map((s, i) => `<option value="${s}">${['Normal', 'Large', 'Larger', 'Largest'][i]}</option>`).join('')}</select></div>
     <div class="sound-row"><label for="comfort-shake">Camera shake</label><input id="comfort-shake" type="range" min="0" max="100" step="5"><output for="comfort-shake"></output></div>
-    <label class="atmo-switch"><input id="comfort-calm" type="checkbox"> Reduce flashes</label>
-    <p class="graphics-status">Lightning shows as a soft glow, without bright flashes. On from the start if your computer asks for less motion.</p>`;
+    <label class="set-switch"><span>Color-blind friendly colours<small>Blue, orange and white, with shapes.</small></span><input id="comfort-clear" type="checkbox"></label>
+    <label class="set-switch"><span>Reduce flashes<small>Lightning is a soft glow.</small></span><input id="comfort-calm" type="checkbox"></label>`;
   const $ = id => root.querySelector('#comfort-' + id), clear = $('clear'), text = $('text'), shake = $('shake'), calm = $('calm');
   clear.addEventListener('change', () => setComfort({ clear: clear.checked }));
   text.addEventListener('change', () => setComfort({ text: +text.value }));

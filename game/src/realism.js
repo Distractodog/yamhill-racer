@@ -1,4 +1,4 @@
-// Realistic physics switch (Settings → Physics). On: rollovers, bike falls, jet momentum. Off: the pre-2026-12 arcade
+// Realistic physics switch (Settings → Driving). On: rollovers, bike falls, jet momentum. Off: the pre-2026-12 arcade
 // handling (car self-rights after 1 s, bikes never fall, snappy fly-by-wire jets). Saved per browser.
 const KEY = 'yr-realism-1';
 let on = true;

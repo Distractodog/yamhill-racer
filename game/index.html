@@ -19,13 +19,13 @@
   .menu-icon { display: block; flex: none; fill: currentColor; }
   .menu-button:hover, .menu-button[aria-expanded="true"] { background: #2f4133; border-color: #ffffff80; }
   button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid #ffd23f; outline-offset: 3px; }
-  #settings-panel { position: fixed; top: 63px; left: 16px; width: min(390px, calc(100vw - 32px)); max-height: calc(100dvh - 85px);
+  #settings-panel { position: fixed; top: 63px; left: 16px; width: min(480px, calc(100vw - 32px)); max-height: calc(100dvh - 85px);
     box-sizing: border-box; overflow: auto; z-index: 23; color: #fff; background: #142016f5; border: 1px solid #ffffff25;
     border-radius: 14px; box-shadow: 0 10px 40px #0007; padding: 18px; font-size: 13px; }
   [hidden] { display: none !important; }
   .panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
   .panel-heading h2 { margin: 0; font-size: 21px; }
-  #settings-close { background: #ffffff12; border: 0; border-radius: 8px; color: white; font-size: 22px; cursor: pointer; width: 32px; height: 32px; }
+  #settings-close, #settings-back { background: #ffffff12; border: 0; border-radius: 8px; color: white; font-size: 22px; cursor: pointer; width: 32px; height: 32px; }
   #settings-panel h3 { margin: 20px 0 8px; font-size: 14px; color: #ffd76a; }
   #settings-panel p { line-height: 1.5; color: #d1d8d2; }
   #settings-panel dl { display: grid; grid-template-columns: minmax(95px, auto) 1fr; gap: 8px 14px; margin: 0; line-height: 1.45; }
@@ -34,18 +34,10 @@
   #settings-panel .lil-gui { width: 100%; --background-color: #1d2c20; --widget-color: #ffffff18; --hover-color: #ffffff25;
     --focus-color: #ffffff30; --number-color: #ffd76a; --font-size: 12px; }
   #settings-panel .lil-gui.root > .title { display: none; }
-  #settings-help { margin-top: 16px; }
-  .units-row { display: flex; align-items: center; gap: 12px; margin-top: 16px; }
-  #units-select, #switch-placement, #comfort-text { font: inherit; color: #fff; background: #1d2c20; border: 1px solid #ffffff35; border-radius: 6px; padding: 5px 8px; }
-  .switch-placement { display: grid; gap: 8px; margin-top: 16px; }
-  #switch-placement { width: 100%; min-width: 0; }
+  #settings-panel select { font: inherit; color: #fff; background: #1d2c20; border: 1px solid #ffffff35; border-radius: 8px; padding: 6px 8px; width: 100%; min-width: 0; }
   .sound-row { display: grid; grid-template-columns: 70px 1fr 42px; align-items: center; gap: 10px; margin: 6px 0; }
   .sound-row input { width: 100%; accent-color: #ffd76a; margin: 0; }
   .sound-row output { text-align: right; color: #ffd76a; font-variant-numeric: tabular-nums; }
-  #settings-panel .graphics-status { margin: 8px 0; font-size: 12px; }
-  #graphics-measure { flex: none; }
-  .graphics-resolution { display: block; margin-top: 14px; }
-  #settings-panel #graphics-about { grid-template-columns: 60px 1fr; gap: 6px 12px; margin-top: 12px; font-size: 12px; }
   #credits { border-top: 1px solid #ffffff25; margin-top: 20px; padding-top: 12px; color: #aebcaf; font-size: 11px; line-height: 1.6; }
   #credits a { color: inherit; }
   @media (max-width: 600px) { #minimap { width: 140px !important; height: 140px !important; } #menu-bar { flex-direction: column; } #settings-panel { top: 104px; max-height: calc(100dvh - 120px); } }
@@ -112,18 +104,21 @@
 <nav id="menu-bar" aria-label="Game options">
   <button id="menu-button" class="menu-button" type="button" aria-controls="menu-panel" aria-expanded="false" disabled><svg class="menu-icon" aria-hidden="true" focusable="false" width="14" height="10" viewBox="0 0 14 10"><rect width="14" height="2"/><rect y="4" width="14" height="2"/><rect y="8" width="14" height="2"/></svg><span class="menu-label">Menu</span></button>
   <div id="menu-panel" role="group" aria-label="Game options" hidden>
-  <button id="mp-button" class="menu-button" aria-controls="mp-panel" aria-expanded="false" disabled>Play multiplayer</button>
-  <button id="vehicles-button" class="menu-button" aria-controls="veh-menu" aria-haspopup="dialog" disabled>Vehicles</button>
-  <button id="races-button" class="menu-button" aria-controls="ch-menu" aria-haspopup="dialog" disabled>Races</button>
-  <button id="garage-button" class="menu-button" disabled>Garage</button>
-  <button id="photo-button" class="menu-button" disabled>Photo mode</button>
-  <button id="replay-button" class="menu-button" disabled>Replay</button>
-  <button id="share-button" class="menu-button" disabled>Share my spot</button>
-  <button id="settings-button" class="menu-button" aria-controls="settings-panel" aria-expanded="false" disabled>Settings</button>
-  <button id="controls-button" class="menu-button" aria-controls="settings-panel" aria-expanded="false" disabled>Controls</button>
-  <button id="help-button" class="menu-button" aria-controls="settings-panel" aria-expanded="false" disabled>How to play?</button>
-  <a id="suggest-button" class="menu-button" href="https://docs.google.com/forms/d/e/1FAIpQLSdNfUHyjovfvr1_L-qWph_n1hvebvup8OjT9eWLDVinekBuJw/viewform"
-    target="_blank" rel="noopener" title="Opens a short form in a new tab">Want something added?</a>
+    <div id="menu-main">
+      <button id="mp-button" class="menu-button" type="button" aria-controls="mp-panel" aria-expanded="false" disabled><svg class="ui-icon" aria-hidden="true" focusable="false" viewBox="0 0 20 20"><circle cx="7.2" cy="6.8" r="2.8"/><path d="M1.8 16.4c.4-3.3 2.6-4.8 5.4-4.8s5 1.5 5.4 4.8M13.2 4.2a2.8 2.8 0 0 1 0 5.2M14.8 11.9c1.9.6 3.1 2.1 3.4 4.5"/></svg><span class="menu-label">Play multiplayer</span></button>
+      <button id="vehicles-button" class="menu-button" type="button" aria-controls="veh-menu" aria-haspopup="dialog" disabled><svg class="ui-icon" aria-hidden="true" focusable="false" viewBox="0 0 20 20"><path d="M3.9 13.8H2V10.6l2.3-.8 2.2-3.6h5.6l3 3.6 2.9.9v3.1h-1.7M7.9 13.8h4.4M4.3 9.8h10.8"/><circle cx="5.9" cy="13.9" r="1.9"/><circle cx="14.3" cy="13.9" r="1.9"/></svg><span class="menu-label">Vehicles</span></button>
+      <button id="races-button" class="menu-button" type="button" aria-controls="ch-menu" aria-haspopup="dialog" disabled><svg class="ui-icon" aria-hidden="true" focusable="false" viewBox="0 0 20 20"><path d="M4 17.8V2.8M4 3.5h12.5v8.4H4"/><path d="M4 3.5h4.2v4.2H4zM12.3 3.5h4.2v4.2h-4.2zM8.2 7.7h4.1v4.2H8.2z" fill="currentColor" stroke="none"/></svg><span class="menu-label">Races</span></button>
+      <hr>
+      <button id="photos-button" class="menu-button" type="button" aria-controls="menu-photos" aria-expanded="false" disabled><svg class="ui-icon" aria-hidden="true" focusable="false" viewBox="0 0 20 20"><path d="M2.2 6.5h3.5l1.4-2.2h5.8l1.4 2.2h3.5v9.7H2.2z"/><circle cx="10" cy="11" r="2.9"/></svg><span class="menu-label">Photos and sharing</span></button>
+      <button id="settings-button" class="menu-button" type="button" aria-controls="settings-panel" aria-expanded="false" disabled><svg class="ui-icon" aria-hidden="true" focusable="false" viewBox="0 0 20 20"><path d="M2.5 6h7.3M14.2 6h3.3M2.5 14h3.3M10.2 14h7.3"/><circle cx="12" cy="6" r="2.2"/><circle cx="8" cy="14" r="2.2"/></svg><span class="menu-label">Settings</span></button>
+      <button id="help-button" class="menu-button" type="button" aria-controls="settings-panel" aria-expanded="false" disabled><svg class="ui-icon" aria-hidden="true" focusable="false" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.6"/><path d="M7.7 7.9a2.3 2.3 0 1 1 3.4 2c-.8.4-1.1.9-1.1 1.7M10 14.2v.1"/></svg><span class="menu-label">Help</span></button>
+    </div>
+    <div id="menu-photos" role="group" aria-label="Photos and sharing" hidden>
+      <button id="photos-back" class="menu-button" type="button" aria-label="Back to the menu"><span class="menu-label">Photos and sharing</span></button>
+      <button id="photo-button" class="menu-button" type="button" disabled><svg class="ui-icon" aria-hidden="true" focusable="false" viewBox="0 0 20 20"><rect x="2.2" y="3.8" width="15.6" height="12.4" rx="1.5"/><path d="m2.6 14.3 4.3-4.4 3.2 3.2 2.4-2.3 4.9 4.6"/><circle cx="13" cy="7.5" r="1"/></svg><span class="menu-label">Photo mode</span></button>
+      <button id="replay-button" class="menu-button" type="button" disabled><svg class="ui-icon" aria-hidden="true" focusable="false" viewBox="0 0 20 20"><path d="M3.4 9.2a6.9 6.9 0 1 1 .8 4.3M3.2 4.5v4.7h4.7"/><path d="M8.7 7.6v5l4-2.5z" fill="currentColor"/></svg><span class="menu-label">Replay</span></button>
+      <button id="share-button" class="menu-button" type="button" disabled><svg class="ui-icon" aria-hidden="true" focusable="false" viewBox="0 0 20 20"><path d="M10 18s5.8-5.2 5.8-9.7a5.8 5.8 0 0 0-11.6 0C4.2 12.8 10 18 10 18z"/><circle cx="10" cy="8.3" r="2"/></svg><span class="menu-label">Share my spot</span></button>
+    </div>
   </div>
 </nav>
 <section id="start-screen" aria-labelledby="start-title" hidden>
@@ -155,59 +150,59 @@
   </div>
 </section>
 <section id="settings-panel" role="dialog" aria-labelledby="settings-title" hidden>
-  <header class="panel-heading"><h2 id="settings-title">Settings</h2><button id="settings-close" aria-label="Close panel">×</button></header>
+  <header class="panel-heading"><button id="settings-back" type="button" hidden></button><h2 id="settings-title">Settings</h2><button id="settings-close" type="button" aria-label="Close panel">×</button></header>
   <div id="tuning-content">
-    <div class="switch-placement"><label for="switch-placement">When switching to a car</label><select id="switch-placement">
-      <option value="open">Stay where I am if it's open ground</option>
-      <option value="paved">Nearest paved road</option>
-      <option value="road">Nearest road: paved, gravel or dirt</option>
-    </select></div>
-    <div class="units-row"><label for="units-select">Units:</label><select id="units-select"><option value="metric">km/h</option><option value="imperial">mph</option></select></div>
-    <section id="atmosphere-content" aria-labelledby="atmosphere-heading">
-      <h3 id="atmosphere-heading">Time of day &amp; weather</h3>
+    <div id="settings-groups" role="tablist" aria-label="Settings">
+      <button id="group-world" type="button" role="tab" aria-controls="atmosphere-content" aria-selected="true"><svg class="ui-icon" aria-hidden="true" focusable="false" viewBox="0 0 20 20"><path d="M8.3 16.5h6.4a2.8 2.8 0 0 0 .3-5.6 4 4 0 0 0-7.6 1 2.3 2.3 0 0 0 .9 4.6zM4.6 9.7a3.4 3.4 0 1 1 5.6-2.9M6.9 1.5v1M1.6 6.8h1M3.1 3l.7.7M10.7 3l-.7.7"/></svg><span>World</span></button>
+      <button id="group-sound" type="button" role="tab" aria-controls="sound-content" aria-selected="false" tabindex="-1"><svg class="ui-icon" aria-hidden="true" focusable="false" viewBox="0 0 20 20"><path d="M2.5 7.7v4.6h3.3l4 3.4V4.3l-4 3.4zM12.6 7.4a3.8 3.8 0 0 1 0 5.2M15 4.9a7.2 7.2 0 0 1 0 10.2"/></svg><span>Sound</span></button>
+      <button id="group-graphics" type="button" role="tab" aria-controls="graphics-content" aria-selected="false" tabindex="-1"><svg class="ui-icon" aria-hidden="true" focusable="false" viewBox="0 0 20 20"><rect x="2.2" y="3.5" width="15.6" height="10.5" rx="1.5"/><path d="M6.8 17h6.4M10 14v3"/></svg><span>Graphics</span></button>
+      <button id="group-driving" type="button" role="tab" aria-controls="driving-content" aria-selected="false" tabindex="-1"><svg class="ui-icon" aria-hidden="true" focusable="false" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.6"/><circle cx="10" cy="10" r="2"/><path d="M2.5 9.3H8M12 9.3h5.5M10 12v5.6"/></svg><span>Driving</span></button>
+      <button id="group-more" type="button" role="tab" aria-controls="more-content" aria-selected="false" tabindex="-1"><svg class="ui-icon" aria-hidden="true" focusable="false" viewBox="0 0 20 20"><g fill="currentColor"><circle cx="4" cy="10" r="1"/><circle cx="10" cy="10" r="1"/><circle cx="16" cy="10" r="1"/></g></svg><span>More</span></button>
+    </div>
+    <section id="atmosphere-content" role="tabpanel" aria-labelledby="group-world">
       <div id="atmosphere-controls">
-        <label class="atmo-switch"><input id="atmo-cycle" type="checkbox"> Day/night cycle <span id="atmo-now" class="atmo-now"></span></label>
+        <label class="set-switch"><span>Day/night cycle <span id="atmo-now" class="atmo-now"></span></span><input id="atmo-cycle" type="checkbox"></label>
         <div id="atmo-cycle-options">
           <div class="atmo-row" role="group" aria-labelledby="atmo-time-label"><span id="atmo-time-label" class="atmo-label">Time now</span><div id="atmo-time" class="atmo-seg"></div></div>
           <div class="atmo-row" role="group" aria-labelledby="atmo-weather-label"><span id="atmo-weather-label" class="atmo-label">Weather</span><div id="atmo-weather" class="atmo-seg"></div></div>
         </div>
+        <div id="atmo-fixed" class="atmo-row" hidden><span class="atmo-label">Look</span><div id="atmosphere-presets" class="atmosphere-presets" role="group" aria-label="Fixed look"></div></div>
         <div class="atmo-row" role="group" aria-labelledby="atmo-season-label"><span id="atmo-season-label" class="atmo-label">Season</span><div id="atmo-season" class="atmo-seg"></div></div>
-        <div id="atmo-fixed" hidden>
-          <p>With the cycle off, pick one look:</p>
-          <div id="atmosphere-presets" class="atmosphere-presets" role="group" aria-label="Fixed look"></div>
-        </div>
       </div>
-      <p class="panel-note">The cycle starts in clear daylight. One full cycle lasts 50 minutes (5 minutes of morning, 20 of day, 5 of dusk and 20 of night). With Random weather a shower passes every 30–60 minutes: rain, sometimes a thunderstorm, or snow in winter. Roads get slippery in rain and snow and dry gradually afterwards. Allow more room to turn and brake.</p>
+      <p class="panel-note">Roads are slippery in rain and snow.</p>
     </section>
-    <section id="sound-content" aria-labelledby="sound-heading">
-      <h3 id="sound-heading">Sound</h3>
+    <section id="sound-content" role="tabpanel" aria-labelledby="group-sound">
       <div class="sound-row"><label for="sound-master">Master</label><input id="sound-master" type="range" min="0" max="100" step="1" data-channel="master"><output for="sound-master"></output></div>
       <div class="sound-row"><label for="sound-engines">Engines</label><input id="sound-engines" type="range" min="0" max="100" step="1" data-channel="engines"><output for="sound-engines"></output></div>
       <div class="sound-row"><label for="sound-effects">Effects</label><input id="sound-effects" type="range" min="0" max="100" step="1" data-channel="effects"><output for="sound-effects"></output></div>
       <div class="sound-row"><label for="sound-radio">Radio</label><input id="sound-radio" type="range" min="0" max="100" step="1" data-channel="radio"><output for="sound-radio"></output></div>
     </section>
-    <section id="graphics-content" aria-labelledby="graphics-heading">
-      <h3 id="graphics-heading">Graphics</h3>
-      <div id="graphics-modes" class="atmo-seg" role="group" aria-labelledby="graphics-heading"></div>
-      <p id="graphics-status" class="graphics-status" aria-live="polite"></p>
-      <button id="graphics-measure" type="button" class="atmo-option">Measure again</button>
-      <label class="graphics-resolution"><input type="checkbox" id="graphics-resolution"> Automatic resolution</label>
-      <p class="graphics-status">Draws the 3D view a little less sharp when the game runs slowly, and sharp again when there is room. Text and maps stay sharp.</p>
-      <dl id="graphics-about"></dl>
+    <section id="graphics-content" role="tabpanel" aria-labelledby="group-graphics">
+      <div id="graphics-modes" class="atmo-seg" role="group" aria-label="Graphics level"></div>
+      <div class="graphics-line"><p id="graphics-status" class="graphics-status" aria-live="polite"></p><button id="graphics-measure" type="button" class="atmo-option">Measure again</button></div>
+      <label class="set-switch"><span>Automatic resolution<small id="graphics-scale">Less sharp when the game runs slowly.</small></span><input type="checkbox" id="graphics-resolution"></label>
     </section>
-    <section id="comfort-content" aria-labelledby="comfort-heading"></section>
-    <h3>Vehicle tuning</h3>
-    <p>Make each vehicle feel right for you. Changes are saved automatically.</p>
-    <div id="tuning-controls"></div>
-    <button id="settings-controls" class="menu-button">Change the controls</button>
-    <button id="settings-help" class="menu-button">How to play?</button>
+    <section id="driving-content" role="tabpanel" aria-labelledby="group-driving">
+      <div class="set-row"><label for="units-select">Units</label><select id="units-select"><option value="metric">km/h</option><option value="imperial">mph</option></select></div>
+      <label class="set-switch"><span>Realistic physics<small>Rollovers and crashes. Off: arcade handling.</small></span><input type="checkbox" id="realism-enabled"></label>
+      <div class="set-row"><label for="switch-placement">Where a car appears</label><select id="switch-placement">
+        <option value="open">Where I am, on open ground</option>
+        <option value="paved">Nearest paved road</option>
+        <option value="road">Nearest road of any kind</option>
+      </select></div>
+      <div class="set-row"><span>Keys and buttons</span><button id="settings-controls" type="button" class="atmo-option">Change the controls</button></div>
+      <button id="tuning-toggle" type="button" aria-controls="tuning-fold" aria-expanded="false">Vehicle tuning</button>
+      <div id="tuning-fold" hidden><div id="tuning-controls"></div></div>
+    </section>
+    <section id="more-content" role="tabpanel" aria-labelledby="group-more"><div id="comfort-content"></div></section>
   </div>
   <div id="controls-content" hidden></div>
   <div id="help-content" hidden>
-    <div class="help-tabs" role="tablist" aria-label="How to play"><button id="help-tab-driving" type="button" role="tab" aria-controls="help-driving" aria-selected="true">Driving</button><button id="help-tab-flying" type="button" role="tab" aria-controls="help-flying" aria-selected="false" tabindex="-1">Flying</button><button id="help-tab-races" type="button" role="tab" aria-controls="help-races" aria-selected="false" tabindex="-1">Races</button><button id="help-tab-multiplayer" type="button" role="tab" aria-controls="help-multiplayer" aria-selected="false" tabindex="-1">Multiplayer</button><button id="help-tab-building" type="button" role="tab" aria-controls="help-building" aria-selected="false" tabindex="-1">Building</button></div>
+    <div class="help-tabs" role="tablist" aria-label="Help"><button id="help-tab-driving" type="button" role="tab" aria-controls="help-driving" aria-selected="true">Driving</button><button id="help-tab-flying" type="button" role="tab" aria-controls="help-flying" aria-selected="false" tabindex="-1">Flying</button><button id="help-tab-races" type="button" role="tab" aria-controls="help-races" aria-selected="false" tabindex="-1">Races</button><button id="help-tab-multiplayer" type="button" role="tab" aria-controls="help-multiplayer" aria-selected="false" tabindex="-1">Multiplayer</button><button id="help-tab-building" type="button" role="tab" aria-controls="help-building" aria-selected="false" tabindex="-1">Building</button></div>
     <div id="help-driving" role="tabpanel" aria-labelledby="help-tab-driving">
-      <button id="help-first-drive" class="menu-button" type="button">Play the first drive again</button>
-      <button id="help-controls" class="menu-button" type="button">Change the controls</button>
+      <div class="help-actions"><button id="help-first-drive" class="menu-button" type="button">Play the first drive again</button>
+        <button id="help-controls" class="menu-button" type="button">Change the controls</button>
+        <a id="suggest-button" class="menu-button" href="https://docs.google.com/forms/d/e/1FAIpQLSdNfUHyjovfvr1_L-qWph_n1hvebvup8OjT9eWLDVinekBuJw/viewform" target="_blank" rel="noopener" title="Opens a short form in a new tab">Want something added?</a></div>
       <h3>Car and dirt bike</h3>
       <dl><dt><kbd data-key="throttle"></kbd></dt><dd>Accelerate</dd>
       <dt><kbd data-key="brake"></kbd></dt><dd>Brake, then reverse</dd>
@@ -224,10 +219,10 @@
       <dt><kbd data-key="radio"></kbd></dt><dd>Cycle through three radio stations and off. Adjust Radio in Settings → Sound.</dd>
       <dt><kbd data-key="lights"></kbd></dt><dd>Lights on or off (they come on by themselves at dusk)</dd>
       <dt><kbd data-key="units"></kbd></dt><dd>km/h and metres, or mph and feet</dd>
-      <dt><kbd data-key="settings"></kbd></dt><dd>Settings: time, weather, sound, graphics, tuning</dd>
+      <dt><kbd data-key="settings"></kbd></dt><dd>Settings</dd>
       <dt><kbd data-key="close"></kbd></dt><dd>Close a menu or the map</dd></dl>
       <h3>Looking around, photos and replay</h3>
-      <dl><dt>Right mouse button</dt><dd>Hold it and move the mouse to look around; the middle button in vehicles whose right button fires. <strong>Menu → Controls</strong> has a mode without holding</dd>
+      <dl><dt>Right mouse button</dt><dd>Hold it and move the mouse to look around; the middle button in vehicles whose right button fires. <strong>Change the controls</strong> has a mode without holding</dd>
       <dt><kbd data-key="photo"></kbd></dt><dd>Photo mode: the game stops and you fly the camera</dd>
       <dt><kbd data-key="flyForward flyLeft flyBack flyRight"></kbd></dt><dd>Move the photo camera; drag to look</dd>
       <dt><kbd data-key="flyUp flyDown"></kbd></dt><dd>Photo camera up or down</dd>
@@ -235,7 +230,7 @@
       <dt><kbd data-key="replay"></kbd></dt><dd>Replay of the last 20 seconds, from four sides. A small button also offers it after a crash or a jump</dd></dl>
       <p>Photo mode and the replay are not open in multiplayer races.</p>
       <h3>Controller</h3>
-      <p>The left stick steers and the triggers drive. <strong>Menu → Controls</strong> shows every button and lets you change them.</p>
+      <p>The left stick steers and the triggers drive. <strong>Change the controls</strong> shows every button and lets you change them.</p>
       <h3>Glider (car or dirt bike)</h3>
       <dl><dt><kbd data-key="glider"></kbd></dt><dd>Open or fold it. From the ground you need <span data-kmh="90">90 km/h</span>, or <span data-kmh="70">70 km/h</span> on a bike</dd>
       <dt><kbd data-key="throttle"></kbd></dt><dd>Nose down</dd>
@@ -256,9 +251,11 @@
       <dt>Click</dt><dd>Place or remove a pin</dd>
       <dt>↱ Directions</dt><dd>While on a road, choose it on the map, then click a road to go to and follow the green line</dd></dl>
       <h3>Garage</h3>
-      <p>Open <strong>Menu → Garage</strong> to choose vehicle types (fighter jet, stealth fighter, prop plane, stunt plane, helicopter and more) and change paint, wheels, liveries, race numbers and rider colors. You can save three looks for each vehicle. <strong>Wash &amp; repair</strong> clears dust, wetness and scuffs. Looks do not change performance.</p>
+      <p>Open <strong>Menu → Vehicles → Garage</strong> to choose vehicle types (fighter jet, stealth fighter, prop plane, stunt plane, helicopter and more) and change paint, wheels, liveries, race numbers and rider colors. You can save three looks for each vehicle. <strong>Wash &amp; repair</strong> clears dust, wetness and scuffs. Looks do not change performance.</p>
       <h3>Light and weather</h3>
-      <p>A full day lasts 50 minutes: 5 of morning, 20 of day, 5 of dusk and 20 of night. Showers come and go. Change the time or weather in <strong>Settings → Time of day &amp; weather</strong>, or keep one look. Roads get slippery in the rain and stay wet briefly after a shower. Allow more room to turn and brake.</p>
+      <p>A full day lasts 50 minutes: 5 of morning, 20 of day, 5 of dusk and 20 of night. With Random weather a shower passes every 30–60 minutes: rain, sometimes a thunderstorm, or snow in winter. Change the time or weather in <strong>Settings → World</strong>, or keep one look. Roads get slippery in the rain and stay wet briefly after a shower. Allow more room to turn and brake.</p>
+      <h3>Graphics</h3>
+      <p><strong>Auto</strong> measures how smooth your first 5 seconds of driving are, then picks Low, Medium or High. It never picks Ultra, which is for strong computers. <strong>Automatic resolution</strong> softens the 3D view when the game runs slowly; text and maps stay sharp.</p>
     </div>
     <div id="help-flying" role="tabpanel" aria-labelledby="help-tab-flying" hidden>
       <h3>Planes</h3>
@@ -314,7 +311,7 @@
     </div>
     <div id="help-building" role="tabpanel" aria-labelledby="help-tab-building" hidden>
       <h3>Your own tracks</h3>
-      <p>Turn on <strong>Settings → Builder mode</strong>, then place ramps, roads and scenery. Your layout is saved in this browser. In multiplayer everyone sees the host's layout.</p>
+      <p>Turn on <strong>Settings → More → Builder mode</strong>, then place ramps, roads and scenery. Your layout is saved in this browser. In multiplayer everyone sees the host's layout.</p>
       <dl><dt><kbd data-key="build"></kbd></dt><dd>Build, or go back to driving</dd>
       <dt><kbd data-key="flyForward flyLeft flyBack flyRight"></kbd></dt><dd>Fly around</dd>
       <dt><kbd data-key="flyFast"></kbd></dt><dd>Fly faster (hold)</dd>

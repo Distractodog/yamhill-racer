@@ -1,7 +1,7 @@
 // YR_MP_RELAY points at an old local relay. The second port must have no listener.
 import puppeteer from 'puppeteer-core';
 import assert from 'node:assert/strict';
-import { startGame, RELAY_URL, GAME_URL, openMenu } from './lib/startgame.mjs';
+import { startGame, RELAY_URL, GAME_URL, openMenu, openSettings } from './lib/startgame.mjs';
 const [out,offline] = process.argv.slice(2);
 for (const url of [RELAY_URL,GAME_URL,offline]) assert.equal(new URL(url).hostname,'127.0.0.1');
 const browser = await puppeteer.launch({...(process.env.CHROME ? {executablePath:process.env.CHROME} : {channel:'chrome'}),
@@ -12,7 +12,7 @@ try {
   await page.setViewport({width:1280,height:820});
   await startGame(page,{relay:RELAY_URL});
   assert(!await page.evaluate(()=>performance.getEntriesByType('resource').some(e=>/\/(scores|errorreport)\.js/.test(e.name))));
-  await openMenu(page); await page.click('#settings-button');
+  await openSettings(page, 'more');
   await page.waitForSelector('#score-settings input[type=checkbox]');
   await page.click('#score-settings input[type=checkbox]');
   await page.screenshot({path:out+'/settings.png'});

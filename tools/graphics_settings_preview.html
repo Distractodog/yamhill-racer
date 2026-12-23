@@ -29,7 +29,7 @@ settings.closeWelcome();
 document.getElementById('settings-button').click();
 if (q.get('measuring')) for (let i = 0; i < 120; i++) graphics.frame(1 / 60, true);
 if (q.get('click')) document.querySelector(`[data-graphics="${q.get('click')}"]`).click();
-document.getElementById('graphics-content').scrollIntoView();
+document.getElementById('group-graphics').click();
 const state = `${graphics.mode} → ${graphics.level}: ${document.getElementById('graphics-status').textContent}`;
 document.title = `ready: ${state}`;
 console.warn('graphics:', state);

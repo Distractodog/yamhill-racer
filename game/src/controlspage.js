@@ -1,4 +1,4 @@
-// Menu → Controls: every key the game uses (keys.js), with a button to change it. Loaded when first opened.
+// Settings → Driving → Change the controls: every key the game uses (keys.js), with a button to change it. Loaded when first opened.
 import { PAD_ACTIONS, padButton, buttonName, setPadButton, resetPad, padChanged, padTakenBy, rumbleStrength, setRumble, onPad } from './gamepad.js';
 import { createTabs } from './help.js';
 import { ACTIONS, slots, changeable, assignable, setKey, resetKeys, isChanged, takenBy, onKeys } from './keys.js';

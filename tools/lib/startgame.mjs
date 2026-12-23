@@ -67,3 +67,20 @@ export async function openMenu(page) {
   if (await page.$eval('#menu-panel', panel => panel.hidden)) await page.click('#menu-button');
   await page.waitForSelector('#menu-panel', { visible: true });
 }
+
+// Items one page further in: the Garage (from Vehicles) and the three in Photos and sharing.
+export async function openItem(page, id) {
+  await openMenu(page);
+  const first = { 'garage-button': 'vehicles-button', 'photo-button': 'photos-button', 'replay-button': 'photos-button', 'share-button': 'photos-button' }[id];
+  if (first) { await page.click('#' + first); await page.waitForSelector('#' + id, { visible: true }); }
+  await page.click('#' + id);
+}
+
+// Settings on one of its groups (world, sound, graphics, driving, more), in either layout
+export async function openSettings(page, group) {
+  await openMenu(page); await page.click('#settings-button'); await page.waitForSelector('#tuning-content', { visible: true });
+  if (await page.$eval('#settings-groups', el => el.hidden)) await page.click('#settings-back');
+  await page.click('#group-' + group);
+}
+// The Controls page, from Settings → Driving
+export async function openControls(page) { await openSettings(page, 'driving'); await page.click('#settings-controls'); }

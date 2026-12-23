@@ -44,7 +44,7 @@ button.onclick=async()=>{
   point(w,canvas,'pointerdown',cx,cy);point(w,canvas,'pointercancel',cx,cy);point(w,canvas,'pointerup',cx,cy);assert(g.minimap.pin===null,'cancelled pointer cannot place a pin');
   key(w,'KeyM','m');assert(!g.minimap.open&&g.keys.size===0,'map close releases all keys');
   g.car.reset(target[0]+40,target[1]+40,0);key(w,'KeyH','h');await until(()=>!g.sessionSpawn.blocked,'H return timed out');log('H return: expected '+JSON.stringify(target)+', actual '+JSON.stringify([g.car.pos.x,g.car.pos.z]));assert(Math.hypot(g.car.pos.x-target[0],g.car.pos.z-target[1])<3,'H returns to the session spawn');
-  openMenu(d);d.querySelector('#garage-button').click();assert(g.garage.open,'Garage button opens live customization');const kind=g.vehicles.current.kind;
+  openMenu(d);d.querySelector('#vehicles-button').click();d.querySelector('#garage-button').click();assert(g.garage.open,'Garage button opens live customization');const kind=g.vehicles.current.kind;
   for(const code of ['KeyV','KeyJ','KeyM','KeyH','KeyW'])key(w,code,code.slice(-1).toLowerCase());assert(g.garage.open&&g.vehicles.current.kind===kind&&!g.challenges.menuOpen&&!g.minimap.open&&g.keys.size===0,'garage isolates gameplay shortcuts and held keys');
   const field=d.querySelector('#cosmetic-garage input[name="body"]');field.value='#3478ab';field.dispatchEvent(new w.Event('input',{bubbles:true}));assert(g.cosmetics.get(kind).body==='#3478ab','garage paint control updates live configuration');
   d.querySelector('#cosmetic-garage [data-save="0"]').click();field.value='#aa3322';field.dispatchEvent(new w.Event('input',{bubbles:true}));d.querySelector('#cosmetic-garage [data-load="0"]').click();assert(g.cosmetics.get(kind).body==='#3478ab','saved look restores paint');

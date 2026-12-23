@@ -193,7 +193,7 @@ const challenges = await createChallenges({ scene, world, car, minimap, vehicles
   if (challenges.state !== 'idle' && vehicles.current === space.ship) vehicles.setType('jet', 'fighter');
 },
   // the race menu (J, ☰ Menu → Races, a start ring) closes the other panels like they close it; not over the spawn
-  // map, the Garage or the builder; a start ring doesn't pop it over Settings / How to play / the ☰ Menu either
+  // map, the Garage or the builder; a start ring doesn't pop it over Settings / Help / the ☰ Menu either
   canOpenMenu: () => !space?.away && !earth?.blocked && !sessionSpawn.blocked && !garage.open && !builder.open,
   canAutoOpen: () => !space?.away && !earth?.active && !settings.open,
   onMenuOpen: () => { settings.close(); garage.close(); vehicles.close(); if (minimap.open) minimap.toggle(false); clearKeys(); } });
@@ -340,13 +340,13 @@ const garage = createGarage({ cosmetics, vehicles, gliderColors, rewards: challe
   onClose: () => clearKeys(),
 });
 
-const garageButton = document.getElementById('garage-button');
 // V picker (vehiclepicker.js) and its pictures, drawn offscreen in idle time once the warm-up is done (frame())
 const vehicleThumbs = createVehicleThumbs({ cosmetics });
 createVehiclePicker({ vehicles, thumbs: vehicleThumbs,
   onOpen: () => { settings.close(); garage.close(); challenges.closeMenu(); if (minimap.open) minimap.toggle(false); clearKeys(); },
   racing: () => challenges.state !== 'idle',      // types locked like the Garage's (a vehicle switch still ends the race)
   canOpen: () => sessionSpawn.pickerAllowed,
+  onGarage: garage.show, canGarage: () => challenges.state === 'idle' && !sessionSpawn.blocked,
 });
 const vehiclesButton = document.getElementById('vehicles-button');
 vehiclesButton?.addEventListener('click', () => vehicles.show(vehiclesButton));
@@ -931,8 +931,6 @@ function frame(now) {
   graphics.frame(dt, !(sessionSpawn.blocked || frozen || respawnHold.blocked || challenges.blocked || builder.open || !!stage || minimap.open || settings.open || !warmup.done || document.hidden), home && world.pendingTiles() > 0);
   windView.update(dt);
   garage.update(dt);
-  const garageBlocked = sessionSpawn.blocked || challenges.state !== 'idle';
-  if (garageButton.disabled !== garageBlocked) { garageButton.disabled = garageBlocked; garageButton.title = garageBlocked ? 'Choose a spawn and finish or leave your race to customize' : 'Customize your vehicles'; }
   audio.view(camMode === 2, frozen || sessionSpawn.blocked || respawnHold.blocked || challenges.blocked || earth.blocked);
   if (!stage) audio.update(car, input, dt, atmosphere);
   if (camMode === 2 && !builder.open && !isTank(vehicles.current)) ensureGroundInterior(vehicles.current.mesh, vehicles.current.kind, vehicles.current.type);

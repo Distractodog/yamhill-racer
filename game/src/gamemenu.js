@@ -1,9 +1,23 @@
 import { shortcut } from './keys.js';
-// Disclosure navigation: retain native buttons/links and their existing handlers.
+// ↑ / ↓ in a list of buttons; true when it moved
+export function stepFocus(items, code) {
+  const step = { ArrowUp: -1, ArrowDown: 1 }[code], at = items.indexOf(document.activeElement);
+  if (!step || !items.length) return false;
+  items[at < 0 ? (step > 0 ? 0 : items.length - 1) : (at + step + items.length) % items.length].focus();
+  return true;
+}
+// Disclosure navigation: retain native buttons/links and their existing handlers. Photos and sharing is a second page.
 export function createGameMenu({ onOpen = () => {}, onChange = () => {} } = {}) {
   const bar = document.getElementById('menu-bar');
   const button = document.getElementById('menu-button');
   const panel = document.getElementById('menu-panel');
+  const main = document.getElementById('menu-main'), photos = document.getElementById('menu-photos');
+  const photosButton = document.getElementById('photos-button'), photosBack = document.getElementById('photos-back');
+  const itemsOf = page => [...page.querySelectorAll('button:not(:disabled), a[href]')];
+  function page(sub) { main.hidden = sub; photos.hidden = !sub; photosButton.setAttribute('aria-expanded', String(sub)); }
+  photosButton.addEventListener('click', () => { page(true); (itemsOf(photos)[1] || photosBack).focus({ preventScroll: true }); });
+  const back = () => { page(false); photosButton.focus({ preventScroll: true }); };
+  photosBack.addEventListener('click', back);
   function close(focus = false) {
     if (panel.hidden) return;
     panel.hidden = true; button.setAttribute('aria-expanded', 'false');
@@ -12,12 +26,13 @@ export function createGameMenu({ onOpen = () => {}, onChange = () => {} } = {}) 
   }
   button.addEventListener('click', () => {
     if (!panel.hidden) { close(true); return; }
-    onOpen(); panel.hidden = false; button.setAttribute('aria-expanded', 'true'); onChange();
-    panel.querySelector('button:not(:disabled), a[href]')?.focus({ preventScroll: true });
+    onOpen(); page(false); panel.hidden = false; button.setAttribute('aria-expanded', 'true'); onChange();
+    itemsOf(main)[0]?.focus({ preventScroll: true });
   });
   // Capture before the item's handler so its dialog receives focus after we close.
   panel.addEventListener('click', e => {
-    if (e.target.closest('button:not(:disabled), a[href]')) close(true);
+    const item = e.target.closest('button:not(:disabled), a[href]');
+    if (item && item !== photosButton && item !== photosBack) close(true);
   }, true);
   document.addEventListener('pointerdown', e => { if (!bar.contains(e.target)) close(); }, true);
   document.addEventListener('focusin', e => { if (!bar.contains(e.target)) close(); });
@@ -31,14 +46,15 @@ export function createGameMenu({ onOpen = () => {}, onChange = () => {} } = {}) 
     if (e.code === 'F8' || shortcut(e, 'vehicles races map settings removePin reset upright home camera glider lights units raceRestart photo replay')) { close(true); return; }
     e.gameUI = true;
     if (e.code === 'Escape') {
-      e.preventDefault(); e.stopImmediatePropagation(); close(true); return;
+      e.preventDefault(); e.stopImmediatePropagation(); if (photos.hidden) close(true); else back(); return;
     }
+    if (stepFocus(itemsOf(photos.hidden ? main : photos), e.code)) { e.preventDefault(); return; }
     if (e.code === 'Tab') {
-      const items = [button, ...panel.querySelectorAll('button:not(:disabled), a[href]')].filter(el => el.getClientRects().length);
+      const items = [button, ...itemsOf(photos.hidden ? main : photos)];
       const first = items[0], last = items.at(-1);
       if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last?.focus(); }
       else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
     }
   }, true);
-  return { get open() { return !panel.hidden; }, close, ready() { button.disabled = false; } };
+  return { get open() { return !panel.hidden; }, close, ready() { button.disabled = photosButton.disabled = false; } };
 }

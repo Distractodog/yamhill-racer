@@ -34,7 +34,7 @@ from Willamina through Sheridan and the hills to McMinnville. Runs in the browse
 | P | remove the map pin |
 | Esc | close a menu or map; otherwise leave the race |
 
-Drag to pan the map. **Garage**, **Atmosphere**, and **How to play?** are in the top menu; Help includes the bike and jet controls.
+Drag to pan the map. The ☰ Menu has multiplayer, vehicles (with the **Garage**), races, photos and sharing, settings and help.
 
 A gamepad works too (right trigger, left trigger, left stick, A for handbrake).
 

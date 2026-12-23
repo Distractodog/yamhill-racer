@@ -24,7 +24,8 @@ export function style() {
 }
 export function consent(root, save, settings) {
   const form = document.createElement('div');
-  form.innerHTML = '<p>Share your name, times and ghosts on the public list after each solo race?</p>' +
+  form.className = 'share-form';
+  form.innerHTML = (settings ? '<p>Share my race times<small>Your name, times and ghosts on the public list.</small></p>' : '<p>Share your name, times and ghosts on the public list after each solo race?</p>') +
     '<input aria-label="Public name" placeholder="Public name" maxlength="16"><button class="publish">Yes, share</button><button>No</button><p role="status"></p>';
   const input = form.querySelector('input'), status = form.lastChild;
   input.value = read(choice) || read('yr-mp-name-1') || '';
@@ -47,14 +48,14 @@ export function preferences(tuning) {
     section = document.createElement('section'); section.id = 'score-settings'; section.className = 'score-tools';
     tuning.append(section);
   }
-  section.innerHTML = '<h3>Sharing</h3>';
+  section.replaceChildren();
   consent(section,null,true);
   const label = document.createElement('label');
-  label.innerHTML = '<input style="width:auto" type="checkbox"> Send anonymous error reports';
-  label.firstChild.checked = read('yr-errors-1') !== 'off';
-  label.firstChild.onchange = () => {
-    try { localStorage.setItem('yr-errors-1',label.firstChild.checked ? 'on' : 'off'); }
-    catch { label.firstChild.checked = false; label.append(' Browser storage is blocked.'); }
+  label.className = 'set-switch'; label.innerHTML = '<span>Send anonymous error reports</span><input type="checkbox">';
+  const send = label.lastChild; send.checked = read('yr-errors-1') !== 'off';
+  send.onchange = () => {
+    try { localStorage.setItem('yr-errors-1',send.checked ? 'on' : 'off'); }
+    catch { send.checked = false; label.firstChild.append(' Browser storage is blocked.'); }
   };
   section.append(label);
 }

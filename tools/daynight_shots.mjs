@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import puppeteer from 'puppeteer-core';
-import { GAME_URL, startGame, openMenu, watchErrors } from './lib/startgame.mjs';
+import { GAME_URL, startGame, openMenu, openSettings, watchErrors } from './lib/startgame.mjs';
 
 const { values } = parseArgs({ options: { out: { type: 'string' }, speed: { type: 'string' } } });
 const out = values.out || '/tmp/yr-daynight', speed = Number(values.speed) || 60;
@@ -50,9 +50,9 @@ try {
 
   // ---- ☰ Menu: no Atmosphere item; Settings has the section (cycle on, then off with the fixed looks)
   await openMenu(page); await shot('menu');
-  const items = await page.$$eval('#menu-panel > *', els => els.map(el => el.id));
+  const items = await page.$$eval('#menu-panel button', els => els.map(el => el.id));
   assert(!items.includes('atmosphere-button') && !(await page.$('#atmosphere-button')), `menu items ${items}`);
-  await page.click('#settings-button'); await page.waitForSelector('#atmosphere-content', { visible: true });
+  await openSettings(page, 'world'); await page.waitForSelector('#atmosphere-content', { visible: true });
   assert.equal(await page.$eval('#atmo-cycle', el => el.checked), true);
   await page.click('[data-time="dusk"]'); assert.equal(await page.evaluate(() => game.atmosphere.phase), 'dusk');
   await page.click('[data-time="morning"]');

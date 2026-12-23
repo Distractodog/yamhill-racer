@@ -14,21 +14,18 @@ body { font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI'
 #fullmap.spawn-picker { background: #102b28f5; }
 #settings-panel { color: var(--yr-paper); background: #132e27fa; border-color: #eac17c55; border-radius: 13px; padding: 22px; }
 #settings-panel .panel-heading h2 { font-size: 24px; letter-spacing: -.5px; }
-#settings-panel .panel-note { font-size: 11px; color: #b1c1b6; border-top: 1px solid #ffffff19; padding-top: 14px; }
-.atmosphere-presets { display: grid; gap: 8px; }
-.atmo-switch { display: flex; align-items: center; gap: 8px; font-weight: 700; margin: 4px 0 10px; cursor: pointer; }
-.atmo-switch input { width: 16px; height: 16px; accent-color: var(--yr-gold); margin: 0; }
+#settings-panel .panel-note { margin: 12px 0 0; color: #b1c1b6; }
+.atmosphere-presets { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .atmo-now { font-weight: 500; color: var(--yr-muted); }
-.atmo-row { display: grid; grid-template-columns: 76px 1fr; align-items: center; gap: 8px; margin-bottom: 8px; }
 .atmo-label { color: #d1d8d2; }
-.atmo-seg { display: flex; flex-wrap: wrap; gap: 5px; }
-.atmo-option { flex: 1 1 auto; background: #ffffff08; border: 1px solid #ffffff20; border-radius: 8px; color: var(--yr-paper); font: 600 12px system-ui, sans-serif; padding: 6px 8px; cursor: pointer; }
+.atmo-seg { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
+.atmo-option { background: #ffffff08; border: 1px solid #ffffff20; border-radius: 8px; color: var(--yr-paper); font: 600 12px system-ui, sans-serif; padding: 7px 4px; cursor: pointer; }
 .atmo-option:hover { background: #ffffff14; }
 .atmo-option[aria-pressed='true'] { border-color: var(--yr-gold); background: #eac17c22; }
-.atmosphere-option { display: flex; align-items: center; gap: 12px; width: 100%; background: #ffffff08; border: 1px solid #ffffff20; border-radius: 10px; color: var(--yr-paper); font: 600 14px system-ui, sans-serif; text-align: left; padding: 8px; cursor: pointer; }
+.atmosphere-option { display: flex; align-items: center; gap: 9px; width: 100%; background: #ffffff08; border: 1px solid #ffffff20; border-radius: 8px; color: var(--yr-paper); font: 600 12px system-ui, sans-serif; text-align: left; padding: 8px; cursor: pointer; }
 .atmosphere-option[aria-pressed='true'] { border-color: var(--yr-gold); background: #eac17c13; }
-.atmosphere-option[aria-pressed='true']::after { content: '✓'; color: var(--yr-gold); margin-left: auto; margin-right: 8px; }
-.atmosphere-swatch { width: 56px; height: 35px; border-radius: 6px; background: linear-gradient(#90bedc 60%,#70815f 60%); }
+.atmosphere-option[aria-pressed='true']::after { content: '✓'; color: var(--yr-gold); margin-left: auto; margin-right: 4px; }
+.atmosphere-swatch { flex: none; width: 34px; height: 24px; border-radius: 6px; background: linear-gradient(#90bedc 60%,#70815f 60%); }
 [data-preset='golden'] .atmosphere-swatch { background: linear-gradient(#efb470,#f6d396 60%,#7c7a4c 60%); }
 [data-preset='morning'] .atmosphere-swatch { background: linear-gradient(#c4cfcc,#d8ddd3 60%,#8eaa98 60%); }
 [data-preset='dusk'] .atmosphere-swatch { background: linear-gradient(#9a87b1,#e9a19a 60%,#505f66 60%); }
@@ -68,7 +65,60 @@ body { font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI'
   width: min(240px, calc(100vw - 32px)); max-height: calc(100dvh - 80px); overflow-y: auto;
   box-sizing: border-box; padding: 8px; background: #122b26f5; border: 1px solid #f8efdc35;
   border-radius: 12px; box-shadow: 0 10px 30px #0006; }
-#menu-panel .menu-button { display: block; box-sizing: border-box; width: 100%; text-align: left; padding: 10px 12px; box-shadow: none; }
+#menu-main, #menu-photos { display: flex; flex-direction: column; gap: 5px; }
+#menu-panel .menu-button { display: flex; align-items: center; gap: 11px; box-sizing: border-box; width: 100%; text-align: left; padding: 11px 12px; box-shadow: none; font-size: 14px; background: #234638; }
+/* below the line: things you set up, quieter than things you play */
+#menu-panel hr { width: calc(100% - 8px); margin: 4px; border: 0; border-top: 1px solid #f8efdc2b; }
+#menu-panel hr ~ .menu-button { background: none; border-color: transparent; font-weight: 500; color: #dbe5dc; }
+#menu-panel #photos-back { background: none; border-color: transparent; }
+#menu-panel .menu-button:hover, #menu-panel hr ~ .menu-button:hover { background: #2f5a48; }
+#menu-panel #photos-back::before { content: '‹'; width: 19px; text-align: center; font-size: 22px; line-height: 16px; color: var(--yr-gold); }
+#photos-button::after { content: '›'; margin-left: auto; font-size: 20px; line-height: 16px; color: var(--yr-muted); }
+.ui-icon { flex: none; width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Settings: every row is a name on the left and its control on the right */
+.panel-heading h2 { flex: 1; }
+#settings-back::before { content: '‹'; }
+#tuning-content :is(.atmo-row, .sound-row, .set-row) { display: grid; grid-template-columns: 84px 1fr; align-items: center; gap: 12px; min-height: 42px; margin: 0; }
+#tuning-content .sound-row { grid-template-columns: 100px 1fr 42px; }
+#tuning-content .set-row { grid-template-columns: 1fr 224px; }
+#tuning-content #atmo-fixed { padding: 6px 0; }
+.set-switch { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 48px; cursor: pointer; }
+#tuning-content small { display: block; margin-top: 2px; font-size: 12px; line-height: 1.4; color: #b1c1b6; }
+.set-switch input { appearance: none; flex: none; position: relative; width: 36px; height: 20px; margin: 0; border-radius: 10px; background: #ffffff2e; cursor: pointer; }
+.set-switch input::before { content: ''; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: #fff; }
+.set-switch input:checked { background: var(--yr-gold); }
+.set-switch input:checked::before { left: 19px; background: var(--yr-ink); }
+.set-switch input:disabled { opacity: .5; }
+#tuning-content [aria-disabled='true'] { opacity: .45; }
+#atmosphere-controls[aria-disabled='true'] + .panel-note { display: none; }
+.set-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.graphics-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 50px; }
+.graphics-line .atmo-option { flex: none; padding: 7px 12px; }
+#settings-panel .graphics-line p { margin: 0; }
+#tuning-toggle { display: flex; justify-content: space-between; width: 100%; min-height: 42px; align-items: center; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+#tuning-toggle::after { content: '›'; margin-right: 12px; font-size: 20px; line-height: 16px; color: var(--yr-gold); }
+#tuning-toggle[aria-expanded='true']::after { transform: rotate(90deg); }
+.builder-open { display: block; margin: 0 0 8px auto; padding: 7px 14px; }
+#more-content p[role='status']:empty { display: none; }
+#more-content #backup-content { padding: 4px 0; }
+#more-content p[role='status'], #more-content .builder-host-note { margin: 4px 0; font-size: 12px; color: #b1c1b6; }
+#settings-panel #score-settings { margin: 0; font-size: 13px; }
+#score-settings .share-form { display: grid; grid-template-columns: 1fr 109px 109px; gap: 6px; padding: 4px 0; }
+#score-settings .share-form > * { width: auto; min-width: 0; margin: 0; padding: 7px; font-size: 12px; }
+#score-settings .share-form p { grid-column: 1 / -1; padding: 0; color: inherit; }
+#score-settings .share-form p:first-child { font-size: 13px; }
+#score-settings .set-switch input { width: 36px; padding: 0; margin: 0; border: 0; }
+.help-actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.help-actions .menu-button { display: grid; place-items: center; text-align: center; padding: 8px; box-shadow: none; }
+/* ?menu=a: tabs across the top */
+.settings-tabs button { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.settings-tabs .ui-icon { width: 18px; height: 18px; }
+/* ?menu=b: a list; a group opens in its place */
+.settings-list { display: grid; gap: 5px; }
+.settings-list button { display: flex; align-items: center; gap: 12px; padding: 12px; border: 1px solid #f8efdc20; border-radius: 8px; background: #ffffff08; color: var(--yr-paper); font: 600 14px system-ui, sans-serif; text-align: left; cursor: pointer; }
+.settings-list button:hover { background: #ffffff16; }
+.settings-list button::after { content: '›'; margin-left: auto; font-size: 20px; line-height: 16px; color: var(--yr-gold); }
 
 /* Start screen: beside the map, which keeps the rest of the window */
 #start-screen { position: fixed; inset: 0 auto 0 0; width: 340px; box-sizing: border-box; z-index: 25; overflow-y: auto;
@@ -111,7 +161,6 @@ body { font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI'
 #first-drive button { flex: none; border: 1px solid #f8efdc40; border-radius: 8px; background: #ffffff0d; color: var(--yr-paper); padding: 8px 12px; font: 600 13px system-ui, sans-serif; cursor: pointer; }
 #first-drive button:hover { background: #ffffff1c; }
 
-#settings-panel.help { width: min(480px, calc(100vw - 32px)); }
 .help-tabs { display: flex; gap: 4px; position: sticky; top: -22px; margin: 0 -22px 16px; padding: 10px 22px 0; background: #132e27; border-bottom: 1px solid #ffffff25; z-index: 1; }
 .help-tabs button { flex: 1 1 auto; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--yr-muted); padding: 8px 6px 9px; font: 650 13px system-ui, sans-serif; cursor: pointer; }
 .help-tabs button:hover { color: var(--yr-paper); }
@@ -128,8 +177,7 @@ body { font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI'
 .clear-colours #ch-done .ch-medal.bronze { background: #1f6bff33; border: 3px dashed #7db2ff; color: #b9d5ff; }
 /* Settings: text size. Whole panels grow, and stay inside the window */
 .big-text :is(#menu-bar, #hud, #start-screen, #settings-panel, #ch-hud, #ch-split, #ch-done, #race-loading .rl-panel, #pin-hud, #veh-menu .vp-panel, #ch-menu .rm-panel, #cosmetic-garage, #first-drive, #replay-offer, .stage-panel, #mp-panel, #mp-requests, #mp-chat, #mp-toasts, #fullmap .fm-hint, #fullmap .fm-status, #fullmap .fm-tabs, #fullmap .fm-find, #fullmap .pp-search, #fullmap .pp-go, #fullmap .mm-route, .weapons-hud, .weapons-help, .weapons-lock, .weapons-warning, .weapons-drone, #builder-panel, #builder-open) { zoom: var(--text); }
-.big-text #settings-panel { width: min(390px, calc(100vw / var(--text) - 32px)); max-height: calc(100dvh / var(--text) - 85px); }
-.big-text #settings-panel.help { width: min(480px, calc(100vw / var(--text) - 32px)); }
+.big-text #settings-panel { width: min(480px, calc(100vw / var(--text) - 32px)); max-height: calc(100dvh / var(--text) - 85px); }
 .big-text #menu-panel { max-height: calc(100dvh / var(--text) - 80px); }
 .big-text :is(#ch-done, #race-loading .rl-panel) { max-height: calc(90dvh / var(--text)); }
 .big-text :is(#veh-menu .vp-panel, #ch-menu .rm-panel) { max-height: calc((100dvh - 32px) / var(--text)); }

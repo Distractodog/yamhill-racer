@@ -67,6 +67,7 @@ sends `Cache-Control: no-store` so edits always load.
 | `node tools/vehicle_types_shots.mjs --out <dir>` | yes | Every type in Garage and driving, reload persistence, page errors and frame samples; review PNGs. |
 | `node tools/vehicles_test.mjs <dir>` | yes | V picker mid-race, bike race, jet ring race, crash + respawn; writes screenshots to `<dir>`. |
 | `node tools/picker_test.mjs` | no | V picker logic: stat bars, `vehicles.choose` (ground, in flight, helicopter slot, refused, respawn hold), thumbnail paint. |
+| `node tools/menu_shots.mjs --out <dir> [keys pictures big guest]` | yes | ☰ Menu and Settings in both layouts: keyboard, focus, Esc one level back, Garage from Vehicles, no scrolling in the first four groups, largest text, pictures and a sheet per layout; `guest` needs a relay (`YR_MP_RELAY`). `node tools/menu_test.mjs`: the same rules without a browser. Scripts open things with `openItem` / `openSettings(page, group)` / `openControls` from `lib/startgame.mjs`. |
 | `node tools/picker_shots.mjs --out <dir>` | yes | V picker in the game: pictures, keyboard / mouse / menu / number keys, close paths, single-player pause, types locked in a race, focus never left on the ☰ Menu, in-flight type swap, small screen; review PNGs. `tools/picker_preview.html` shows it without the game. |
 | `node tools/race_loading_test.mjs` / `node tools/race_loading_shots.mjs --out <dir>` | shots only | Race readiness, first-kilometre coverage, minimum/fade/timeout, cancellation and relay-clock waiting/catch-up; browser far-race loading → countdown → GO with no missing ground. Director runs browser check through the heavy gate and reviews PNGs. |
 | `node tools/medals_test.mjs` / `node tools/race_presentation_test.mjs` | no | Medal rules, `yr-medals-1` storage, every race's targets from its bot time (top-speed races: the race car's time); finish screen (medal, personal best, Next race) and race menu gating on a DOM shim. |
@@ -147,16 +148,17 @@ x∈[tx·2000−1000, tx·2000+1000], z likewise.
 | `lastplace.js` | The last safe place for Continue (`yr-last-place-1`): saved every 3 s and on leaving, only on open ground in free roam; checked again once its ground is loaded. |
 | `placeindex.js`, `placepanel.js` | Search on the full map (`search` key, Find a place): pure ranking over `assets/places.json` (towns, named roads, landmarks) and the race starts; the panel, Go there / Set a pin and the travel card. Loaded when first used. |
 | `sharelink.js`, `sharepanel.js` | Share my spot: `#spot=x,z,heading°,kind-type`. `readSpot` checks every value; the start screen offers it, `spawn.js` `startShared` checks the ground again once loaded. |
-| `backup.js`, `backuppanel.js` | Settings → Backup. `KEYS` lists every localStorage key a file may hold, each with a check: **a new saved key needs a line there** (and a name in `SETTING_NAMES`); never multiplayer or visitor keys. |
+| `backup.js`, `backuppanel.js` | Settings → More → Backup. `KEYS` lists every localStorage key a file may hold, each with a check: **a new saved key needs a line there** (and a name in `SETTING_NAMES`); never multiplayer or visitor keys. |
 | `loadprogress.js` | Bytes and map pieces for the start's bar, counted around `fetch` (world.js is unchanged); notices a dropped connection. Before main.js runs, the bar and message are the inline script in `index.html` (`yrBoot`). |
-| `firstdrive.js` | Six prompts for a new player (`yr-first-drive-1`), skippable, replayed from How to play. |
+| `firstdrive.js` | Six prompts for a new player (`yr-first-drive-1`), skippable, replayed from Help. |
 | `keys.js`, `help.js` | One table of actions → default key, label, group, and the player's changes (`yr-keys-1`). Listen with `isKey` / `keyDown` / `shortcut`, never with a key code; help and prompts name keys only with `data-key="<action>"` or `keyText`. A new action also needs a line in help. How to play's tabs. |
-| `controlspage.js` | Menu → Controls: change keys, controller buttons, mouse look. Loaded when first opened. |
+| `controlspage.js` | Settings → Driving (or Help) → Change the controls: change keys, controller buttons, mouse look. Loaded when first opened. |
 | `gamepad.js` | Controller: `PAD_ACTIONS`, the player's buttons and rumble (`yr-pad-1`). A press becomes a key event with `e.action`; only pads that were touched and have the standard layout. |
 | `mouselook.js` | Looking around with the mouse or right stick (`yr-look-1`); turns the finished camera only. |
 | `photomode.js`, `replay.js`, `replaybuffer.js` | One `stage` at a time (main.js `openStage`): the game stands still, all keys go to the stage, the HUD is hidden. Loaded when first used; `replaybuffer.js` always records (4 MB, fixed). Not in multiplayer races. |
 | `comfort.js` | Color-blind friendly colours (`signal(name)`), text size (`.big-text`, `--text` in presentation.css: list new panels there), camera shake and Reduce flashes (`yr-comfort-1`). |
-| `settings.js` | `createSettings`: Settings / How to play panels, keyboard focus + UI input filtering (game keys are blocked while a panel is open: `settings.open`). |
+| `gamemenu.js`, `settingsgroups.js` | The ☰ Menu: six entries, Photos and sharing is a second page of it. Settings: five groups (World, Sound, Graphics, Driving, More), one at a time, the last one kept in `yr-settings-group-1`. Two layouts until Ethan picks: `?menu=a` tabs (default), `?menu=b` a list; `settingsgroups.js` and the CSS under those names are the only difference. The Garage opens from the V picker (`#garage-button`). Esc goes back one level. A new setting is a `.set-row` or `.set-switch` in its group. |
+| `settings.js` | `createSettings`: Settings / Controls / Help panels, keyboard focus + UI input filtering (game keys are blocked while a panel is open: `settings.open`). |
 | `index.html` | HUD markup, start screen (`#start-screen`), panels, credits line (`#credits`), all page CSS. |
 
 ### `tools/` (Python = offline data; Node = tests)

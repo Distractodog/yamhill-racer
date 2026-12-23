@@ -1,4 +1,4 @@
-// Settings → Backup: saving the file, and the summary shown before one replaces anything. The file itself: backup.js.
+// Settings → More → Backup: saving the file, and the summary shown before one replaces anything. The file itself: backup.js.
 import { MAX_BYTES, applyBackup, describeBackup, makeBackup, readBackup } from './backup.js';
 const CSS = `
 #backup-panel { position: fixed; z-index: 30; top: 50%; left: 50%; transform: translate(-50%, -50%); zoom: var(--text, 1); width: min(660px, calc(100vw / var(--text, 1) - 32px)); max-height: calc(100dvh / var(--text, 1) - 32px); overflow: auto; box-sizing: border-box; padding: 22px;

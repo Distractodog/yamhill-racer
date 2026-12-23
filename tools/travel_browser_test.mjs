@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import puppeteer from 'puppeteer-core';
-import { GAME_URL, RELAY_URL, startGame, watchErrors, openMenu } from './lib/startgame.mjs';
+import { GAME_URL, RELAY_URL, startGame, watchErrors, openMenu, openItem, openSettings as openGroup } from './lib/startgame.mjs';
 const [out = '.', ...chosen] = process.argv.slice(2);
 await mkdir(out, { recursive: true });
 const URL_ = GAME_URL + '?nostats', wait = ms => new Promise(r => setTimeout(r, ms)), errors = [];
@@ -122,7 +122,7 @@ const parts = {
   // share, then open the link in a new profile: the same place, heading and vehicle, only after a click; and bad links
   async link() {
     const page = await play('share'), where = p => p.evaluate(() => { const v = game.vehicles.current; return { x: v.pos.x, z: v.pos.z, yaw: v.heading(), kind: v.kind, type: game.vehicles.getType(v.kind) }; });
-    const share = async p => { await openMenu(p); await p.click('#share-button'); await p.waitForSelector('#share-panel', { visible: true, timeout: 20000 }); const link = await p.$eval('#share-panel input', el => el.value); return link; };
+    const share = async p => { await openItem(p, 'share-button'); await p.waitForSelector('#share-panel', { visible: true, timeout: 20000 }); const link = await p.$eval('#share-panel input', el => el.value); return link; };
     assert(!await page.evaluate(() => performance.getEntriesByType('resource').some(r => /sharelink|sharepanel/.test(r.name))), 'not loaded before it is used');
     await page.evaluate(async () => { game.vehicles.setType('bike', 'sport'); game.vehicles.switchTo('bike'); game.vehicles.current.reset(-476, 146, 2.2); await new Promise(r => setTimeout(r, 1500)); });
     const from = await where(page), link = await share(page); console.log('link:', link); await page.shot('share-panel');
@@ -158,14 +158,14 @@ const parts = {
     const stored = () => page.evaluate(() => Object.fromEntries(Object.keys(localStorage).sort().map(k => [k, localStorage.getItem(k)])));
     const mine = all => Object.fromEntries(Object.keys(SAMPLE).map(k => [k, all[k]]));
     const said = () => page.waitForFunction(() => document.querySelector('#backup-content [role=status]').textContent, { timeout: 20000 }).then(h => h.jsonValue());
-    const openSettings = async () => { await page.evaluate(() => document.activeElement?.blur()); await page.keyboard.press('Backquote'); if (!await visible(page, '#backup-save')) { await openMenu(page); await page.click('#settings-button'); } await page.$eval('#backup-content', el => el.scrollIntoView({ block: 'end' })); await wait(300); };
+    const openSettings = async () => { await page.evaluate(() => document.activeElement?.blur()); await page.keyboard.press('Backquote'); if (!await visible(page, '#backup-save')) { await openGroup(page, 'more'); } await page.$eval('#backup-content', el => el.scrollIntoView({ block: 'end' })); await wait(300); };
     const choose = async file => { const [chooser] = await Promise.all([page.waitForFileChooser(), page.click('#backup-load')]); await chooser.accept([file]); };
     assert(!await page.evaluate(() => performance.getEntriesByType('resource').some(r => /backup/.test(r.name))), 'not loaded before it is used');
     const before = await stored(); await openSettings(); await page.shot('backup-settings');
     for (const f of await readdir(dir)) await rm(`${dir}/${f}`);
     await page.click('#backup-save'); console.log('backup:', await said()); let files = []; for (let i = 0; i < 50 && !(files = (await readdir(dir)).filter(f => f.endsWith('.json'))).length; i++) await wait(100);
     const file = `${dir}/${files[0]}`, text = await readFile(file, 'utf8'); console.log(`file ${files[0]}: ${text.length} bytes`); assert(!/Private|yr-mp|yr-visitor|yr-pin|space/.test(text)); await page.shot('backup-saved');
-    await writeFile(`${dir}/damaged.txt`, text.slice(0, -400)); await choose(`${dir}/damaged.txt`); assert.match(await said(), /damaged.*Nothing was changed/); await wait(200); await page.shot('backup-damaged'); { const now = await stored(), differ = Object.keys({ ...now, ...before }).filter(k => now[k] !== before[k]); console.log('changed meanwhile:', differ); assert(differ.every(k => ['yr-last-place-1', 'yr-graphics-2'].includes(k)), 'only what the game saves by itself while it runs: ' + differ); }
+    await writeFile(`${dir}/damaged.txt`, text.slice(0, -400)); await choose(`${dir}/damaged.txt`); assert.match(await said(), /damaged.*Nothing was changed/); await wait(200); await page.shot('backup-damaged'); { const now = await stored(), differ = Object.keys({ ...now, ...before }).filter(k => now[k] !== before[k]); console.log('changed meanwhile:', differ); assert(differ.every(k => ['yr-last-place-1', 'yr-settings-group-1', 'yr-graphics-2'].includes(k)), 'only what the game saves by itself while it runs: ' + differ); }
     // cleared, as on another computer
     await page.evaluate(() => localStorage.clear()); await restart();
     const empty = await stored(); assert(!empty['yr-best-1'] && !empty['yr-builder-1']); await openSettings(); await choose(file); await page.waitForSelector('#backup-panel', { visible: true, timeout: 20000 }); await wait(300);
@@ -184,7 +184,7 @@ const parts = {
     const { 'yr-comfort-1': _, ...sample } = SAMPLE; await writeFile(`${dir}/b.json`, makeBackup({ getItem: k => SAMPLE[k] ?? null }).text); await writeFile(`${dir}/bad.json`, 'x');
     const inside = async (page, sel, what) => { const r = await page.$eval(sel, el => { const b = el.getBoundingClientRect(); return [b.left, b.top, innerWidth - b.right, innerHeight - b.bottom, el.clientWidth - el.scrollWidth].map(Math.round); }); console.log(`${what}: room left ${r}`); assert(r.every(v => v >= -1), `${what} fits: ${r}`); };
     const backup = async (page, end) => {
-      await openMenu(page); await page.click('#settings-button'); await page.$eval('#backup-content', el => el.scrollIntoView({ block: 'end' })); await wait(300); await page.shot('backup-settings' + end);
+      await openGroup(page, 'more'); await page.$eval('#backup-content', el => el.scrollIntoView({ block: 'end' })); await wait(300); await page.shot('backup-settings' + end);
       const choose = async f => { const [c] = await Promise.all([page.waitForFileChooser(), page.click('#backup-load')]); await c.accept([f]); };
       await choose(`${dir}/bad.json`); await page.waitForFunction(() => /not a Yamhill/.test(document.querySelector('#backup-content [role=status]').textContent), { timeout: 20000 }); await wait(200); await page.shot('backup-refused' + end);
       await choose(`${dir}/b.json`); await page.waitForSelector('#backup-panel', { visible: true, timeout: 20000 }); await wait(300); await page.shot('backup-summary' + end); await inside(page, '#backup-panel', 'summary' + end); await page.keyboard.press('Escape');
@@ -195,7 +195,7 @@ const parts = {
     await type(page, 'qqqq'); await page.shot('search-nothing-big'); await page.keyboard.press('Escape');
     await type(page, 'main street sheridan'); await page.keyboard.down('Shift'); await page.keyboard.press('Enter'); await page.keyboard.up('Shift'); await wait(900); await page.shot('search-pin-set-big');
     await type(page, 'mcminnville'); await page.keyboard.press('Enter'); await wait(120); await page.shot('travelling-big'); await arrived(page); await wait(1000); await page.shot('travel-arrived-big');
-    await openMenu(page); await page.shot('menu-big'); await page.click('#share-button'); await page.waitForSelector('#share-panel', { visible: true, timeout: 20000 }); await page.shot('share-panel-big'); await inside(page, '#share-panel', 'share'); await page.keyboard.press('Escape');
+    await openMenu(page); await page.shot('menu-big'); await openItem(page, 'share-button'); await page.waitForSelector('#share-panel', { visible: true, timeout: 20000 }); await page.shot('share-panel-big'); await inside(page, '#share-panel', 'share'); await page.keyboard.press('Escape');
     await page.evaluate(() => game.challenges.start(0)); await page.waitForFunction(() => game.challenges.state === 'running', { timeout: 60000 }); await type(page, 'sheridan'); await wait(400); await page.shot('travel-refused-race-big'); await page.browserContext().close();
     const host = await play('big host', { relay: RELAY_URL, storage: { ...BIG, 'yr-mp-name-1': 'Hosty' } }); await host.waitForFunction(() => game.multiplayer.mp?.host, { timeout: 30000 });
     await openMenu(host); await host.click('#mp-button'); await host.waitForSelector('#mp-host:not(:disabled)', { visible: true }); await host.click('#mp-host'); await host.waitForSelector('#mp-travel', { visible: true, timeout: 20000 }); await host.$eval('#mp-travel', el => el.scrollIntoView({ block: 'center' })); await wait(400); await host.shot('mp-host-switch-big'); await host.browserContext().close();

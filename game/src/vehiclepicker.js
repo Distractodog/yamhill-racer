@@ -26,9 +26,10 @@ function statsHTML(kind, id) {
 const statsText = (kind, id) => { const s = typeStats(kind, id); return [s.top, s.handling, s.offroad].map((n, i) => `${s.labels[i]} ${n} of 5`).join(', '); };
 
 // vehicles (vehicles.js), thumbs (vehiclethumbs.js); onOpen: close other panels and drop held keys;
-// racing(): a race is on (types locked, a switch ends it); canOpen(): false while it may not open (the spawn map)
+// racing(): a race is on (types locked, a switch ends it); canOpen(): false while it may not open (the spawn map);
+// onGarage(kind, back): the Garage button, for the vehicle picked here; back() returns here
 export const RACE_LOCKED = 'Finish or leave your race to change type';      // (the Garage's race message, main.js)
-export function createVehiclePicker({ vehicles, thumbs, onOpen = () => {}, onClose = () => {}, racing = () => false, canOpen = () => true }) {
+export function createVehiclePicker({ vehicles, thumbs, onOpen = () => {}, onClose = () => {}, racing = () => false, canOpen = () => true, onGarage = null, canGarage = () => true }) {
   const types = kind => vehicleTypes(kind, { race: racing() });
   const chipsHTML = kind => types(kind).map(t => `
     <button type="button" class="vp-chip" data-kind="${kind}" data-type="${t.id}" data-row="types" aria-describedby="vp-desc">
@@ -50,13 +51,14 @@ export function createVehiclePicker({ vehicles, thumbs, onOpen = () => {}, onClo
     <div class="vp-types">${KINDS.map(kind => `
       <div class="vp-row" data-kind="${kind}" role="group" aria-label="${LABEL[kind]} types" hidden>${chipsHTML(kind)}</div>`).join('')}
       <p class="vp-lock" id="vp-lock" role="status" hidden>🔒 ${RACE_LOCKED}</p></div>
-    <p class="vp-desc" id="vp-desc"></p>
-    <p class="vp-help"></p>
+    <div class="vp-foot"><div><p class="vp-desc" id="vp-desc"></p><p class="vp-help"></p></div>
+      <button type="button" id="garage-button" class="vp-garage" data-row="garage" aria-haspopup="dialog"><strong>Garage</strong> Paint and parts</button></div>
     <p class="vp-hint"></p>
   </div>`;
   document.body.append(root);
   const cards = [...root.querySelectorAll('.vp-card')], rows = [...root.querySelectorAll('.vp-row')];
   const chipsOf = kind => [...root.querySelectorAll(`.vp-chip[data-kind="${kind}"]`)];
+  const garage = root.querySelector('.vp-garage'); garage.hidden = !onGarage;
   const lockNote = root.querySelector('.vp-lock');
   let open = false, sel = 0, row = 'cards', tsel = 0, returnFocus = null, touch = false, downSel = 0;
 
@@ -110,11 +112,12 @@ export function createVehiclePicker({ vehicles, thumbs, onOpen = () => {}, onClo
     const shown = row === 'types' ? types(kind)[tsel] : typeInfo(kind, vehicles.getType(kind));
     root.querySelector('.vp-desc').innerHTML = `<strong>${esc(shown.name)}</strong> ${esc(shown.description)}`;
     root.querySelector('.vp-help').textContent = keyText(helpFor(kind, shown.id));
+    garage.disabled = !canGarage(); garage.title = garage.disabled ? 'Finish or leave your race first' : '';
     root.querySelector('.vp-hint').textContent = `1–3 switch · ←/→ vehicle · ↓ types · Enter or click to choose · ${actionKeys('vehicles')} or Esc to close` +
       (race ? ' · switching vehicle ends the race you\'re in' : '');
     thumbs?.want([...KINDS.map(k => [k, vehicles.getType(k)]), ...types(kind).map(t => [kind, t.id])]);
   }
-  const focusSel = () => (row === 'types' ? chipsOf(kindAt(sel))[tsel] : cards[sel])?.focus({ preventScroll: true });
+  const focusSel = () => (row === 'garage' ? garage : row === 'types' ? chipsOf(kindAt(sel))[tsel] : cards[sel])?.focus({ preventScroll: true });
   function select(i, { r = row, t = null, focus = true } = {}) {
     const changed = i !== sel;
     sel = (i + KINDS.length) % KINDS.length; row = r;
@@ -130,6 +133,11 @@ export function createVehiclePicker({ vehicles, thumbs, onOpen = () => {}, onClo
   function choose(kind, id = null) {
     close({ restore: false });                // back to driving: focus leaves the page's buttons (Space = handbrake)
     vehicles.choose(kind, id);
+  }
+  function openGarage() {
+    if (garage.disabled) return;
+    const kind = kindAt(sel), from = returnFocus;
+    onGarage(kind, () => { show(from); if (open) select(KINDS.indexOf(kind), { r: 'garage' }); });
   }
   // from: the button that opened it (☰ Menu → Vehicles); Esc / ✕ / a click outside give focus back to the menu. Opened
   // with V, focus is left on nothing, so the next Space can't press a menu button.
@@ -156,6 +164,7 @@ export function createVehiclePicker({ vehicles, thumbs, onOpen = () => {}, onClo
   root.addEventListener('pointerdown', e => { touch = e.pointerType === 'touch'; downSel = sel; }, true);
   root.addEventListener('click', e => { if (e.target === root) close(); });
   root.querySelector('.vp-close').addEventListener('click', () => close());
+  garage.addEventListener('click', openGarage);
   cards.forEach((c, i) => {
     c.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse' && i !== sel) select(i, { r: 'cards', focus: false }); });
     // a tap on another card first shows its types (no hover on touch); a click or second tap chooses
@@ -171,6 +180,7 @@ export function createVehiclePicker({ vehicles, thumbs, onOpen = () => {}, onClo
   // Tab / click focus moves the selection with it
   root.addEventListener('focusin', e => {
     const b = e.target.closest?.('[data-row]'); if (!b) return;
+    if (b === garage) { row = 'garage'; refresh(); return; }
     const i = KINDS.indexOf(b.dataset.kind), t = b.dataset.type ? chipsOf(b.dataset.kind).indexOf(b) : null;
     if (i !== sel || b.dataset.row !== row || (t !== null && t !== tsel)) select(i, { r: b.dataset.row, t, focus: false });
   });
@@ -192,17 +202,18 @@ export function createVehiclePicker({ vehicles, thumbs, onOpen = () => {}, onClo
     else if (step) {
       e.preventDefault();
       if (row === 'cards') select(sel + step);
-      else { const n = types(kindAt(sel)).length; select(sel, { t: (tsel + step + n) % n }); }
+      else if (row === 'types') { const n = types(kindAt(sel)).length; select(sel, { t: (tsel + step + n) % n }); }
     }
-    else if (is('ArrowDown') || is('KeyS', 's')) { e.preventDefault(); if (row === 'cards') select(sel, { r: 'types', t: typeIndex(kindAt(sel)) }); }
-    else if (is('ArrowUp') || is('KeyW', 'w')) { e.preventDefault(); if (row === 'types') select(sel, { r: 'cards' }); }
+    else if (is('ArrowDown') || is('KeyS', 's')) { e.preventDefault(); if (row === 'cards') select(sel, { r: 'types', t: typeIndex(kindAt(sel)) }); else if (row === 'types' && !garage.hidden && !garage.disabled) select(sel, { r: 'garage' }); }
+    else if (is('ArrowUp') || is('KeyW', 'w')) { e.preventDefault(); if (row === 'types') select(sel, { r: 'cards' }); else if (row === 'garage') select(sel, { r: 'types', t: typeIndex(kindAt(sel)) }); }
     else if (e.code === 'Enter' || e.code === 'NumpadEnter') {
       e.preventDefault();
       if (document.activeElement?.classList.contains('vp-close')) close();
+      else if (row === 'garage') openGarage();
       else if (row === 'types') chooseType(kindAt(sel), chipsOf(kindAt(sel))[tsel]?.dataset.type); else choose(kindAt(sel));
     }
     else if (e.code === 'Tab') {
-      const items = [...root.querySelectorAll('button')].filter(b => b.getClientRects().length);
+      const items = [...root.querySelectorAll('button')].filter(b => !b.disabled && b.getClientRects().length);
       const first = items[0], last = items.at(-1);
       if (e.shiftKey && (document.activeElement === first || !root.contains(document.activeElement))) { e.preventDefault(); last.focus(); }
       else if (!e.shiftKey && (document.activeElement === last || !root.contains(document.activeElement))) { e.preventDefault(); first.focus(); }

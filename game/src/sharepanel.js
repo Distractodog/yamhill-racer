@@ -1,4 +1,4 @@
-// ☰ Menu → Share my spot: the link to where you are, to copy. The link itself: sharelink.js.
+// ☰ Menu → Photos and sharing → Share my spot: the link to where you are, to copy. The link itself: sharelink.js.
 import { spotHash } from './sharelink.js';
 const CSS = `
 #share-panel { position: fixed; z-index: 30; top: 50%; left: 50%; transform: translate(-50%, -50%); zoom: var(--text, 1); width: min(440px, calc(100vw / var(--text, 1) - 32px)); box-sizing: border-box; padding: 22px;

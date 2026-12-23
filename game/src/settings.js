@@ -1,6 +1,7 @@
 import { realism } from './realism.js';
 import { getSwitchPlacement, setSwitchPlacement } from './switchplacement.js';
 import { createGameMenu } from './gamemenu.js';
+import { createSettingsGroups } from './settingsgroups.js';
 import { lazy, ignoreLoadError } from './lazy.js';
 import { createHelp } from './help.js';
 import { isKey, shortcut, fillKeys, onKeys } from './keys.js';
@@ -14,18 +15,18 @@ export function createSettings() {
   const title = document.getElementById('settings-title');
   const tuning = document.getElementById('tuning-content');
   const help = document.getElementById('help-content');
-  const physics = document.createElement('section');
-  physics.innerHTML = '<h3>Physics</h3><label><input type="checkbox" id="realism-enabled"> Realistic physics</label><p>Rollovers and crashes for cars and bikes, momentum for planes. Off: the original arcade handling.</p>';
-  tuning.append(physics);
-  const realismToggle = physics.querySelector('input');
+  const more = document.getElementById('more-content');
+  const realismToggle = document.getElementById('realism-enabled');
   realismToggle.checked = realism.on;
   realismToggle.addEventListener('change', () => realism.set(realismToggle.checked));
   createHelp(help);
-  // Menu → Controls (controlspage.js), loaded when it is first opened
-  const controls = document.getElementById('controls-content'), controlsButton = document.getElementById('controls-button');
+  // Change the controls (controlspage.js), from Settings → Driving or Help: loaded when it is first opened. controlsFrom: that button
+  const controls = document.getElementById('controls-content');
+  let controlsFrom = null;
   let look = null, capture = null, controlsPage = null, pad = null;             // capture: the page is waiting for a key, and gets every one
   const loadControls = lazy(async () => { controlsPage = (await import('./controlspage.js')).createControlsPage(controls, { capture: fn => { capture = fn; }, pad, look }); });
-  const closeButton = document.getElementById('settings-close');
+  const closeButton = document.getElementById('settings-close'), backButton = document.getElementById('settings-back');
+  const groups = createSettingsGroups(document.getElementById('settings-groups'), { onChange: () => heading() });
   const unitsSelect = document.getElementById('units-select');
   let current = null, ready = false, changed = () => {}, beforeOpen = () => {}, returnFocus = null;
   let external = null, refreshAtmosphere = () => {}, closeTuning = () => {}, refreshHelp = () => {};
@@ -39,6 +40,22 @@ export function createSettings() {
     placement.value = getSwitchPlacement();
     placement.addEventListener('change', () => setSwitchPlacement(placement.value));
   }
+  // Vehicle tuning: folded away until asked for
+  const fold = document.getElementById('tuning-fold'), foldButton = document.getElementById('tuning-toggle');
+  const unfold = open => { fold.hidden = !open; foldButton.setAttribute('aria-expanded', String(open)); };
+  foldButton.addEventListener('click', () => unfold(fold.hidden));
+  function heading() {
+    const up = current === 'controls' ? (controlsFrom?.id === 'help-controls' ? 'Help' : 'Settings') : current === 'tuning' && groups.title ? 'Settings' : '';
+    title.textContent = current === 'tuning' && groups.title || { tuning: 'Settings', controls: 'Controls', help: 'Help' }[current] || '';
+    backButton.hidden = !up; backButton.setAttribute('aria-label', `Back to ${up}`);
+  }
+  // one level up: Controls → where it was opened; a group → the list (layout b). False at the top
+  function back() {
+    if (current === 'tuning') return groups.back();
+    if (current !== 'controls') return false;
+    const from = controlsFrom; show(from?.id === 'help-controls' ? 'help' : 'tuning'); from?.focus({ preventScroll: true });
+    return true;
+  }
   const menu = createGameMenu({
     onOpen: () => { close(); closeExternal(); beforeOpen(); },
     onChange: () => changed(),
@@ -48,10 +65,10 @@ export function createSettings() {
     if (!current) return;
     if (current === 'controls') controlsPage?.leave();
     current = null; panel.hidden = true;
-    controlsButton.setAttribute('aria-expanded', 'false'); settingsButton.setAttribute('aria-expanded', 'false'); helpButton.setAttribute('aria-expanded', 'false');
+    settingsButton.setAttribute('aria-expanded', 'false'); helpButton.setAttribute('aria-expanded', 'false');
     changed(); returnFocus?.focus({ preventScroll: true });
   }
-  function show(view, trigger = { tuning: settingsButton, controls: controlsButton, help: helpButton }[view]) {
+  function show(view, trigger = view === 'help' ? helpButton : settingsButton) {
     if (!ready) return;
     closeExternal();
     if (current === view) { close(); return; }
@@ -59,24 +76,25 @@ export function createSettings() {
     if (current === 'controls') controlsPage.leave();
     if (view === 'tuning') {
       closeTuning();
-      import('./sharing.js').then(m => m.preferences(tuning)).catch(ignoreLoadError);
+      import('./sharing.js').then(m => m.preferences(more)).catch(ignoreLoadError);
     }
     menu.close(); beforeOpen(); returnFocus = trigger?.closest('#menu-panel') ? document.getElementById('menu-button') : trigger; current = view;
-    title.textContent = { tuning: 'Settings', controls: 'Controls', help: 'How to play' }[view];
-    tuning.hidden = view !== 'tuning'; help.hidden = view !== 'help'; controls.hidden = view !== 'controls'; panel.classList.toggle('help', view !== 'tuning'); panel.hidden = false;
+    if (view === 'tuning') groups.open();
+    heading();
+    tuning.hidden = view !== 'tuning'; help.hidden = view !== 'help'; controls.hidden = view !== 'controls'; panel.hidden = false; panel.scrollTop = 0;
     settingsButton.setAttribute('aria-expanded', String(view === 'tuning'));
     helpButton.setAttribute('aria-expanded', String(view === 'help'));
-    controlsButton.setAttribute('aria-expanded', String(view === 'controls'));
     realismToggle.checked = realism.on;
     refreshAtmosphere(); refreshHelp();
-    changed(); closeButton.focus({ preventScroll: true });
+    changed(); (view === 'tuning' ? groups : closeButton).focus({ preventScroll: true });
   }
   settingsButton.addEventListener('click', () => show('tuning'));
   helpButton.addEventListener('click', () => show('help'));
-  document.getElementById('settings-help').addEventListener('click', () => show('help'));
-  controlsButton.addEventListener('click', () => show('controls'));
-  for (const id of ['settings-controls', 'help-controls']) document.getElementById(id).addEventListener('click', () => show('controls'));
-  closeButton.addEventListener('click', close);
+  for (const id of ['settings-controls', 'help-controls']) {
+    const button = document.getElementById(id);
+    button.addEventListener('click', () => { controlsFrom = button; show('controls'); });
+  }
+  closeButton.addEventListener('click', close); backButton.addEventListener('click', back);
   addEventListener('keydown', e => {
     if (e.gameUI || !ready) return;
     if (capture) { e.gameUI = true; e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) capture(e); return; }
@@ -96,7 +114,7 @@ export function createSettings() {
       e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) show('tuning'); return;
     }
     if (!current) return;
-    if (e.code === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); close(); return; }
+    if (e.code === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); if (!back()) close(); return; }
     // Existing game shortcuts still work: dismiss the panel and hand the key to the game.
     if (!editing && shortcut(e, 'vehicles races map removePin reset upright home camera glider photo replay')) { close(); return; }
     e.gameUI = true; // Let controls receive the event; game listeners ignore it.
@@ -113,7 +131,7 @@ export function createSettings() {
     get panel() { return external?.panel || (menu.open ? document.getElementById('menu-panel') : panel); },
     get open() { return current !== null || external !== null || menu.open; }, close() { menu.close(); close(); closeExternal(); },
     openExternal(panel, onClose) { menu.close(); closeExternal(); close(); beforeOpen(); external = { panel, close: onClose }; changed(); },
-    // How to play → Play the first drive again; canStart(): free roam only
+    // Help → Play the first drive again; canStart(): free roam only
     bindFirstDrive(canStart, start) {
       const button = document.getElementById('help-first-drive');
       refreshHelp = () => { button.disabled = !canStart(); };
@@ -121,20 +139,19 @@ export function createSettings() {
     },
     bindBuilder(builder) {
       const section = document.createElement('section');
-      section.innerHTML = '<h3>Builder</h3><label><input type="checkbox" id="builder-enabled"> Builder mode</label><p>Place your own ramps, roads and scenery. Press <kbd data-key="build"></kbd> to build or drive.</p><button type="button">Open builder</button><p class="builder-host-note" hidden>The host controls the shared layout.</p>';
-      tuning.append(section); fillKeys(section); onKeys(() => fillKeys(section));
+      section.innerHTML = '<label class="set-switch"><span>Builder mode<small>Place ramps, roads and scenery. <kbd data-key="build"></kbd> to build or drive.</small></span><input type="checkbox" id="builder-enabled"></label><button type="button" class="atmo-option builder-open">Open builder</button><p class="builder-host-note" hidden>The host controls the shared layout.</p>';
+      more.append(section); fillKeys(section); onKeys(() => fillKeys(section));
       const toggle = section.querySelector('input'), open = section.querySelector('button'), note = section.querySelector('p.builder-host-note');
       toggle.addEventListener('change', () => builder.setEnabled(toggle.checked));
       open.addEventListener('click', () => { close(); builder.show(); });
-      builder.subscribe(() => { toggle.checked = builder.enabled; toggle.disabled = builder.readOnly; open.disabled = !builder.enabled || builder.readOnly; note.hidden = !builder.readOnly; });
+      builder.subscribe(() => { toggle.checked = builder.enabled; toggle.disabled = builder.readOnly; open.hidden = !builder.enabled || builder.readOnly; note.hidden = !builder.readOnly; });
     },
     // Settings → Backup; load(): the part that does it (backuppanel.js), fetched when it is first used
     bindBackup(load) {
       const section = document.createElement('section'); section.id = 'backup-content';
-      section.innerHTML = `<h3>Backup</h3><p>Your garage, best times, medals, layouts and settings are saved in this browser. Keep a copy in a file, or move them to another computer.</p>
-        <div class="atmo-seg"><button type="button" class="atmo-option" id="backup-save">Save a backup</button><button type="button" class="atmo-option" id="backup-load">Load a backup</button></div>
+      section.innerHTML = `<div class="set-row"><span>Backup<small>Garage, times, settings.</small></span><div class="set-buttons"><button type="button" class="atmo-option" id="backup-save">Save a backup</button><button type="button" class="atmo-option" id="backup-load">Load a backup</button></div></div>
         <input type="file" id="backup-file" accept=".json,application/json" aria-label="Backup file" hidden><p role="status"></p>`;
-      tuning.append(section);
+      more.append(section);
       const file = section.querySelector('input'), status = section.querySelector('[role=status]');
       const use = async work => { status.textContent = ''; try { status.textContent = await work(await load()); } catch (e) { status.textContent = 'That did not load. Check your connection and try again.'; ignoreLoadError(e); } if (status.textContent) status.scrollIntoView({ block: 'nearest' }); };
       section.querySelector('#backup-save').addEventListener('click', () => use(backup => backup.save()));
@@ -142,10 +159,10 @@ export function createSettings() {
       file.addEventListener('change', () => { if (file.files[0]) use(backup => backup.load(file.files[0])); });
     },
     bindTuning(gui) {
-      closeTuning = () => gui.foldersRecursive().forEach(folder => folder.close());
+      closeTuning = () => { unfold(false); gui.foldersRecursive().forEach(folder => folder.close()); };
       closeTuning();
     },
-    // Settings → Time of day & weather (atmosphere.js): cycle on/off, jump the clock, weather, or one fixed look
+    // Settings → World (atmosphere.js): cycle on/off, jump the clock, weather, or one fixed look
     bindAtmosphere(atmosphere, presets = atmosphere.presets) {
       const cycle = document.getElementById('atmo-cycle'), options = document.getElementById('atmo-cycle-options');
       const fixed = document.getElementById('atmo-fixed'), now = document.getElementById('atmo-now');
@@ -156,7 +173,7 @@ export function createSettings() {
         parent.append(button); return button;
       };
       const times = atmosphere.phases.map(p => option(document.getElementById('atmo-time'), 'time', p.id, p.name));
-      const weathers = [['random', 'Random'], ['clear', 'Always clear'], ['rain', 'Always rain'], ['snow', 'Snow'], ['storm', 'Thunderstorm']].map(([id, name]) => option(document.getElementById('atmo-weather'), 'weather', id, name));
+      const weathers = [['random', 'Random'], ['clear', 'Clear'], ['rain', 'Rain'], ['snow', 'Snow'], ['storm', 'Storm']].map(([id, name]) => option(document.getElementById('atmo-weather'), 'weather', id, name));
       const seasons = (atmosphere.seasons || []).map(s => option(document.getElementById('atmo-season'), 'season', s.id, s.name));
       seasons.forEach(b => b.addEventListener('click', () => atmosphere.set({ season: b.dataset.season })));
       host.replaceChildren();
@@ -197,6 +214,6 @@ export function createSettings() {
         input.addEventListener('input', () => { show(); audio.start(); audio.setVolumes({ [channel]: input.value / 100 }); });
       }
     },
-    ready(onChange, onOpen) { changed = onChange; beforeOpen = onOpen; ready = true; menu.ready(); settingsButton.disabled = false; helpButton.disabled = false; controlsButton.disabled = false; },
+    ready(onChange, onOpen) { changed = onChange; beforeOpen = onOpen; ready = true; menu.ready(); settingsButton.disabled = false; helpButton.disabled = false; },
   };
 }

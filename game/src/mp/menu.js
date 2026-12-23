@@ -144,10 +144,13 @@ export function createMPMenu({ mp, settings, tuning, atmosphere, wind, gui, befo
   }
 
   function say(text) { toast.textContent = text; clearTimeout(toastTimer); toastTimer = setTimeout(() => { toast.textContent = ''; }, 4500); }
-  const note = document.createElement('p'); note.id = 'mp-settings-note'; note.hidden = true; note.textContent = 'The host controls tuning, time of day and weather while everyone uses the host’s settings.';
-  document.getElementById('settings-title').parentElement.after(note);
+  // Settings → World and Driving → Vehicle tuning: the host's while everyone uses the host's settings
+  const notes = ['atmosphere-content', 'tuning-fold'].map(id => {
+    const note = document.createElement('p'); note.className = 'mp-settings-note'; note.hidden = true; note.textContent = 'The host controls these.';
+    document.getElementById(id).prepend(note); return note;
+  });
   function lock(locked) {
-    note.hidden = !locked;
+    for (const note of notes) note.hidden = !locked;
     for (const id of ['tuning-controls', 'atmosphere-controls']) { const el = document.getElementById(id); el.inert = locked; el.setAttribute('aria-disabled', String(locked)); }
     for (const controller of gui.controllersRecursive()) controller.disable(locked);
   }
@@ -157,10 +160,10 @@ export function createMPMenu({ mp, settings, tuning, atmosphere, wind, gui, befo
   } });
   let names = new Map(mp.players);
   function render() {
-    button.textContent = mp.inGame ? 'Multiplayer' : 'Play multiplayer';
+    const label = mp.inGame ? 'Multiplayer' : 'Play multiplayer'; button.querySelector('.menu-label').textContent = label;
     const menuButton = document.getElementById('menu-button');
     if (menuButton) menuButton.querySelector('.menu-label').textContent = mp.inGame ? 'Menu · MP' : 'Menu';
-    $('title').textContent = button.textContent; $('connect').hidden = mp.inGame; $('game').hidden = !mp.inGame;
+    $('title').textContent = label; $('connect').hidden = mp.inGame; $('game').hidden = !mp.inGame;
     $('copy').hidden = !mp.isHost || !mp.party;
     if (!mp.inGame) $('link').hidden = true;
     $('policy').hidden = !mp.isHost;

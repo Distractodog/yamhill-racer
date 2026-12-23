@@ -81,7 +81,7 @@ try {
   console.log('Recorded effects:', JSON.stringify(effectResults));
   if (!effectResults.ready || effectResults.loaded.some(l => l.error)) ok = false;
   // Settings → Sound: slider moves the Engines level and is saved
-  await page.evaluate(() => { game.vehicles.choose('car', 'race'); document.getElementById('settings-button').click(); });
+  await page.evaluate(() => { game.vehicles.choose('car', 'race'); document.getElementById('settings-button').click(); document.getElementById('group-sound').click(); });
   await wait(300);
   const slider = await page.evaluate(() => {
     const s = document.getElementById('sound-engines'); s.value = '40'; s.dispatchEvent(new Event('input', { bubbles: true }));
@@ -91,9 +91,8 @@ try {
   slider.gainLater = await page.evaluate(() => game.audio.mixer?.engines.gain.value);
   console.log('Engines slider at 40 %:', JSON.stringify(slider));
   if (!slider.saved || JSON.parse(slider.saved).engines !== 0.4 || Math.abs(slider.gainLater - 0.16) > 0.02) { ok = false; console.log('  FAIL: slider not applied / saved'); }
-  await page.evaluate(() => document.getElementById('sound-content').scrollIntoView());
   await page.screenshot({ path: path.join(out, 'settings-sound.png') });
-  await page.evaluate(() => { document.getElementById('settings-help').click(); document.getElementById('credits').scrollIntoView(); });
+  await page.evaluate(() => { document.getElementById('help-button').click(); document.getElementById('credits').scrollIntoView(); });
   await wait(300);
   await page.screenshot({ path: path.join(out, 'sound-credits.png') });
   const total = results.flatMap(r => r.loaded || []).reduce((s, l) => s + (l.bytes || 0), 0);
