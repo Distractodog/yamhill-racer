@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import { loadLoops, EngineVoice, soundLog, soundRpm, ENGINES } from '../game/src/audio/engines.js';
 import { ENGINE_LOOPS } from '../game/src/audio/engineloops.js';
 import { RECORDED_ENGINES } from '../game/src/audio/recordedengines.js';
+import { FIELD_ENGINES } from '../game/src/audio/fieldengines.js';
 
 const context = () => {
   const param = () => ({ value: 0, setTargetAtTime(v) { this.value = v; }, setValueAtTime(v) { this.value = v; }, cancelScheduledValues() {} });
@@ -44,7 +45,19 @@ const badDecode = context(); badDecode.decodeAudioData = async bytes => {
   return { duration: 1, sampleRate: 44100, file: bytes.file };
 };
 assert.deepEqual((await loadLoops(badDecode, 'hatch')).map(l => l.buf.file), ENGINE_LOOPS.hatch.map(l => l.file));
-assert.deepEqual((await loadLoops(context(), 'sports')).map(l => l.buf.file), ENGINE_LOOPS.sports.map(l => l.file), 'rejected LFA keeps synthesis');
+assert.equal(RECORDED_ENGINES.sports, undefined, 'rejected LFA set stays out of the original recordings');
+assert(!fs.readdirSync(new URL('../game/assets/audio/recordings/', import.meta.url)).some(file => /lfa/i.test(file)));
+const sportsFiles = FIELD_ENGINES.sports.map(l => l.file);
+let sportsStart = requests.length;
+assert.deepEqual((await loadLoops(context(), 'sports')).map(l => l.buf.file), sportsFiles);
+assert.deepEqual(requests.slice(sportsStart), sportsFiles, 'Maserati set is requested first');
+
+failFile = sportsFiles[1];
+sportsStart = requests.length;
+const sportsFallback = ENGINE_LOOPS.sports.map(l => l.file);
+assert.deepEqual((await loadLoops(context(), 'sports')).map(l => l.buf.file), sportsFallback);
+assert.deepEqual(requests.slice(sportsStart), [...sportsFiles, ...sportsFallback], 'a failed Maserati layer falls back to the complete synthetic set');
+failFile = null;
 
 const hctx = context(), heli = new EngineVoice(hctx, hctx.createGain());
 heli.setEngine('heli'); await loadLoops(hctx, 'heli');
