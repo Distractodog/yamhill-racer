@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as THREE from '../vendor/three/three.module.js';
 
 // Every window and lamp shares this object; changing time never changes a material/program.
 export const nightUniform = { value: 0 };

@@ -1,7 +1,7 @@
 // Courtyard dressing, north of the chapel. Pavers, the stone fountain, the seat-wall,
 // the fire pit and the planters are a flat picture: not footprints, so a car can cross
 // them and the drive routes stay put. No name on the fountain.
-import * as THREE from 'three';
+import * as THREE from '../vendor/three/three.module.js';
 import { ENTRANCE } from './campus.js';
 
 const PAVER = [0.72, 0.66, 0.52];
