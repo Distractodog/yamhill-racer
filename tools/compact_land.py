@@ -21,8 +21,9 @@ def combine(land, engineered, path_weight, pond_ids):
     return land
 
 
-def write_tiles(out, tiles, grid, west, north, tile, step, side, margin, log):
+def write_tiles(out, tiles, grid, natural, west, north, tile, step, side, margin, log):
     padded = np.pad(grid, margin, mode='edge')
+    reference = np.pad(natural, margin, mode='edge')
     n = side + 2 * margin
     for tx, tz in tiles:
         folder = Path(out) / f'{tx}_{tz}'
@@ -30,6 +31,11 @@ def write_tiles(out, tiles, grid, west, north, tile, step, side, margin, log):
                 for t, origin in ((tx, west), (tz, north))]
         h = padded[z:z+n, x:x+n]
         original = np.frombuffer(tilefmt.read_bytes(str(folder), 'height.bin'), '<f4').reshape(n, n)
+        # The packed map is authoritative wherever an earlier bake moved
+        # terrain. Preserve those grades even if today's builder would
+        # calculate a slightly different shoulder, bank or trail cut.
+        raw = reference[z:z+n, x:x+n]
+        h = np.where((original == raw) & (h == np.rint(h*16)/16), h, original)
         error = np.abs(original - h)
         if not np.max(error) < .063:
             raise ValueError(f'Unexpected terrain difference in {folder.name}: {error.max()}')

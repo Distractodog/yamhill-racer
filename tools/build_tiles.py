@@ -529,6 +529,8 @@ if compact:
     import compact_land
     land_grid = compact_land.rounded_land(gh)
 gh = ndimage.gaussian_filter(gh, 0.7)
+if compact:
+    natural_grid = gh.copy()
 # smooth a little under every strip so cars don't catch air on 1-2 m lidar lumps
 _pimg = Image.new('L', (GHW, GHH), 0); _pd = ImageDraw.Draw(_pimg)
 for p in paths:
@@ -599,7 +601,7 @@ nv, mx = roadnet.under_bridges(gh, GX0, GZ0, HSTEP, edges, _protect)
 log(f'bridge decks: {sum(map(roadnet.is_bridge, edges))} strips, ground lowered under them at {nv} vertices (max {mx:.1f} m)')
 del _ghs, _gx, _gz
 if compact:
-    compact_land.write_tiles(OUT, TILES, gh, GX0, GZ0, TILE, HSTEP, HN, HM, log)
+    compact_land.write_tiles(OUT, TILES, gh, natural_grid, GX0, GZ0, TILE, HSTEP, HN, HM, log)
     log('done')
     sys.exit(0)
 
