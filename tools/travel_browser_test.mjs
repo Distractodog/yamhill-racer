@@ -1,5 +1,5 @@
 // Search, fast travel, shared links and backup in a real browser (server needed: YR_URL; relay for mp: YR_MP_RELAY).
-//   node tools/travel_browser_test.mjs <picture directory> [part ...]   parts: search travel offline race mp link backup text (default: all)
+//   node tools/travel_browser_test.mjs <picture directory> [part ...]   parts: search travel offline race mp link badlink backup text (default: all)
 import assert from 'node:assert/strict';
 import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -28,6 +28,7 @@ async function type(page, text) {
   await page.keyboard.type(text);
   return page.$$eval('#fp-list li', rows => rows.map(r => [r.firstChild.textContent, r.querySelector('span').textContent]));
 }
+const openLink = async (url, name) => { const p = await fresh(name); await p.goto(url); await p.waitForFunction(() => window.game?.sessionSpawn && !document.getElementById('start-screen').hidden, { timeout: 90000 }); await wait(700); return p; };
 const arrived = page => page.waitForFunction(() => !game.sessionSpawn.blocked && !game.minimap.open, { timeout: 60000 });
 // the vehicle against the road under it: metres from the middle line, degrees off its direction, how level and how still
 const standing = page => page.evaluate(async () => {
@@ -117,6 +118,34 @@ const parts = {
     await wait(500); await guest.shot('travel-refused-host'); await guest.keyboard.press('Escape'); await guest.keyboard.press('Escape');
     await host.evaluate(() => { game.minimap.toggle(false); game.multiplayer.menu.world.setTravel(true); }); await wait(500);
     await type(guest, 'sheridan'); await guest.keyboard.press('Enter'); await arrived(guest); onRoad(await standing(guest), 'guest, allowed again');
+  },
+  // share, then open the link in a new profile: the same place, heading and vehicle, only after a click; and bad links
+  async link() {
+    const page = await play('share'), where = p => p.evaluate(() => { const v = game.vehicles.current; return { x: v.pos.x, z: v.pos.z, yaw: v.heading(), kind: v.kind, type: game.vehicles.getType(v.kind) }; });
+    const share = async p => { await openMenu(p); await p.click('#share-button'); await p.waitForSelector('#share-panel', { visible: true, timeout: 20000 }); const link = await p.$eval('#share-panel input', el => el.value); return link; };
+    assert(!await page.evaluate(() => performance.getEntriesByType('resource').some(r => /sharelink|sharepanel/.test(r.name))), 'not loaded before it is used');
+    await page.evaluate(async () => { game.vehicles.setType('bike', 'sport'); game.vehicles.switchTo('bike'); game.vehicles.current.reset(-476, 146, 2.2); await new Promise(r => setTimeout(r, 1500)); });
+    const from = await where(page), link = await share(page); console.log('link:', link); await page.shot('share-panel');
+    await page.click('#share-panel .start-main'); await wait(300); assert.match(await page.$eval('#share-panel [role=status]', el => el.textContent), /Copied|copy it/);
+    await page.keyboard.press('Escape'); assert(!await visible(page, '#share-panel'));
+    await page.evaluate(() => game.vehicles.switchTo('jet')); await page.evaluate(() => game.vehicles.current.placeInAir(-400, 900, 300, 0, 500)); const air = await share(page); assert.match(await page.$eval('#share-panel p', el => el.textContent), /nearest road/); console.log('from the air:', air); await page.keyboard.press('Escape');
+    const guest = await openLink(link, 'link');
+    assert(await guest.evaluate(() => game.sessionSpawn.blocked), 'nothing starts by itself'); assert(await visible(guest, '#start-shared')); assert.equal(await guest.evaluate(() => document.activeElement.id), 'start-shared'); await guest.shot('link-start-screen');
+    await wait(1500); assert(await guest.evaluate(() => game.sessionSpawn.blocked)); await guest.keyboard.press('Enter'); await guest.waitForFunction(() => !game.sessionSpawn.blocked, { timeout: 60000 }); await wait(1000);
+    const now = await where(guest), turned = Math.abs(Math.atan2(Math.sin(now.yaw - from.yaw), Math.cos(now.yaw - from.yaw))) * 57.3;
+    console.log(`opened: ${Math.hypot(now.x - from.x, now.z - from.z).toFixed(2)} m and ${turned.toFixed(1)}° from the shared spot, ${now.kind} ${now.type}`); await guest.shot('link-started');
+    assert(Math.hypot(now.x - from.x, now.z - from.z) < 1.5 && turned < 3 && now.kind === 'bike' && now.type === 'sport'); assert.equal(await guest.evaluate(() => location.hash), '', 'a reload is a normal start');
+  },
+  async badlink() {
+    const open = openLink, where = p => p.evaluate(() => { const v = game.vehicles.current; return { x: v.pos.x, z: v.pos.z, type: game.vehicles.getType(v.kind) }; });
+    // no sense: the normal start screen, and Drive works; unsafe once loaded (the real Main Building, a real pond): the campus
+    const bad = await open(URL_ + '#spot=999999,abc,1,boat-race', 'bad link'); assert(!await visible(bad, '#start-shared')); assert(await visible(bad, '#start-bad-link')); await bad.shot('link-bad');
+    await bad.click('#start-drive'); await bad.waitForFunction(() => !game.sessionSpawn.blocked, { timeout: 60000 });
+    const spots = await bad.evaluate(() => { const out = {}; for (let x = -900; x < -100; x += 5) for (let z = 0; z < 800; z += 5) { const p = game.lastPlace.problem(x, z); if (p && !out[p]) out[p] = [x, z]; } return out; }); await bad.browserContext().close();
+    for (const why of ['in a building', 'in water']) {
+      const p = await open(`${URL_}#spot=${spots[why].join()},0,car-tank`, why); await p.click('#start-shared'); await p.waitForFunction(() => !game.sessionSpawn.blocked, { timeout: 60000 }); await wait(400); const s = await where(p);
+      const said = await p.$eval('#first-drive p', el => el.textContent); console.log(`${why} ${spots[why]}: ${said}`); assert(Math.hypot(s.x + 476, s.z - 146) < 5); assert.equal(s.type, 'race'); assert.match(said, /not safe/); await p.browserContext().close();
+    }
   },
 };
 const failed = [];

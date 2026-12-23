@@ -18,7 +18,7 @@ import { isKey, keyText, onKeys } from './keys.js';
 // The full map zooms (scroll / pinch / + −, around the pointer) and pans (drag). A click drops a pin
 // (click it again, 📍 or P to clear); pin.js guides you to it.
 // The picture is baked by tools/build_minimap.py (ground colours + roads, trails, buildings, ponds).
-const LABELS = [
+export const LABELS = [
   { name: 'Delphian', x: -560, z: 60 },
   { name: 'Willamina', x: -3640, z: 3330 },
   { name: 'Sheridan', x: 3800, z: 1400 },

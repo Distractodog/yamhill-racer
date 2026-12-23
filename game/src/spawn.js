@@ -80,19 +80,25 @@ export function createSpawn() {
     await begin('Loading the campus', () => { api.useVehicle('car'); return at(...CAMPUS); });
     if (!choosing) api.onStart?.();
   }
-  // place: { x, z, yaw, kind, time } (lastplace.js)
-  async function continueFrom(place) {
+  // place: { x, z, yaw, kind, time } (lastplace.js), or a shared link's, with the vehicle's type too (sharelink.js)
+  async function startFrom(place, text, unsafe) {
     let moved = false;
-    await begin('Loading the place you left', async () => {
-      api.useVehicle(place.kind);
+    await begin(text, async () => {
+      const undo = api.useVehicle(place.kind, place.type);
       if (await move(place.x, place.z, place.yaw, () => !!api.placeProblem(place.x, place.z))) {
         api.setTime?.(place.time);
         return [place.x, place.z, place.yaw];
       }
-      moved = true; api.useVehicle('car');
+      moved = true; undo?.(); api.useVehicle('car');
       return at(...CAMPUS);
     });
-    if (!choosing && moved) api.say?.('Your last spot is not safe to start from, so you are at the campus.');
+    if (!choosing && moved) api.say?.(unsafe);
+    return !moved;
+  }
+  const continueFrom = place => startFrom(place, 'Loading the place you left', 'Your last spot is not safe to start from, so you are at the campus.');
+  async function startShared(place) {
+    const there = await startFrom(place, 'Loading the shared spot', 'The shared spot is not safe to start from, so you are at the campus.');
+    if (!choosing) api.onShared?.(there);
   }
   // Fast travel: onto the road at a place, facing along it. place: { x, z, yaw?, type? } (placeindex.js). Streets, pins
   // and race starts take the nearest way of any kind; towns, landmarks and planes a proper paved road.
@@ -151,7 +157,8 @@ export function createSpawn() {
     // deps.screen: startscreen.js · deps.progress: loadprogress.js · deps.place: the saved place or null
     start(deps) {
       api = deps;
-      deps.screen.set({ car: deps.carName, place: deps.placeName, onDrive: drive, onContinue: () => continueFrom(deps.place) });
+      deps.screen.set({ car: deps.carName, place: deps.placeName, onDrive: drive, onContinue: () => continueFrom(deps.place),
+        shared: deps.sharedName, badLink: deps.badLink, onShared: () => startShared(deps.shared) });
       deps.screen.choose();                 // first: it makes room beside the map
       deps.minimap.pickSpawn(choose, undefined, chooseSpace);
     },

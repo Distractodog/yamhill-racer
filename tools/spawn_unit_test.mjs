@@ -7,12 +7,12 @@ function session(options={}) {
   const spawn=createSpawn(), state={loaded:true,done:2,resets:[],quit:0,starts:0,kinds:[],times:[],said:[],problem:null,screen:null,...options};
   const car={pos:{y:10,set(x,y,z){this.x=x;this.y=y;this.z=z;}},vel:{set(){}},savePrev(){},interpolate(){},reset(...p){state.resets.push(p);}};
   const minimap={open:false,pickSpawn(fn,hint){state.pick=fn;state.hint=hint;this.open=!!fn;},toggle(v){this.open=v;}};
-  const screen={open:true,owns:()=>true,set(o){Object.assign(state,{drive:o.onDrive,again:o.onContinue,label:o.place});},
+  const screen={open:true,owns:()=>true,set(o){Object.assign(state,{drive:o.onDrive,again:o.onContinue,label:o.place,shared:o.shared,badLink:o.badLink,go:o.onShared});},
     choose(){state.screen='choose';},loading(t){state.screen=t;state.shown=[];},progress(p){state.shown.push(p.fraction);},
     error(t,retry){state.screen='error';state.error=t;state.retry=retry;},close(){state.screen=null;}};
   spawn.start({car,minimap,screen,world:{mapContains:x=>x>-2000,loadedAt:()=>state.loaded,spawnProgress:()=>({done:state.loaded?state.done:0,total:2})},
     clearKeys(){},challenges:{quit(){state.quit++;}},progress:{start(){},stop(){},read:t=>({fraction:t.done/t.total,problem:state.problem})},
-    place:state.place,placeName:state.place&&'In your car.',useVehicle:k=>state.kinds.push(k),placeProblem:x=>x===110?'in a building':null,
+    place:state.place,placeName:state.place&&'In your car.',useVehicle:k=>{state.kinds.push(k);},placeProblem:x=>x===110?'in a building':null,
     setTime:t=>state.times.push(t),say:t=>state.said.push(t),onStart(){state.starts++;},...state.deps});
   return {spawn,state,car};
 }
@@ -38,6 +38,14 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
 { // ... an unsafe one is never driven on: the campus instead, in the car, and it says so
   const {state}=session({place:{x:110,z:60,yaw:1.2,kind:'bike',time:700}});await state.again();
   assert.deepEqual(state.resets,[CAMPUS]);assert.deepEqual(state.kinds,['bike','car']);assert.deepEqual(state.times,[]);assert.equal(state.said.length,1);
+}
+{ // a shared link: its own button, nothing starts by itself; the vehicle's type too; an unsafe spot is the campus with the old type back
+  const shared={x:50,z:60,yaw:1.2,kind:'bike',type:'sport',time:null},log=[];let undone=0,used=0;
+  const deps={shared,sharedName:'Near Sheridan.',useVehicle:(k,t)=>{log.push([k,t]);return()=>undone++;},onShared:()=>used++};
+  const a=session({deps});assert(a.spawn.blocked);assert.equal(a.state.shared,'Near Sheridan.');assert.equal(a.state.resets.length,0);
+  await a.state.go();assert.deepEqual(a.state.resets,[[50,60,1.2]]);assert.deepEqual(log,[['bike','sport']]);assert.equal(undone,0);assert.equal(used,1);
+  const b=session({deps:{...deps,shared:{...shared,x:110}}});await b.state.go();assert.deepEqual(b.state.resets,[CAMPUS]);assert.equal(undone,1);assert.deepEqual(log.at(-1),['car',undefined]);assert.match(b.state.said[0],/shared spot is not safe/);
+  const c=session({deps:{badLink:true}});assert(c.state.badLink);assert.equal(c.state.shared,undefined);
 }
 { // the internet drops: a message, still blocked, and Try again finishes the same start
   const {spawn,state}=session({loaded:false});const going=state.drive();state.problem='dropped';await going;
@@ -66,4 +74,4 @@ assert.equal(createSpawn().point,null);
 const g=buildCampusGateGeometry(()=>100);g.computeBoundingBox();assert(g.boundingBox.min.y>=100);
 const p=g.attributes.position,c=Math.cos(CAMPUS_GATE.yaw),s=Math.sin(CAMPUS_GATE.yaw);
 for(let i=0;i<p.count;i++){assert(Number.isFinite(p.getY(i)));const u=(p.getX(i)-CAMPUS_GATE.x)*c-(p.getZ(i)-CAMPUS_GATE.z)*s;assert(Math.abs(u)>7.8,'gate must leave the driveway open');}
-g.dispose();console.log('PASS: Drive, Continue (safe and unsafe), fast travel, map choice, terrain wait, dropped connection and Try again, home return, fresh session, open gate geometry');
+g.dispose();console.log('PASS: Drive, Continue (safe and unsafe), shared links, fast travel, map choice, terrain wait, dropped connection and Try again, home return, fresh session, open gate geometry');
