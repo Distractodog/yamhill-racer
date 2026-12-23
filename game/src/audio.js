@@ -24,13 +24,44 @@ export class CarAudio {
   setVolumes(v) {
     this.volumes = sanitizeSound({ ...this.volumes, ...v }); saveSound(this.volumes);
     this.mixer?.set(this.volumes);
+    this.radio?.setVolume(this.volumes.radio ?? .65);
+  }
+
+  view(inside, paused) {
+    this.inside = inside;
+    this.paused = paused;
+    this.radio?.play(!paused && !document.hidden);
+  }
+
+  async cycleRadio() {
+    if (!this.mixer || this.tuning) return;
+    if (!this.radio) {
+      this.tuning = true;
+      try {
+        const { createRadio } = await import('./audio/radio.js');
+        this.radio = createRadio(this.ctx, this.mixer.master);
+        this.radio.setVolume(this.volumes.radio ?? .65);
+      } catch (error) {
+        console.warn('Radio unavailable', error);
+        return;
+      } finally { this.tuning = false; }
+    }
+    this.radio.cycle(!this.paused && !document.hidden);
   }
 
   start() {
-    if (this.ctx) { this.ctx.resume(); return; }
+    if (this.ctx) { if (!globalThis.document?.hidden) this.ctx.resume(); return; }
     let ctx;
     try { ctx = this.opts.ctx || new AudioContext(); } catch { return; }
     this.ctx = ctx;
+    if (!this.opts.ctx && globalThis.document) {
+      this.visibility = () => {
+        if (document.hidden) { this.radio?.play(false); ctx.suspend(); }
+        else if (!document.body.classList.contains('stage-open')) ctx.resume();
+      };
+      document.addEventListener('visibilitychange', this.visibility);
+      if (document.hidden) this.visibility();
+    }
     let engOut = this.opts.out, fxOut = this.opts.out;
     if (!engOut) { this.mixer = mixerFor(ctx); this.mixer.set(this.volumes); engOut = this.mixer.engines; fxOut = this.mixer.effects; }
     const level = this.opts.volume ?? 0.55;
@@ -50,6 +81,8 @@ export class CarAudio {
   // silence for good (another player's engine that is no longer needed); start() builds it again
   stop() {
     if (!this.ctx) return;
+    if (this.visibility) document.removeEventListener('visibilitychange', this.visibility);
+    this.radio?.play(false);
     for (const s of this.sources) try { s.stop(); } catch {}
     this.weapons?.stop(); this.weapons = null;
     this.engine?.stop(); this.engine = null;

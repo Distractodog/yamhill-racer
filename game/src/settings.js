@@ -187,7 +187,7 @@ export function createSettings() {
       for (const input of document.querySelectorAll('#sound-content input[data-channel]')) {
         const channel = input.dataset.channel, out = input.nextElementSibling;
         const show = () => { out.textContent = `${input.value}%`; };
-        input.value = String(Math.round(audio.volumes[channel] * 100)); show();
+        input.value = String(Math.round((audio.volumes[channel] ?? .65) * 100)); show();
         input.addEventListener('input', () => { show(); audio.start(); audio.setVolumes({ [channel]: input.value / 100 }); });
       }
     },

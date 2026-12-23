@@ -32,3 +32,5 @@ The supplied Lexus LFA recording was not included: its revving sections contain 
 (over 3% of samples in one 0.18-second section). The sports car retains its original synthesis.
 Truck, bikes, jets and stunt plane also retain their original sounds. Listening quality and final mix
 balance require in-game review; waveform/loop checks alone cannot establish audible improvement.
+
+The three radio stations (Coast Range, Mill Creek and Highway 18) are original instrumentals composed and synthesized in audio/radio.js. No music samples or external streams are used.

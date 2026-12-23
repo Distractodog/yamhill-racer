@@ -8,6 +8,8 @@ export const SOUND_CHANNELS = ['master', 'engines', 'effects'];
 export function sanitizeSound(v) {
   const out = { ...SOUND_DEFAULTS };
   for (const k of SOUND_CHANNELS) if (typeof v?.[k] === 'number' && Number.isFinite(v[k])) out[k] = Math.min(1, Math.max(0, v[k]));
+  // Older presets have no radio preference. Keep it optional until the slider is moved.
+  if (Number.isFinite(v?.radio)) out.radio = Math.min(1, Math.max(0, v.radio));
   return out;
 }
 export function loadSound(storage = globalThis.localStorage) {

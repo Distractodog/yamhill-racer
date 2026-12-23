@@ -27,6 +27,7 @@ export const ACTIONS = {
   home: K('driving', 'Return to your starting point', 'KeyH'),
   camera: K('driving', 'Change camera', 'KeyC'),
   lights: K('driving', 'Lights on / off', 'KeyL', { letter: 'press' }),
+  radio: K('driving', 'Radio station / off', 'Period'),
   units: K('driving', 'km/h or mph', 'KeyU'),
   settings: K('driving', 'Settings', 'KeyT'),
   close: K('driving', 'Close a menu or the map', 'Escape', { fixed: true }),
