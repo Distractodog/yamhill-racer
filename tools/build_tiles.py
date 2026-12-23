@@ -12,7 +12,8 @@ Per tile, game/assets/tiles/<tx>_<tz>/:
   surface.bin   uint8 2000^2 surface classes at 1 m (0 grass, 1 forest floor, 5 pond / river bed, 6 building pad, 7 track)
   ground.png    2048^2 stylised ground colours
   (written packed by default — height.bin.gz, surface.bin.gz, ponds.bin.gz, tile.json.gz, trees.bin.gz, ground.avif, see tilefmt.py;
-   v3 quantizes heights within 1 cm and tree positions within 2 cm, preserving raster bytes;
+   YR_COMPACT=1 refreshes heights and trees in a staged copy of packed tiles from the same raw inputs;
+   the other files are reused, including AVIF, so do not use this mode after changing map inputs.
    YR_PACK=0 writes the plain files above)
   trees.bin     float32 [x, z, height, broadleaf] per tree
   tile.json     buildings, road/trail strips (render + physics pieces; `bridge`: true / 'truss' on bridge decks;
@@ -521,7 +522,15 @@ for tx, tz in TILES:
 if np.isnan(gh).any():                      # tiles not downloaded (yet): fill with the nearest known height
     idx = ndimage.distance_transform_edt(np.isnan(gh), return_distances=False, return_indices=True)
     gh = gh[tuple(idx)]
+compact = os.environ.get('YR_COMPACT') == '1'
+if compact:
+    if not PACK or not os.environ.get('YR_ASSETS') or os.environ.get('YR_TILES'):
+        raise ValueError('Compact bake requires a complete packed staging copy in YR_ASSETS')
+    import compact_land
+    land_grid = compact_land.rounded_land(gh)
 gh = ndimage.gaussian_filter(gh, 0.7)
+if compact:
+    natural_grid = gh.copy()
 # smooth a little under every strip so cars don't catch air on 1-2 m lidar lumps
 _pimg = Image.new('L', (GHW, GHH), 0); _pd = ImageDraw.Draw(_pimg)
 for p in paths:
@@ -582,6 +591,8 @@ _protect = ndimage.maximum_filter(_lv[pond_gid], size=3) + 0.15
 _protect[(pond_gid > 0) & (pond_gid < RIVER_ID0)] = np.inf
 _jk = [{it['kind'] == 'trail' for it in j['items']} for j in J if j['items']]          # junction_rings order
 _jtrail = [2 if k == {True} else 1 if True in k else 0 for k in _jk] + [0] * (len(gores) + len(wedges))
+if compact:
+    gh = compact_land.combine(land_grid, gh, wgt, pond_gid)
 nv, mx = roadnet.carve(gh, GX0, GZ0, HSTEP, edges, juncs + wedges, _protect, jtrail=_jtrail)
 log(f'roads carved: {nv} height vertices moved (max {mx:.1f} m), junction pieces {len(juncs)}')
 nv, mx = roadnet.seat_trails(gh, GX0, GZ0, HSTEP, edges, juncs + wedges, _jtrail, _protect)
@@ -589,6 +600,11 @@ log(f'trails seated: {nv} height vertices set to the trail surface (max change {
 nv, mx = roadnet.under_bridges(gh, GX0, GZ0, HSTEP, edges, _protect)
 log(f'bridge decks: {sum(map(roadnet.is_bridge, edges))} strips, ground lowered under them at {nv} vertices (max {mx:.1f} m)')
 del _ghs, _gx, _gz
+if compact:
+    compact_land.write_tiles(OUT, TILES, gh, natural_grid, GX0, GZ0, TILE, HSTEP, HN, HM, OLD_SIZE, log)
+    compact_land.align_margins(OUT, TILES, HN, HM)
+    log('done')
+    sys.exit(0)
 
 # ---------------------------------------------------------------- 6. per tile
 REF = np.array([(92, 112, 62), (112, 116, 76), (168, 150, 104), (112, 94, 74)], np.float32)

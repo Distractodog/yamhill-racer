@@ -61,6 +61,7 @@ def decode_trees(payload):
     if len(payload)<HEADER.size:
         raise ValueError('Truncated tree header')
     magic,n,tx,tz,ne = HEADER.unpack_from(payload)
+    if magic == MAGIC and ne == GRID: return decode_grid(payload, n, tx, tz)
     if magic==MAGIC and ne==EXACT: return decode_exact(payload,n,tx,tz)
     if magic!=MAGIC or len(payload)!=HEADER.size+n*9+ne*12:
         raise ValueError('Invalid tree payload')
@@ -83,3 +84,60 @@ def decode_trees(payload):
     if not np.isfinite(result).all():
         raise ValueError('Nonfinite decoded trees')
     return result.tobytes()
+
+
+# One candidate per 7 m cell in row-major order. Save the generator
+# state after the ground noise so readers need no seed or normal sampler.
+SIDE = 286
+GRID = 0xfffffffe
+MASK_BYTES = (SIDE*SIDE+7)//8
+
+
+def grid_positions(state, cells, tx, tz):
+    generator = np.random.PCG64(0)
+    generator.state = dict(generator.state, state=state)
+    rng = np.random.Generator(generator)
+    origin = np.array([tx*2000-1000, tz*2000-1000])
+    center = origin + np.column_stack((cells % SIDE, cells // SIDE))*7 + 3.5
+    jitter = rng.uniform(-3.15, 3.15, (2, SIDE*SIDE))[:, cells].T
+    return np.clip(center + jitter, origin+.01, origin+1999.99).astype('<f4')
+
+
+def encode_grid(raw, tx, tz):
+    trees = np.frombuffer(raw, '<f4').reshape(-1, 4)
+    xy = trees[:, :2].astype(float) - [tx*2000-1000, tz*2000-1000]
+    cells = (xy // 7).astype(int)
+    idx = cells[:, 1]*SIDE + cells[:, 0]
+    if (not np.isfinite(trees).all() or np.any(xy < 0) or np.any(xy >= 2000)
+            or np.any(np.diff(idx) <= 0) or np.any(trees[:, 2] < 6)
+            or np.any(trees[:, 2] > 48) or not np.isin(trees[:, 3], [0, 1]).all()):
+        raise ValueError('Trees do not fit the 7 m placement grid')
+    rng = np.random.Generator(np.random.PCG64([7, tx+1000, tz+1000]))
+    rng.standard_normal((256, 256))
+    state = rng.bit_generator.state['state']
+    if not np.array_equal(trees[:, :2], grid_positions(state, idx, tx, tz)):
+        raise ValueError('Tree positions differ from the original placement sequence')
+    occupied = np.zeros(SIDE*SIDE, bool)
+    occupied[idx] = True
+    return (HEADER.pack(MAGIC, len(trees), tx, tz, GRID) +
+            state['state'].to_bytes(16, 'little') + state['inc'].to_bytes(16, 'little') +
+            np.packbits(occupied).tobytes() + np.rint(trees[:, 2]*4).astype('u1').tobytes() +
+            np.packbits(trees[:, 3].astype('u1')).tobytes())
+
+
+def decode_grid(payload, n, tx, tz):
+    start = HEADER.size
+    if len(payload) != start + 32 + MASK_BYTES + n + (n+7)//8:
+        raise ValueError('Invalid tree grid length')
+    state = dict(state=int.from_bytes(payload[start:start+16], 'little'),
+                 inc=int.from_bytes(payload[start+16:start+32], 'little'))
+    data = np.frombuffer(payload, 'u1', offset=start+32)
+    idx = np.flatnonzero(np.unpackbits(data[:MASK_BYTES]))
+    heights = data[MASK_BYTES:MASK_BYTES+n]
+    if len(idx) != n or np.any(idx >= SIDE*SIDE) or np.any(heights < 24) or np.any(heights > 192):
+        raise ValueError('Invalid tree grid')
+    out = np.empty((n, 4), '<f4')
+    out[:, :2] = grid_positions(state, idx, tx, tz)
+    out[:, 2] = heights / 4
+    out[:, 3] = np.unpackbits(data[MASK_BYTES+n:])[:n]
+    return out.tobytes()
