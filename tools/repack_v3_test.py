@@ -111,7 +111,7 @@ class RepackTests(unittest.TestCase):
             self.assertEqual(snapshot(self.assets)['tiles/0_0/v3.json'],before['tiles/0_0/v3.json'])
             self.assertEqual(self.run_repack(refresh=['trees.bin'])['converted'],2)
             self.assertEqual(self.run_repack(refresh=['trees.bin'])['skipped'],2)
-        self.assertEqual(snapshot(self.assets)['tiles/0_0/ground.webp'],before['tiles/0_0/ground.webp'])
+        self.assertEqual(snapshot(self.assets)['tiles/0_0/ground.avif'],before['tiles/0_0/ground.avif'])
     def test_refresh_old_receipt_and_unknown_files(self):
         self.run_repack()
         for key in ('0_0','1_0'):
@@ -120,7 +120,7 @@ class RepackTests(unittest.TestCase):
             self.assertEqual(self.run_repack(refresh=['trees.bin','tile.json'])['converted'],2)
             self.assertEqual(self.run_repack(refresh=['trees.bin','tile.json'])['skipped'],2)
         original=snapshot(self.assets)
-        with self.assertRaises(ValueError):self.run_repack(refresh=['ground.webp'])
+        with self.assertRaises(ValueError):self.run_repack(refresh=['ground.avif'])
         self.assertEqual(snapshot(self.assets),original)
         extra=self.assets/'tiles/1_0'/'height 2.bin.gz';extra.write_bytes(b'user file')
         before=snapshot(self.assets)

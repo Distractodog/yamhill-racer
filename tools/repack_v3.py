@@ -20,7 +20,7 @@ import ast
 import zlib
 
 ROOT = Path(__file__).resolve().parents[1]
-FILES = ('height.bin.gz', 'surface.bin.gz', 'ponds.bin.gz', 'trees.bin.gz', 'tile.json.gz', 'ground.webp')
+FILES = ('height.bin.gz', 'surface.bin.gz', 'ponds.bin.gz', 'trees.bin.gz', 'tile.json.gz', 'ground.avif')
 RECEIPT = 'v3.json'
 
 
@@ -93,10 +93,10 @@ OBSOLETE = {'height.bin','surface.bin','ponds.bin','trees.bin','tile.json','grou
 
 def codec_profile(name):
     modules = {'height.bin.gz':'heightcodec_v3.py','trees.bin.gz':'treecodec_v3.py',
-               'tile.json.gz':'jsoncodec_v3.py','ground.webp':'imagecodec_v3.py'}
+               'tile.json.gz':'jsoncodec_v3.py','ground.avif':'imagecodec_v3.py'}
     parts = [b'v3-file-profile-1', zlib.ZLIB_VERSION.encode()]
     source=(ROOT/'tools/tilefmt.py').read_text()
-    function_name='write_ground' if name=='ground.webp' else 'write_bytes'
+    function_name='write_ground' if name=='ground.avif' else 'write_bytes'
     node=next(n for n in ast.parse(source).body if isinstance(n,ast.FunctionDef) and n.name==function_name)
     parts.append(ast.get_source_segment(source,node).encode())
     if name in modules: parts.append((ROOT/'tools'/modules[name]).read_bytes())
@@ -129,7 +129,7 @@ def repack(assets, backup, scratch, limit=None, refresh=None):
         except (ValueError,TypeError,OSError):receipt={}
         old_profiles=receipt.get('profiles',{})
         if not isinstance(old_profiles,dict):old_profiles={}
-        expected={name:{'codec':profiles[name],'source':source_digests['ground.jpg' if name=='ground.webp' else name]} for name in FILES}
+        expected={name:{'codec':profiles[name],'source':source_digests['ground.jpg' if name=='ground.avif' else name]} for name in FILES}
         reusable={name for name in FILES if (target/name).is_file() and receipt.get('files',{}).get(name)==sha(target/name)}
         rebuild=set(FILES)-reusable
         rebuild|={name for name in selected if old_profiles.get(name)!=expected[name]}
@@ -143,7 +143,7 @@ def repack(assets, backup, scratch, limit=None, refresh=None):
                 if name not in rebuild:
                     shutil.copyfile(target/name,staged/name)
                     new_profiles[name]=old_profiles.get(name,{'codec':'legacy-unrecorded','source':expected[name]['source']})
-                elif name=='ground.webp':
+                elif name=='ground.avif':
                     with tilefmt.read_ground(source) as image:tilefmt.write_ground(staged,image)
                     new_profiles[name]=expected[name]
                 else:

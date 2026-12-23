@@ -39,7 +39,7 @@ class VerifyV3Test(unittest.TestCase):
             for name,data in raw.items():
                 p=tilefmt.shuffle4(data) if name in ('height.bin','trees.bin') else data
                 (s/(name+'.gz')).write_bytes(gzip.compress(p,mtime=0));self.write(tx,name,data)
-            Image.new('RGB',(4,4),(30,60,90)).save(s/'ground.jpg');Image.new('RGB',(4,4),(30,60,90)).save(d/'ground.webp',lossless=True)
+            Image.new('RGB',(4,4),(30,60,90)).save(s/'ground.jpg');Image.new('RGB',(4,4),(30,60,90)).save(d/'ground.avif',quality=100)
 
     def write(self,tx,name,data):
         if name=='height.bin':data=heightcodec_v3.encode(data)
@@ -157,9 +157,9 @@ class VerifyV3Test(unittest.TestCase):
         receipt={'version':3,'source':{p.name:sha(p) for p in src.iterdir()},'files':{p.name:sha(p) for p in dst.iterdir()}}
         (dst/'v3.json').write_text(json.dumps(receipt))
         self.assertTrue(self.report()['passed'])
-        receipt['files']['ground.webp']='0'*64
+        receipt['files']['ground.avif']='0'*64
         (dst/'v3.json').write_text(json.dumps(receipt));self.fails('destination checksums')
-        receipt['files']['ground.webp']=sha(dst/'ground.webp');receipt['source']['ground.jpg']='0'*64
+        receipt['files']['ground.avif']=sha(dst/'ground.avif');receipt['source']['ground.jpg']='0'*64
         (dst/'v3.json').write_text(json.dumps(receipt));self.fails('source checksums')
         receipt['version']=4
         (dst/'v3.json').write_text(json.dumps(receipt));self.fails('receipt schema')
@@ -169,12 +169,12 @@ class VerifyV3Test(unittest.TestCase):
         sha=lambda p:hashlib.sha256(p.read_bytes()).hexdigest()
         files={p.name:sha(p) for p in dst.iterdir()}
         source={p.name:sha(p) for p in src.iterdir()}
-        profiles={name:{'codec':'a'*64,'source':source['ground.jpg' if name=='ground.webp' else name]} for name in files}
-        profiles['ground.webp']['codec']='legacy-unrecorded'
+        profiles={name:{'codec':'a'*64,'source':source['ground.jpg' if name=='ground.avif' else name]} for name in files}
+        profiles['ground.avif']['codec']='legacy-unrecorded'
         receipt={'version':3,'source':source,'files':files,'profiles':profiles}
         def write(r):(dst/'v3.json').write_text(json.dumps(r))
         write(receipt);self.assertTrue(self.report()['passed'])
-        for mutate,reason in [(lambda r:r['profiles']['height.bin.gz'].update(codec='bad'),'codec profile'),(lambda r:r['profiles']['trees.bin.gz'].update(source='0'*64),'profile source'),(lambda r:r['profiles'].pop('ground.webp'),'profiles schema')]:
+        for mutate,reason in [(lambda r:r['profiles']['height.bin.gz'].update(codec='bad'),'codec profile'),(lambda r:r['profiles']['trees.bin.gz'].update(source='0'*64),'profile source'),(lambda r:r['profiles'].pop('ground.avif'),'profiles schema')]:
             bad=copy.deepcopy(receipt);mutate(bad);write(bad);self.fails(reason)
 
     def test_baseline_receipt_excluded_only_from_before_size(self):

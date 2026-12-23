@@ -4,7 +4,7 @@
 
 `world.json` identifies the published format with numeric `"packed": 3`. The browser loader accepts v3 and returns the existing float32 terrain/tree arrays and JSON objects. Python tools retain plain/v1/v2 readers. No physics, interpolation, road-query or vehicle logic is changed.
 
-Each tile contains `height.bin.gz`, `surface.bin.gz`, `ponds.bin.gz`, `trees.bin.gz`, `tile.json.gz`, `ground.webp`, and a `v3.json` receipt. Binary integers/floats are little-endian. Gzip uses level 9 and `mtime=0`.
+Each tile contains `height.bin.gz`, `surface.bin.gz`, `ponds.bin.gz`, `trees.bin.gz`, `tile.json.gz`, `ground.avif`, and a `v3.json` receipt. Binary integers/floats are little-endian. Gzip uses level 9 and `mtime=0`.
 
 ## Exact heights
 
@@ -28,7 +28,7 @@ Every decoded geometry value, including road heights/cross slopes, is equal to t
 
 ## Imagery
 
-Ground WebP remains quality 86/method 6 at original dimensions and RGB/sRGB interpretation. The follow-up does not recompress imagery. Ground mean SSIM must remain ≥0.97 over the fixed 20-tile sample. See the validation file for measured means/minima.
+Ground AVIF uses Pillow with libaom at speed 7, starting at quality 50 and increasing to reach 40 dB RGB PSNR at original dimensions. Convert existing WebP tiles with `python tools/convert_ground.py game/assets/tiles --report ground.json` and remove the originals after checking the report. Ground mean SSIM must remain ≥0.97 over the fixed 20-tile sample. See the validation file for measured means/minima.
 
 The previous campus map patch uses the current runtime track mesh, retaining rim shading and image dimensions. Image metrics do not replace visual approval.
 

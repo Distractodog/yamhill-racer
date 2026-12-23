@@ -18,7 +18,7 @@ def audit(assets):
     edges = {}
     for x, z in sorted(keys):
         folder = assets / 'tiles' / f'{x}_{z}'
-        with Image.open(folder / ('ground.webp' if world.get('packed') else 'ground.png')) as im:
+        with Image.open(folder / ('ground.avif' if world.get('packed') else 'ground.png')) as im:
             a = np.asarray(im.convert('RGB'), dtype=np.int16)
             edges[x, z] = [a[:, 0].copy(), a[:, -1].copy(), a[0].copy(), a[-1].copy()]
     rows = []
