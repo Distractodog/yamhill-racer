@@ -26,7 +26,7 @@ assert.deepEqual(PHASES.map(p => [p.id, p.minutes]), [['morning', 5], ['day', 20
 for (const [m, id] of [[0, 'morning'], [4.99, 'morning'], [5, 'day'], [24.9, 'day'], [25, 'dusk'], [29.9, 'dusk'], [30, 'night'], [49.9, 'night'], [50, 'morning'], [-1, 'night']])
   assert.equal(phaseAt(m * MINUTE), id, `phase at ${m} min`);
 for (const [id, m] of Object.entries(JUMPS)) assert.equal(phaseAt(m * MINUTE), id, `"Time now: ${id}" lands in ${id}`);
-{ const c = createDayCycle(); assert(!c.jump('constructor') && !c.jump(NaN) && !c.jump('noon')); assert.equal(c.time, 0);
+{ const c = createDayCycle(); assert(!c.jump('constructor') && !c.jump(NaN) && !c.jump('noon')); assert.equal(c.time, JUMPS.day * MINUTE);
   assert(c.jump(29.5 * MINUTE)); assert.equal(c.phase, 'dusk'); assert(c.jump(-60)); assert.equal(c.time, CYCLE - 60); }
 
 // ---- keyframes: each key shows its preset exactly; morning stretch = misty, midday, golden → rose dusk, night
@@ -91,6 +91,8 @@ for (const p of ATMOSPHERE_PRESETS) sameLook(fixedLook(p.id), p);
   // the cycle's rain level follows the schedule with a 30 s fade
   const c = createDayCycle({ seed: 42 }), start = c.showers.next.start;
   c.update(0); assert.equal(c.rain, 0);
+  assert.equal(c.showers.elapsed, 0, 'the shower clock starts at game launch');
+  assert(start >= 30 * MINUTE && start <= 60 * MINUTE);
   for (let t = 0; t < start; t += .25) c.update(.25);
   assert(c.raining && c.rain < .05, 'shower begins');
   for (let t = 0; t < 15; t += .25) c.update(.25);
@@ -107,7 +109,7 @@ for (const p of ATMOSPHERE_PRESETS) sameLook(fixedLook(p.id), p);
 }
 
 // ---- debug speed: ?daySpeed=60 → a whole cycle in 50 s
-{ const c = createDayCycle({ speed: 60 }); for (let i = 0; i < 31 * 60; i++) c.update(1 / 60); assert.equal(c.phase, 'night'); assert(near(c.time, 31 * MINUTE, 1e-6), `31 s at 60× = 31 min: ${c.time}`); }
+{ const c = createDayCycle({ speed: 60 }); for (let i = 0; i < 31 * 60; i++) c.update(1 / 60); assert.equal(c.phase, 'night'); assert(near(c.time, (JUMPS.day + 31) * MINUTE, 1e-6), `31 s at 60× advances 31 min: ${c.time}`); }
 
 // ---- multiplayer: a guest takes the host's settings, clock and rain, eases small differences, keeps its own after
 {
@@ -133,7 +135,7 @@ for (const p of ATMOSPHERE_PRESETS) sameLook(fixedLook(p.id), p);
   const before = JSON.stringify(host.shared()); host.jump('night'); assert.notEqual(JSON.stringify(host.shared()), before);
 }
 
-// ---- atmosphere.js: saved settings, migration, fresh loads start at morning, the scene keeps the same objects
+// ---- atmosphere.js: saved settings, migration, fresh loads start at clear midday, the scene keeps the same objects
 {
   const store = init => { const m = new Map(Object.entries(init)); return { map: m, getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) }; };
   assert.deepEqual(loadAtmosphereSettings(store({})), { cycle: true, look: 'midday', weather: 'random' });
@@ -149,10 +151,12 @@ for (const p of ATMOSPHERE_PRESETS) sameLook(fixedLook(p.id), p);
   const storage = store({ 'yr-atmo-2': '{"cycle":true,"look":"midday","weather":"random"}' });
   const camera = new THREE.PerspectiveCamera(); camera.position.set(100, 50, -300);
   const a = createAtmosphere({ scene, sun, sunDirection: dir, world: { setNight: n => { night = n; nightCalls++; }, setWetness: w => wet = w }, storage, seed: 5 });
-  assert.equal(a.phase, 'morning'); assert.equal(a.time, 0, 'a fresh load starts at morning');
-  assert(near(scene.fog.far, preset('morning').far) && near(scene.fog.near, preset('morning').near));
+  assert.equal(a.phase, 'day'); assert.equal(a.time, JUMPS.day * MINUTE, 'a fresh load starts at clear midday');
+  assert(near(scene.fog.far, preset('midday').far) && near(scene.fog.near, preset('midday').near));
   const fog = scene.fog, objects = [], lights = () => { let n = 0; scene.traverse(o => { if (o.isLight) n++; }); return n; };
   scene.traverse(o => objects.push(o)); const lightCount = lights();
+  a.jump('morning'); // Start the performance sample at the cycle boundary.
+
   a.speed = 60; let frames = 0, ms = 0, sawNight = false, sawRain = false, maxStep = 0, lastFar = scene.fog.far;
   const onAt = [];
   for (let f = 0; f < 60 * 75; f++) {                // 75 s at 60 fps and 60× = 1.5 cycles
@@ -187,4 +191,4 @@ for (const p of ATMOSPHERE_PRESETS) sameLook(fixedLook(p.id), p);
   let calls = 0; const off = a.onChange(() => calls++); a.jump('dusk'); a.set({ cycle: true }); off(); a.jump('day'); assert.equal(calls, 2);
   a.dispose(); for (const n of ['night-stars', 'sky-sun', 'sky-moon', 'sky-sun-halo', 'nearby-rain']) assert(!scene.getObjectByName(n));
 }
-console.log('PASS daynight: 50-min clock + phases + jumps, keyframe looks exact at keys, smooth blending (no jumps) incl. wrap, sun/moon/light paths, headlights at dusk, deterministic 30–60 min / 3–8 min showers with 30 s fade, rain = Valley rain at midday and dark at night, daySpeed, multiplayer follow/ease/unfollow, saved settings + migration, fresh load at morning, no objects/lights/fog changes over time, per-frame cost');
+console.log('PASS daynight: 50-min clock + phases + jumps, keyframe looks exact at keys, smooth blending (no jumps) incl. wrap, sun/moon/light paths, headlights at dusk, deterministic 30–60 min / 3–8 min showers with 30 s fade, rain = Valley rain at midday and dark at night, daySpeed, multiplayer follow/ease/unfollow, saved settings + migration, fresh load at clear midday, no objects/lights/fog changes over time, per-frame cost');

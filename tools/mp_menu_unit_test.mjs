@@ -38,11 +38,11 @@ controller.dispose(); assert.equal(poll, null); assert.equal([...mp.listeners.va
   const hostNet = new FakeNet(); hostNet.isHost = true; hostNet.me = { id: 'host' };
   const hostWorld = createWorldSettings({ mp: hostNet, tuning: structuredClone(own), atmosphere: hostCycle, timers });
   hostNet.emit('connected'); const first = hostNet.sent.at(-1).settings.atmosphere;
-  assert.equal(first.cycle, true); assert.equal(first.time, 0); assert.equal(first.speed, 1); assert.equal(typeof first.raining, 'boolean');
+  assert.equal(first.cycle, true); assert.equal(first.time, 9 * 60); assert.equal(first.speed, 1); assert.equal(typeof first.raining, 'boolean');
   for (let i = 0; i < 100; i++) hostCycle.update(1);
   for (let i = 0; i < 299; i++) poll();
   assert.equal(hostNet.sent.length, 1, 'no clock resend before 30 s'); poll(); assert.equal(hostNet.sent.length, 2, 'clock resent every 30 s');
-  assert.equal(hostNet.sent.at(-1).settings.atmosphere.time, 100);
+  assert.equal(hostNet.sent.at(-1).settings.atmosphere.time, first.time + 100);
   hostCycle.jump('night'); poll(); assert.equal(timeouts.size, 1, 'a jump is a change'); for (const fn of timeouts.values()) fn(); timeouts.clear();
   const sent = hostNet.sent.at(-1); assert.equal(sent.settings.atmosphere.time, 33 * 60);
   hostWorld.dispose();

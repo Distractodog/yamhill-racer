@@ -1,5 +1,5 @@
 // Day/night clock, look keyframes and random showers: pure numbers, no three.js or DOM (tools/daynight_test.mjs).
-// atmosphere.js applies the result to the scene. Times are seconds into the cycle; every game starts at morning (0).
+// atmosphere.js applies the result to the scene. Times are seconds into the cycle; a new clock starts at clear midday (minute 9).
 export const ATMOSPHERE_PRESETS = [
   { id: 'midday', name: 'Clear midday', sky: '#a9cbe3', fog: '#b4cfe0', near: 250, far: 1500, sun: '#fff1d6', power: 2.4, hemi: '#dfefff', ground: '#4a5a3a', ambient: 1.4, direction: [-0.45, .8, .35], night: 0 },
   { id: 'golden', name: 'Golden hour', sky: '#e7b99b', fog: '#d9b59f', near: 320, far: 1800, sun: '#ffbd79', power: 2.5, hemi: '#e6c6af', ground: '#5d5143', ambient: 1.2, direction: [-.8, .32, .4], night: 0 },
@@ -161,7 +161,7 @@ export function cleanSettings(s, base = DEFAULT_SETTINGS) {
   };
 }
 export function createDayCycle({ settings = DEFAULT_SETTINGS, seed = 1, speed = 1 } = {}) {
-  let own = cleanSettings(settings), host = null, time = 0, level = 0, jumps = 0, correction = 0, hostRaining = false, ownSpeed = speed;
+  let own = cleanSettings(settings), host = null, time = JUMPS.day * MINUTE, level = 0, jumps = 0, correction = 0, hostRaining = false, ownSpeed = speed;
   const showers = createShowers({ seed });
   // mist: misty-morning share of the look; overcast: rain level, or more as a random shower approaches (clouds.js)
   const out = { look: makeLook(), light: [0, 0, 0], sun: [0, 0, 0], moon: [0, 0, 0], sunUp: 0, moonUp: 0, stars: 0, rain: 0, mist: 0, overcast: 0, discs: false };

@@ -187,7 +187,7 @@ export async function createHorizon(world, scene) {
     };
     material.needsUpdate = true;
   }
-  const range = [0, 30000, 15000, 7000][Number(new URLSearchParams(location.search).get('haze'))] || 15000;
+  const range = [0, 30000, 15000, 7000][Number(new URLSearchParams(location.search).get('haze'))] || 30000;
   return function render(camera, graphics, atmosphere, space) {
     const fog = scene.fog, original = fog.far;
     const clear = THREE.MathUtils.smoothstep(atmosphere.cycle.out.look.near, 80, 180);

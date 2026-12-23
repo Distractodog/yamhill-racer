@@ -53,7 +53,7 @@ const original = camera.projectionMatrix.clone();
 for (const y of [300, 2200, 300]) {
   camera.position.set(0, y, 0);
   render(camera, { settings: { view: 1 } }, { cycle: { out: { look: { near: 250 } } } }, { render() {
-    assert.equal(scene.fog.far, 15000);
+    assert.equal(scene.fog.far, 30000);
     assert.equal(camera.projectionMatrix.elements[14], original.elements[14]);
     assert.equal(group.visible, y === 300);
     assert.ok(mesh.visible && geo.drawRange.count <= 600000);
@@ -78,3 +78,15 @@ for (const y of [300, 2200, 300]) {
   assert.equal(scene.fog.far, 1500);
 }
 console.log('PASS full coverage, winding, exact seams, budget, depth spacing and restoration');
+
+for (const [option, range] of [[1, 30000], [2, 15000], [3, 7000]]) {
+  globalThis.location.search = `?haze=${option}`;
+  const horizonScene = new THREE.Scene();
+  for (const sky of scene.children.filter(o => o.name.startsWith('sky-') || o.name === 'night-stars')) horizonScene.add(sky.clone());
+  horizonScene.fog = new THREE.Fog(0, 250, 1500);
+  const renderHorizon = await createHorizon(world, horizonScene);
+  renderHorizon(camera, { settings: { view: 1 } }, { cycle: { out: { look: { near: 250 } } } }, { render() {
+    assert.equal(horizonScene.fog.far, range, `haze option ${option}`);
+  } });
+}
+console.log('PASS haze options 1, 2 and 3');
