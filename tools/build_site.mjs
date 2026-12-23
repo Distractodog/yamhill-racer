@@ -79,10 +79,26 @@ const result = await build(options);
 for (const [name, path] of css) await cp(path, resolve(dir, name));
 for (const path of ['vendor/three/LICENSE', 'vendor/lil-gui/LICENSE.md']) await cp(resolve(game, path), resolve(out, path));
 const styles = await readFile(resolve(game, 'presentation.css'), 'utf8');
+const bootstrap = await readFile(new URL('./site_bootstrap.js', import.meta.url), 'utf8');
 const html = (await readFile(resolve(game, 'index.html'), 'utf8'))
   .replace(/<script type="importmap">[\s\S]*?<\/script>\s*<link rel="modulepreload"[^>]*>/, '')
   .replace('<link rel="stylesheet" href="presentation.css">', '<style>' + styles + '</style>')
-  .replaceAll(/src\/(main|minimap|visits)\.js/g, prefix + '/$1.js');
+  .replace(/<script type="module">[\s\S]*?<\/script>/, () => '<script type="module">' + bootstrap.replaceAll('CODE/', prefix + '/') + '</script>')
+  .replace(/<script type="module" src="src\/(main|visits)\.js"><\/script>/g, '');
 await writeFile(resolve(out, 'index.html'), html);
 await cp(resolve(game, 'assets'), resolve(out, 'assets'), { recursive: true });
+await cp(resolve(game, 'sw.js'), resolve(out, 'sw.js'));
+// Invalidate mutable map URLs only when asset contents change.
+const assets = createHash('sha256');
+async function hashAssets(dir) {
+  for (const file of (await readdir(resolve(game, dir), { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name, 'en'))) {
+    const path = dir + '/' + file.name;
+    if (file.isDirectory()) await hashAssets(path);
+    else assets.update(path).update(await readFile(resolve(game, path)));
+  }
+}
+await hashAssets('assets');
+const flag = JSON.parse(await readFile(resolve(game, 'sw.json'), 'utf8'));
+const id = createHash('sha256').update(html).digest('hex');
+await writeFile(resolve(out, 'sw.json'), JSON.stringify({ ...flag, id, assets: assets.digest('hex') }));
 console.log(prefix, Object.keys(result.metafile.outputs).length, 'modules including', Object.keys(workers).length, 'workers');
