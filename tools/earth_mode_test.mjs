@@ -87,14 +87,15 @@ assert(paris.updates > 30, 'streams every frame');
 // R on Earth holds on the earth world's ground (loaded here: no hold)
 car.resetToSafe(); assert.equal(respawnHold.blocked, false);
 
-// another place mid-game: the first world is disposed, the hold times out onto whatever ground exists
+// another place mid-game: the first world is disposed, the hold waits for real ground
 assert.equal(await earth.go(45.3735, -121.6959, 'Mount Hood'), true);
 const hood = made[1];
 assert(paris.disposed && !paris.group.parent && hood.group.parent === scene);
 for (const v of all()) assert.equal(proto(v), hood);
 // (while Mount Hood loaded, the mode said so, not 'earth' for the old place)
 for (let t = 0; t <= HOLD_MAX + 0.5; t += 0.5) frame(0.5);
-assert(!earth.holding, `placed anyway after ${HOLD_MAX} s`);
+assert(earth.holding, 'timeout must not release onto absent ground');
+hood.loaded = true; frame(); assert(!earth.holding);
 // another place loading while one is active: mode 'loading' (not the old place's 'earth'), then 'placing'
 {
   let go; deferred = new Promise(r => { go = r; });

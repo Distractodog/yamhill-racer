@@ -294,8 +294,14 @@ if (space.unlock.unlocked) await loadSpace();
 minimap.onSpaceTarget?.(bodyId => space.setTarget(bodyId));
 // Earth tab (full map / spawn map): build that place from free worldwide data and go there; H comes back
 earth = { mode: 'yamhill', active: false, update() {}, leave() {} };
-let earthRequest = 0;
-async function goEarth({ lat, lon, name }, joining = false) {
+let earthRequest = 0, crossing = false;
+if (rim) rim.cross = () => {
+  if (!roaming() || mp.roomCode || performance.now() < earth.retryAt || car.type === 'ship') return false;
+  crossing = true;
+  goEarth({edge:true}).catch(ignoreLoadError).finally(() => crossing = false);
+  return true;
+};
+async function goEarth({ lat, lon, name, edge }, joining = false) {
   if (mp.roomCode && !joining) { car.say?.('Leave multiplayer before changing places.', 4); return false; }
   const request = ++earthRequest;
   const { createEarthMode } = await loadEarth();
@@ -304,7 +310,7 @@ async function goEarth({ lat, lon, name }, joining = false) {
   if (sessionSpawn.blocked && !sessionSpawn.chooseEarth()) return Promise.resolve(false);
   autoland.off(); challenges.quit(); respawnHold.cancel();
   if (minimap.open) minimap.toggle(false);
-  return earth.go(lat, lon, name);
+  return edge ? earth.cross() : earth.go(lat, lon, name);
 }
 minimap.onEarthPick?.(goEarth);
 document.body.classList.toggle('space-map-ready', typeof minimap.setSpaceAway === 'function');
@@ -877,10 +883,11 @@ function frame(now) {
   // the V picker and the race menu pause the game like the Garage (race clock too), except in multiplayer where the
   // others play on
   const picking = (vehicles.open || challenges.menuOpen) && !mp.inGame, frozen = !!net?.watching || garage.open || picking || builder.open || !!stage;
-  if (challenges.blocked) acc = 0;
-  acc += sessionSpawn.blocked || frozen || respawnHold.blocked || challenges.blocked || earth.blocked ? 0 : dt;
-  while (acc >= STEP && !challenges.blocked && !respawnHold.blocked && !earth.blocked && !builder.open) { car.savePrev(); if (!combat.stopped) { autoland.step(STEP, input); car.step(STEP, input); if (earth.active && !space.away) challenges.constrain(); if (home) { builder.step(vehicles.current); mpCollisions?.step(STEP); challenges.constrain(); rim?.constrain(car); } } acc -= STEP; }
+  if (challenges.blocked || crossing) acc = 0;
+  acc += crossing || sessionSpawn.blocked || frozen || respawnHold.blocked || challenges.blocked || earth.blocked ? 0 : dt;
+  while (acc >= STEP && !crossing && !challenges.blocked && !respawnHold.blocked && !earth.blocked && !builder.open) { car.savePrev(); if (!combat.stopped) { autoland.step(STEP, input); car.step(STEP, input); if (earth.active && !space.away) challenges.constrain(); if (home) { builder.step(vehicles.current); mpCollisions?.step(STEP); challenges.constrain(); rim?.constrain(car); } } acc -= STEP; }
   if (home || (earth.active && !space.away && challenges.state !== 'idle')) challenges.update(picking || builder.open || stage ? 0 : dt);
+  if (crossing) acc = 0;
   car.interpolate(acc / STEP);          // draw the car between physics steps so motion is smooth
   car.input = input;
   if (stage) stage.pose?.(dt); else car.syncMesh(dt);

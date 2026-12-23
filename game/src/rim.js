@@ -35,6 +35,7 @@ export function makeRim(config) {
       p.x = cx + nx * limit; p.z = cz + nz * limit;
       // Remove only outward horizontal speed. Height, vertical speed, orientation and tangent speed are untouched.
       const outward = v.x * nx + v.z * nz;
+      if (outward > 0 && this.cross?.()) return 0;
       if (outward > 0) {
         v.x -= outward * nx; v.z -= outward * nz;
         // Ground jets rebuild vel from their signed taxi speed each step. Remove

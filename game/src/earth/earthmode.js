@@ -5,10 +5,11 @@
 // past the atmosphere goes to space as usual; its re-entry (or dying in space) returns to Yamhill.
 //   const earth = createEarthMode({ scene, world, vehicles, respawnHold, space, minimap });
 //   earth.go(lat, lon, name); earth.update(dt, camera) each frame after space.update; earth.leave() before going home.
+import { coordinates, valley, capture, restore } from './crossing.js';
 import { racePicker } from './courses.js';
 import { createEarthWorld } from './earthworld.js';
 
-export const HOLD_MAX = 20;             // s: place the vehicle on whatever ground exists after this
+export const HOLD_MAX = 20;             // s: stop waiting for neighbours once this spot has ground
 // s: once the ground under the spot is built, the cells around it may take this much longer (they stream in after,
 // quick first: earthworld.js), so a slow neighbour never keeps the player waiting
 export const AROUND_MAX = 3;
@@ -47,6 +48,7 @@ export function useEarthWorld(vehicles, earthWorld) {
 
 export function createEarthMode({ scene, world, vehicles, challenges, multiplayer, directions, respawnHold = null, space = null, minimap = null,
   createWorld = createEarthWorld, doc = globalThis.document, log = console.warn }) {
+  let fromEdge = false, returning = null, retryAt = 0;
   let earth = null, loading = null, loads = 0, hold = null, statusTimer = 0;
   const holdPos = { x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; } };
   const saved = new Map();
@@ -96,22 +98,39 @@ export function createEarthMode({ scene, world, vehicles, challenges, multiplaye
     world.group.visible = false;
     if (credits) { credits.textContent = next.credits || ''; credits.hidden = false; }
     if (label) { label.textContent = `${place.lat.toFixed(4)}, ${place.lon.toFixed(4)} · ${place.name}`; label.hidden = false; }
-    const [x, z, yaw] = next.spawnPoint();
-    hold = { x, z, yaw, t: 0 };
+    fromEdge = !!place.motion;
+    returning = null;
+    const [x, z, yaw] = fromEdge ? [0,0,0] : next.spawnPoint();
+    hold = { x, z, yaw, motion:place.motion, t: 0 };
     const v = vehicles.current; v.pos.y = -Infinity; freeze(v);
   }
   function place(v) {
-    const p = earth.loadedAt(hold.x, hold.z) ? earth.spawnPoint() : [hold.x, hold.z, hold.yaw];
+    if (hold.motion?.v === v) {
+      restore(hold.motion,earth,0,0); hold=null; say(''); return;
+    }
+    const p = earth.spawnPoint();
     hold = null;
     v.reset(p[0], p[1], p[2]); v.safe = []; v._lastLoaded = null;
     say('');
   }
 
-  async function go(lat, lon, name) {
+  async function cross() {
+    const v = vehicles.current, {lat,lon}=coordinates(v.pos.x,v.pos.z);
+    await go(lat,lon,'Yamhill County',capture(v,world));
+    if (!earth) retryAt = performance.now()+5000;
+  }
+  function checkReturn(v) {
+    const [x,z]=valley(...earth.frame.toLatLon(v.pos.x,v.pos.z));
+    const {cx,cz,r}=world.W.rim;
+    if (Math.hypot(x-cx,z-cz)>r-20 || !world.mapContains(x,z,6)) return;
+    returning={x,z,motion:capture(v,earth),focus:v.pos.clone().set(x,v.pos.y,z)};
+    say('Loading Yamhill…');
+  }
+  async function go(lat, lon, name, motion) {
     lat = Number(lat); lon = Number(lon);
     if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 85) return false;
     name = name || `${lat.toFixed(3)}, ${lon.toFixed(3)}`;
-    const token = ++loads, where = { lat, lon, name };
+    const token = ++loads, where = { lat, lon, name, motion };
     loading = where; say(`Loading ${name}…`);
     let next;
     try { next = await createWorld({ lat, lon, name, log }); }
@@ -121,6 +140,11 @@ export function createEarthMode({ scene, world, vehicles, challenges, multiplaye
     }
     if (token !== loads) { next.dispose(); return false; }        // another place was picked, or H was pressed
     loading = null;
+    const missing = next.cellInfo?.(0,0)?.missing;
+    if (motion && (vehicles.current !== motion.v || multiplayer?.roomCode || challenges.state !== 'idle' ||
+        !next.loadedAt(0,0) || !missing || missing.terrain === missing.of)) {
+      next.dispose(); say('Could not load ground beyond the map.',5); return false;
+    }
     enter(next, where);
     return true;
   }
@@ -128,6 +152,7 @@ export function createEarthMode({ scene, world, vehicles, challenges, multiplaye
     loads++;
     const wasLoading = !!loading; loading = null;
     if (!earth) { if (wasLoading) say(''); return false; }
+    fromEdge=false; returning=null;
     const w = earth; earth = null; hold = null;
     directions?.setArea(null);
     challenges?.setCourseWorld(null);
@@ -171,20 +196,28 @@ export function createEarthMode({ scene, world, vehicles, challenges, multiplaye
       const loaded = earth.loadedAt(hold.x, hold.z);
       if (loaded) hold.around = (hold.around || 0) + dt;
       const ready = loaded && (hold.around > AROUND_MAX || (earth.readyAround ? earth.readyAround(hold.x, hold.z) : earth.pendingTiles() === 0));
-      if (ready || hold.t > HOLD_MAX) place(v);
+      if (ready || (loaded && hold.t > HOLD_MAX)) place(v);
       else freeze(v);
+      return;
+    }
+    if (fromEdge && !returning && !loading && !multiplayer?.roomCode && challenges.state==='idle') checkReturn(vehicles.current);
+    if (returning) {
+      const {x,z,motion,focus}=returning;
+      world.updateLOD(focus,null,8);
+      if (motion.v !== vehicles.current || multiplayer?.roomCode) { returning=null; say(''); }
+      else if (world.loadedAt(x,z)) { leave(); restore(motion,world,x,z); }
       return;
     }
     earth.update(vehicles.current?.pos || camera.position);
   }
 
   return {
-    go, leave, update, useEarthWorld, registerShip,
+    cross, get retryAt() { return retryAt; }, go, leave, update, useEarthWorld, registerShip,
     get active() { return !!earth; },
     get world() { return earth; },
     get loading() { return loading; },
     get holding() { return !!hold; },
-    get blocked() { return !!(hold || loading); },
+    get blocked() { return !!(hold || loading || returning); },
     // 'loading' wins: while another place is on its way the current one is about to go
     get mode() { return loading ? 'loading' : earth ? (hold ? 'placing' : 'earth') : 'yamhill'; },
     get credits() { return credits; },
