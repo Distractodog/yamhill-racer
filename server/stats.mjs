@@ -83,8 +83,9 @@ export class Stats {
       const minute = Math.floor(now / 60000);
       if (this.minute !== minute) { this.minute = minute; this.errors = 0; }
       if (++this.errors > 60) return new Response(null,{status:429});
-      await storage.put('error:'+now+':'+crypto.randomUUID(), { ...cleanReport(body), at:now });
-      await this.trim('error:', r => r.at, 200);
+      // Overwrite the oldest slot without reading the entire error history per report.
+      const slot = (await storage.get('error-slot')) ?? 0;
+      await storage.put({ ['error:'+slot]: { ...cleanReport(body), at:now }, 'error-slot':(slot+1)%200 });
       return new Response(null,{status:204});
     }
     if (path === '/chat') {
@@ -299,7 +300,7 @@ ${table(['Start', 'End', 'Duration / active', 'Country', 'Player', 'Vehicles', '
   time(g.start), `${time(g.end ?? g.last)}${g.end == null ? ' <small>(last report)</small>' : ''}`, `${esc(g.code)}<br><small>${esc(g.id)}</small>`, esc(g.host || 'anonymous'), g.maxPlayers, gameDays.get(g).map(esc).join('<br>') || '—', (g.names || []).map(esc).join(', '), duration((g.end ?? g.last) - g.start),
 ])).join(''))}
 <h2>Game errors</h2>
-${table(['Received','Message','File','Line','Version','Graphics','Vehicle','Browser'], errors.reverse().map(r => tr([time(r.at),r.message,r.file,r.line,r.version,r.graphics,r.vehicle,r.browser].map(esc))).join(''))}
+${table(['Received','Message','File','Line','Version','Graphics','Vehicle','Browser'], errors.sort((a,b) => b.at-a.at).map(r => tr([time(r.at),r.message,r.file,r.line,r.version,r.graphics,r.vehicle,r.browser].map(esc))).join(''))}
 <h2>Chats</h2><p>Newest games first. Messages are retained for ${RETENTION} days, up to ${CHAT_CAP.toLocaleString()} messages in total.</p>${chatHTML}
 <h2>Per day</h2><p>Visits are page loads; daily unique totals count visitor-days. MP games are counted when at least two players are in the same game: once per game per Pacific day, derived from the retained game records above. Summary cards count distinct games in each period. Older records use the start day when daily presence was unavailable. Only visit counters survive detail-record caps.</p>
 ${table(['Date (Pacific)', 'Visits', 'Unique visitors', 'MP games', 'Play time'], daily.map(r => tr([r.day, r.visits, r.unique, r.games, duration(r.play)])).join('') + tr(['30-day totals', totals.visits, totals.unique, totals.games, duration(totals.play)]))}

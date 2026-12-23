@@ -501,14 +501,16 @@ test('chat retention and total cap drop oldest, preserve full logs and sort game
   assert.equal((await f.stats.records('chat:', CHAT_CAP)).length, 0); assert.equal(f.data.has('chat-count'), false);
 });
 
-test('private error table accepts only safe fields and rate limits anonymous reports', async () => {
+test('private error table accepts only safe fields and rate limits anonymous reports', async t => {
+  let now = Date.now();
+  t.mock.method(Date,'now',()=>now);
   const f = fixture();
   const send = body => worker.fetch(new Request('https://relay/error', {
     method:'POST', headers:{Origin:ORIGIN}, body:JSON.stringify(body)
   }), f.env);
   const report = {message:'Cannot read properties of null',file:'main.js',line:321,version:'2026.12.23',graphics:'ultra',vehicle:'car',browser:'Edge'};
   assert.equal((await send({...report, name:'secret',room:'ABCDE',chat:'Hello',url:'private'})).status,204);
-  const {at,...saved} = [...f.data.values()][0];
+  const {at,...saved} = f.data.get('error:0');
   assert.deepEqual(saved,report);
   await send({message:'private',file:'private',line:'private',version:'private',graphics:'private',vehicle:'private',browser:'private'});
   assert(!JSON.stringify([...f.data.values()]).includes('private'));
@@ -517,4 +519,13 @@ test('private error table accepts only safe fields and rate limits anonymous rep
   assert(html.includes(report.message) && html.includes('ultra'));
   for (let i=0;i<58;i++) await send(report);
   assert.equal((await send(report)).status,429);
+  for (let i=0;i<3;i++) {
+    now += 60000;
+    for (let j=0;j<60;j++) await send({...report,line:888});
+  }
+  assert.equal((await f.stats.records('error:')).length,200);
+  assert.equal(f.data.get('error:0').line,888);
+  now += 61*DAY;
+  await f.stats.alarm();
+  assert.equal((await f.stats.records('error:')).length,0);
 });
