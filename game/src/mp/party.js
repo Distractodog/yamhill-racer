@@ -1,3 +1,4 @@
+import { createGroupGames } from './groupgames.js';
 import { createWatch } from './watch.js';
 import { Vector3 } from 'three';
 import { isKey } from '../keys.js';
@@ -8,6 +9,7 @@ const lines = ['✋ Hello!', '★ Nice one!', '→ Follow me', '⚑ Meet here', 
 export function createParty({ mp, settings, canOpen, camera, car, remotes, roaming, onReturn }) {
   const spectator = createWatch({mp,camera,settings,remotes,roaming,onReturn});
   mp.watch = spectator.watch;
+  createGroupGames({mp,car,settings,roaming});
   const quick = document.createElement('section');
   quick.id = 'mp-quick'; quick.hidden = true;
   quick.innerHTML = '<h2>Quick chat</h2>';

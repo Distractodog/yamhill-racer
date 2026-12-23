@@ -45,3 +45,10 @@
 #mp-watch { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); z-index: 16; padding: 10px 16px; border-radius: 14px; background: #12251ef2; color: white; font: 15px system-ui; }
 #mp-watch button { background: #ffd23f; border: none; border-radius: 8px; font: inherit; padding: 7px 10px; margin-left: 10px; cursor: pointer; }
 #mp-players span { flex: 1; }
+#mp-round { position: fixed; z-index: 12; left: 16px; top: 68px; width: 280px; max-height: 55vh; overflow: auto; background: #10251eea; color: white; padding: 14px 16px; font: 14px/1.4 system-ui; border-radius: 14px; }
+#mp-round strong { font-size: 18px; }
+#mp-round p { margin: 6px 0; }
+#mp-round div, #mp-round .me, #mp-round-controls div { color: #ffe18b; }
+#mp-round ol { margin: 8px 0 0; padding-left: 24px; font-variant-numeric: tabular-nums; }
+#mp-round button { border: none; padding: 8px 12px; border-radius: 8px; font: inherit; cursor: pointer; margin: 10px 6px 0 0; background: #ffd23f; }
+#mp-round-controls select { font: inherit; padding: 4px; }

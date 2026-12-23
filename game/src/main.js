@@ -452,7 +452,7 @@ const loadMultiplayer = lazy(async () => {
   net = client;
   for (const sub of subscriptions) sub.off = net.on(sub.type, sub.fn);
   subscriptions.clear();
-  net.setVehicleSource(() => space.away || earth.active ? null : ({ vehicle: car, kind: vehicles.current.kind,
+  net.setVehicleSource(() => space.away || earth.active ? null : ({ vehicle: car, kind: vehicles.current.kind, busy: !roaming(),
     colors: cosmetics.get(vehicles.current.kind), glider: gliderColors.get(vehicles.current.kind) || {} }));
   remotes = await createRemotes({ scene, camera, minimap, world, audio, night: () => atmosphere.night });
   mpMenu = createMPMenu({ mp: net, settings, tuning: { car: tuning, bike: bikeTuning, jet: jetTuning }, atmosphere, wind, gui, beforeOpen: () => garage.close() });

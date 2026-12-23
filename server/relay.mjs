@@ -1,3 +1,4 @@
+import { validRound } from '../game/src/mp/round.js';
 import { validShot, validHit } from '../game/src/weaponswire.js';
 import { chatText } from '../game/src/mp/chatwire.js';
 import { LobbyState } from './lobby.mjs';
@@ -157,6 +158,10 @@ export class Room {
       this.send(target[0], { t: 'kicked' });
       this.leave(target[0]);
       this.close(target[0], 'kicked');
+    } else if (msg.t === 'round' && session.player.host) {
+      if (srvT - (session.lastRound ?? -Infinity) < 100 || !validRound(msg.value)) return;
+      session.lastRound = srvT;
+      this.broadcast({t:'round',value:msg.value,from:session.id,srvT});
     } else if (msg.t === 'chat') {
       const text = chatText(msg.text);
       if (!text) return;

@@ -61,3 +61,17 @@ test('watch blocks race, state and combat traffic and quick chat shares the floo
   for (let i=0;i<100;i++) guest.send({t:'chat',text:'Ready!'});
   assert.equal(host.messages.filter(m=>m.t==='chat').length,3);
 });
+
+for (const mode of ['tag','cops','convoy','hill']) test(mode+' accepts only valid host scores, limits floods and ends on host exit',()=>{
+  const {host,client,advance}=setup();
+  const guests=Array.from({length:7},(_,i)=>client(i+1));
+  for (const g of guests) g.join({party:1});
+  const msg={t:'round',value:{mode,left:60,x:0,z:0,radius:250,rows:[host,...guests].map(g=>({id:g.id,score:0,role:''}))}};
+  guests[0].send(msg); host.send({...msg,value:{...msg.value,mode:'unknown'}});
+  assert.equal(guests[1].last('round'),undefined);
+  for(let i=0;i<100;i++) host.send(msg);
+  for (const g of guests) assert.equal(g.messages.filter(m=>m.t==='round').length,1);
+  guests[0].send({t:'leave'}); const late=client(10); late.join();
+  advance(250); host.send(msg); assert.equal(late.last('round').from,host.id);
+  host.send({t:'leave'}); assert.equal(late.last('closed').reason,'host-left');
+});
