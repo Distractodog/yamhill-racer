@@ -17,7 +17,7 @@ export function createRadio(ctx, master) {
   volume.connect(master);
   const panel = document.createElement('div');
   panel.setAttribute('role', 'status');
-  panel.style.cssText = 'position:fixed;left:50%;bottom:18%;transform:translateX(-50%);background:#101b2eee;color:white;padding:10px 18px;border-radius:12px;text-align:center;pointer-events:none;z-index:12;font:600 15px/1.5 system-ui;white-space:pre';
+  panel.style.cssText = 'position:fixed;left:50%;top:14%;transform:translateX(-50%);background:#101b2eee;color:white;padding:10px 18px;border-radius:12px;text-align:center;pointer-events:none;z-index:12;font:600 15px/1.5 system-ui;white-space:pre';
   panel.hidden = true;
   document.body.append(panel);
   let index = -1, step = 0, next = 0, bus, timer, hide;
@@ -71,12 +71,16 @@ export function createRadio(ctx, master) {
   function pause() {
     if (!bus) return;
     clearInterval(timer);
+    // The scheduler runs ahead. Resume at the first unsounded sixteenth.
+    const pending = Math.max(0, Math.floor((next - ctx.currentTime) * stations[index].bpm / 15));
+    step = (step - pending + 256) % 256;
     bus.gain.setTargetAtTime(0, ctx.currentTime, .007);
     const old = bus;
     setTimeout(() => old.disconnect(), 70);
     bus = null;
   }
   function play(active) {
+    if (!active) panel.hidden = true;
     if (!active || index < 0) return pause();
     if (bus) return;
     bus = ctx.createGain(); bus.gain.value = .19; bus.connect(volume);
