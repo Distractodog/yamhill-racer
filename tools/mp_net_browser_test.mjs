@@ -20,6 +20,7 @@ try {
     await page.evaluate(async relay => {
       window.YR_MP_RELAY = relay;
       const { mp } = await import('/src/mp/net.js');
+      mp.setName('Driver');
       window.mp = mp; window.states = []; window.skins = [];
       mp.on('state', m => window.states.push(m)); mp.on('skin', m => window.skins.push(m));
     }, relay);
