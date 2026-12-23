@@ -601,7 +601,7 @@ nv, mx = roadnet.under_bridges(gh, GX0, GZ0, HSTEP, edges, _protect)
 log(f'bridge decks: {sum(map(roadnet.is_bridge, edges))} strips, ground lowered under them at {nv} vertices (max {mx:.1f} m)')
 del _ghs, _gx, _gz
 if compact:
-    compact_land.write_tiles(OUT, TILES, gh, natural_grid, GX0, GZ0, TILE, HSTEP, HN, HM, log)
+    compact_land.write_tiles(OUT, TILES, gh, natural_grid, GX0, GZ0, TILE, HSTEP, HN, HM, OLD_SIZE, log)
     compact_land.align_margins(OUT, TILES, HN, HM)
     log('done')
     sys.exit(0)

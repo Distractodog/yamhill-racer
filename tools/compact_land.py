@@ -21,7 +21,15 @@ def combine(land, engineered, path_weight, pond_ids):
     return land
 
 
-def write_tiles(out, tiles, grid, natural, west, north, tile, step, side, margin, log):
+def preserve_campus(h, original, tx, tz, tile, step, margin, campus_size):
+    # The hand-authored trails, athletics grading and campus structures use
+    # the original satellite footprint. Keep that continuous land surface.
+    axis = (np.arange(len(h)) - margin)*step - tile/2
+    inside = lambda t: np.abs(t*tile + axis) <= campus_size/2
+    np.copyto(h, original, where=inside(tz)[:, None] & inside(tx))
+
+
+def write_tiles(out, tiles, grid, natural, west, north, tile, step, side, margin, campus_size, log):
     padded = np.pad(grid, margin, mode='edge')
     reference = np.pad(natural, margin, mode='edge')
     n = side + 2 * margin
@@ -36,6 +44,7 @@ def write_tiles(out, tiles, grid, natural, west, north, tile, step, side, margin
         # calculate a slightly different shoulder, bank or trail cut.
         raw = reference[z:z+n, x:x+n]
         h = np.where((original == raw) & (h == np.rint(h*16)/16), h, original)
+        preserve_campus(h, original, tx, tz, tile, step, margin, campus_size)
         error = np.abs(original - h)
         if not np.max(error) < .063:
             raise ValueError(f'Unexpected terrain difference in {folder.name}: {error.max()}')
