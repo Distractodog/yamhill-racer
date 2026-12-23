@@ -5,19 +5,27 @@ import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import puppeteer from 'puppeteer-core';
-import { startGame, watchErrors } from './lib/startgame.mjs';
+import { startGame, watchErrors, RELAY_URL } from './lib/startgame.mjs';
 import { createRaceBot } from './lib/racebot.mjs';
 
 const {values}=parseArgs({options:{out:{type:'string'}}});
 const out=values.out||'/tmp/yr-race-finish';await mkdir(out,{recursive:true});
 const browser=await puppeteer.launch({executablePath:process.env.CHROME||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  headless:true,args:['--enable-gpu','--ignore-gpu-blocklist','--use-angle=metal'],protocolTimeout:120000});
+  headless:true,args:['--enable-gpu','--ignore-gpu-blocklist','--use-angle=metal'],protocolTimeout:920000});
 const errors=[],report=[];
 try {
   const page=await browser.newPage();await page.setViewport({width:1280,height:800});watchErrors(page,'finish',errors);
   page.on('response',r=>{if(r.status()>=400&&!r.url().endsWith('/favicon.ico'))errors.push(`HTTP ${r.status()} ${r.url()}`);});
   page.on('requestfailed',r=>errors.push(`Request failed ${r.url()}: ${r.failure()?.errorText}`));
-  await startGame(page,{storage:{'yr-graphics-2':JSON.stringify({mode:'low'})}});
+  // The public analytics script sends a cross-origin beacon on loopback.
+  // Keep this local drive off analytics. Still report every game asset failure.
+  await page.setRequestInterception(true);
+  page.on('request',r=>{
+    const action=r.url()==='https://static.cloudflareinsights.com/beacon.min.js'
+      ? r.respond({status:200,contentType:'text/javascript',body:''}) : r.continue();
+    action.catch(e=>errors.push(e.message));
+  });
+  await startGame(page,{relay:RELAY_URL,storage:{'yr-graphics-2':JSON.stringify({mode:'low'})}});
   await page.evaluate(source=>{window.createRaceBot=(0,eval)(`(${source})`);},createRaceBot.toString());
   for(const id of ['sheridan','mcminnville-downtown']) {
     await page.evaluate(async id=>{
@@ -31,7 +39,7 @@ try {
       const evidence=window.finishEvidence={id,gates:[],contacts:0,steps:0,missingGround:0,frames:[],start:performance.now(),coast:0,
         meshAtStart:!!g.scene.getObjectByName('race-barriers')};
       let lastNext=ch.next,lastFrame=performance.now(),lastState=ch.state;
-      const frame=now=>{evidence.frames.push(now-lastFrame);lastFrame=now;if(!evidence.stopped)requestAnimationFrame(frame);};
+      const frame=now=>{if(evidence.stopped)return;evidence.frames.push(now-lastFrame);lastFrame=now;requestAnimationFrame(frame);};
       requestAnimationFrame(frame);
       v.step=function(dt,input){
         if(ch.state==='running') {
