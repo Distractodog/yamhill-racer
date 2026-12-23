@@ -49,7 +49,7 @@ import { createStartScreen } from './startscreen.js';
 import { createFirstDrive, isNewPlayer } from './firstdrive.js';
 import { typeInfo } from './vehicletypes.js';
 import { makeRim } from './rim.js';
-import { toggleUnits, onUnits, speedUnit, speedValue, aircraftSpeed, fmtKmh } from './units.js';
+import { toggleUnits, onUnits, fmtDist, speedUnit, speedValue, aircraftSpeed, fmtKmh } from './units.js';
 import { createGraphics } from './graphicsapply.js';
 import { bindGraphicsSettings } from './graphicsui.js';
 
@@ -204,10 +204,32 @@ const clouds = createClouds({ scene, wind, atmosphere, quality: () => graphics.l
 let placePanel = null;
 const loadPlaces = lazy(async () => {
   const { createPlacePanel } = await import('./placepanel.js');
-  placePanel = await createPlacePanel({ minimap, races: challenges.list, here: () => vehicles.current.pos, starting: () => sessionSpawn.blocked });
+  placePanel = await createPlacePanel({ minimap, races: challenges.list, here: () => vehicles.current.pos, starting: () => sessionSpawn.choosing,
+    go: fastTravel, blocked: travelProblem });
   window.game.placePanel = placePanel;
 });
-minimap.setSearchHandler(() => loadPlaces().then(() => { if (minimap.open) placePanel.open(); }).catch(ignoreLoadError));
+minimap.setSearchHandler((toPin = false) => loadPlaces().then(() => { if (minimap.open) toPin ? placePanel.goToPin() : placePanel.open(); }).catch(ignoreLoadError));
+// Why fast travel can't be used now, or null
+function travelProblem() {
+  if (sessionSpawn.choosing) return null;
+  if (space.away || earth.active || earth.loading) return keyText('Press {home} to go back to Yamhill first.');
+  if (challenges.state !== 'idle') return 'Not during a race. Finish it or leave it first.';
+  if (mp.inGame && mpMenu?.world.travel === false) return 'The host has turned fast travel off.';
+  if (combat.stopped) return 'Your vehicle is wrecked. Wait until it is repaired.';
+  return sessionSpawn.blocked || respawnHold.blocked || builder.open || stage ? 'Wait a moment, then try again.' : null;
+}
+async function fastTravel(place) {
+  if (travelProblem()) return;
+  const starting = sessionSpawn.choosing;
+  if (!starting) { minimap.toggle(false); autoland.off(); placePanel.travelling(place); }
+  try { await sessionSpawn.travel(place, { shown: state => placePanel.travelling(place, state), stop: () => challenges.state !== 'idle' }); }
+  finally { placePanel.travelling(null); }
+}
+// Where the vehicle is now, to go back to when the way to a new place can't be loaded
+function rememberPlace() {
+  const v = vehicles.current, { x, y, z } = v.pos, yaw = v.heading(), kmh = v.vel.length() * 3.6, air = v.mode === 'air' && !!v.placeInAir;
+  return () => { if (air) car.placeInAir(x, y, z, yaw, kmh); else car.reset(x, z, yaw); car._lastLoaded = null; respawnHold.request(vehicles.current); };
+}
 const pinGuide = createPinGuide({ scene, world, car, minimap, challenges });
 
 booted(.85);
@@ -951,7 +973,7 @@ sessionSpawn.start({ world, car, minimap, challenges, clearKeys, rim, vehicles, 
   screen: createStartScreen({ welcome: newPlayer }), progress: loadProgress,
   carName: vehicleLabel('car'), place: lastPlace.saved, placeName: lastPlace.saved && `In your ${vehicleLabel(lastPlace.saved.kind)}.`,
   useVehicle: kind => vehicles.switchTo(kind, { place: false }),
-  placeProblem: lastPlace.problem,
+  placeProblem: lastPlace.problem, remember: rememberPlace, distance: m => fmtDist(m, { round: 10 }),
   setTime: time => { if (time !== null) atmosphere.jump(time); },
   say: firstDrive.note,
   onStart: () => firstDrive.startIfNew(),

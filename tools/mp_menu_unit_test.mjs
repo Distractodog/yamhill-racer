@@ -29,7 +29,9 @@ tuning.car.accel = 32; poll(); tuning.bike.accel = 18; poll(); assert.equal(time
 assert.equal(mp.sent.length, 2); assert.equal(mp.sent[1].settings.tuning.bike.accel, 18);
 atmosphere.preset = 'midday'; poll(); assert.equal(timeouts.size, 1); for (const fn of timeouts.values()) fn(); timeouts.clear(); assert.equal(mp.sent.at(-1).settings.atmosphere.preset, 'midday');
 controller.setMode('own'); assert.equal(mp.sent.at(-1).mode, 'own');
-mp.isHost = false; const count = mp.sent.length; controller.setMode('host'); assert.equal(mp.sent.length, count);
+// fast travel: on by default, the host switches it for everyone, and it stays with either mode
+assert.equal(controller.travel, true); assert.equal(mp.sent.at(-1).settings.travel, true); controller.setTravel(false); assert.equal(mp.sent.at(-1).settings.travel, false); assert.equal(controller.travel, false);
+mp.isHost = false; const count = mp.sent.length; controller.setMode('host'); controller.setTravel(true); assert.equal(controller.travel, false); assert.equal(mp.sent.length, count);
 controller.dispose(); assert.equal(poll, null); assert.equal([...mp.listeners.values()].every(set => set.size === 0), true); assert.ok(refreshes > 0);
 // Day/night cycle (daycycle.js): the host sends its clock with every change and every 30 s; a guest follows it and
 // goes back to its own settings afterwards.
@@ -52,6 +54,9 @@ controller.dispose(); assert.equal(poll, null); assert.equal([...mp.listeners.va
   guestNet.emit('world', { ...sent, from: 'host', mode: 'own' });
   assert(!guestCycle.following); assert.deepEqual(guestCycle.settings, { cycle: false, look: 'golden', weather: 'clear' });
   guestNet.emit('world', { ...sent, from: 'host' }); guestNet.emit('disconnected'); assert(!guestCycle.following);
+  const rule = travel => { guestNet.emit('world', { ...sent, from: 'host', mode: 'own', settings: { ...sent.settings, travel } }); return guestWorld.travel; };
+  assert.equal(rule(false), false, 'also when everyone uses their own settings'); assert.equal(rule(undefined), true, 'an older host does not know the rule: allowed'); assert.equal(rule(false), false);
+  guestWorld.setTravel(true); assert.equal(guestWorld.travel, false, 'a guest cannot change it'); guestNet.emit('disconnected'); assert.equal(guestWorld.travel, true);
   guestWorld.dispose();
 }
 console.log('PASS: world sync, repeated snapshots/restores, all disconnect paths, host authorization, debounce, atmosphere persistence, disposal, day/night clock + weather to guests');

@@ -1,5 +1,5 @@
 // Search, fast travel, shared links and backup in a real browser (server needed: YR_URL; relay for mp: YR_MP_RELAY).
-//   node tools/travel_browser_test.mjs <picture directory> [part ...]   parts: search travel race mp link backup text (default: all)
+//   node tools/travel_browser_test.mjs <picture directory> [part ...]   parts: search travel offline race mp link backup text (default: all)
 import assert from 'node:assert/strict';
 import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -28,6 +28,22 @@ async function type(page, text) {
   await page.keyboard.type(text);
   return page.$$eval('#fp-list li', rows => rows.map(r => [r.firstChild.textContent, r.querySelector('span').textContent]));
 }
+const arrived = page => page.waitForFunction(() => !game.sessionSpawn.blocked && !game.minimap.open, { timeout: 60000 });
+// the vehicle against the road under it: metres from the middle line, degrees off its direction, how level and how still
+const standing = page => page.evaluate(async () => {
+  const v = game.vehicles.current; await new Promise(r => setTimeout(r, 1200));
+  let best = { off: Infinity }; const { x, z } = v.pos, yaw = v.heading();
+  for (const t of game.world.tiles.values()) for (const p of t.sourcePaths) for (let i = 1; i < p.pts.length; i++) {
+    const [ax, az] = p.pts[i - 1], dx = p.pts[i][0] - ax, dz = p.pts[i][1] - az, l = dx * dx + dz * dz; if (!l) continue;
+    const u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l)), off = Math.hypot(ax + u * dx - x, az + u * dz - z);
+    if (off < best.off) best = { off, w: p.w, kind: p.kind, turned: Math.asin(Math.min(1, Math.abs(Math.sin(yaw) * dz - Math.cos(yaw) * dx) / Math.sqrt(l))) * 57.3 };
+  }
+  return { ...best, x, z, vehicle: v.kind, surface: game.world.surfaceAt(x, z), up: 1 - 2 * (v.quat.x ** 2 + v.quat.z ** 2), kmh: v.vel.length() * 3.6, grounded: v.kind === 'jet' ? v.mode === 'ground' : v.grounded, gap: v.pos.y - game.world.heightAt(x, z) };
+});
+function onRoad(s, what) {
+  assert(s.off <= s.w / 2 && [2, 3, 4].includes(s.surface), `${what}: on the road ${JSON.stringify(s)}`); assert(s.turned < 8, `${what}: along the road ${JSON.stringify(s)}`);
+  assert(s.up > .95 && s.grounded && s.gap < 4 && s.kmh < 15, `${what}: standing ${JSON.stringify(s)}`);
+}
 const parts = {
   async search() {
     const page = await play('search');
@@ -48,6 +64,59 @@ const parts = {
     // from the start screen as well, with the keyboard
     const start = await fresh('search at start'); await start.goto(URL_); await start.waitForFunction(() => window.game?.sessionSpawn && !document.getElementById('start-screen').hidden, { timeout: 90000 });
     await type(start, 'amity'); await wait(1200); await start.shot('search-start-screen');
+    await start.keyboard.press('Enter'); await arrived(start); const s = await standing(start); onRoad(s, 'start in Amity');
+    assert(Math.hypot(s.x - 18620, s.z + 560) < 400); await wait(800); await start.shot('travel-start-amity');
+  },
+  // keyboard only: a street, a town, a landmark, a race start; by bike and by plane; the pin's own button
+  async travel() {
+    const page = await play('travel');
+    const go = async (text, file, kind = null) => {
+      if (kind) await page.evaluate(k => game.vehicles.switchTo(k), kind);
+      await type(page, text); const place = await page.evaluate(t => game.placePanel.index.find(t, { from: game.vehicles.current.pos })[0], text), t = Date.now();
+      await page.keyboard.press('Enter'); await wait(120); const card = await page.$eval('.fp-trip', el => !el.hidden && el.firstChild.textContent);
+      if (file === 'town') await page.shot('travel-loading');
+      await arrived(page); const took = Date.now() - t, s = await standing(page); onRoad(s, text);
+      const far = Math.hypot(s.x - place.x, s.z - place.z);
+      console.log(`${text} (${s.vehicle}): ${place.name} ${place.where} in ${took} ms, ${far.toFixed(0)} m from it, ${s.off.toFixed(1)} m off the middle of a ${s.w} m ${s.kind} road, ${s.turned.toFixed(1)}° off; card "${card}"`);
+      if (place.type === 'street') assert(far < 25); else assert(far < 500);
+      assert(await page.$eval('.fp-trip', el => el.hidden)); await wait(600); await page.shot('travel-' + file); return place;
+    };
+    await go('ne 3rd street mcminnville', 'street'); await go('carlton', 'town'); await go('hotel oregon', 'landmark'); await go('willamina main', 'street2');
+    const race = await go('long walk climb', 'race-start', 'bike'); assert.equal(race.type, 'race'); await page.keyboard.press('Escape');
+    await go('sheridan', 'plane', 'jet');
+    await page.evaluate(() => { game.vehicles.switchTo('car'); game.minimap.setPin({ x: 12000, z: -3000 }); }); await page.keyboard.press('KeyM'); await page.waitForSelector('[data-pin]', { visible: true }); await wait(400); await page.shot('travel-pin-button');
+    await page.click('[data-pin]'); await arrived(page); onRoad(await standing(page), 'pin');
+  },
+  // the internet is gone on the way: it says so, and goes back to where it was as soon as that ground is there again
+  async offline() {
+    const page = await play('offline'), at = () => page.evaluate(() => ({ x: game.car.pos.x, z: game.car.pos.z }));
+    const before = await at(); await page.setOfflineMode(true); await type(page, 'lafayette').catch(() => {});
+    assert(!await visible(page, '.fp'), 'the list itself needs the internet once'); await page.setOfflineMode(false); await page.keyboard.press('Escape');
+    await type(page, 'lafayette'); await page.setOfflineMode(true); await page.keyboard.press('Enter');
+    await page.waitForFunction(() => !game.sessionSpawn.loading && !document.getElementById('first-drive').hidden, { timeout: 45000 });
+    const said = await page.$eval('#first-drive p', el => el.textContent); await page.shot('travel-offline'); assert.match(said, /internet/);
+    const held = await page.evaluate(() => game.respawnHold.blocked); await page.setOfflineMode(false);
+    await page.waitForFunction(() => !game.respawnHold.blocked, { timeout: 60000 }); await wait(500); const after = await at(), off = Math.hypot(after.x - before.x, after.z - before.z);
+    console.log(`offline: "${said}" ${held ? 'waited for the ground, then ' : ''}${off.toFixed(1)} m from before`); assert(off < 5); assert(await page.evaluate(() => game.world.loadedAt(game.car.pos.x, game.car.pos.z)));
+  },
+  async race() {
+    const page = await play('race'); await page.evaluate(() => game.challenges.start(0)); await page.waitForFunction(() => game.challenges.state === 'running', { timeout: 60000 });
+    await type(page, 'sheridan'); assert.match(await note(page), /race/); assert(await page.$eval('.fp-go', el => el.disabled)); await wait(500); await page.shot('travel-refused-race');
+    const x = await page.evaluate(() => game.car.pos.x); await page.keyboard.press('Enter'); await wait(500);
+    assert(await page.evaluate(() => game.minimap.open && !game.sessionSpawn.blocked && game.challenges.state === 'running')); assert(Math.abs(await page.evaluate(() => game.car.pos.x) - x) < 60);
+  },
+  // a host and a guest: allowed, then switched off by the host for both, then on again
+  async mp() {
+    const [host, guest] = await Promise.all([play('host', { relay: RELAY_URL, storage: { 'yr-mp-name-1': 'Hosty' } }), play('guest', { relay: RELAY_URL, storage: { 'yr-mp-name-1': 'Guesty' } })]);
+    for (const p of [host, guest]) await p.waitForFunction(() => game.multiplayer.mp?.host, { timeout: 30000 });
+    await openMenu(host); await host.click('#mp-button'); await host.waitForSelector('#mp-host:not(:disabled)', { visible: true }); await host.click('#mp-host'); await host.waitForSelector('#mp-travel', { visible: true, timeout: 20000 });
+    assert(await host.$eval('#mp-travel', el => el.checked), 'on by default'); await host.click('#mp-anyone'); await wait(300);
+    await openMenu(guest); await guest.click('#mp-button'); await guest.waitForSelector('#mp-games button:not(:disabled)', { visible: true, timeout: 20000 }); await guest.click('#mp-games button'); await guest.waitForFunction(() => game.multiplayer.mp.inGame, { timeout: 20000 });
+    await wait(500); await host.click('#mp-travel'); await wait(500); await host.shot('mp-host-switch'); assert.equal(await guest.$eval('#mp-travel', el => el.checked), false); await guest.shot('mp-guest-view');
+    for (const p of [host, guest]) { await p.keyboard.press('Escape'); await type(p, 'sheridan'); assert.match(await note(p), /host/); await p.keyboard.press('Enter'); await wait(300); assert(await p.evaluate(() => game.minimap.open && !game.sessionSpawn.blocked)); }
+    await wait(500); await guest.shot('travel-refused-host'); await guest.keyboard.press('Escape'); await guest.keyboard.press('Escape');
+    await host.evaluate(() => { game.minimap.toggle(false); game.multiplayer.menu.world.setTravel(true); }); await wait(500);
+    await type(guest, 'sheridan'); await guest.keyboard.press('Enter'); await arrived(guest); onRoad(await standing(guest), 'guest, allowed again');
   },
 };
 const failed = [];

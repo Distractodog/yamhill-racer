@@ -16,6 +16,8 @@ const CSS = `
 #fullmap .fp li span { display: block; font-size: 12px; color: #b8c8bd; }
 #fullmap .fp li:hover { background: #ffffff12; }
 #fullmap .fp li[aria-selected="true"] { background: #36705b; box-shadow: inset 3px 0 #eac17c; } #fullmap .fp li[aria-selected="true"] span { color: #e4eee7; }
+.fp-trip { position: fixed; z-index: 40; top: 30%; left: 50%; transform: translateX(-50%); zoom: var(--text, 1); width: min(340px, 80vw); box-sizing: border-box; padding: 18px 20px; border-radius: 12px; background: #122b26f7; border: 1px solid #f8efdc45; color: #f8efdc; font: 650 16px/1.4 system-ui, sans-serif; }
+.fp-trip .load-bar { margin-top: 12px; width: 100%; }
 #fullmap .fp p { margin: 0; color: #d6e0d7; font-size: 13px; } #fullmap .fp-act { display: flex; gap: 6px; } #fullmap .fp-act button { flex: 1; }`;
 
 // minimap: minimap.js · races: the race list · here(): { x, z } or null · go(place), optional: travel there, and
@@ -80,6 +82,22 @@ export async function createPlacePanel({ minimap, races, here = () => null, go =
     const why = blocked(); if (why) { refresh(why); return; }
     close(); go(place);
   }
+  // straight to the pin, without the list; when it can't be now the list opens and says why
+  function goToPin() {
+    if (!minimap.pin) return;
+    if (!go || blocked()) { open(); refresh(blocked() || ''); return; }
+    close(); go({ name: 'Your pin', type: 'pin', ...minimap.pin });
+  }
+  // the card while the ground at the other end loads; shown(null) takes it away
+  const trip = document.createElement('div'); trip.className = 'fp-trip'; trip.hidden = true;
+  trip.innerHTML = '<div role="status"></div><div class="load-bar" role="progressbar" aria-label="Loading the map there" aria-valuemin="0" aria-valuemax="100"><i></i></div>';
+  document.body.append(trip);
+  function travelling(place, state) {
+    trip.hidden = !place; if (!place) return;
+    const text = `Going to ${place.type === 'pin' ? 'your pin' : place.name}${place.where ? ', ' + place.where : ''}`, percent = Math.floor((state?.fraction || 0) * 100);
+    if (trip.firstChild.textContent !== text) trip.firstChild.textContent = text;
+    trip.lastChild.setAttribute('aria-valuenow', percent); trip.querySelector('i').style.width = percent + '%';
+  }
   function open() { root.hidden = false; minimap.searchHost.classList.add('open'); input.value = ''; search(); input.focus({ preventScroll: true }); }
   function close() {
     if (root.hidden) return;
@@ -97,5 +115,5 @@ export async function createPlacePanel({ minimap, races, here = () => null, go =
     else if (e.key === 'Enter' && !e.repeat) { e.preventDefault(); e.shiftKey ? pin() : act(); }
   });
   minimap.onClose(() => { close(); minimap.showPlace(null); });
-  return { open, close, refresh: () => { if (!root.hidden) refresh(); }, get isOpen() { return !root.hidden; }, index };
+  return { open, close, goToPin, travelling, refresh: () => { if (!root.hidden) refresh(); }, get isOpen() { return !root.hidden; }, index };
 }

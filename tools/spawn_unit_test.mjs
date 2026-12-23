@@ -47,8 +47,23 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
   state.loaded=false;state.problem='dropped';await spawn.goHome();assert(spawn.blocked);assert.equal(state.screen,'error');
   state.loaded=true;await state.retry();assert(!spawn.blocked);assert.deepEqual(state.resets.at(-1),CAMPUS);
 }
+{ // fast travel: onto the road by the place and along it; a street takes its own small road, a town or a plane the paved one
+  const paths=[{kind:'gravel',w:4,pts:[[0,0],[0,100]]},{kind:'asphalt',w:10,pts:[[40,0],[40,100]]}],loaded={value:true};
+  const world={tiles:new Map([[0,{sourcePaths:paths}]]),mapContains:()=>true,loadedAt:()=>loaded.value,spawnProgress:()=>({done:loaded.value?2:0,total:2}),
+    heightAt:()=>5,waterLevelAt:()=>-1,surfaceAt:x=>x>20?3:4,buildingsNear:()=>[]};
+  let back=0;const deps={world,remember:()=>()=>back++,distance:m=>`${Math.round(m)} m`},{spawn,state,car}=session({deps});car.kind='car';
+  assert.equal(await spawn.travel({x:0,z:50,type:'street',name:'A Lane'}),'placed');assert(!spawn.choosing);assert.equal(state.starts,1);assert.equal(state.screen,null);
+  assert.deepEqual(state.resets.at(-1).map(v=>+v.toFixed(2)),[-1,50,0]);assert.deepEqual(spawn.point.map(v=>+v.toFixed(2)),[-1,50],'H comes back here');
+  const seen=[];assert.equal(await spawn.travel({x:0,z:50,type:'town'},{shown:s=>seen.push(s.fraction)}),'placed');assert(state.resets.at(-1)[0]>35);assert.deepEqual(seen,[1]);
+  assert.equal(await spawn.travel({x:0,z:50,yaw:3.1,type:'pin'}),'placed');assert.deepEqual(state.resets.at(-1).map(v=>+Math.abs(v).toFixed(2)),[1,50,3.14],'the way round that is asked for');
+  car.kind='jet';await spawn.travel({x:0,z:50,type:'street'});assert(state.resets.at(-1)[0]>35);car.kind='car';
+  await spawn.travel({x:0,z:900,type:'town'});assert.match(state.said.at(-1),/nearest road is 81\d m/);
+  const n=state.resets.length;loaded.value=false;state.problem='dropped';assert.equal(await spawn.travel({x:0,z:50,type:'town'}),'failed');assert.equal(back,1);assert.equal(state.said.at(-1),'dropped');assert(!spawn.blocked);
+  state.problem=null;assert.equal(await spawn.travel({x:0,z:50,type:'town'},{stop:()=>true}),'stopped');assert.equal(back,1,'a race that took the vehicle keeps it');assert.equal(state.resets.length,n);
+  loaded.value=true;paths.length=0;assert.equal(await spawn.travel({x:0,z:50,type:'town'}),'failed');assert.equal(back,2);assert.match(state.said.at(-1),/no safe road/);
+}
 assert.equal(createSpawn().point,null);
 const g=buildCampusGateGeometry(()=>100);g.computeBoundingBox();assert(g.boundingBox.min.y>=100);
 const p=g.attributes.position,c=Math.cos(CAMPUS_GATE.yaw),s=Math.sin(CAMPUS_GATE.yaw);
 for(let i=0;i<p.count;i++){assert(Number.isFinite(p.getY(i)));const u=(p.getX(i)-CAMPUS_GATE.x)*c-(p.getZ(i)-CAMPUS_GATE.z)*s;assert(Math.abs(u)>7.8,'gate must leave the driveway open');}
-g.dispose();console.log('PASS: Drive, Continue (safe and unsafe), map choice, terrain wait, dropped connection and Try again, home return, fresh session, open gate geometry');
+g.dispose();console.log('PASS: Drive, Continue (safe and unsafe), fast travel, map choice, terrain wait, dropped connection and Try again, home return, fresh session, open gate geometry');

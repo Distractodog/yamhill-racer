@@ -101,7 +101,7 @@ export async function createMinimap(base = './assets/', { lazyTabs = false } = {
   corner.insertAdjacentHTML('beforeend', routeBadge);
   full.insertAdjacentHTML('beforeend', routeBadge);
   // Find a place: the button here, the panel (placepanel.js) joins it when first opened
-  full.insertAdjacentHTML('beforeend', '<div class="fm-find"><button type="button" class="fm-find-open" title="Find a place ({search})">Find a place</button></div>');
+  full.insertAdjacentHTML('beforeend', '<div class="fm-find"><button type="button" class="fm-find-open" title="Find a place ({search})">Find a place</button> <button type="button" class="fm-find-open" data-pin hidden>Go to the pin</button></div>');
   const css = document.createElement('style');
   css.textContent = `#minimap .mm-route, #fullmap .mm-route { position:absolute; bottom:8px; left:8px; right:8px; display:flex; align-items:center; justify-content:space-between; gap:6px; padding:5px 7px; border-radius:7px; background:#10251fee; color:#fff; font:600 12px/1.3 system-ui; }
     #fullmap .mm-route { left:calc(3vw + 12px); right:auto; bottom:calc(3vh + 12px); max-width:min(420px,70vw); font-size:14px; }
@@ -166,7 +166,9 @@ export async function createMinimap(base = './assets/', { lazyTabs = false } = {
   let searchBegin = null, found = null;                  // found: the place the search shows, ringed on the map
   const closeListeners = [];
   const searchHost = full.querySelector('.fm-find');
+  const goPin = searchHost.querySelector('[data-pin]');
   searchHost.firstElementChild.addEventListener('click', () => searchBegin?.());
+  goPin.addEventListener('click', () => searchBegin?.(true));
   let open = false, viewM = 600, spawnPicker = null, spawnSpacePicker = null, spawnHint = null;
   // key names in the hint and the button titles
   const named = [corner, ...full.querySelectorAll('[title*="{"]')].map(el => [el, el.title]), hintText = full.querySelector('.fm-hint').textContent;
@@ -561,6 +563,7 @@ export async function createMinimap(base = './assets/', { lazyTabs = false } = {
       drawDirections(fctx, fmap, d);
       drawPinLine(fctx, fmap, ox + px * s, oy + py * s, d);
       if(unpinButton.disabled!==!pin)unpinButton.disabled=!pin;
+      if(goPin.hidden!==(!pin||!!spawnPicker))goPin.hidden=!pin||!!spawnPicker;
       // pulsing ring so you can spot yourself on the big map
       const t = performance.now() / 1000, r = (10 + 8 * ((t * 1.2) % 1)) * d;
       fctx.beginPath(); fctx.arc(ox + px * s, oy + py * s, r, 0, Math.PI * 2);
