@@ -149,7 +149,7 @@ const parts = {
   },
   // saved from Settings, everything cleared, loaded back in: the same; a damaged file and Cancel change nothing
   async backup() {
-    const { SAMPLE } = await import('./backup_test.mjs'), dir = resolve(out, 'backup-files'); await mkdir(dir, { recursive: true });
+    const { SAMPLE } = await import('./backup_test.mjs'), dir = resolve(out, 'backup-files-' + process.pid); await mkdir(dir, { recursive: true });
     const kept = { 'yr-mp-name-1': 'Private', 'yr-pin-1': '{"x":1,"z":2}' };
     const page = await play('backup'), cdp = await page.createCDPSession();
     const restart = async () => { await page.reload(); await page.waitForFunction(() => window.game?.sessionSpawn && !document.getElementById('start-screen').hidden, { timeout: 90000 }); await page.click('#start-drive'); await page.waitForFunction(() => !game.sessionSpawn.blocked, { timeout: 60000 }); };
@@ -165,7 +165,7 @@ const parts = {
     for (const f of await readdir(dir)) await rm(`${dir}/${f}`);
     await page.click('#backup-save'); console.log('backup:', await said()); let files = []; for (let i = 0; i < 50 && !(files = (await readdir(dir)).filter(f => f.endsWith('.json'))).length; i++) await wait(100);
     const file = `${dir}/${files[0]}`, text = await readFile(file, 'utf8'); console.log(`file ${files[0]}: ${text.length} bytes`); assert(!/Private|yr-mp|yr-visitor|yr-pin|space/.test(text)); await page.shot('backup-saved');
-    await writeFile(`${dir}/damaged.txt`, text.slice(0, -400)); await choose(`${dir}/damaged.txt`); assert.match(await said(), /damaged.*Nothing was changed/); await wait(200); await page.shot('backup-damaged'); assert.deepEqual(await stored(), before);
+    await writeFile(`${dir}/damaged.txt`, text.slice(0, -400)); await choose(`${dir}/damaged.txt`); assert.match(await said(), /damaged.*Nothing was changed/); await wait(200); await page.shot('backup-damaged'); { const now = await stored(), differ = Object.keys({ ...now, ...before }).filter(k => now[k] !== before[k]); console.log('changed meanwhile:', differ); assert(differ.every(k => ['yr-last-place-1', 'yr-graphics-2'].includes(k)), 'only what the game saves by itself while it runs: ' + differ); }
     // cleared, as on another computer
     await page.evaluate(() => localStorage.clear()); await restart();
     const empty = await stored(); assert(!empty['yr-best-1'] && !empty['yr-builder-1']); await openSettings(); await choose(file); await page.waitForSelector('#backup-panel', { visible: true, timeout: 20000 }); await wait(300);
@@ -180,7 +180,7 @@ const parts = {
   },
   // every new screen with the largest text, and the backup with normal text; nothing may hang over the edge of the window
   async text() {
-    const { SAMPLE } = await import('./backup_test.mjs'), { makeBackup } = await import('../game/src/backup.js'), dir = resolve(out, 'text-files'); await mkdir(dir, { recursive: true });
+    const { SAMPLE } = await import('./backup_test.mjs'), { makeBackup } = await import('../game/src/backup.js'), dir = resolve(out, 'text-files-' + process.pid); await mkdir(dir, { recursive: true });
     const { 'yr-comfort-1': _, ...sample } = SAMPLE; await writeFile(`${dir}/b.json`, makeBackup({ getItem: k => SAMPLE[k] ?? null }).text); await writeFile(`${dir}/bad.json`, 'x');
     const inside = async (page, sel, what) => { const r = await page.$eval(sel, el => { const b = el.getBoundingClientRect(); return [b.left, b.top, innerWidth - b.right, innerHeight - b.bottom, el.clientWidth - el.scrollWidth].map(Math.round); }); console.log(`${what}: room left ${r}`); assert(r.every(v => v >= -1), `${what} fits: ${r}`); };
     const backup = async (page, end) => {
