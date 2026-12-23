@@ -1,10 +1,13 @@
+import { createWatch } from './watch.js';
 import { Vector3 } from 'three';
 import { isKey } from '../keys.js';
 import { editingInput } from '../chatkeys.js';
 
 // Plain chat on the wire. The relay's chat bucket covers both forms of input.
 const lines = ['✋ Hello!', '★ Nice one!', '→ Follow me', '⚑ Meet here', '✓ Ready!', '◷ Wait for me'];
-export function createParty({ mp, settings, canOpen, camera, car, remotes }) {
+export function createParty({ mp, settings, canOpen, camera, car, remotes, roaming, onReturn }) {
+  const spectator = createWatch({mp,camera,settings,remotes,roaming,onReturn});
+  mp.watch = spectator.watch;
   const quick = document.createElement('section');
   quick.id = 'mp-quick'; quick.hidden = true;
   quick.innerHTML = '<h2>Quick chat</h2>';
@@ -45,6 +48,7 @@ export function createParty({ mp, settings, canOpen, camera, car, remotes }) {
     for (const id of bubbles.keys()) remove(id);
   });
   function draw() {
+    spectator.draw();
     if (!bubbles.size) return;
     camera.updateMatrixWorld();
     for (const [id,el] of bubbles) {
@@ -59,5 +63,5 @@ export function createParty({ mp, settings, canOpen, camera, car, remotes }) {
       el.style.left = (1+point.x)*50 + '%'; el.style.top = (1-point.y)*50 + '%';
     }
   }
-  return { draw };
+  return { draw, spectator };
 }

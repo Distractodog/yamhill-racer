@@ -200,7 +200,7 @@ const challenges = await createChallenges({ scene, world, car, minimap, vehicles
   onMenuOpen: () => { settings.close(); garage.close(); vehicles.close(); if (minimap.open) minimap.toggle(false); clearKeys(); } });
 const wind = createWind({ seed: crypto.getRandomValues(new Uint32Array(1))[0], world,
   sunny: () => atmosphere.phase === 'day' && atmosphere.rain === 0 && !atmosphere.raining && (atmosphere.settings.cycle || atmosphere.preset === 'midday'),
-  racing: () => challenges.state !== 'idle' });
+  racing: () => !!net?.watching || challenges.state !== 'idle' });
 for (const v of [vehicles.car, vehicles.bike, ...vehicles.aircraft]) v.wind = wind;
 const windView = createWindView({ scene, wind, current: () => vehicles.current });
 const clouds = createClouds({ scene, wind, atmosphere, quality: () => graphics.level, ground: (x, z) => (earth?.world || world).terrainAt(x, z) });
@@ -431,7 +431,7 @@ const loadWeapons = lazy(async () => {
     vehicle: () => vehicles.current,
     // Practice drones: single player, free roam, on Earth.
     practice: () => !mp.inGame && challenges.state === 'idle' && !space.away,
-    blocked: () => combat.blocked || challenges.state !== 'idle' || sessionSpawn.blocked || respawnHold.blocked || challenges.blocked ||
+    blocked: () => net?.watching || combat.blocked || challenges.state !== 'idle' || sessionSpawn.blocked || respawnHold.blocked || challenges.blocked ||
       settings.open || garage.open || vehicles.open || challenges.menuOpen || builder.open || minimap.open || document.hidden || editingInput(document.activeElement),
   });
   Object.assign(window.game, { weapons, combat });
@@ -459,7 +459,8 @@ const loadMultiplayer = lazy(async () => {
   const canOpen = () => !settings.open && !garage.open && !vehicles.open &&
     !challenges.menuOpen && challenges.state !== 'finished' && !builder.open && !minimap.open && !sessionSpawn.blocked && !stage;
   chat = createChat({ mp: net, clearKeys, canOpen });
-  party = createParty({ mp: net, settings, canOpen, camera, car, remotes });
+  party = createParty({ mp: net, settings, canOpen, camera, car, remotes, roaming,
+    onReturn: () => { if (roaming() && !world.loadedAt(car.pos.x, car.pos.z)) respawnHold.request(vehicles.current); } });
   mpCollisions = createCollisions({ mp: net, player: () => vehicles.current, vehicles: [vehicles.car, vehicles.bike, ...vehicles.aircraft],
     predictedState: remotes.predictedState, enabled: () => mpMenu.world.bump });
   createRaces({ challenges, car });
@@ -871,7 +872,7 @@ function frame(now) {
   if (!stage || mp.inGame) combat.update(dt);
   // the V picker and the race menu pause the game like the Garage (race clock too), except in multiplayer where the
   // others play on
-  const picking = (vehicles.open || challenges.menuOpen) && !mp.inGame, frozen = garage.open || picking || builder.open || !!stage;
+  const picking = (vehicles.open || challenges.menuOpen) && !mp.inGame, frozen = !!net?.watching || garage.open || picking || builder.open || !!stage;
   if (challenges.blocked) acc = 0;
   acc += sessionSpawn.blocked || frozen || respawnHold.blocked || challenges.blocked || earth.blocked ? 0 : dt;
   while (acc >= STEP && !challenges.blocked && !respawnHold.blocked && !earth.blocked && !builder.open) { car.savePrev(); if (!combat.stopped) { autoland.step(STEP, input); car.step(STEP, input); if (home) { builder.step(vehicles.current); mpCollisions?.step(STEP); challenges.constrain(); rim?.constrain(car); } } acc -= STEP; }
@@ -923,7 +924,7 @@ function frame(now) {
     if (sessionSpawn.loading) world.updateLOD(car.pos, null, 8);
     else if (!sessionSpawn.blocked) world.updateLOD(camera.position, builder.open || stage ? null : car.vel, respawnHold.blocked || raceLoading ? 8 : 0);
   }
-  const focus = stage?.focus || car.renderPos;
+  const focus = stage?.focus || party?.spectator.focus || car.renderPos;
   if (home) world.updateShadows(focus);
   const inValley = home && !sessionSpawn.blocked;
   farShadows.update(dt, camera.position, SUN_DIR, graphics.settings, inValley);

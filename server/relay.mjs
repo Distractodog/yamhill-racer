@@ -100,6 +100,13 @@ export class Room {
       return;
     }
     const srvT = this.now();
+    if (msg.t === 'watch' && typeof msg.on === 'boolean') {
+      if (msg.on === !!session.player.watching) return;
+      if (msg.on && srvT - (session.lastWatch ?? -Infinity) < 500) return;
+      session.lastWatch = srvT; session.player.watching = msg.on;
+      this.roster(); return;
+    }
+    if (session.player.watching && (RACES.has(msg.t) || ['state','shot','hit','wrecked','tree-break'].includes(msg.t))) return;
     const forwarded = { ...msg, from: session.id, srvT };
     if (['join-accept', 'join-decline'].includes(msg.t) && session.player.host) {
       this.expire();

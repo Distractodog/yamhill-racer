@@ -510,7 +510,7 @@ export function makeRemotes({ scene, camera, minimap, mp = null, world = null, a
   const clear = () => { for (const id of [...players.keys()]) remove(id); };
   function roster(list) {
     const seen = new Set();
-    for (const p of list || []) { if (!p?.id || p.id === myId()) continue; seen.add(p.id); add(p.id, p); }
+    for (const p of list || []) { if (!p?.id || p.id === myId()) continue; if (p.watching) continue; seen.add(p.id); add(p.id, p); }
     for (const id of [...players.keys()]) if (!seen.has(id)) remove(id);
   }
   const rosterList = msg => Array.isArray(msg?.players) ? msg.players : mp?.players ? [...mp.players.values()] : [];
@@ -649,7 +649,7 @@ export function makeRemotes({ scene, camera, minimap, mp = null, world = null, a
       }
       const mode = r.track.pose(n, dt, P, Q, V), s = r.track.latest, kind = s.v;
       if (r.kind !== kind) switchKind(r, kind);
-      r.root.position.copy(P); r.root.quaternion.copy(Q);
+      r.root.userData.air = kind === "jet"; r.root.position.copy(P); r.root.quaternion.copy(Q);
       r.root.visible = r.shown = true; r.x = P.x; r.z = P.z; visible++;
       const dist = cam ? cam.distanceTo(P) : 0; r.dist = dist;
       // the turn, measured (older clients' steer / lean are guessed from it)
@@ -760,7 +760,7 @@ export function makeRemotes({ scene, camera, minimap, mp = null, world = null, a
       if (r.shown && r.kind && !r.track.stale(time)) fn(r.id, r.root.position, r.kind, r.type[r.kind]);
     }
   }
-  const api = { forEachCombat, group, update, receive, drawMarkers, dispose, list, stats, predictedState: predicted,
+  const api = { pose: id => players.get(id)?.root, forEachCombat, group, update, receive, drawMarkers, dispose, list, stats, predictedState: predicted,
     get count() { return players.size; }, get fx() { return fx; }, model: id => { const r = players.get(id); return r?.kind ? r.bodies[r.kind]?.model || null : null; } };
   live = api;
   return api;

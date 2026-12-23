@@ -218,7 +218,7 @@ export class Net {
     return { vehicle: kind, ...(type ? { type } : {}), colors: sample?.colors || {}, glider: sample?.glider || {}, ...(Object.keys(tune).length ? { tune } : {}) };
   }
   _tick() {
-    if (!this.inGame) return;
+    if (this.watching || !this.inGame) return;
     const sample = this._source(), vehicle = sample?.vehicle;
     const skin = this._skin(sample), signature = JSON.stringify(skin);
     if (signature !== this._skinSignature && this.send({ t: 'skin', skin })) this._skinSignature = signature;

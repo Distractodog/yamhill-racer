@@ -42,3 +42,6 @@
 #mp-quick button { display: block; width: 100%; margin: 5px 0; text-align: left; }
 #mp-quick button:focus { outline: 3px solid #ffd23f; }
 .mp-bubble { z-index: 8; padding: 6px 12px; transform: translate(-50%, -100%); pointer-events: none; white-space: nowrap; font-weight: bold; color: #ffe695; }
+#mp-watch { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); z-index: 16; padding: 10px 16px; border-radius: 14px; background: #12251ef2; color: white; font: 15px system-ui; }
+#mp-watch button { background: #ffd23f; border: none; border-radius: 8px; font: inherit; padding: 7px 10px; margin-left: 10px; cursor: pointer; }
+#mp-players span { flex: 1; }

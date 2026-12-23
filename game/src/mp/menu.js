@@ -175,6 +175,13 @@ export function createMPMenu({ mp, settings, tuning, atmosphere, wind, gui, befo
     for (const player of mp.players.values()) {
       const row = document.createElement('li'), label = document.createElement('span');
       label.textContent = `${player.name}${player.host ? ' · Host' : ''}${player.id === mp.me.id ? ' · You' : ''}`; row.append(label);
+      if (player.watching) label.textContent += ' · Watching';
+      else if (mp.party && player.id !== mp.me.id) {
+        const watch = document.createElement('button');
+        watch.className = 'menu-button'; watch.textContent = 'Watch'; watch.dataset.watch = player.id;
+        watch.onclick = () => { if (!mp.watch?.(player.id)) say('Return to free roam to watch.'); };
+        row.append(watch);
+      }
       if (mp.isHost && player.id !== mp.me.id) { const remove = document.createElement('button'); remove.className = 'menu-button'; remove.textContent = 'Remove'; remove.dataset.player = player.id; remove.addEventListener('click', () => mp.send({ t: 'kick', id: player.id })); row.append(remove); }
       $('players').append(row);
     }
