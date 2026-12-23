@@ -19,7 +19,7 @@ export function createGroupGames({mp,car,settings,roaming}) {
   document.body.append(hud);
   const [again,close] = hud.querySelectorAll('button');
   const states = new Map();
-  let round, timer, last, result;
+  let round, timer, last;
   mp.on('state', m => {
     if (mp.isHost && mp.players.has(m.from)) states.set(m.from,m);
   });
@@ -69,7 +69,7 @@ export function createGroupGames({mp,car,settings,roaming}) {
     if (!round) return;
     const now = mp.now(), snapshot = updateRound(round,drivers(now),now);
     publish(snapshot);
-    if (!snapshot.left) { result = snapshot; clearInterval(timer); round = null; }
+    if (!snapshot.left) { clearInterval(timer); round = null; }
   }
   start.onclick = again.onclick = () => {
     if (!mp.isHost || !mp.party || round) return;
@@ -79,14 +79,13 @@ export function createGroupGames({mp,car,settings,roaming}) {
     }
     controls.lastElementChild.textContent = '';
     round = startRound(mode.value,+length.value,+area.value,car.pos,mp.now());
-    settings.close(); result = null; tick(); timer = setInterval(tick,250);
+    settings.close(); tick(); timer = setInterval(tick,250);
   };
   stop.onclick = () => { if (round) { round.end = mp.now(); settings.close(); } };
   close.onclick = () => { hud.hidden = true; };
   mp.on('round', m => { if (mp.players.get(m.from)?.host && validRound(m.value)) render(m.value); });
-  mp.on('joined', () => { if (result) publish(result); });
   mp.on('roster', () => { controls.hidden = !mp.party || !mp.isHost; });
   mp.on('disconnected', () => {
-    clearInterval(timer); round = last = result = null; states.clear(); render(null); controls.hidden = true;
+    clearInterval(timer); round = last = null; states.clear(); render(null); controls.hidden = true;
   });
 }

@@ -52,3 +52,4 @@
 #mp-round ol { margin: 8px 0 0; padding-left: 24px; font-variant-numeric: tabular-nums; }
 #mp-round button { border: none; padding: 8px 12px; border-radius: 8px; font: inherit; cursor: pointer; margin: 10px 6px 0 0; background: #ffd23f; }
 #mp-round-controls select { font: inherit; padding: 4px; }
+.mp-watching #hud, .mp-watching #combat-health { visibility: hidden; }

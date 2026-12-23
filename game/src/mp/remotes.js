@@ -672,7 +672,7 @@ export function makeRemotes({ scene, camera, minimap, mp = null, world = null, a
         if (animateBody(r, body, s, mode, dt)) { fxN++; fxIdle = 0; }
         heard.push({ id: r.id, dist });
       }
-      if (s.a?.cp && Math.floor(clock * 8) % 2) { if (body) body.model.visible = false; r.stand.visible = false; }
+      if (s.a?.cp && mp?.watching !== r.id && Math.floor(clock * 8) % 2) { if (body) body.model.visible = false; r.stand.visible = false; }
       // name tag: same size on screen, a little smaller further off, fades out from TAG_FADE to TAG_HIDE m
       const tag = r.tag;
       if (dist < TAG_HIDE) {

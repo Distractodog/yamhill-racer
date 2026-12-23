@@ -115,6 +115,8 @@ try {
   assert.equal(await racer.evaluate(()=>game.challenges.state),'running');
   assert.equal(await racer.evaluate(()=>game.challenges.next),checkpoint);
   assert.equal(await observer.evaluate(()=>game.challenges.state),'idle');
+  assert.equal(await racer.evaluate(()=>document.getElementById('mp-round').hidden),true);
+  await wait(3200);
   await shot(racer,'resumed-race');
   await click(observer,'#mp-watch button:last-child');
   for (const p of [host,racer]) await p.evaluate(()=>game.challenges.quit());

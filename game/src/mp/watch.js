@@ -13,12 +13,14 @@ export function createWatch({ mp, camera, settings, remotes, roaming, onReturn }
     settings.close();
     if (!mp.watching && !mp.send({ t:'watch', on:true })) return;
     mp.watching = id; bar.hidden = false;
+    document.body.classList.add('mp-watching');
     bar.firstChild.textContent = 'Watching ' + mp.players.get(id).name;
     return true;
   }
   function end() {
     if (!mp.watching) return;
     mp.watching = null; bar.hidden = true;
+    document.body.classList.remove('mp-watching');
     mp.send({ t:'watch', on:false });
     onReturn();
   }
