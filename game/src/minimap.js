@@ -100,6 +100,8 @@ export async function createMinimap(base = './assets/', { lazyTabs = false } = {
   const routeBadge = '<div class="mm-route" hidden><span></span><button type="button" aria-label="Clear directions" title="Clear directions">✕</button></div>';
   corner.insertAdjacentHTML('beforeend', routeBadge);
   full.insertAdjacentHTML('beforeend', routeBadge);
+  // Find a place: the button here, the panel (placepanel.js) joins it when first opened
+  full.insertAdjacentHTML('beforeend', '<div class="fm-find"><button type="button" class="fm-find-open" title="Find a place ({search})">Find a place</button></div>');
   const css = document.createElement('style');
   css.textContent = `#minimap .mm-route, #fullmap .mm-route { position:absolute; bottom:8px; left:8px; right:8px; display:flex; align-items:center; justify-content:space-between; gap:6px; padding:5px 7px; border-radius:7px; background:#10251fee; color:#fff; font:600 12px/1.3 system-ui; }
     #fullmap .mm-route { left:calc(3vw + 12px); right:auto; bottom:calc(3vh + 12px); max-width:min(420px,70vw); font-size:14px; }
@@ -116,6 +118,9 @@ export async function createMinimap(base = './assets/', { lazyTabs = false } = {
     #fullmap .fm-tabs { position:absolute; left:calc(3vw + 12px); top:calc(3vh + 12px); display:flex; gap:4px; z-index:2; }
     #fullmap .fm-tabs button { border:1px solid #ffffff30; border-radius:8px; background:#10251fee; color:#fff; padding:8px 12px; font:600 13px system-ui; cursor:pointer; }
     #fullmap .fm-tabs button[aria-selected="true"] { background:#36705b; border-color:#83ffcf; }
+    #fullmap .fm-find { position:absolute; left:calc(3vw + 12px); top:calc(3vh + 56px); z-index:2; }
+    #fullmap .fm-find-open { border:0; border-radius:8px; background:#eac17c; color:#122b26; padding:9px 14px; font:700 14px system-ui; cursor:pointer; box-shadow:0 2px 8px #0005; }
+    #fullmap .fm-find.open .fm-find-open, #fullmap.space-view .fm-find { display:none; }
     #fullmap .fm-space, #fullmap .fm-earth { position:absolute; inset:3vh 3vw; }
     #fullmap .place-picker { position:absolute; inset:0; display:flex; flex-direction:column; gap:8px; padding:50px 0 8px; }
     #fullmap .place-picker[hidden], #fullmap .fm-earth[hidden], #fullmap.earth-view .fm-zoom { display:none; }
@@ -158,6 +163,10 @@ export async function createMinimap(base = './assets/', { lazyTabs = false } = {
   const unpinButton = full.querySelector('[data-z="unpin"]'), statusEl = full.querySelector('.fm-status'), scaleEl = full.querySelector('.fm-scale');
 
   let directionMode = false, directionBegin = null, directionChoose = null, directionClear = null, directions = null;
+  let searchBegin = null, found = null;                  // found: the place the search shows, ringed on the map
+  const closeListeners = [];
+  const searchHost = full.querySelector('.fm-find');
+  searchHost.firstElementChild.addEventListener('click', () => searchBegin?.());
   let open = false, viewM = 600, spawnPicker = null, spawnSpacePicker = null, spawnHint = null;
   // key names in the hint and the button titles
   const named = [corner, ...full.querySelectorAll('[title*="{"]')].map(el => [el, el.title]), hintText = full.querySelector('.fm-hint').textContent;
@@ -245,7 +254,7 @@ export async function createMinimap(base = './assets/', { lazyTabs = false } = {
   const toggle = v => {
     if (spawnPicker && v !== true) return;
     open = v ?? !open; full.classList.toggle('open', open); corner.classList.toggle('hidden', open);
-    if (!open) { detail.update([0,0,0,0],0); moving = false; }
+    if (!open) { detail.update([0,0,0,0],0); moving = false; for (const fn of closeListeners) fn(); }
     if (open) { refreshSpace(); zoom = 1; vx = mapW / 2; vy = mapH / 2; settle.reset(); }       // always opens on the whole map
     if (open && earthAway && earthAt && earthPicker) {         // Earth mode: on the player, ready to zoom out
       earthPicker.focus(earthAt.lat, earthAt.lon, EARTH_FULL_ZOOM); earthPicker.setPlayer(earthAt.lat, earthAt.lon, earthAt.heading);
@@ -559,6 +568,11 @@ export async function createMinimap(base = './assets/', { lazyTabs = false } = {
       extraMarkers?.(fctx, fmap, d, 'full');
       arrow(fctx, ox + px * s, oy + py * s, heading, 11 * d);
       if (pin) drawPin(fctx, ...fmap(pin.x, pin.z), 13 * d);
+      if (found) {
+        const [a, b] = fmap(found.x, found.z);
+        fctx.beginPath(); fctx.arc(a, b, 15 * d, 0, Math.PI * 2);
+        fctx.strokeStyle = '#122b26'; fctx.lineWidth = 7 * d; fctx.stroke(); fctx.strokeStyle = '#eac17c'; fctx.lineWidth = 4 * d; fctx.stroke();
+      }
       fctx.restore();
       strokeRim(fctx, ox, oy, s, d);
     }
@@ -567,6 +581,12 @@ export async function createMinimap(base = './assets/', { lazyTabs = false } = {
   addEventListener('keydown', e => {
     if (e.gameUI) return;
     if (isKey(e, 'map')) toggle();
+    if (isKey(e, 'search') && !e.repeat && searchBegin) {
+      e.preventDefault();                                  // the key itself is not typed into the search
+      if (!open) toggle(true);
+      if (spaceView || earthView) selectView('Yamhill');
+      searchBegin();
+    }
     if (e.code === 'Escape' && open) toggle(false);
     if (isKey(e, 'removePin') && pin && !spawnPicker && !spaceView) setPin(null);
     if (!open) return;
@@ -588,6 +608,14 @@ export async function createMinimap(base = './assets/', { lazyTabs = false } = {
       }
     },
     setDirections(points) { directions=points; },
+    searchHost, setSearchHandler(begin) { searchBegin = begin; }, onClose(fn) { closeListeners.push(fn); },
+    // ring a place and bring it to the middle, `across` metres of map around it; null: no ring
+    showPlace(place, across = 1600) {
+      found = place && { x: place.x, z: place.z };
+      if (!place) return;
+      goal = null; quiet.touch(performance.now());
+      zoom = Math.min(MAX_ZOOM, Math.max(1, mapW * mpp / across)); [vx, vy] = toPx(place.x, place.z); clampView();
+    },
     setDirectionMode(value) {
       directionMode=value;
       full.querySelector('[data-z="directions"]').setAttribute('aria-pressed', String(value));

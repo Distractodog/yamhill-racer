@@ -13,7 +13,7 @@ export function createSpawn() {
       // the start screen and the map's own buttons work from the keyboard; the game never sees these keys
       if (editingInput(e.target) || e.code === 'Tab' || (/^(Enter|NumpadEnter|Space)$/.test(e.code) && api.screen.owns(e.target))) { e.gameUI = true; return; }
     }
-    if (choosing && !loading && ['zoomIn', 'zoomOut', 'zoomFit'].some(id => isKey(e, id))) return;
+    if (choosing && !loading && ['zoomIn', 'zoomOut', 'zoomFit', 'search'].some(id => isKey(e, id))) return;
     // H pauses driving while home streams in, but the V picker must still work.
     if (!choosing && loading && (api?.vehicles?.open || isKey(e, 'vehicles') || /^((Digit|Numpad)[123]|ArrowUp|ArrowDown|Enter|Escape)$/.test(e.code))) return;
     e.preventDefault(); e.stopImmediatePropagation();

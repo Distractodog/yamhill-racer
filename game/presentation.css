@@ -127,7 +127,7 @@ body { font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI'
 .clear-colours #ch-done .ch-medal.silver { background: #ffffff26; border: 4px double #fff; color: #fff; }
 .clear-colours #ch-done .ch-medal.bronze { background: #1f6bff33; border: 3px dashed #7db2ff; color: #b9d5ff; }
 /* Settings: text size. Whole panels grow, and stay inside the window */
-.big-text :is(#menu-bar, #hud, #start-screen, #settings-panel, #ch-hud, #ch-split, #ch-done, #race-loading .rl-panel, #pin-hud, #veh-menu .vp-panel, #ch-menu .rm-panel, #cosmetic-garage, #first-drive, #replay-offer, .stage-panel, #mp-panel, #mp-requests, #mp-chat, #mp-toasts, #fullmap .fm-hint, #fullmap .fm-status, #fullmap .fm-tabs, #fullmap .pp-search, #fullmap .pp-go, #fullmap .mm-route, .weapons-hud, .weapons-help, .weapons-lock, .weapons-warning, .weapons-drone, #builder-panel, #builder-open) { zoom: var(--text); }
+.big-text :is(#menu-bar, #hud, #start-screen, #settings-panel, #ch-hud, #ch-split, #ch-done, #race-loading .rl-panel, #pin-hud, #veh-menu .vp-panel, #ch-menu .rm-panel, #cosmetic-garage, #first-drive, #replay-offer, .stage-panel, #mp-panel, #mp-requests, #mp-chat, #mp-toasts, #fullmap .fm-hint, #fullmap .fm-status, #fullmap .fm-tabs, #fullmap .fm-find, #fullmap .pp-search, #fullmap .pp-go, #fullmap .mm-route, .weapons-hud, .weapons-help, .weapons-lock, .weapons-warning, .weapons-drone, #builder-panel, #builder-open) { zoom: var(--text); }
 .big-text #settings-panel { width: min(390px, calc(100vw / var(--text) - 32px)); max-height: calc(100dvh / var(--text) - 85px); }
 .big-text #settings-panel.help { width: min(480px, calc(100vw / var(--text) - 32px)); }
 .big-text #menu-panel { max-height: calc(100dvh / var(--text) - 80px); }
