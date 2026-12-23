@@ -11,9 +11,12 @@ import numpy as np
 from PIL import Image
 
 
+BANDS = 5
+
+
 def expansion(world):
     old = set(map(tuple, world['tiles']))
-    area = {(x+i, z+j) for x, z in old for i in range(-5, 6) for j in range(-5, 6)}
+    area = {(x+i, z+j) for x, z in old for i in range(-BANDS, BANDS+1) for j in range(-BANDS, BANDS+1)}
     return old, area - old
 
 

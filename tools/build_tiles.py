@@ -33,7 +33,6 @@ sys.path.insert(0, os.path.join(ROOT, 'tools'))
 import mapdata, align, roadnet, tilefmt, rivers
 from fetch_tiles import TILE, MARGIN, TX, TZ, TILE_SET, HSTEP, CX, CY, K, R
 import fetch_tiles
-RIM_R = 22500                                     # drivable radius of the round map (m)
 
 RAW = os.environ.get('YR_RAW', os.path.join(ROOT, 'data', 'raw'))   # YR_RAW=dir reads the raw inputs from there
 ASSETS = os.environ.get('YR_ASSETS', os.path.join(ROOT, 'game', 'assets'))   # YR_ASSETS=dir builds somewhere else, to swap in after
@@ -846,7 +845,7 @@ json.dump({'tile': TILE, 'hstep': HSTEP, 'hn': HN, 'hm': HM, 'surfN': TILE, 'til
            'extent': [GX0, GZ0, GX1, GZ1], 'spawn': SPAWN_OLD.round(2).tolist(),
            'ponds': [p['level'] for p in ponds_g], **({'packed': tilefmt.PACKED} if PACK else {}),
            # round map: drivable circle (rim.js wall + rimring.js ring); scenery tiles reach 600 m beyond it
-           **({'rim': {'cx': fetch_tiles.MAP_CX, 'cz': fetch_tiles.MAP_CZ, 'r': RIM_R}}
-              if hasattr(fetch_tiles, 'MAP_CX') and not os.environ.get('YR_TILES') else {})},
+           **({'rim': fetch_tiles.RIM}
+              if not os.environ.get('YR_TILES') else {})},
           open(os.path.join(ASSETS, 'world.json'), 'w'), indent=1)
 log('done')

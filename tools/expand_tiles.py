@@ -13,14 +13,14 @@ import shutil
 import subprocess
 import sys
 
-from check_expansion import expansion, tile_folder
+from check_expansion import BANDS, expansion, tile_folder
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = ROOT / 'game/assets'
 WORLD = json.loads((BASE / 'world.json').read_bytes())
 OLD, NEW = expansion(WORLD)
-RADIUS = 32500  # consumed by the game via world.json -> rim
-assert (len(OLD), len(NEW)) == (468, 580)
+RADIUS = WORLD['rim']['r'] + BANDS * WORLD['tile']  # consumed by the game via world.json -> rim
+assert len(OLD | NEW) == 1048, 'expected the pre-expansion source manifest'
 
 
 def space(folder):

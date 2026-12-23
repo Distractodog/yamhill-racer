@@ -36,8 +36,9 @@ try {
     const g=game;
     g.vehicles.choose('jet','fighter');
     const jet=g.vehicles.current;
-    jet.placeInAir(-22500,770,-8400,Math.PI/2,300);
-    const s=window.runWest={ x:-22500,z:-8400, y:770, speed:0 };
+    const start = g.world.W.rim.cx - g.world.W.rim.r + 1000;
+    jet.placeInAir(start,770,-8400,Math.PI/2,300);
+    const s=window.runWest={ x:start,z:-8400, y:770, speed:0 };
     jet.step=function(dt) {
       this._lastLoaded=null;
       s.x+=dt*s.speed;

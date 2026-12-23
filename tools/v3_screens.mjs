@@ -22,7 +22,7 @@ export function parseArgs(argv) {
   for(const k of ['before','after']){const u=new URL(options[k]);if(!['http:','https:'].includes(u.protocol))throw Error('--'+k+' must be HTTP(S)');}
   return options;
 }
-const SPOTS={campus:{x:-558,z:45,yaw:0,overhead:true},mcminnville:{x:19451,z:-11032,yaw:-1.573},sheridan:{x:3794,z:1288,yaw:-1.834},rim:{x:31480,z:-5000,yaw:Math.PI/2}};
+const SPOTS={campus:{x:-558,z:45,yaw:0,overhead:true},mcminnville:{x:19451,z:-11032,yaw:-1.573},sheridan:{x:3794,z:1288,yaw:-1.834},rim:{yaw:Math.PI/2}};
 async function chromePath(explicit){
   if(explicit||process.env.CHROME_PATH)return explicit||process.env.CHROME_PATH;
   const candidates=['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',path.join(os.homedir(),'Applications/Google Chrome.app/Contents/MacOS/Google Chrome'),'/usr/bin/google-chrome','/usr/bin/chromium','/usr/bin/chromium-browser'];
@@ -56,6 +56,7 @@ async function capture(browser,url,phase,id,saved,out){
       const g=game;g.vehicles.switchTo('car');const car=g.vehicles.current;
       const sleep=ms=>new Promise(r=>setTimeout(r,ms));
       const until=async(f,label)=>{const t=performance.now();while(!f()){if(performance.now()-t>120000)throw Error('Timed out: '+label);await sleep(100);}};
+      if(id==='rim'){const {cx,cz,r}=g.world.W.rim;s.x=cx+r-20;s.z=cz;}
       car.step=()=>{};g.keys.clear();
       function hold(){car.pos.set(s.x,car.pos.y,s.z);car.vel.set(0,0,0);car._lastLoaded=null;car.savePrev();car.interpolate(0);}
       hold();const timer=setInterval(hold,100);
@@ -67,7 +68,7 @@ async function capture(browser,url,phase,id,saved,out){
       const rim=g.world.W.rim;
       if(id==='rim'&&(!rim||Math.abs(Math.hypot(s.x-rim.cx,s.z-rim.cz)-rim.r)>150))throw Error('Rim fixture is not within ring visibility distance');
       const camera=saved?.camera||{position:id==='rim'?[s.x-14,ground+65,s.z]:s.overhead?[s.x,350,s.z]:[s.x-Math.sin(s.yaw)*14,ground+4,s.z-Math.cos(s.yaw)*14],
-        target:id==='rim'?[31500,ground+15,-5000]:[s.x,ground+1.2,s.z],up:s.overhead?[0,0,-1]:[0,1,0],fov:60,near:.1,far:12000,aspect:1280/800};
+        target:id==='rim'?[rim.cx+rim.r,ground+15,rim.cz]:[s.x,ground+1.2,s.z],up:s.overhead?[0,0,-1]:[0,1,0],fov:60,near:.1,far:12000,aspect:1280/800};
       let rendered=0;const render=g.renderer.render;
       const fix=()=>{g.camera.position.fromArray(camera.position);g.camera.up.fromArray(camera.up);g.camera.lookAt(...camera.target);Object.assign(g.camera,{fov:camera.fov,near:camera.near,far:camera.far,aspect:camera.aspect});g.camera.updateProjectionMatrix();g.camera.updateMatrixWorld();};
       g.renderer.render=function(scene,cam){if(cam===g.camera)fix();const result=render.call(this,scene,cam);if(cam===g.camera)rendered++;return result;};

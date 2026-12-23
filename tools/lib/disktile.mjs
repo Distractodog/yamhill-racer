@@ -1,9 +1,10 @@
 // Tiles straight from game/assets for Node checks: list them, decode one, build its queryable data.
+import { pathToFileURL } from 'node:url';
 import fs from 'node:fs';
 import { makeTileData } from '../../game/src/data.js';
 import { readTileRaw, decodeTileSteps } from '../../game/src/tilepack.js';
 
-const ASSETS = new URL('../../game/assets/', import.meta.url);
+export const ASSETS = process.env.YR_ASSETS ? pathToFileURL(process.env.YR_ASSETS + '/') : new URL('../../game/assets/', import.meta.url);
 export const W = JSON.parse(fs.readFileSync(new URL('world.json', ASSETS)));
 export const tileNames = () => W.tiles.map(([tx, tz]) => `${tx}_${tz}`);
 export async function decodeTile(name) {

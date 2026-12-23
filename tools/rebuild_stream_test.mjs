@@ -1,5 +1,5 @@
 // Director check after a rebuild: traverse the full playable diameter at 1000 km/h.
-// Needs the game server at 127.0.0.1:8173; run through the heavy gate.
+// Set YR_URL to the game server; run through the heavy gate.
 // node tools/rebuild_stream_test.mjs [report.json] [kmh]
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
@@ -27,7 +27,7 @@ try {
     localStorage.setItem('yr-welcome-hidden-1', '1');
     Object.defineProperty(navigator, 'getGamepads', { value: () => [] });
   });
-  await page.goto('http://127.0.0.1:8173/', { waitUntil: 'load' });
+  await page.goto(process.env.YR_URL || 'http://127.0.0.1:8173/', { waitUntil: 'load' });
   await page.waitForFunction(() => window.game?.sessionSpawn);
   if (await page.evaluate(() => game.sessionSpawn.blocked)) {
     await page.waitForSelector('#fullmap.open canvas', { visible: true });
@@ -38,7 +38,9 @@ try {
   }
   const route = await page.evaluate(async kmh => {
     const manifest = await (await fetch('assets/world.json')).json(), rim = manifest.rim;
-    if (!rim || manifest.tiles.length !== 468) throw new Error('expected rebuilt 468-tile round world');
+    if (!rim?.r || !manifest.tiles.length) throw new Error('expected a round world');
+    for (let x = rim.cx - rim.r; x <= rim.cx + rim.r; x += manifest.tile / 2)
+      if (!game.world.mapContains(x, rim.cz)) throw new Error('incomplete diameter at ' + x);
     const g = game, c = g.car;
     g.challenges.quit(); g.minimap.toggle(false); g.respawnHold.cancel();
     const s = window.rebuildStream = { x: rim.cx - rim.r + 200, end: rim.cx + rim.r - 200,
