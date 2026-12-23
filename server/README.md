@@ -241,9 +241,10 @@ sharing preference. Names are public, can repeat and have no proof of identity.
 
 The game sends at most three POST /error requests per visit. Settings can turn
 them off. Loopback and ?nostats skip reporting. Only fixed message phrases,
-known file basenames, line numbers, release version, graphics level, vehicle
-class and browser family are accepted. Keep the release label in errorreport.js
-current when publishing. The private dashboard adds server receipt time.
+validated bundle basenames, line and column numbers, the hexadecimal build ID, graphics level, vehicle
+class and browser family are accepted. To locate a report, check out the matching revision, run
+`npm ci` and run `node tools/decode_error.mjs BUILD FILE LINE COLUMN`.
+The decoder checks the build ID. Source maps stay in memory and never ship. The private dashboard adds server receipt time.
 Reports carry no visitor ID or session ID. The Stats object allows 60 per minute
 and keeps at most 200 for up to 60 days with daily cleanup. Existing visit and
 multiplayer reporting has separate data and controls.

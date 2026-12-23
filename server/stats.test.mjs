@@ -508,7 +508,7 @@ test('private error table accepts only safe fields and rate limits anonymous rep
   const send = body => worker.fetch(new Request('https://relay/error', {
     method:'POST', headers:{Origin:ORIGIN}, body:JSON.stringify(body)
   }), f.env);
-  const report = {message:'Cannot read properties of null',file:'main.js',line:321,version:'2026.12.23',graphics:'ultra',vehicle:'car',browser:'Edge'};
+  const report = {message:'Cannot read properties of null',file:'main.js',line:321,version:'abcdef1234567890',column:123456,graphics:'ultra',vehicle:'car',browser:'Edge'};
   assert.equal((await send({...report, name:'secret',room:'ABCDE',chat:'Hello',url:'private'})).status,204);
   const {at,...saved} = f.data.get('error:0');
   assert.deepEqual(saved,report);

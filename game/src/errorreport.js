@@ -7,15 +7,14 @@ const messages = [
   'Unexpected token', 'Invalid array length', 'Out of memory', 'Script error',
   'TypeError', 'ReferenceError', 'SyntaxError', 'RangeError', 'Unhandled rejection', 'Unexpected error'
 ];
-const files = new Set(('main car bike jet world data vehicles vehicle graphics graphicsapply atmosphere daycycle '+
-  'settings challenges racemenu raceloading ghost scores visits minimap mapimage mapimageworker '+
-  'effects audio engines net races racecore remotes menu controls builder garage lights space earth').split(' ').map(n=>n+'.js'));
+const filePattern = /^(?:chunk-[A-Z2-7]{8}|main|minimap|visits|src-[a-z0-9-]{1,60}worker)\.js$/;
 const oneOf = (options,value) => options.includes(value) ? value : 'unknown';
 export function cleanReport(r) {
   return {
-    message: oneOf(messages,r.message), file: files.has(r.file) ? r.file : 'unknown',
+    message: oneOf(messages,r.message), file: typeof r.file === 'string' && filePattern.test(r.file) ? r.file : 'unknown',
     line: Number.isInteger(r.line) && r.line > 0 && r.line < 100000 ? r.line : 0,
-    version: oneOf(['2026.12.23'],r.version),
+    column: Number.isInteger(r.column) && r.column > 0 && r.column < 10000000 ? r.column : 0,
+    version: typeof r.version === 'string' && /^[a-f0-9]{16}$/.test(r.version) ? r.version : 'unknown',
     graphics: oneOf(['low','medium','high','ultra'],r.graphics),
     vehicle: oneOf(['car','bike','jet','heli','helicopter'],r.vehicle),
     browser: oneOf(['Chrome','Edge','Firefox','Safari','Other'],r.browser)
@@ -24,11 +23,11 @@ export function cleanReport(r) {
 export function describeError(e, game, browser) {
   const error = e.error || e.reason;
   const text = String(e.message || error?.message || error?.name || '');
-  const frame = String(error?.stack || '').match(/\/([\w-]+\.js):(\d+):\d+/);
-  const file = e.filename ? e.filename.split(/[?#]/)[0].split('/').pop() : frame?.[1];
+  const frame = String(error?.stack || '').match(/\/code\/([a-f0-9]{16})\/([\w-]+\.js):(\d+):(\d+)/);
+  const source = e.filename ? e.filename.split(/[?#]/)[0].match(/\/code\/([a-f0-9]{16})\/([\w-]+\.js)$/) : frame;
   return cleanReport({
     message: messages.find(m => text.includes(m)) || (e.type === 'unhandledrejection' ? 'Unhandled rejection' : 'Unexpected error'),
-    file, line:e.lineno || Number(frame?.[2]), version:'2026.12.23',
+    file:source?.[2], version:source?.[1], line:e.lineno || Number(frame?.[3]), column:e.colno || Number(frame?.[4]),
     graphics:game?.graphics?.level, vehicle:game?.vehicles?.current?.kind, browser
   });
 }

@@ -54,7 +54,7 @@ test('only three anonymous errors, no free text, URL, identity or saved data', a
   f.store.set('secret','stored data');
   const tracker = countVisit(f.scope);
   const e = {message:'Cannot read properties of null (Alice, chat, ABCDE, 123,456, stored data, mail@example.com)',
-    filename:'https://example.com/private/main.js?room=ABCDE#spot=123,456',lineno:321};
+    filename:'https://example.com/code/abcdef1234567890/main.js?room=ABCDE#spot=123,456',lineno:321,colno:123456};
   f.store.set('yr-errors-1','off'); await f.emit('error',e);
   assert.equal(f.fetches.length,0);
   f.store.delete('yr-errors-1');
@@ -62,7 +62,7 @@ test('only three anonymous errors, no free text, URL, identity or saved data', a
   assert.equal(f.fetches.length,3);
   for (const req of f.fetches) {
     assert.equal(req.referrerPolicy,'no-referrer'); assert.equal(req.credentials,'omit');
-    assert.deepEqual(JSON.parse(req.body),{message:'Cannot read properties of null',file:'main.js',line:321,version:'2026.12.23',graphics:'ultra',vehicle:'car',browser:'Edge'});
+    assert.deepEqual(JSON.parse(req.body),{message:'Cannot read properties of null',file:'main.js',line:321,version:'abcdef1234567890',column:123456,graphics:'ultra',vehicle:'car',browser:'Edge'});
   }
   console.log('Complete error body',f.fetches[0].body);
   tracker.stop();

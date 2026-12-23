@@ -40,10 +40,12 @@ for (const folder of ['src', 'vendor']) {
 // the audio and texture URLs relative to the same assets/ directory.
 const prefix = 'code/' + digest.digest('hex').slice(0, 16);
 const dir = resolve(out, prefix);
+// A stable virtual output path keeps map source paths and chunk hashes reproducible.
+const virtual = resolve(game, prefix);
 await mkdir(dir, { recursive: true });
 const options = {
   absWorkingDir: game, entryPoints: entries, bundle: true, splitting: true, format: 'esm',
-  target: 'es2022', minify: true, metafile: true, outdir: dir, chunkNames: 'chunk-[hash]',
+  target: 'es2022', minify: true, metafile: true, outdir: virtual, chunkNames: 'chunk-[hash]',
   alias: { 'three/addons': './vendor/three/addons', three: './vendor/three/three.module.js',
     'lil-gui': './vendor/lil-gui/lil-gui.esm.min.js' },
   plugins: [{ name: 'module-urls', setup(api) {
@@ -52,7 +54,28 @@ const options = {
 };
 // Workers have independent JS heaps. Bundle each with its dependencies so they
 // don't split the game's startup code into a separate chunk per worker.
-await build({ ...options, entryPoints: workers, splitting: false });
+// Keep maps in memory only. The decoder uses exactly the same chunk hashes as Pages.
+const decode = process.argv[3] === '--decode';
+async function emit(config) {
+  const result = await build({ ...config, write: false, sourcemap: 'external' });
+  for (const file of result.outputFiles) {
+    if (file.path.endsWith('.map')) {
+      if (decode && file.path === resolve(virtual, process.argv[5] + '.map')) {
+        const { SourceMap } = await import('node:module');
+        const entry = new SourceMap(JSON.parse(file.text)).findEntry(+process.argv[6]-1, +process.argv[7]-1);
+        if (!entry.originalSource) throw Error('No mapping at that position');
+        console.log(relative(game, resolve(virtual, entry.originalSource)) + ':' + (entry.originalLine+1) + ':' + (entry.originalColumn+1));
+        process.exitCode = 0;
+      }
+    } else if (!decode) await writeFile(resolve(dir, relative(virtual, file.path)), file.contents);
+  }
+  return result;
+}
+if (decode) {
+  if (prefix !== 'code/' + process.argv[4]) throw Error('Check out the matching revision. This build is ' + prefix);
+  process.exitCode = 1;
+}
+await emit({ ...options, entryPoints: workers, splitting: false });
 
 // esbuild splits on every distinct set of entry points. Give optional entries
 // a common set of already-eager dependencies to keep those shared chunks together.
@@ -75,7 +98,8 @@ for (const entry of lazy) {
   const path = resolve(game, entry);
   if (sources.has(path)) sources.set(path, sources.get(path) + '\n' + imports);
 }
-const result = await build(options);
+const result = await emit(options);
+if (decode) process.exit(process.exitCode);
 for (const [name, path] of css) await cp(path, resolve(dir, name));
 for (const path of ['vendor/three/LICENSE', 'vendor/lil-gui/LICENSE.md']) await cp(resolve(game, path), resolve(out, path));
 const styles = await readFile(resolve(game, 'presentation.css'), 'utf8');
@@ -101,4 +125,4 @@ await hashAssets('assets');
 const flag = JSON.parse(await readFile(resolve(game, 'sw.json'), 'utf8'));
 const id = createHash('sha256').update(html).digest('hex');
 await writeFile(resolve(out, 'sw.json'), JSON.stringify({ ...flag, id, assets: assets.digest('hex') }));
-console.log(prefix, Object.keys(result.metafile.outputs).length, 'modules including', Object.keys(workers).length, 'workers');
+console.log(prefix, Object.keys(result.metafile.outputs).filter(f => f.endsWith('.js')).length, 'modules including', Object.keys(workers).length, 'workers');
