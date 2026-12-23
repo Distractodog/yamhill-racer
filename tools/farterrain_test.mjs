@@ -52,12 +52,13 @@ const sky = scene.getObjectByName('sky-backdrop');
 assert.ok(!sky.visible && sky.material.uniforms.sky.value === scene.background && sky.material.uniforms.haze.value === scene.fog.color);
 const mesh = scene.getObjectByName('far-terrain'), geo = mesh.geometry;
 const original = camera.projectionMatrix.clone();
-for (const y of [300, 2200, 300]) {
+for (const [y, aerial] of [[300, false], [2200, false], [2200, true], [3000, true], [300, false]]) {
+  group.userData.aerial = aerial;
   camera.position.set(0, y, 0);
   render(camera, { settings: { view: 1 } }, { cycle: { out: { look: { near: 250 } } } }, { render() {
     assert.equal(scene.fog.far, 30000);
     assert.equal(camera.projectionMatrix.elements[14], original.elements[14]);
-    assert.equal(group.visible, y === 300);
+    assert.equal(group.visible, y === 300 || aerial);
     assert.ok(sky.visible && mesh.visible && geo.drawRange.count <= 600000);
     const p = geo.attributes.position.array, ix = geo.index.array, edge = new Set();
     let area = 0;

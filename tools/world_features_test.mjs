@@ -81,3 +81,31 @@ assert(world.loadedAt(0, 0), 'cancel can resume immediately on retained ground')
 world.updateLOD(new THREE.Vector3(20000, 100, 20000));
 assert(!world.loadedAt(0, 0), 'normal disposal resumes after race preparation releases the departure');
 console.log('PASS race streaming: manifest filtering, retained departure, accelerated budget and pin release');
+
+// Return at altitude, then descend. The first textured level owns the exact
+// same physics tile as the full replacement and stays visible until swap.
+const settle = async (cam, done) => {
+  const until = performance.now() + 30000;
+  do {
+    assert(performance.now() < until, 'streaming settles');
+    world.updateLOD(cam);
+    await new Promise(resolve => setImmediate(resolve));
+  } while (!done());
+};
+await settle(new THREE.Vector3(0, 2000, 0), () => world.loadedAt(0, 0));
+const firstTile = world.tileAt(0, 0), aerial = world.tileGroup(world.key(0, 0));
+assert.equal(aerial.userData.aerial, true);
+assert.equal(world.spawnProgress(0, 0).done, 0);
+let simple = 0;
+aerial.traverseVisible(o => { if (o.geometry?.getAttribute('edgeNormal')) simple++; });
+assert.equal(simple, 16);
+const before = uploads;
+await settle(new THREE.Vector3(0, 100, 0), () => {
+  assert.equal(world.tileAt(0, 0), firstTile);
+  assert(world.tileGroup(world.key(0, 0)).visible);
+  return world.spawnProgress(0, 0).done === 1;
+});
+assert.equal(uploads, before);
+assert.equal(aerial.parent, null);
+assert.equal(world.tileGroup(world.key(0, 0)).userData.aerial, false);
+console.log('PASS aerial tile and atomic promotion, shared physics and textures');
