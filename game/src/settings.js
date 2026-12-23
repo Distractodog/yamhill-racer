@@ -1,6 +1,7 @@
 import { realism } from './realism.js';
 import { getSwitchPlacement, setSwitchPlacement } from './switchplacement.js';
 import { createGameMenu } from './gamemenu.js';
+import { createHelp } from './help.js';
 import { getUnits, setUnits, onUnits } from './units.js';
 
 // Small, keyboard-accessible panels. Register before game input so UI keys never drive the vehicle.
@@ -17,10 +18,11 @@ export function createSettings() {
   const realismToggle = physics.querySelector('input');
   realismToggle.checked = realism.on;
   realismToggle.addEventListener('change', () => realism.set(realismToggle.checked));
+  createHelp(help);
   const closeButton = document.getElementById('settings-close');
   const unitsSelect = document.getElementById('units-select');
   let current = null, ready = false, changed = () => {}, beforeOpen = () => {}, returnFocus = null;
-  let external = null, refreshAtmosphere = () => {}, closeTuning = () => {};
+  let external = null, refreshAtmosphere = () => {}, closeTuning = () => {}, refreshHelp = () => {};
   if (unitsSelect) {
     unitsSelect.value = getUnits();
     unitsSelect.addEventListener('change', () => setUnits(unitsSelect.value));
@@ -32,28 +34,10 @@ export function createSettings() {
     placement.addEventListener('change', () => setSwitchPlacement(placement.value));
   }
   const menu = createGameMenu({
-    onOpen: () => { close(); closeExternal(); closeWelcome(); beforeOpen(); },
+    onOpen: () => { close(); closeExternal(); beforeOpen(); },
     onChange: () => changed(),
   });
   function closeExternal() { if (external) { const previous = external; external = null; previous.close(); changed(); } }
-  // welcome card: shown once the map has loaded, unless "Don't show this again" was ticked (saved per browser)
-  const WELCOME_KEY = 'yr-welcome-hidden-1';
-  const welcome = document.getElementById('welcome'), welcomeHide = document.getElementById('welcome-hide');
-  let welcomeOpen = false;
-  function closeWelcome() {
-    if (!welcomeOpen) return;
-    welcomeOpen = false; welcome.hidden = true;
-    try { if (welcomeHide.checked) localStorage.setItem(WELCOME_KEY, '1'); else localStorage.removeItem(WELCOME_KEY); } catch {}
-    changed();
-  }
-  function showWelcome() {
-    let hidden = false; try { hidden = localStorage.getItem(WELCOME_KEY) === '1'; } catch {}
-    if (hidden || !welcome) return;
-    welcomeOpen = true; welcome.hidden = false; welcomeHide.checked = false;
-    document.getElementById('welcome-start').focus({ preventScroll: true });
-  }
-  document.getElementById('welcome-start')?.addEventListener('click', closeWelcome);
-  document.getElementById('welcome-help')?.addEventListener('click', () => { closeWelcome(); show('help'); });
   function close() {
     if (!current) return;
     current = null; panel.hidden = true;
@@ -67,11 +51,11 @@ export function createSettings() {
     if (view === 'tuning') closeTuning();
     menu.close(); beforeOpen(); returnFocus = trigger?.closest('#menu-panel') ? document.getElementById('menu-button') : trigger; current = view;
     title.textContent = view === 'tuning' ? 'Settings' : 'How to play';
-    tuning.hidden = view !== 'tuning'; help.hidden = view !== 'help'; panel.hidden = false;
+    tuning.hidden = view !== 'tuning'; help.hidden = view !== 'help'; panel.classList.toggle('help', view === 'help'); panel.hidden = false;
     settingsButton.setAttribute('aria-expanded', String(view === 'tuning'));
     helpButton.setAttribute('aria-expanded', String(view === 'help'));
     realismToggle.checked = realism.on;
-    refreshAtmosphere();
+    refreshAtmosphere(); refreshHelp();
     changed(); closeButton.focus({ preventScroll: true });
   }
   settingsButton.addEventListener('click', () => show('tuning'));
@@ -91,16 +75,6 @@ export function createSettings() {
       }
       return;
     }
-    if (welcomeOpen) {
-      // Enter / Esc / Space close the card (and do nothing else); game shortcuts close it and still work;
-      // every other key is kept from the game so nothing drives while it's up
-      if (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Escape' || e.code === 'Space') {
-        if (e.code === 'Space' && document.activeElement === welcomeHide) { e.gameUI = true; return; }   // toggles the box
-        e.preventDefault(); e.stopImmediatePropagation(); closeWelcome(); return;
-      }
-      if (/^(KeyV|KeyJ|KeyM|KeyT)$/.test(e.code)) { closeWelcome(); if (e.code !== 'KeyT') return; }
-      else { e.gameUI = true; if (e.code !== 'Tab') e.stopImmediatePropagation(); return; }
-    }
     const editing = e.target instanceof Element && e.target.matches('input, textarea, select, [contenteditable="true"]');
     if (e.code === 'KeyT' && !editing) {
       e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) show('tuning'); return;
@@ -118,9 +92,14 @@ export function createSettings() {
     }
   }, true);
   return {
-    get open() { return current !== null || welcomeOpen || external !== null || menu.open; }, close() { menu.close(); close(); closeExternal(); }, showWelcome, closeWelcome,
-    openExternal(panel, onClose) { menu.close(); closeExternal(); closeWelcome(); close(); beforeOpen(); external = { panel, close: onClose }; changed(); },
-    get welcomeOpen() { return welcomeOpen; },
+    get open() { return current !== null || external !== null || menu.open; }, close() { menu.close(); close(); closeExternal(); },
+    openExternal(panel, onClose) { menu.close(); closeExternal(); close(); beforeOpen(); external = { panel, close: onClose }; changed(); },
+    // How to play → Play the first drive again; canStart(): free roam only
+    bindFirstDrive(canStart, start) {
+      const button = document.getElementById('help-first-drive');
+      refreshHelp = () => { button.disabled = !canStart(); };
+      button.addEventListener('click', () => { close(); document.activeElement?.blur?.(); start(); });
+    },
     bindBuilder(builder) {
       const section = document.createElement('section');
       section.innerHTML = '<h3>Builder</h3><label><input type="checkbox" id="builder-enabled"> Builder mode</label><p>Place your own ramps, roads and scenery. Press B to build or drive.</p><button type="button">Open builder</button><p class="builder-host-note" hidden>The host controls the shared layout.</p>';
@@ -183,6 +162,6 @@ export function createSettings() {
         input.addEventListener('input', () => { show(); audio.start(); audio.setVolumes({ [channel]: input.value / 100 }); });
       }
     },
-    ready(onChange, onOpen) { changed = onChange; beforeOpen = onOpen; ready = true; menu.ready(); settingsButton.disabled = false; helpButton.disabled = false; showWelcome(); },
+    ready(onChange, onOpen) { changed = onChange; beforeOpen = onOpen; ready = true; menu.ready(); settingsButton.disabled = false; helpButton.disabled = false; },
   };
 }

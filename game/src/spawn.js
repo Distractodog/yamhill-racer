@@ -1,51 +1,88 @@
-// Session-only spawn: never restored from storage, even when welcome tips are hidden.
+import { editingInput } from './chatkeys.js';
+// Drive starts here (x, z, heading): on the campus road, with 200 m of clear asphalt ahead and no race ring near
+export const CAMPUS = [-476, 146, 3.12];
+
+// Where a session starts: Drive (the campus), Continue (the last safe place, lastplace.js) or a click on the map.
+// The world is empty until one is chosen; the ground there streams in while physics is paused.
 export function createSpawn() {
   let choosing = true, loading = false, spawn = null, api;
   const allowed = new Set(['Equal', 'Minus', 'NumpadAdd', 'NumpadSubtract', 'Digit0', 'Numpad0']);
   addEventListener('keydown', e => {
     if (!choosing && !loading) return;
+    if (choosing && api?.screen?.open) {
+      // the start screen and the map's own buttons work from the keyboard; the game never sees these keys
+      if (editingInput(e.target) || e.code === 'Tab' || (/^(Enter|NumpadEnter|Space)$/.test(e.code) && api.screen.owns(e.target))) { e.gameUI = true; return; }
+    }
     if (choosing && !loading && allowed.has(e.code)) return;
     // H pauses driving while home streams in, but the V picker must still work.
     if (!choosing && loading && (api?.vehicles?.open || /^(KeyV|(Digit|Numpad)[123]|ArrowUp|ArrowDown|Enter|Escape)$/.test(e.code))) return;
     e.preventDefault(); e.stopImmediatePropagation();
   }, true);
-  async function move(x, z, onProgress = () => {}) {
-    const { world, car, clearKeys } = api;
-    loading = true; clearKeys();
+  // refuse(): checked once the ground is there; true leaves the vehicle unplaced and move() returns false
+  async function move(x, z, yaw = 0, refuse = () => false) {
+    const { world, car, clearKeys, progress, screen } = api;
+    loading = true; clearKeys(); progress.start();
     try {
-      const deadline = performance.now() + 30000;
       // Move the streaming focus while physics is paused; reset only on loaded ground.
       car.pos.set(x, car.pos.y, z); car.vel.set(0, 0, 0); car._lastLoaded = null;
       car.savePrev(); car.interpolate(0);
       while (true) {
-        const progress = world.spawnProgress?.(x, z);
-        if (progress) onProgress(progress);
-        if (world.loadedAt(x, z) && (progress ? progress.done === progress.total : world.pendingTiles() === 0)) break;
-        if (performance.now() > deadline) throw new Error('Loading took too long. Please choose a point again.');
+        const tiles = world.spawnProgress(x, z), state = progress.read(tiles);
+        if (choosing) screen.progress(state);
+        if (world.loadedAt(x, z) && tiles.done === tiles.total) break;
+        if (state.problem) throw new Error(state.problem);
         await new Promise(resolve => setTimeout(resolve, 100));
       }
-      car.reset(x, z, 0); car.safe = []; car._lastLoaded = null;
+      if (refuse()) return false;
+      car.reset(x, z, yaw); car.safe = []; car._lastLoaded = null;
       api.onPlaced?.();
-    } finally { loading = false; clearKeys(); }
+      return true;
+    } finally { loading = false; progress.stop(); clearKeys(); }
   }
+  // Load a start, then drive. A failed one stays on the start screen with Try again.
+  async function begin(text, go) {
+    if (loading) return;
+    api.screen.loading(text);
+    api.minimap.pickSpawn(choose, 'Loading your starting point…', chooseSpace);
+    try { spawn = await go(); finish(); }
+    catch (error) {
+      api.minimap.pickSpawn(choose, undefined, chooseSpace);
+      api.screen.error(error.message, () => begin(text, go));
+    }
+  }
+  function finish() {
+    choosing = false; api.clearKeys();
+    api.minimap.pickSpawn(null); api.minimap.toggle(false);
+    api.screen.close();
+  }
+  const at = async (x, z, yaw = 0) => { await move(x, z, yaw); return [x, z, yaw]; };
   async function choose(x, z) {
     if (loading) return;
-    const { world, minimap, settings } = api;
+    const { world, minimap } = api;
     if (!world.mapContains(x, z, 10) || (api.rim && !api.rim.contains(x, z))) {
       minimap.pickSpawn(choose, 'Choose a point inside the playable map · scroll to zoom · drag to move', chooseSpace);
       return;
     }
-    minimap.pickSpawn(choose, 'Loading your starting point…', chooseSpace);
-    try {
-      let lastHint = '';
-      await move(x, z, ({ done, total }) => {
-        const hint = `Loading… ${done} of ${total}`;
-        if (hint !== lastHint) { minimap.pickSpawn(choose, hint, chooseSpace); lastHint = hint; }
-      });
-      spawn = [x, z]; choosing = false;
-      minimap.pickSpawn(null); minimap.toggle(false);
-      settings.showWelcome();
-    } catch (error) { minimap.pickSpawn(choose, error.message, chooseSpace); }
+    await begin('Loading your starting point', () => at(x, z));
+    if (!choosing) api.onStart?.();
+  }
+  async function drive() {
+    await begin('Loading the campus', () => { api.useVehicle('car'); return at(...CAMPUS); });
+    if (!choosing) api.onStart?.();
+  }
+  // place: { x, z, yaw, kind, time } (lastplace.js)
+  async function continueFrom(place) {
+    let moved = false;
+    await begin('Loading the place you left', async () => {
+      api.useVehicle(place.kind);
+      if (await move(place.x, place.z, place.yaw, () => !!api.placeProblem(place.x, place.z))) {
+        api.setTime?.(place.time);
+        return [place.x, place.z, place.yaw];
+      }
+      moved = true; api.useVehicle('car');
+      return at(...CAMPUS);
+    });
+    if (!choosing && moved) api.say?.('Your last spot is not safe to start from, so you are at the campus.');
   }
   function chooseSpace(bodyId) {
     if (!choosing || loading || !api.space?.unlock.unlocked) return false;
@@ -59,10 +96,8 @@ export function createSpawn() {
   }
   function startElsewhere() {
     // Home is session-only even when no Yamhill point was selected. H loads it on demand.
-    spawn = [...(api.world.spawn || [-542, 440])];
-    choosing = false; api.clearKeys();
-    api.minimap.pickSpawn(null); api.minimap.toggle(false);
-    api.settings.showWelcome();
+    spawn = [...(api.world.spawn || [-542, 440])].slice(0, 2);
+    finish();
     return true;
   }
   return {
@@ -70,17 +105,24 @@ export function createSpawn() {
     get blocked() { return choosing || loading; },
     get loading() { return loading; },      // a chosen point (or H) is streaming in
     get pickerAllowed() { return !choosing; },
-    get point() { return spawn && [...spawn]; },
+    get point() { return spawn && spawn.slice(0, 2); },
+    // deps.screen: startscreen.js · deps.progress: loadprogress.js · deps.place: the saved place or null
     start(deps) {
       api = deps;
-      deps.settings.closeWelcome();
+      deps.screen.set({ car: deps.carName, place: deps.placeName, onDrive: drive, onContinue: () => continueFrom(deps.place) });
+      deps.screen.choose();                 // first: it makes room beside the map
       deps.minimap.pickSpawn(choose, undefined, chooseSpace);
     },
     async goHome() {
       if (!spawn || choosing || loading) return;
       api.challenges.quit();
-      try { await move(...spawn); }
-      catch { choosing = true; api.minimap.pickSpawn(choose, 'Could not load your spawn. Choose a starting point again.', chooseSpace); }
+      const home = spawn;
+      try { await move(...home); }
+      catch (error) {
+        choosing = true;
+        api.screen.error(error.message, () => begin('Loading your starting point', () => at(...home)));
+        api.minimap.pickSpawn(choose, undefined, chooseSpace);
+      }
     },
   };
 }

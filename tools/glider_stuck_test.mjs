@@ -99,7 +99,7 @@ async function worker(workerId) {
             position: v.pos.toArray(), speed: v.vel.length() * 3.6,
             blocked: { spawn: game.sessionSpawn.blocked, respawn: game.respawnHold.blocked,
               garage: game.garage.open, picker: game.vehicles.open, builder: game.builder.open,
-              map: game.minimap.open, welcome: !document.querySelector('#welcome').hidden, hidden: document.hidden } };
+              map: game.minimap.open, start: !document.querySelector('#start-screen').hidden, hidden: document.hidden } };
           s.samples.push(row); return row;
         };
         s.timer = setInterval(s.sample, 100);

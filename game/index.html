@@ -63,20 +63,8 @@
   #fullmap.open { display: block; }
   #fullmap .fm-hint { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); color: #fff; font-size: 12px;
                       text-shadow: 0 1px 3px #000; pointer-events: none; }
-  #welcome { position: fixed; inset: 0; display: grid; place-items: center; background: #0006; z-index: 30; padding: 16px; box-sizing: border-box; }
-  #welcome[hidden] { display: none; }
-  #welcome .card { width: min(440px, 100%); max-height: calc(100dvh - 32px); overflow-y: auto; box-sizing: border-box;
-    background: #142016f2; color: #fff; border: 1px solid #ffffff30; border-radius: 16px; box-shadow: 0 10px 40px #0008; padding: 22px 24px; font: 14px system-ui, sans-serif; }
-  #welcome h2 { margin: 0 0 6px; font-size: 22px; }
-  #welcome p { margin: 0 0 12px; line-height: 1.5; color: #d1d8d2; }
-  #welcome dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0 0 14px; line-height: 1.4; }
-  #welcome dt { font-weight: 700; color: #ffd76a; white-space: nowrap; } #welcome dd { margin: 0; color: #e6ece7; }
-  #welcome .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 4px; }
-  #welcome label { color: #d1d8d2; font-size: 13px; display: flex; gap: 6px; align-items: center; cursor: pointer; }
-  #welcome-start { background: #ffd23f; color: #142016; border: 0; border-radius: 10px; padding: 10px 18px; font: 800 15px system-ui, sans-serif; cursor: pointer; }
-  #welcome-help { background: none; border: 0; color: #9fd4ff; text-decoration: underline; font: inherit; cursor: pointer; padding: 0; }
-  #loading { position: fixed; inset: 0; display: grid; place-items: center; color: #fff; font-size: 20px;
-             background: #2d4a2f; z-index: 100; }
+  #loading { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; color: #fff; font-size: 20px;
+             background: #2d4a2f; z-index: 100; text-align: center; }
 </style>
 <link rel="stylesheet" href="presentation.css">
 <script type="importmap">
@@ -94,7 +82,31 @@
 </script>
 </head>
 <body>
-<div id="loading">Loading map…</div>
+<div id="loading"><div id="boot-text" role="status">Loading the game…</div>
+  <div id="boot-bar" class="load-bar" role="progressbar" aria-label="Loading the game" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
+  <button id="boot-retry" class="start-main" type="button" hidden>Try again</button></div>
+<script>
+  // Until main.js is running there is nothing else to say that the download failed. main.js calls yrBoot(0..1) at each
+  // start-up step it has really finished, and removes #loading at the end.
+  (() => {
+    const $ = id => document.getElementById('boot-' + id), up = () => document.getElementById('loading');
+    let moved = Date.now();
+    window.yrBoot = f => {
+      if (!up()) return;
+      moved = Date.now();
+      const p = Math.round(f * 100); $('bar').setAttribute('aria-valuenow', p); $('bar').firstElementChild.style.width = p + '%';
+    };
+    const fail = text => {
+      if (!up() || !$('retry').hidden) return;
+      $('text').textContent = text; $('retry').hidden = false; $('bar').hidden = true; $('retry').focus();
+    };
+    const lost = 'The game could not load. Check your internet connection.';
+    $('retry').onclick = () => location.reload();
+    addEventListener('unhandledrejection', () => fail(lost));
+    addEventListener('error', e => { if (!e.target?.src || e.target.src.startsWith(location.origin)) fail(lost); }, true);
+    setInterval(() => { if (Date.now() - moved > 60000) fail('The game is taking a long time to load. Check your internet connection.'); }, 5000);
+  })();
+</script>
 <div id="hud"><div id="speed"><span id="speed-num">0</span><span id="speed-unit">km/h</span></div><div id="info"></div></div>
 <nav id="menu-bar" aria-label="Game options">
   <button id="menu-button" class="menu-button" type="button" aria-controls="menu-panel" aria-expanded="false" disabled><svg class="menu-icon" aria-hidden="true" focusable="false" width="14" height="10" viewBox="0 0 14 10"><rect width="14" height="2"/><rect y="4" width="14" height="2"/><rect y="8" width="14" height="2"/></svg><span class="menu-label">Menu</span></button>
@@ -109,28 +121,29 @@
     target="_blank" rel="noopener" title="Opens a short form in a new tab">Want something added?</a>
   </div>
 </nav>
-<section id="welcome" role="dialog" aria-labelledby="welcome-title" hidden>
-  <div class="card">
-    <div class="welcome-landscape" aria-hidden="true"><i></i></div>
-    <h2 id="welcome-title">Yamhill <em>Racer</em></h2>
-    <p>Drive the real Delphian School campus and the roads of Yamhill County, from Willamina to McMinnville, in a car,
-      on a dirt bike, or in a jet.</p>
-    <dl>
-      <dt>W A S D / arrows</dt><dd>Drive and steer · Space handbrake</dd>
-      <dt>V</dt><dd>Vehicles: car, bike or aircraft and their types (1 / 2 / 3 switch at once)</dd>
-      <dt>J</dt><dd>Races: pick one and press Enter, wait for 3-2-1-GO, then go through every checkpoint</dd>
-      <dt>M</dt><dd>Map: zoom from the valley down to streets; click to place a pin</dd>
-      <dt>G</dt><dd>Glider (car or dirt bike): open it in the air, or above <span data-kmh="90">90 km/h</span> (bike <span data-kmh="70">70 km/h</span>)</dd>
-      <dt>L</dt><dd>Toggle vehicle lights (automatic at dusk/night)</dd>
-      <dt>R</dt><dd>Back to a safe spot if you're stuck</dd>
-      <dt>U</dt><dd>Toggle km/h or mph (also in Settings)</dd>
-    </dl>
-    <p>Choose car and bike types in <strong>Garage → Type</strong> and customize their appearance. Day turns to night as you play; change time and weather in <strong>Settings</strong>.</p>
-    <p>Jet and other controls: <button id="welcome-help" type="button">How to play</button></p>
-    <div class="row">
-      <label><input id="welcome-hide" type="checkbox"> Don't show this again</label>
-      <button id="welcome-start" type="button">Drive</button>
+<section id="start-screen" aria-labelledby="start-title" hidden>
+  <div class="start-landscape" aria-hidden="true"></div>
+  <h1 id="start-title">Yamhill Racer</h1>
+  <div id="start-choose">
+    <div id="start-welcome">
+      <p>Drive the real Delphian School campus and the roads of Yamhill County, from Willamina to McMinnville.</p>
+      <p>Go by car, dirt bike or plane. Explore, or pick a race. Short tips show the keys as you drive.</p>
     </div>
+    <button id="start-drive" class="start-main" type="button">Drive</button>
+    <p id="start-car" class="start-note"></p>
+    <button id="start-continue" class="start-second" type="button" hidden>Continue where I left off</button>
+    <p id="start-place" class="start-note" hidden></p>
+    <p class="start-map">Or click any place on the map to start there.</p>
+  </div>
+  <div id="start-loading" hidden>
+    <p id="start-what" role="status"></p>
+    <div id="start-bar" class="load-bar" role="progressbar" tabindex="-1" aria-labelledby="start-what" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
+    <p id="start-detail" class="start-note"></p>
+  </div>
+  <div id="start-error" hidden>
+    <p id="start-problem" role="alert"></p>
+    <button id="start-retry" class="start-main" type="button">Try again</button>
+    <button id="start-other" class="start-second" type="button">Choose another start</button>
   </div>
 </section>
 <section id="settings-panel" role="dialog" aria-labelledby="settings-title" hidden>
@@ -178,48 +191,120 @@
     <button id="settings-help" class="menu-button">How to play?</button>
   </div>
   <div id="help-content" hidden>
-    <p>Explore Yamhill, choose a vehicle, or pick a race.</p>
-    <p>Anonymous play statistics are collected to improve the game.</p>
-    <h3>Car &amp; dirt bike</h3>
-    <dl><dt><kbd>W / ↑</kbd></dt><dd>Accelerate</dd><dt><kbd>S / ↓</kbd></dt><dd>Brake / reverse</dd>
-    <dt><kbd>A D / ← →</kbd></dt><dd>Steer</dd><dt><kbd>Space</kbd></dt><dd>Handbrake / bike rear-brake slide</dd>
-    <dt><kbd>Shift</kbd></dt><dd>Bike wheelie; lean back in the air</dd><dt><kbd>W S / ↑ ↓</kbd></dt><dd>Bike air lean: release and press again after take-off</dd></dl>
-    <h3>Glider (car or dirt bike)</h3>
-    <dl><dt><kbd>G</kbd></dt><dd>Open / fold glider. From the ground, reach <span data-kmh="90">90 km/h</span> first (dirt bike: <span data-kmh="70">70 km/h</span>).</dd>
-    <dt><kbd>W / ↑ · S / ↓</kbd></dt><dd>Nose down · nose up</dd><dt><kbd>A D / ← →</kbd></dt><dd>Bank left / right</dd></dl>
-    <h3>Jet</h3>
-    <dl><dt><kbd>W / S</kbd></dt><dd>Increase / decrease throttle</dd><dt><kbd>↑ / ↓</kbd></dt><dd>Nose down / nose up</dd>
-    <dt><kbd>← / →</kbd></dt><dd>Roll left / right</dd><dt><kbd>A / D</kbd></dt><dd>Rudder / ground steering</dd>
-    <dt><kbd>Space</kbd></dt><dd>Wheel brakes + spoilers on the ground; air brakes in flight (hold)</dd>
-    <dt><kbd>Z</kbd> / <kbd>Shift+Z</kbd></dt><dd>Flaps down / up a notch (UP, TAKE-OFF, LANDING): lower stall speed, more drag</dd>
-    <dt><kbd>K</kbd></dt><dd>Autoland (planes, or the LAND button): lands on a nearby straight road; any stick or throttle input takes back control</dd></dl><p>On the ground, accelerate past <span data-kmh="230">230 km/h</span> and hold ↓ to lift the nose.</p>
-    <h3>Helicopter (Garage → Jet → Type)</h3>
-    <dl><dt><kbd>W / S</kbd></dt><dd>Climb / descend (let go to hold your height)</dd><dt><kbd>A / D</kbd></dt><dd>Turn left / right</dd>
-    <dt><kbd>↑ ↓ ← →</kbd></dt><dd>Tilt forward / back / left / right to fly that way; ← / → at speed bank into a turn</dd></dl>
-    <p>Hold W to spool the rotor up and lift off. Let go of the arrows and it levels itself and slows to a hover. To land, hold S over flat ground: it sinks gently near the ground. Coming down too hard or too fast, landing on a steep slope, or the rotor hitting the ground crashes it.</p>
-    <h3>Aircraft weapons (free roam)</h3>
-    <p>Fighter, stealth fighter and helicopter only. Hold <kbd>E</kbd>, left mouse or gamepad <kbd>LB</kbd> for the cannon. Press <kbd>Q</kbd>, right mouse or gamepad <kbd>RB</kbd> for a missile (helicopter: rocket). Unlimited ammunition; 1.5 s missile cooldown. Weapons are disabled during races and while menus are open.</p>
-    <h3>Every vehicle</h3>
-    <dl><dt><kbd>V</kbd></dt><dd>Vehicles: 1 car, 2 bike, 3 aircraft; or ← / → for the vehicle, ↓ for its types, then Enter (or click)</dd>
-    <dt><kbd>J</kbd></dt><dd>Races: arrows to choose, 1–4 Car / Bike / Aircraft / All, Enter to start (or drive slowly into a glowing start ring)</dd><dt><kbd>R</kbd></dt><dd>Reset to a safe spot</dd>
-    <dt><kbd>L</kbd></dt><dd>Toggle vehicle lights (automatic at dusk/night)</dd>
-    <dt><kbd>F</kbd></dt><dd>Flip upright / level the jet</dd><dt><kbd>H</kbd></dt><dd>Return to your spawn</dd>
-    <dt><kbd>C</kbd></dt><dd>Cycle cameras</dd><dt><kbd>U</kbd></dt><dd>Toggle units: km/h and metres, or mph and feet/miles (also in Settings)</dd><dt><kbd>T</kbd></dt><dd>Open / close Settings (units, time of day, weather, sound volumes, tuning)</dd>
-    <dt><kbd>Backspace</kbd></dt><dd>Restart the current race</dd><dt><kbd>Enter</kbd></dt><dd>Retry after finishing a race</dd>
-    <dt><kbd>Esc</kbd></dt><dd>Close a menu or map; otherwise leave the race</dd></dl>
-    <h3>Your garage</h3>
-    <p>Open <strong>Garage</strong> during free roam: choose car, bike and aircraft types (fighter jet, stealth fighter, prop plane, stunt plane or helicopter) with <strong>Type</strong>, or change paint, wheels, liveries, race numbers and rider colors. Drag the preview to turn it; scroll to zoom. Changes are saved in this browser.</p>
-    <p>Save up to three looks for each vehicle and load them whenever you like. <strong>Wash &amp; repair</strong> clears dust, wetness and scuffs. Cosmetic changes do not affect performance.</p>
-    <h3>Earn your colors</h3>
-    <dl><dt>Delphian green</dt><dd>Finish the Long Walk climb.</dd><dt>Trail explorer</dt><dd>Finish all three dirt-bike races.</dd><dt>Sky captain</dt><dd>Finish both jet races.</dd></dl>
-    <p>Check your progress in Races. Unlocks are saved in this browser; existing best times count too.</p>
-    <h3>Light &amp; weather</h3>
-    <p>The cycle starts in clear daylight. One full cycle lasts 50 minutes (5 minutes of morning, 20 of day, 5 of dusk and 20 of night). With Random weather, showers come and go. Vehicle lights switch on at dusk. In <strong>Settings → Time of day &amp; weather</strong> jump to morning, day, dusk or night, choose random, clear or rainy weather, or turn the cycle off and keep one look: clear midday, golden hour, misty morning, rose dusk, moonlit night or valley rain. Roads get slippery in the rain and stay wet briefly after a shower. Allow more room to turn and brake.</p>
-    <h3>Map &amp; navigation</h3>
-    <p>Choose a starting point each time you open the game; <kbd>H</kbd> returns there. Zoom the flat map from the whole valley down to individual streets and buildings. More detail appears as you move closer.</p>
-    <dl><dt><kbd>M</kbd></dt><dd>Open / close the full map</dd><dt><kbd>+ / −</kbd></dt><dd>Zoom in / out; scroll or pinch around the pointer also works</dd>
-    <dt><kbd>0</kbd></dt><dd>Fit the whole map</dd><dt>Drag</dt><dd>Pan the map</dd><dt>Click</dt><dd>Place / remove a map pin</dd>
-          <dt>↱ Directions</dt><dd>While on a road, choose Directions on the map, then click a road destination. Follow the green route; distance stays inside the minimap.</dd><dt><kbd>P</kbd></dt><dd>Remove the pin</dd></dl>
+    <div class="help-tabs" role="tablist" aria-label="How to play"><button id="help-tab-driving" type="button" role="tab" aria-controls="help-driving" aria-selected="true">Driving</button><button id="help-tab-flying" type="button" role="tab" aria-controls="help-flying" aria-selected="false" tabindex="-1">Flying</button><button id="help-tab-races" type="button" role="tab" aria-controls="help-races" aria-selected="false" tabindex="-1">Races</button><button id="help-tab-multiplayer" type="button" role="tab" aria-controls="help-multiplayer" aria-selected="false" tabindex="-1">Multiplayer</button><button id="help-tab-building" type="button" role="tab" aria-controls="help-building" aria-selected="false" tabindex="-1">Building</button></div>
+    <div id="help-driving" role="tabpanel" aria-labelledby="help-tab-driving">
+      <button id="help-first-drive" class="menu-button" type="button">Play the first drive again</button>
+      <h3>Car and dirt bike</h3>
+      <dl><dt><kbd data-key="throttle"></kbd></dt><dd>Accelerate</dd>
+      <dt><kbd data-key="brake"></kbd></dt><dd>Brake, then reverse</dd>
+      <dt><kbd data-key="steerLeft steerRight"></kbd></dt><dd>Steer</dd>
+      <dt><kbd data-key="handbrake"></kbd></dt><dd>Handbrake; on a bike, rear-brake slide</dd>
+      <dt><kbd data-key="lean"></kbd></dt><dd>Bike wheelie; lean back in the air</dd>
+      <dt><kbd data-key="throttle brake"></kbd></dt><dd>Bike lean in the air: let go and press again after take-off</dd></dl>
+      <h3>Any vehicle</h3>
+      <dl><dt><kbd data-key="reset"></kbd></dt><dd>Back to a safe spot</dd>
+      <dt><kbd data-key="upright"></kbd></dt><dd>Flip upright, or level the plane</dd>
+      <dt><kbd data-key="home"></kbd></dt><dd>Return to where you started</dd>
+      <dt><kbd data-key="camera"></kbd></dt><dd>Change the camera</dd>
+      <dt><kbd data-key="vehicles"></kbd></dt><dd>Choose a vehicle and its type</dd>
+      <dt><kbd data-key="lights"></kbd></dt><dd>Lights on or off (they come on by themselves at dusk)</dd>
+      <dt><kbd data-key="units"></kbd></dt><dd>km/h and metres, or mph and feet</dd>
+      <dt><kbd data-key="settings"></kbd></dt><dd>Settings: time, weather, sound, graphics, tuning</dd>
+      <dt><kbd data-key="close"></kbd></dt><dd>Close a menu or the map</dd></dl>
+      <h3>Glider (car or dirt bike)</h3>
+      <dl><dt><kbd data-key="glider"></kbd></dt><dd>Open or fold it. From the ground you need <span data-kmh="90">90 km/h</span>, or <span data-kmh="70">70 km/h</span> on a bike</dd>
+      <dt><kbd data-key="throttle"></kbd></dt><dd>Nose down</dd>
+      <dt><kbd data-key="brake"></kbd></dt><dd>Nose up</dd>
+      <dt><kbd data-key="steerLeft steerRight"></kbd></dt><dd>Bank left or right</dd></dl>
+      <h3>Tank</h3>
+      <dl><dt><kbd data-key="turretLeft turretRight"></kbd></dt><dd>Turn the turret</dd>
+      <dt><kbd data-key="gunUp gunDown"></kbd></dt><dd>Raise or lower the gun</dd>
+      <dt><kbd data-key="cannon"></kbd></dt><dd>Fire (free roam)</dd></dl>
+      <p>The tank drives with <kbd data-key="flyForward flyLeft flyBack flyRight"></kbd> only.</p>
+      <h3>Map</h3>
+      <dl><dt><kbd data-key="map"></kbd></dt><dd>Open or close the full map</dd>
+      <dt><kbd data-key="zoomIn zoomOut"></kbd></dt><dd>Zoom; scrolling or pinching works too</dd>
+      <dt><kbd data-key="zoomFit"></kbd></dt><dd>Show the whole map</dd>
+      <dt><kbd data-key="removePin"></kbd></dt><dd>Remove the pin</dd>
+      <dt>Drag</dt><dd>Move the map</dd>
+      <dt>Click</dt><dd>Place or remove a pin</dd>
+      <dt>↱ Directions</dt><dd>While on a road, choose it on the map, then click a road to go to and follow the green line</dd></dl>
+      <h3>Garage</h3>
+      <p>Open <strong>Menu → Garage</strong> to choose vehicle types (fighter jet, stealth fighter, prop plane, stunt plane, helicopter and more) and change paint, wheels, liveries, race numbers and rider colors. You can save three looks for each vehicle. <strong>Wash &amp; repair</strong> clears dust, wetness and scuffs. Looks do not change performance.</p>
+      <h3>Light and weather</h3>
+      <p>A full day lasts 50 minutes: 5 of morning, 20 of day, 5 of dusk and 20 of night. Showers come and go. Change the time or weather in <strong>Settings → Time of day &amp; weather</strong>, or keep one look. Roads get slippery in the rain and stay wet briefly after a shower. Allow more room to turn and brake.</p>
+    </div>
+    <div id="help-flying" role="tabpanel" aria-labelledby="help-tab-flying" hidden>
+      <h3>Planes</h3>
+      <dl><dt><kbd data-key="powerUp powerDown"></kbd></dt><dd>More or less throttle</dd>
+      <dt><kbd data-key="noseUp"></kbd></dt><dd>Nose up</dd>
+      <dt><kbd data-key="noseDown"></kbd></dt><dd>Nose down</dd>
+      <dt><kbd data-key="rollLeft rollRight"></kbd></dt><dd>Roll left or right</dd>
+      <dt><kbd data-key="rudderLeft rudderRight"></kbd></dt><dd>Rudder; steers on the ground</dd>
+      <dt><kbd data-key="airBrake"></kbd></dt><dd>Wheel brakes on the ground, air brakes in flight (hold)</dd>
+      <dt><kbd data-key="flapsDown"></kbd></dt><dd>Flaps down a notch: fly slower, more drag</dd>
+      <dt><kbd data-key="flapsUp"></kbd></dt><dd>Flaps up a notch</dd>
+      <dt><kbd data-key="autoland"></kbd></dt><dd>Autoland on a nearby straight road; steering or throttle takes back control</dd></dl>
+      <p>To take off, hold <kbd data-key="powerUp"></kbd> past <span data-kmh="230">230 km/h</span>, then hold <kbd data-key="noseUp"></kbd>.</p>
+      <h3>Helicopter</h3>
+      <dl><dt><kbd data-key="powerUp"></kbd></dt><dd>Climb; hold it to lift off</dd>
+      <dt><kbd data-key="powerDown"></kbd></dt><dd>Descend</dd>
+      <dt><kbd data-key="rudderLeft rudderRight"></kbd></dt><dd>Turn left or right</dd>
+      <dt><kbd data-key="noseDown noseUp"></kbd></dt><dd>Fly forward or back</dd>
+      <dt><kbd data-key="rollLeft rollRight"></kbd></dt><dd>Fly left or right; at speed, bank into a turn</dd></dl>
+      <p>Let go and it levels itself and hovers. To land, hold <kbd data-key="powerDown"></kbd> over flat ground. A hard or fast landing, a steep slope, or the rotor touching the ground crashes it.</p>
+      <h3>Weapons</h3>
+      <p>Fighter, stealth fighter and helicopter, in free roam only.</p>
+      <dl><dt><kbd data-key="cannon"></kbd></dt><dd>Cannon (hold); also left mouse or gamepad LB</dd>
+      <dt><kbd data-key="missile"></kbd></dt><dd>Missile, or rocket from the helicopter; also right mouse or gamepad RB</dd>
+      <dt><kbd data-key="flares"></kbd></dt><dd>Flares, from the two fighters while flying</dd></dl>
+    </div>
+    <div id="help-races" role="tabpanel" aria-labelledby="help-tab-races" hidden>
+      <h3>Starting a race</h3>
+      <dl><dt><kbd data-key="races"></kbd></dt><dd>Open or close the race list</dd>
+      <dt><kbd data-key="raceStart"></kbd></dt><dd>Start the race you chose</dd></dl>
+      <p>In the list, the arrow keys choose a race. You can also drive slowly into a glowing start ring. Wait for the countdown, then go through every checkpoint.</p>
+      <h3>During a race</h3>
+      <dl><dt><kbd data-key="raceCheckpoint"></kbd></dt><dd>Back to the last checkpoint</dd>
+      <dt><kbd data-key="raceRestart"></kbd></dt><dd>Restart the race</dd>
+      <dt><kbd data-key="raceLeave"></kbd></dt><dd>Leave the race</dd></dl>
+      <p>Leaving the course ends the race. The glider and weapons are off.</p>
+      <h3>After finishing</h3>
+      <dl><dt><kbd data-key="raceRetry"></kbd></dt><dd>Race again</dd>
+      <dt><kbd data-key="raceNext"></kbd></dt><dd>Next race</dd></dl>
+      <h3>Colors you can earn</h3>
+      <dl><dt>Delphian green</dt><dd>Finish the Long Walk climb.</dd><dt>Trail explorer</dt><dd>Finish all three dirt-bike races.</dd><dt>Sky captain</dt><dd>Finish both jet races.</dd></dl>
+      <p>Your progress is shown in Races and saved in this browser. Best times you already have count too.</p>
+    </div>
+    <div id="help-multiplayer" role="tabpanel" aria-labelledby="help-tab-multiplayer" hidden>
+      <h3>Playing together</h3>
+      <p>Open <strong>Menu → Play multiplayer</strong> and choose a name. Host a game, or pick one from the open games.</p>
+      <p>The host accepts each player who asks to join, or lets anyone in. The host also decides on weapons, bumping, and whether everyone uses the host's world settings.</p>
+      <dl><dt><kbd data-key="chat"></kbd></dt><dd>Write a message, and send it</dd>
+      <dt><kbd data-key="chatClose"></kbd></dt><dd>Close the message box</dd></dl>
+      <p>To race together, open the race list, pick a race and choose <strong>Invite players</strong>. The game keeps running while your menus are open. <strong>Leave game</strong> is in the same menu.</p>
+    </div>
+    <div id="help-building" role="tabpanel" aria-labelledby="help-tab-building" hidden>
+      <h3>Your own tracks</h3>
+      <p>Turn on <strong>Settings → Builder mode</strong>, then place ramps, roads and scenery. Your layout is saved in this browser. In multiplayer everyone sees the host's layout.</p>
+      <dl><dt><kbd data-key="build"></kbd></dt><dd>Build, or go back to driving</dd>
+      <dt><kbd data-key="flyForward flyLeft flyBack flyRight"></kbd></dt><dd>Fly around</dd>
+      <dt><kbd data-key="flyFast"></kbd></dt><dd>Fly faster (hold)</dd>
+      <dt>Drag</dt><dd>Look around</dd>
+      <dt>Scroll</dt><dd>Up or down</dd></dl>
+      <h3>Placing pieces</h3>
+      <dl><dt>Click</dt><dd>Place a piece, or select one</dd>
+      <dt><kbd data-key="turnLeft turnRight"></kbd></dt><dd>Turn it</dd><dt><kbd data-key="turnLeftFine turnRightFine"></kbd></dt><dd>Turn it in small steps</dd>
+      <dt><kbd data-key="raise lower"></kbd></dt><dd>Raise or lower it</dd>
+      <dt><kbd data-key="smaller bigger"></kbd></dt><dd>Smaller or bigger</dd>
+      <dt><kbd data-key="snap"></kbd></dt><dd>Snap on or off</dd>
+      <dt><kbd data-key="duplicate"></kbd></dt><dd>Duplicate it</dd>
+      <dt><kbd data-key="remove"></kbd></dt><dd>Delete it</dd>
+      <dt><kbd data-key="cancelPiece"></kbd></dt><dd>Stop placing</dd>
+      <dt><kbd data-key="undo"></kbd></dt><dd>Undo</dd>
+      <dt><kbd data-key="redo"></kbd></dt><dd>Redo</dd></dl>
+    </div>
+    <p class="help-stats">Anonymous play statistics are collected to improve the game.</p>
     <div id="credits">Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors · extra building outlines Microsoft / Overture Maps Foundation (ODbL) · elevation USGS 3DEP · tree heights Meta/WRI (CC BY 4.0) · tyre squeal by audible-edge (Tom Haigh), loop edit by <a href="https://lpc.opengameart.org/content/car-tire-squeal-skid-loop" target="_blank" rel="noopener">qubodup</a> (<a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>) · impact by <a href="https://opengameart.org/content/impactsgunsfx" target="_blank" rel="noopener">Eldritch Grim</a> (CC0); recordings trimmed and normalised for this game · other effects and fallbacks synthesised (CC0) · engine recordings: <a href="https://commons.wikimedia.org/wiki/File:Ferrari_F355_under-hood_exhaust_sound.ogg" target="_blank" rel="noopener">enginemusic / Ferrari V8</a> (<a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>), <a href="https://commons.wikimedia.org/wiki/File:Open_Corsa_E_model_2014_engine_startup_sound.ogg" target="_blank" rel="noopener">MKFI / Corsa</a> (public domain), <a href="https://commons.wikimedia.org/wiki/File:5_cylinder_engine_sound.ogg" target="_blank" rel="noopener">Jonas Tittmann / LM7805 / Volvo</a> (<a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>), <a href="https://commons.wikimedia.org/wiki/File:EAA_Ford_TriMotor_NC8407.ogg" target="_blank" rel="noopener">Alexf / TriMotor</a> (<a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noopener">CC BY-SA 3.0</a>); audio edited for the game, shared under the same licence · <a href="https://commons.wikimedia.org/wiki/File:Helicopter_over_quiet_n.ogg" target="_blank" rel="noopener">ezwa / helicopter</a> and <a href="https://commons.wikimedia.org/wiki/File:Rain_against_the_window.ogg" target="_blank" rel="noopener">cori / rain</a> (public domain), looped and normalised · original hatchback fallback by <a href="https://freesound.org/people/GiocoSound/packs/22622/" target="_blank" rel="noopener">GiocoSound</a> (CC0); other engines and fallbacks synthesised · <a href="assets/audio/CREDITS.md" target="_blank" rel="noopener">full sound credits and edits</a></div>
   </div>
 </section>

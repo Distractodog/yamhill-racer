@@ -38,11 +38,19 @@ import { createSpawn } from './spawn.js';
 import { createRespawnHold } from './respawnhold.js';
 import { createWarmup } from './warmup.js';
 import { createSettings } from './settings.js';
+import { createLastPlace, takePlace } from './lastplace.js';
+import { createLoadProgress } from './loadprogress.js';
+import { createStartScreen } from './startscreen.js';
+import { createFirstDrive, isNewPlayer } from './firstdrive.js';
+import { typeInfo } from './vehicletypes.js';
 import { makeRim } from './rim.js';
 import { toggleUnits, onUnits, speedUnit, speedValue, aircraftSpeed, fmtKmh } from './units.js';
 import { createGraphics } from './graphicsapply.js';
 import { bindGraphicsSettings } from './graphicsui.js';
 
+const booted = part => globalThis.yrBoot?.(part);     // the loading bar in index.html: a start-up step is finished
+booted(.3);
+const loadProgress = createLoadProgress();            // counts map bytes for the start screen; before anything fetches
 addEventListener('keydown', protectChatKeys, true);
 let space, earth = null, builder, mpCollisions, chat, mpMenu;
 addEventListener('keydown', e => builder?.keyboardHandler?.(e), true);
@@ -122,6 +130,7 @@ for (const k in OLD_DEFAULTS) if (OLD_DEFAULTS[k].includes(tuning[k])) tuning[k]
 const save = () => { try { localStorage.setItem('yr-tuning-2', JSON.stringify(tuning)); } catch {} };
 
 const world = await loadWorld(renderer, graphics.worldDetail);
+booted(.45);
 const rim = makeRim(world.W.rim);
 scene.add(world.group);
 const rimRing = createRimRing({ scene, rim: world.W.rim });
@@ -158,6 +167,7 @@ const audio = new CarAudio();
 connectTreeBreaks(world, mp, audio);
 settings.bindSound(audio);              // Settings → Sound: master / engines / effects volumes
 const minimap = await createMinimap('./assets/', { lazyTabs: true });
+booted(.65);
 const directions = createDirections({ minimap, car, world });
 // a race placing the car (start, J, Backspace restart, multiplayer start, checkpoint R) drops a waiting respawn hold
 const challenges = await createChallenges({ scene, world, car, minimap, vehicles, audio, compileRace: () => renderer.compileAsync ? renderer.compileAsync(scene, camera) : renderer.compile(scene, camera), onPlace: () => {
@@ -169,7 +179,7 @@ const challenges = await createChallenges({ scene, world, car, minimap, vehicles
   // map, the Garage or the builder; a start ring doesn't pop it over Settings / How to play / the ☰ Menu either
   canOpenMenu: () => !space?.away && !earth?.active && !sessionSpawn.blocked && !garage.open && !builder.open,
   canAutoOpen: () => !space?.away && !earth?.active && !settings.open,
-  onMenuOpen: () => { settings.closeWelcome(); settings.close(); garage.close(); vehicles.close(); if (minimap.open) minimap.toggle(false); clearKeys(); } });
+  onMenuOpen: () => { settings.close(); garage.close(); vehicles.close(); if (minimap.open) minimap.toggle(false); clearKeys(); } });
 const wind = createWind({ seed: crypto.getRandomValues(new Uint32Array(1))[0], world,
   sunny: () => atmosphere.phase === 'day' && atmosphere.rain === 0 && !atmosphere.raining && (atmosphere.settings.cycle || atmosphere.preset === 'midday'),
   racing: () => challenges.state !== 'idle' });
@@ -178,7 +188,9 @@ const windView = createWindView({ scene, wind, current: () => vehicles.current }
 const clouds = createClouds({ scene, wind, atmosphere, quality: () => graphics.level, ground: (x, z) => (earth?.world || world).terrainAt(x, z) });
 const pinGuide = createPinGuide({ scene, world, car, minimap, challenges });
 
+booted(.85);
 await world.treeFX.warmup(renderer, camera, scene);
+booted(1);
 document.getElementById('loading').remove();
 const cosmetics = createCosmetics(vehicles, { isUnlocked: id => challenges.rewards.has(id) });
 const gliderColors = createGliderColors({ car: glider, bike: bikeGlider });
@@ -237,7 +249,7 @@ const spaceMapState = { shipPos: new THREE.Vector3(), targetId: null };
 let spaceMapElapsed = .25;
 const garage = createGarage({ cosmetics, vehicles, gliderColors, rewards: challenges.rewards,
   canOpen: () => !sessionSpawn.blocked && challenges.state === 'idle',
-  onOpen: () => { settings.closeWelcome(); settings.close(); vehicles.close(); challenges.closeMenu(); minimap.toggle(false); clearKeys(); },
+  onOpen: () => { settings.close(); vehicles.close(); challenges.closeMenu(); minimap.toggle(false); clearKeys(); },
   onClose: () => clearKeys(),
 });
 
@@ -277,6 +289,19 @@ gui.add({ resetV: () => { Object.assign(bikeTuning, BIKE); Object.assign(jetTuni
 gui.open();
 settings.bindTuning(gui);
 
+// The first drive's prompts (firstdrive.js) and the place Continue goes back to (lastplace.js)
+let storage = null; try { storage = localStorage; } catch {}
+const roaming = () => !sessionSpawn.blocked && !respawnHold.blocked && !space.away && !earth.active && !earth.loading && challenges.state === 'idle' && !builder.open;
+const driveInput = { throttle: 0, brake: 0, steer: 0, speed: 0, resets: 0, camera: 0, map: false };
+const firstDrive = createFirstDrive({ storage, input: driveInput, visible: () => roaming() && vehicles.current.kind !== 'jet' &&
+  !settings.open && !garage.open && !vehicles.open && !challenges.menuOpen && !minimap.open });
+const newPlayer = isNewPlayer(storage);
+settings.bindFirstDrive(roaming, () => { if (vehicles.current.kind === 'jet') vehicles.switchTo('car'); firstDrive.start(); });
+const lastPlace = createLastPlace({ storage, world, rim, take: () => takePlace({ vehicle: vehicles.current, free: roaming(), world, rim,
+  time: atmosphere.following ? null : atmosphere.time }) });
+addEventListener('pagehide', lastPlace.save);
+addEventListener('visibilitychange', () => { if (document.hidden) lastPlace.save(); });
+
 // H returns to the point chosen for this session.
 function goHome() { earthRequest++; space.restoreWorld(); earth.leave(); respawnHold.cancel(); sessionSpawn.goHome(); }
 
@@ -301,7 +326,7 @@ const loadBuilder = lazy(async () => {
   const { createBuilder } = await import('./builder/builder.js');
   builder = createBuilder({ scene, camera, renderer, world, vehicle: car, mp, clearKeys,
     canOpen: () => !sessionSpawn.blocked && !respawnHold.blocked && !earth?.active && challenges.state === 'idle' && !settings.open,
-    beforeOpen: () => { settings.closeWelcome(); settings.close(); garage.close(); vehicles.close(); challenges.closeMenu(); minimap.toggle(false); },
+    beforeOpen: () => { settings.close(); garage.close(); vehicles.close(); challenges.closeMenu(); minimap.toggle(false); },
     onDrive: (hit, yaw) => { respawnHold.cancel(); car.reset(hit.x, hit.z, yaw); car.pos.y = Math.max(car.pos.y, hit.y + (car.wheelReach?.() || 1)); car.savePrev(); },
   });
   if (wantBuilder) builder.setEnabled(true);
@@ -394,6 +419,7 @@ addEventListener('keydown', e => {
     if (space.planet) car.reset(car.pos.x, car.pos.z, car.heading());
     else if (space.away) goHome();
     else car.resetToSafe();
+    if (!e.repeat) driveInput.resets++;
   }
   if (e.code === 'KeyR' || e.code === 'KeyF' || e.code === 'KeyH') autoland.off();
   if (e.code === 'KeyK' && !e.repeat && !combat.stopped) autoland.toggle();
@@ -776,6 +802,12 @@ function frame(now) {
     minimap.setSpaceState?.(spaceMapState);
   }
   minimap.update(car.renderPos.x, car.renderPos.z, Math.atan2(fw.set(0, 0, 1).applyQuaternion(car.renderQuat).x, -fw.z), car.vel.length(), dt);
+  if (firstDrive.active) {
+    driveInput.throttle = input.throttle; driveInput.brake = input.brake; driveInput.steer = input.steer;
+    driveInput.speed = car.vel.length(); driveInput.camera = camMode; driveInput.map = minimap.open;
+    firstDrive.update(dt);
+  }
+  lastPlace.update(dt);
   frames++; fpsT += dt;
   if (fpsT > 0.5) { fps = frames / fpsT; frames = 0; fpsT = 0; }
   const v = vehicles.current;
@@ -814,11 +846,19 @@ window.game.earth = { go: (lat, lon, name) => goEarth({ lat, lon, name }), home:
 window.game.audio = audio;              // tools/sound_check.mjs
 // Every fresh load starts in the car; V still switches vehicles during play.
 
-sessionSpawn.start({ world, car, minimap, challenges, settings, clearKeys, rim, vehicles, space,
+const vehicleLabel = kind => typeInfo(kind, vehicles.getType(kind)).name.replace(/^[A-Z](?=[a-z])/, c => c.toLowerCase());
+sessionSpawn.start({ world, car, minimap, challenges, clearKeys, rim, vehicles, space,
+  screen: createStartScreen({ welcome: newPlayer }), progress: loadProgress,
+  carName: vehicleLabel('car'), place: lastPlace.saved, placeName: lastPlace.saved && `In your ${vehicleLabel(lastPlace.saved.kind)}.`,
+  useVehicle: kind => vehicles.switchTo(kind, { place: false }),
+  placeProblem: lastPlace.problem,
+  setTime: time => { if (time !== null) atmosphere.jump(time); },
+  say: firstDrive.note,
+  onStart: () => firstDrive.startIfNew(),
   // The streaming focus had no ground height. Start the chase view at the actual destination.
   onPlaced() { camY = camYaw = null; camPitch = 0; camCeiling = Infinity; jFollowing = false; },
 });
-window.game.sessionSpawn = sessionSpawn;
+window.game.sessionSpawn = sessionSpawn; window.game.firstDrive = firstDrive; window.game.lastPlace = lastPlace;
 
 Object.assign(window.game, { weapons, combat, graphics, builder, wind, windView, clouds, garage, cosmetics, atmosphere, drivingFX, vehicleLights, respawnHold, warmup, vehicleThumbs });
 Object.assign(window.game, { multiplayer: { mp, chat, menu: { open: openMultiplayer }, collisions: mpCollisions, tuning: { car: tuning, bike: bikeTuning, jet: jetTuning } } });

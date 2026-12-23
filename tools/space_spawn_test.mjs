@@ -28,13 +28,13 @@ space = createSpaceIntegration({ renderer, scene, world, vehicles, home: () => s
 const { ship } = space, camera = new THREE.PerspectiveCamera(70, 1.6, .3, 2200);
 
 const session = createSpawn();
-let pickSpace, welcome = 0, groundRequests = 0;
+let pickSpace, closed = 0, groundRequests = 0;
 world.spawn = [-542, 440];
 world.loadedAt = () => false;
-world.pendingTiles = () => { groundRequests++; return 0; };
+world.spawnProgress = () => { groundRequests++; return { done: 0, total: 1 }; };
 const minimap = { pickSpawn(ground, hint, spacePick) { pickSpace = spacePick; }, toggle() {} };
-session.start({ world, car: vehicles.player, vehicles, space, minimap, clearKeys() {},
-  settings: { closeWelcome() {}, showWelcome() { welcome++; } }, challenges: { quit() {} } });
+session.start({ world, car: vehicles.player, vehicles, space, minimap, clearKeys() {}, progress: { start() {}, stop() {}, read: () => ({}) },
+  screen: { set() {}, choose() {}, close() { closed++; } }, challenges: { quit() {} } });
 values.delete('yr-space');
 assert.equal(pickSpace('mars'), false, 'locked start refused');
 assert(session.blocked);
@@ -51,7 +51,7 @@ assert(Math.abs(ship.spacePos.distanceTo(mars.pos) - mars.radius * 4) < .001, '3
 assert.equal(ship.spaceVel.length(), 0);
 const facing = new THREE.Vector3(0, 0, 1).applyQuaternion(ship.quat);
 assert(facing.dot(new THREE.Vector3().subVectors(mars.pos, ship.spacePos).normalize()) > .999999);
-assert.deepEqual(session.point, world.spawn); assert(!session.blocked); assert.equal(welcome, 1);
+assert.deepEqual(session.point, world.spawn); assert(!session.blocked); assert.equal(closed, 1);
 assert.equal(groundRequests, 0, 'space spawn does not request home terrain');
 assert.equal(session.chooseSpace('moon'), false, 'start path is session-only');
 assert.equal(vehicles.choose('car'), false, 'switching in space stays refused');
@@ -63,7 +63,7 @@ for (const [id, height] of [['sun', BODIES.find(b => b.id === 'sun').radius * 10
   const body = ship._bodies(0).find(b => b.id === id);
   assert(Math.abs(ship.spacePos.distanceTo(body.pos) - body.radius - height) < .001, id + ' standoff');
 }
-space.restoreWorld(); world.loadedAt = () => true; await session.goHome();
+space.restoreWorld(); world.loadedAt = () => true; world.spawnProgress = () => { groundRequests++; return { done: 1, total: 1 }; }; await session.goHome();
 assert(groundRequests > 0, 'H loads home on demand');
 assert.equal(ship.pos.x, world.spawn[0]); assert.equal(ship.pos.z, world.spawn[1]);
 console.log('PASS: unlocked space spawn, ship selection, Mars/Sun/Earth standoffs, target, parked pose, default home and deferred terrain');

@@ -66,12 +66,15 @@ globalThis.localStorage = { getItem: k => saved.get(k), setItem: (k, v) => saved
 globalThis.Element = Element;
 Element.prototype.matches = function () { return this.id === 'units-select'; };
 for (const id of ['settings-panel', 'settings-button', 'help-button', 'settings-title', 'tuning-content', 'help-content',
-  'settings-close', 'settings-help', 'welcome', 'welcome-hide', 'welcome-start', 'welcome-help', 'units-select']) nodes.set(id, new Element(id));
+  'settings-close', 'settings-help', 'units-select']) nodes.set(id, new Element(id));
+Element.prototype.append = function (...el) { this.children.push(...el); };
+Element.prototype.classList = { toggle() {} };
+document.createElement = () => Object.assign(new Element('physics'), { querySelector: () => new Element('realism-enabled') });
 const settings = createSettings();
 const folders = Array.from({ length: 4 }, () => ({ closed: false, close() { this.closed = true; } }));
 settings.bindTuning({ foldersRecursive: () => folders });
 assert(folders.every(folder => folder.closed), 'all tuning folders start collapsed');
-settings.ready(() => {}, () => {}); settings.closeWelcome();
+settings.ready(() => {}, () => {});
 const units = nodes.get('units-select');
 assert.equal(units.value, getUnits());
 units.value = 'imperial'; units.emit('change');

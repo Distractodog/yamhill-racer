@@ -75,19 +75,3 @@ doc.activeElement = doc.body;
 onKey({ code: 'KeyQ', key: 'q', target: doc.body }); assert.ok(keys.has('KeyQ'), 'fire key still reaches game outside chat');
 console.log('PASS chat sanitation, rate limit, focus, authoritative text rendering, history/fade, lifecycle and main key handling');
 
-// The early chat guard must not change welcome Enter/Escape/Space or V/J/M/T behavior.
-const settingsSource = await readFile(new URL('../game/src/settings.js', import.meta.url), 'utf8');
-const start = settingsSource.indexOf("addEventListener('keydown', e => {");
-const welcomeHandler = settingsSource.slice(start, settingsSource.indexOf('  }, true);', start) + '  }, true);'.length);
-for (const code of ['Enter', 'Escape', 'Space', 'KeyV', 'KeyJ', 'KeyM', 'KeyT']) {
-  let handler, closed = 0, tuning = 0;
-  const context = { addEventListener: (_, fn) => handler = fn, ready: true, external: null, welcomeOpen: true, current: null,
-    document: doc, Element, welcomeHide: new Element('input'), closeWelcome: () => closed++, show: () => tuning++ };
-  vm.runInNewContext(welcomeHandler, context);
-  const event = { code, target: doc.body, preventDefault() {}, stopImmediatePropagation() { this.stopped = true; } };
-  protectChatKeys(event); handler(event);
-  assert.equal(closed, 1, `${code} still closes welcome`);
-  assert.equal(tuning, code === 'KeyT' ? 1 : 0);
-  assert.equal(!!event.stopped, !['KeyV', 'KeyJ', 'KeyM'].includes(code));
-}
-console.log('PASS welcome Enter/Escape/Space and T/V/J/M behavior preserved');

@@ -38,8 +38,7 @@ try {
   await page.waitForFunction(() => !game.sessionSpawn.blocked && game.space.ship.inSpace);
   assert(await page.evaluate(() => game.vehicles.current === game.space.ship && game.space.targetId === 'moon'));
   assert.deepEqual(await page.evaluate(() => game.sessionSpawn.point), await page.evaluate(() => game.world.spawn));
-  await page.waitForSelector('#welcome', { visible: true });
-  await page.click('#welcome-start');
+  await page.waitForSelector('#start-screen', { hidden: true });
   await page.screenshot({ path: '/tmp/yr-space-spawn-moon.png' }); shots.push('/tmp/yr-space-spawn-moon.png');
   await startGame(page, { url: process.env.YR_URL || GAME_URL, storage: { 'yr-space': '1' } });
   await page.waitForFunction(() => game.warmup.done, { timeout: 120000 });
