@@ -27,7 +27,7 @@ import { createAtmosphere } from './atmosphere.js';
 import { createClouds } from './clouds.js';
 import { CarAudio } from './audio.js';
 import { createDirections } from './directions.js';
-import { createMinimap } from './minimap.js';
+import { createMinimap, LABELS } from './minimap.js';
 import { draw3D } from './mapview.js';
 import { createChallenges } from './challenges.js';
 import { createPinGuide } from './pin.js';
@@ -40,6 +40,7 @@ import { createVehicleThumbs } from './vehiclethumbs.js';
 import { BIKE } from './bike.js';
 import { JET } from './jet.js';
 import { createSpawn } from './spawn.js';
+import { nearestRoadSpawn } from './roadspawn.js';
 import { createRespawnHold } from './respawnhold.js';
 import { createWarmup } from './warmup.js';
 import { createSettings } from './settings.js';
@@ -47,9 +48,9 @@ import { createLastPlace, takePlace } from './lastplace.js';
 import { createLoadProgress } from './loadprogress.js';
 import { createStartScreen } from './startscreen.js';
 import { createFirstDrive, isNewPlayer } from './firstdrive.js';
-import { typeInfo } from './vehicletypes.js';
+import { typeInfo, vehicleTypes } from './vehicletypes.js';
 import { makeRim } from './rim.js';
-import { toggleUnits, onUnits, speedUnit, speedValue, aircraftSpeed, fmtKmh } from './units.js';
+import { toggleUnits, onUnits, fmtDist, speedUnit, speedValue, aircraftSpeed, fmtKmh } from './units.js';
 import { createGraphics } from './graphicsapply.js';
 import { bindGraphicsSettings } from './graphicsui.js';
 
@@ -200,6 +201,49 @@ const wind = createWind({ seed: crypto.getRandomValues(new Uint32Array(1))[0], w
 for (const v of [vehicles.car, vehicles.bike, ...vehicles.aircraft]) v.wind = wind;
 const windView = createWindView({ scene, wind, current: () => vehicles.current });
 const clouds = createClouds({ scene, wind, atmosphere, quality: () => graphics.level, ground: (x, z) => (earth?.world || world).terrainAt(x, z) });
+// Find a place on the full map (placepanel.js, assets/places.json): loaded when first opened
+let placePanel = null;
+const loadPlaces = lazy(async () => {
+  const { createPlacePanel } = await import('./placepanel.js');
+  placePanel = await createPlacePanel({ minimap, races: challenges.list, here: () => vehicles.current.pos, starting: () => sessionSpawn.choosing,
+    go: fastTravel, blocked: travelProblem });
+  window.game.placePanel = placePanel;
+});
+minimap.setSearchHandler((toPin = false) => loadPlaces().then(() => { if (minimap.open) toPin ? placePanel.goToPin() : placePanel.open(); }).catch(ignoreLoadError));
+// Why fast travel can't be used now, or null
+function travelProblem() {
+  if (sessionSpawn.choosing) return null;
+  if (space.away || earth.active || earth.loading) return keyText('Press {home} to go back to Yamhill first.');
+  if (challenges.state !== 'idle') return 'Not during a race. Finish it or leave it first.';
+  if (mp.inGame && mpMenu?.world.travel === false) return 'The host has turned fast travel off.';
+  if (combat.stopped) return 'Your vehicle is wrecked. Wait until it is repaired.';
+  return sessionSpawn.blocked || respawnHold.blocked || builder.open || stage ? 'Wait a moment, then try again.' : null;
+}
+async function fastTravel(place) {
+  if (travelProblem()) return;
+  const starting = sessionSpawn.choosing;
+  if (!starting) { minimap.toggle(false); autoland.off(); placePanel.travelling(place); }
+  try { await sessionSpawn.travel(place, { shown: state => placePanel.travelling(place, state), stop: () => challenges.state !== 'idle' }); }
+  finally { placePanel.travelling(null); }
+}
+// Share my spot (sharepanel.js, sharelink.js). In the air, on water, a roof or a bridge it is the nearest road.
+const shareButton = document.getElementById('share-button');
+const loadShare = lazy(async () => (await import('./sharepanel.js')).createSharePanel({ settings, spot() {
+  if (sessionSpawn.blocked || respawnHold.blocked) return { problem: 'Choose where to start first, then share the spot you drive to.' };
+  if (space.away || earth.active || earth.loading) return { problem: keyText('Only spots in Yamhill can be shared. Press {home} to go back there.') };
+  if (challenges.state !== 'idle') return { problem: 'Finish or leave the race first, then share your spot.' };
+  const v = vehicles.current, type = typeInfo(v.kind, v === space.ship ? 'fighter' : vehicles.getType(v.kind));
+  const here = takePlace({ vehicle: v, free: true, world, rim }), at = here || nearestRoadSpawn(world, v.pos.x, v.pos.z, v.heading(), 1500, { anyRoad: v.kind !== 'jet', preferMajor: v.kind === 'jet' });
+  if (!at || lastPlace.problem(at.x, at.z)) return { problem: 'There is no safe ground near here to share. Move a little and try again.' };
+  return { place: { x: at.x, z: at.z, yaw: at.yaw, kind: v.kind, type: type.id }, note: `with this vehicle (${type.name}).${here ? '' : ' You are not on open ground, so it starts on the nearest road.'}` };
+} }));
+shareButton.disabled = false;
+shareButton.addEventListener('click', () => loadShare().then(panel => panel.open()).catch(ignoreLoadError));
+// Where the vehicle is now, to go back to when the way to a new place can't be loaded
+function rememberPlace() {
+  const v = vehicles.current, { x, y, z } = v.pos, yaw = v.heading(), kmh = v.vel.length() * 3.6, air = v.mode === 'air' && !!v.placeInAir;
+  return () => { if (air) car.placeInAir(x, y, z, yaw, kmh); else car.reset(x, z, yaw); car._lastLoaded = null; respawnHold.request(vehicles.current); };
+}
 const pinGuide = createPinGuide({ scene, world, car, minimap, challenges });
 
 booted(.85);
@@ -365,6 +409,10 @@ settings.bindBuilder({
   setEnabled: value => builder.setEnabled(value),
   show: () => builder.show(),
 });
+
+const loadBackup = lazy(async () => (await import('./backuppanel.js')).createBackupPanel({ settings, ranges: { 'yr-tuning-2': RANGES }, problem: () =>
+  challenges.state !== 'idle' ? 'Finish or leave the race first.' : mp.inGame ? 'Leave the multiplayer game first.' : null }));
+settings.bindBackup(loadBackup);
 
 settings.ready(clearKeys, () => {
   builder.close(false);
@@ -939,14 +987,33 @@ window.game.audio = audio;              // tools/sound_check.mjs
 // Every fresh load starts in the car; V still switches vehicles during play.
 
 const vehicleLabel = kind => typeInfo(kind, vehicles.getType(kind)).name.replace(/^[A-Z](?=[a-z])/, c => c.toLowerCase());
+// A shared link: its spot is offered on the start screen and never starts by itself. A link that makes no sense is the
+// normal start screen with a line that says so.
+const spotLink = location.hash.startsWith('#spot=');
+let sharedSpot = null;
+if (spotLink) try {
+  sharedSpot = (await import('./sharelink.js')).readSpot(location.hash, { world, rim, types: kind => vehicleTypes(kind, { race: true }) });
+} catch (error) { console.warn('Shared link', error); }
+const nearTown = ({ x, z }) => LABELS.reduce((a, b) => (Math.hypot(b.x - x, b.z - z) < Math.hypot(a.x - x, a.z - z) ? b : a)).name;
+const sharedType = sharedSpot && typeInfo(sharedSpot.kind, sharedSpot.type).name;
+addEventListener('hashchange', () => { if (location.hash.startsWith('#spot=')) location.reload(); });      // a link opened in this same tab
 sessionSpawn.start({ world, car, minimap, challenges, clearKeys, rim, vehicles, space,
   screen: createStartScreen({ welcome: newPlayer }), progress: loadProgress,
   carName: vehicleLabel('car'), place: lastPlace.saved, placeName: lastPlace.saved && `In your ${vehicleLabel(lastPlace.saved.kind)}.`,
-  useVehicle: kind => vehicles.switchTo(kind, { place: false }),
-  placeProblem: lastPlace.problem,
+  shared: sharedSpot, sharedName: sharedSpot && `Near ${nearTown(sharedSpot)}. Vehicle: ${sharedType}.`, badLink: spotLink && !sharedSpot,
+  // → a function that puts the chosen type back
+  useVehicle(kind, type = null) {
+    const before = vehicles.getType(kind);
+    if (type) vehicles.setType(kind, type);
+    vehicles.switchTo(kind, { place: false });
+    return () => { if (type) vehicles.setType(kind, before); };
+  },
+  placeProblem: lastPlace.problem, remember: rememberPlace, distance: m => fmtDist(m, { round: 10 }),
   setTime: time => { if (time !== null) atmosphere.jump(time); },
   say: firstDrive.note,
   onStart: () => firstDrive.startIfNew(),
+  // used: a reload is a normal start again; there: false when the message about an unsafe spot is up
+  onShared(there) { history.replaceState(null, '', location.pathname + location.search); if (there && vehicles.current.kind !== 'jet') firstDrive.startIfNew(); },
   // The streaming focus had no ground height. Start the chase view at the actual destination.
   onPlaced() { camY = camYaw = null; camPitch = 0; camCeiling = Infinity; jFollowing = false; },
 });

@@ -118,6 +118,7 @@
   <button id="garage-button" class="menu-button" disabled>Garage</button>
   <button id="photo-button" class="menu-button" disabled>Photo mode</button>
   <button id="replay-button" class="menu-button" disabled>Replay</button>
+  <button id="share-button" class="menu-button" disabled>Share my spot</button>
   <button id="settings-button" class="menu-button" aria-controls="settings-panel" aria-expanded="false" disabled>Settings</button>
   <button id="controls-button" class="menu-button" aria-controls="settings-panel" aria-expanded="false" disabled>Controls</button>
   <button id="help-button" class="menu-button" aria-controls="settings-panel" aria-expanded="false" disabled>How to play?</button>
@@ -133,6 +134,9 @@
       <p>Drive the real Delphian School campus and the roads of Yamhill County, from Willamina to McMinnville.</p>
       <p>Go by car, dirt bike or plane. Explore, or pick a race. Short tips show the keys as you drive.</p>
     </div>
+    <p id="start-bad-link" role="status" hidden>That link does not lead to a spot on this map. Choose a start here.</p>
+    <button id="start-shared" class="start-main" type="button" hidden>Start at the shared spot</button>
+    <p id="start-shared-place" class="start-note" hidden></p>
     <button id="start-drive" class="start-main" type="button">Drive</button>
     <p id="start-car" class="start-note"></p>
     <button id="start-continue" class="start-second" type="button" hidden>Continue where I left off</button>
@@ -244,6 +248,7 @@
       <dt><kbd data-key="zoomIn zoomOut"></kbd></dt><dd>Zoom; scrolling or pinching works too</dd>
       <dt><kbd data-key="zoomFit"></kbd></dt><dd>Show the whole map</dd>
       <dt><kbd data-key="removePin"></kbd></dt><dd>Remove the pin</dd>
+      <dt><kbd data-key="search"></kbd></dt><dd>Find a street, town or landmark, then go there or set the pin</dd>
       <dt>Drag</dt><dd>Move the map</dd>
       <dt>Click</dt><dd>Place or remove a pin</dd>
       <dt>↱ Directions</dt><dd>While on a road, choose it on the map, then click a road to go to and follow the green line</dd></dl>
@@ -297,7 +302,7 @@
     <div id="help-multiplayer" role="tabpanel" aria-labelledby="help-tab-multiplayer" hidden>
       <h3>Playing together</h3>
       <p>Open <strong>Menu → Play multiplayer</strong> and choose a name. Host a game, or pick one from the open games.</p>
-      <p>The host accepts each player who asks to join, or lets anyone in. The host also decides on weapons, bumping, and whether everyone uses the host's world settings.</p>
+      <p>The host accepts each player who asks to join, or lets anyone in. The host also decides on weapons, bumping, fast travel, and whether everyone uses the host's world settings.</p>
       <dl><dt><kbd data-key="chat"></kbd></dt><dd>Write a message</dd>
       <dt><kbd data-key="chatSend"></kbd></dt><dd>Send it</dd>
       <dt><kbd data-key="chatClose"></kbd></dt><dd>Close the message box</dd></dl>
@@ -324,7 +329,7 @@
       <dt><kbd data-key="redo"></kbd></dt><dd>Redo</dd></dl>
     </div>
     <p class="help-stats">Anonymous play statistics are collected to improve the game.</p>
-    <div id="credits">Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors · extra building outlines Microsoft / Overture Maps Foundation (ODbL) · elevation USGS 3DEP · tree heights Meta/WRI (CC BY 4.0) · tyre squeal by audible-edge (Tom Haigh), loop edit by <a href="https://lpc.opengameart.org/content/car-tire-squeal-skid-loop" target="_blank" rel="noopener">qubodup</a> (<a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>) · impact by <a href="https://opengameart.org/content/impactsgunsfx" target="_blank" rel="noopener">Eldritch Grim</a> (CC0); recordings trimmed and normalised for this game · other effects and fallbacks synthesised (CC0) · engine recordings: <a href="https://commons.wikimedia.org/wiki/File:Ferrari_F355_under-hood_exhaust_sound.ogg" target="_blank" rel="noopener">enginemusic / Ferrari V8</a> (<a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>), <a href="https://commons.wikimedia.org/wiki/File:Open_Corsa_E_model_2014_engine_startup_sound.ogg" target="_blank" rel="noopener">MKFI / Corsa</a> (public domain), <a href="https://commons.wikimedia.org/wiki/File:5_cylinder_engine_sound.ogg" target="_blank" rel="noopener">Jonas Tittmann / LM7805 / Volvo</a> (<a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>), <a href="https://commons.wikimedia.org/wiki/File:EAA_Ford_TriMotor_NC8407.ogg" target="_blank" rel="noopener">Alexf / TriMotor</a> (<a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noopener">CC BY-SA 3.0</a>); audio edited for the game, shared under the same licence · <a href="https://commons.wikimedia.org/wiki/File:Helicopter_over_quiet_n.ogg" target="_blank" rel="noopener">ezwa / helicopter</a> and <a href="https://commons.wikimedia.org/wiki/File:Rain_against_the_window.ogg" target="_blank" rel="noopener">cori / rain</a> (public domain), looped and normalised · original hatchback fallback by <a href="https://freesound.org/people/GiocoSound/packs/22622/" target="_blank" rel="noopener">GiocoSound</a> (CC0); other engines and fallbacks synthesised · <a href="assets/audio/CREDITS.md" target="_blank" rel="noopener">full sound credits and edits</a></div>
+    <div id="credits">Map data and place names © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors · extra building outlines Microsoft / Overture Maps Foundation (ODbL) · elevation USGS 3DEP · tree heights Meta/WRI (CC BY 4.0) · tyre squeal by audible-edge (Tom Haigh), loop edit by <a href="https://lpc.opengameart.org/content/car-tire-squeal-skid-loop" target="_blank" rel="noopener">qubodup</a> (<a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>) · impact by <a href="https://opengameart.org/content/impactsgunsfx" target="_blank" rel="noopener">Eldritch Grim</a> (CC0); recordings trimmed and normalised for this game · other effects and fallbacks synthesised (CC0) · engine recordings: <a href="https://commons.wikimedia.org/wiki/File:Ferrari_F355_under-hood_exhaust_sound.ogg" target="_blank" rel="noopener">enginemusic / Ferrari V8</a> (<a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>), <a href="https://commons.wikimedia.org/wiki/File:Open_Corsa_E_model_2014_engine_startup_sound.ogg" target="_blank" rel="noopener">MKFI / Corsa</a> (public domain), <a href="https://commons.wikimedia.org/wiki/File:5_cylinder_engine_sound.ogg" target="_blank" rel="noopener">Jonas Tittmann / LM7805 / Volvo</a> (<a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>), <a href="https://commons.wikimedia.org/wiki/File:EAA_Ford_TriMotor_NC8407.ogg" target="_blank" rel="noopener">Alexf / TriMotor</a> (<a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noopener">CC BY-SA 3.0</a>); audio edited for the game, shared under the same licence · <a href="https://commons.wikimedia.org/wiki/File:Helicopter_over_quiet_n.ogg" target="_blank" rel="noopener">ezwa / helicopter</a> and <a href="https://commons.wikimedia.org/wiki/File:Rain_against_the_window.ogg" target="_blank" rel="noopener">cori / rain</a> (public domain), looped and normalised · original hatchback fallback by <a href="https://freesound.org/people/GiocoSound/packs/22622/" target="_blank" rel="noopener">GiocoSound</a> (CC0); other engines and fallbacks synthesised · <a href="assets/audio/CREDITS.md" target="_blank" rel="noopener">full sound credits and edits</a></div>
   </div>
 </section>
 <script type="module" src="src/visits.js"></script>

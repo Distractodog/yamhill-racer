@@ -1,13 +1,13 @@
 // The world controller is DOM-free so its lifecycle can be tested with a fake Net.
 import { fillKeys, onKeys } from '../keys.js';
 export function createWorldSettings({ mp, tuning, atmosphere, wind, refresh = () => {}, lock = () => {}, timers = globalThis }) {
-  let mode = 'host', bump = true, snapshot = null, last = '', pending = null, sinceClock = 0;
+  let mode = 'host', bump = true, travel = true, snapshot = null, last = '', pending = null, sinceClock = 0;
   const CLOCK_SEND = 30000;
   const listeners = [];
   const on = (type, fn) => { mp.on(type, fn); listeners.push([type, fn]); };
   // atmosphere: what the host shares (a change sends at once); its day/night clock goes with every send and every
   // CLOCK_SEND ms, and guests ease into it (daycycle.js follow)
-  const read = () => ({ bump, tuning: structuredClone(tuning), atmosphere: atmosphere.shared ? atmosphere.shared() : { preset: atmosphere.preset } });
+  const read = () => ({ bump, travel, tuning: structuredClone(tuning), atmosphere: atmosphere.shared ? atmosphere.shared() : { preset: atmosphere.preset } });
   function apply(settings, restoring = false) {
     for (const kind of ['car', 'bike', 'jet']) {
       const source = settings?.tuning?.[kind];
@@ -32,17 +32,18 @@ export function createWorldSettings({ mp, tuning, atmosphere, wind, refresh = ()
     if (wind) settings.wind = wind.clock();
     mp.send({ t: 'world', mode, settings });
   }
-  on('connected', () => { mode = 'host'; bump = true; if (mp.isHost) publish(); });
+  on('connected', () => { mode = 'host'; bump = travel = true; if (mp.isHost) publish(); });
   on('world', message => {
     if (!mp.inGame || mp.isHost || !['host', 'own'].includes(message.mode)) return;
     // Only the roster's host may supply world settings.
     if (message.from && !mp.players.get(message.from)?.host) return;
     wind?.follow(message.settings?.wind);
     mode = message.mode; bump = message.settings?.bump !== false;
+    travel = message.settings?.travel !== false;         // an older host says nothing: allowed
     if (mode === 'host') { snapshot ||= read(); apply(message.settings); lock(true); }
     else restore();
   });
-  for (const event of ['disconnected', 'kicked', 'closed']) on(event, () => { restore(); wind?.unfollow(); mode = 'host'; bump = true; timers.clearTimeout(pending); pending = null; });
+  for (const event of ['disconnected', 'kicked', 'closed']) on(event, () => { restore(); wind?.unfollow(); mode = 'host'; bump = travel = true; timers.clearTimeout(pending); pending = null; });
   const interval = timers.setInterval(() => {
     if (!mp.inGame || !mp.isHost) return;
     const next = JSON.stringify(read());
@@ -56,6 +57,8 @@ export function createWorldSettings({ mp, tuning, atmosphere, wind, refresh = ()
   return {
     get mode() { return mode; },
     get bump() { return bump; },
+    get travel() { return travel; },
+    setTravel(next) { if (!mp.inGame || !mp.isHost) return; travel = !!next; publish(); },
     setBump(next) { if (!mp.inGame || !mp.isHost) return; bump = !!next; publish(); },
     setMode(next) { if (!mp.inGame || !mp.isHost || !['host', 'own'].includes(next)) return; mode = next; publish(); },
     restore,
@@ -93,7 +96,7 @@ export function createMPMenu({ mp, settings, tuning, atmosphere, wind, gui, befo
       <h3>Open games</h3><p id="mp-empty" role="status">Looking for games…</p><ul id="mp-games"></ul>
       <button id="mp-cancel" class="menu-button" hidden>Cancel request</button></div>
     <div id="mp-game" hidden><label id="mp-policy"><input id="mp-anyone" type="checkbox"> Let anyone join without asking</label><label id="mp-weapons-policy"><input id="mp-weapons" type="checkbox" checked> Weapons</label><h3>Players</h3><ul id="mp-players"></ul>
-      <fieldset id="mp-world"><legend>World settings</legend><label><input type="radio" name="mp-mode" value="host">Everyone uses the host's settings</label><label><input type="radio" name="mp-mode" value="own">Everyone uses their own settings</label><label>Bumping: <select id="mp-bump"><option value="on">on</option><option value="off">off</option></select></label></fieldset>
+      <fieldset id="mp-world"><legend>World settings</legend><label><input type="radio" name="mp-mode" value="host">Everyone uses the host's settings</label><label><input type="radio" name="mp-mode" value="own">Everyone uses their own settings</label><label>Bumping: <select id="mp-bump"><option value="on">on</option><option value="off">off</option></select></label><label><input id="mp-travel" type="checkbox" checked> Fast travel</label></fieldset>
       <p id="mp-host-note">Only the host can change world settings.</p><p>Press <kbd data-key="chat"></kbd> while playing to chat.</p><button id="mp-leave" class="menu-button">Leave game</button></div><p id="mp-status" role="status"></p>`;
   document.body.append(panel);
   fillKeys(panel); onKeys(() => fillKeys(panel));
@@ -165,7 +168,7 @@ export function createMPMenu({ mp, settings, tuning, atmosphere, wind, gui, befo
     // guests see the host's choice checked but can't change it (inert, not disabled: a disabled radio's dot is near invisible)
     $('world').inert = !mp.isHost; $('world').setAttribute('aria-disabled', String(!mp.isHost)); $('host-note').hidden = mp.isHost;
     panel.querySelectorAll('[name="mp-mode"]').forEach(el => { el.checked = el.value === world.mode; });
-    $('bump').value = world.bump ? 'on' : 'off';
+    $('bump').value = world.bump ? 'on' : 'off'; $('travel').checked = world.travel;
     $('players').replaceChildren();
     for (const player of mp.players.values()) {
       const row = document.createElement('li'), label = document.createElement('span');
@@ -210,7 +213,7 @@ export function createMPMenu({ mp, settings, tuning, atmosphere, wind, gui, befo
   mp.on('join-request', request => { if (mp.isHost) { pending.set(request.id, request); showRequests(); } });
   mp.on('join-resolved', ({ id }) => { pending.delete(id); showRequests(); });
   mp.on('connected', () => { listing.close(); if (mp.isHost) $('anyone').checked = false; });
-  $('world').addEventListener('change', e => { if (e.target.id === 'mp-bump') world.setBump(e.target.value === 'on'); else world.setMode(e.target.value); render(); });
+  $('world').addEventListener('change', e => { if (e.target.id === 'mp-bump') world.setBump(e.target.value === 'on'); else if (e.target.id === 'mp-travel') world.setTravel(e.target.checked); else world.setMode(e.target.value); render(); });
   $('leave').addEventListener('click', () => { world.restore(); mp.leave(); render(); });
   mp.on('joined', ({ player }) => { if (player.id !== mp.me.id) say(`${player.name} joined`); render(); });
   mp.on('left', ({ id }) => { say(`${names.get(id)?.name || 'A player'} left`); render(); });

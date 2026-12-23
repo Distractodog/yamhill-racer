@@ -35,6 +35,7 @@ export const ACTIONS = {
   zoomOut: K('driving', 'Zoom the map out', 'Minus', { alt: 'NumpadSubtract' }),
   zoomFit: K('driving', 'Whole map', 'Digit0', { alt: 'Numpad0' }),
   removePin: K('driving', 'Remove the map pin', 'KeyP'),
+  search: K('driving', 'Find a place on the map', 'Slash'),
   // planes and the helicopter
   powerUp: K('flying', 'More throttle / climb', 'KeyW', { letter: 'hold' }),
   powerDown: K('flying', 'Less throttle / descend', 'KeyS', { letter: 'hold' }),

@@ -125,6 +125,19 @@ export function createSettings() {
       open.addEventListener('click', () => { close(); builder.show(); });
       builder.subscribe(() => { toggle.checked = builder.enabled; toggle.disabled = builder.readOnly; open.disabled = !builder.enabled || builder.readOnly; note.hidden = !builder.readOnly; });
     },
+    // Settings → Backup; load(): the part that does it (backuppanel.js), fetched when it is first used
+    bindBackup(load) {
+      const section = document.createElement('section'); section.id = 'backup-content';
+      section.innerHTML = `<h3>Backup</h3><p>Your garage, best times, medals, layouts and settings are saved in this browser only. Keep a copy in a file, or move them to another computer.</p>
+        <div class="atmo-seg"><button type="button" class="atmo-option" id="backup-save">Save a backup</button><button type="button" class="atmo-option" id="backup-load">Load a backup</button></div>
+        <input type="file" id="backup-file" accept=".json,application/json" aria-label="Backup file" hidden><p role="status"></p>`;
+      tuning.append(section);
+      const file = section.querySelector('input'), status = section.querySelector('[role=status]');
+      const use = async work => { status.textContent = ''; try { status.textContent = await work(await load()); } catch (e) { status.textContent = 'That did not load. Check your connection and try again.'; ignoreLoadError(e); } if (status.textContent) status.scrollIntoView({ block: 'nearest' }); };
+      section.querySelector('#backup-save').addEventListener('click', () => use(backup => backup.save()));
+      section.querySelector('#backup-load').addEventListener('click', () => { file.value = ''; file.click(); });
+      file.addEventListener('change', () => { if (file.files[0]) use(backup => backup.load(file.files[0])); });
+    },
     bindTuning(gui) {
       closeTuning = () => gui.foldersRecursive().forEach(folder => folder.close());
       closeTuning();
