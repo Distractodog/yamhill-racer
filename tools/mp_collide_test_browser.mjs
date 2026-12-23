@@ -36,7 +36,7 @@ try {
   await Promise.all(pages.map(p => p.evaluate(base => {
     game.settings?.close?.(); game.challenges.quit();
     game.car.world = { heightAt: () => base.y, terrainAt: () => base.y, groundAt: () => base.y, surfaceAt: () => 3,
-      normalAt: (_x, _z, n) => n.set(0, 1, 0), waterLevelAt: () => -Infinity,
+      terrainNormalAt: () => null, normalAt: (_x, _z, n) => n.set(0, 1, 0), waterLevelAt: () => -Infinity,
       treesNear() {}, buildingsNear: () => [], loadedAt: () => true, rampAt: () => null,
       extent: [-100000, -100000, 100000, 100000] };
     window.collisionStates = new Map();

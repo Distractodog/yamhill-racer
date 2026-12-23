@@ -75,7 +75,7 @@ try {
   const clocks = await Promise.all([host, guest].map(p => p.evaluate(() => game.atmosphere.time)));
   assert(Math.abs(clocks[0] - clocks[1]) < 5, `guest clock ${clocks[1]} follows host ${clocks[0]}`);
   if (out) { await host.screenshot({ path: out + '/mp-host.png' }); await guest.screenshot({ path: out + '/mp-guest.png' }); }
-  await host.click('#mp-players button');
+  await host.click('#mp-players button[data-player]');
   await guest.waitForFunction(() => !game.multiplayer.mp.inGame);
   assert.deepEqual(await current(guest), own); assert.deepEqual(await saved(guest), guestSaved);
   await ask(); await guest.waitForFunction(() => game.multiplayer.mp.inGame);
