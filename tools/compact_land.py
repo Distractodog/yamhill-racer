@@ -43,3 +43,30 @@ def write_tiles(out, tiles, grid, natural, west, north, tile, step, side, margin
         for name, data in [('height.bin', encode_land(h)), ('trees.bin', encode_grid(trees, tx, tz))]:
             (folder / (name + '.gz')).write_bytes(tilefmt.gz(data))
         log(f'{folder.name} mean/max m {error.mean():.6f} {error.max():.6f}')
+
+
+def align_margins(out, tiles, side, margin):
+    """Share the core owner's values through both margins, including corners.
+
+    Some older packed worlds disagree by millimetres at tile boundaries.
+    Use the east/south owner on an exact edge, matching world tile lookup.
+    """
+    width = 2*margin + 1
+    for axis in (1, 0):
+        edges = {}
+        for tx, tz in sorted(tiles, key=lambda t: (t[1], t[0])):
+            key = (tx, tz)
+            prev = (tx-1, tz) if axis else (tx, tz-1)
+            folder = Path(out) / f'{tx}_{tz}'
+            h = np.frombuffer(tilefmt.read_bytes(str(folder), 'height.bin'), '<f4').reshape(
+                side + 2*margin, -1).copy()
+            view = h if axis else h.T
+            if prev in edges:
+                neighbour, edge = edges.pop(prev)
+                if not np.array_equal(edge, view[:, :width]):
+                    view[:, :margin] = edge[:, :margin]
+                    old = np.frombuffer(tilefmt.read_bytes(str(neighbour), 'height.bin'), '<f4').reshape(h.shape).copy()
+                    (old if axis else old.T)[:, -width:] = view[:, :width]
+                    for path, data in [(neighbour, old), (folder, h)]:
+                        (path / 'height.bin.gz').write_bytes(tilefmt.gz(encode_land(data)))
+            edges[key] = folder, view[:, -width:].copy()

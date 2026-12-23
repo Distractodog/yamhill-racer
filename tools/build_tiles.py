@@ -602,6 +602,7 @@ log(f'bridge decks: {sum(map(roadnet.is_bridge, edges))} strips, ground lowered 
 del _ghs, _gx, _gz
 if compact:
     compact_land.write_tiles(OUT, TILES, gh, natural_grid, GX0, GZ0, TILE, HSTEP, HN, HM, log)
+    compact_land.align_margins(OUT, TILES, HN, HM)
     log('done')
     sys.exit(0)
 
