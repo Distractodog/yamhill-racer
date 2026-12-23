@@ -81,6 +81,7 @@ export async function loadWorld(renderer, detailIn = {}) {
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vec4 wp = modelMatrix * vec4(transformed, 1.0);
         transformed.y += (sin(wp.x * 0.35 + time * 1.7) * 0.035 + cos(wp.z * 0.42 + time * 1.3) * 0.035) * waveAmp;`);
+    sh.vertexShader = towardsCamera(sh.vertexShader, 0.002);
   };
   const propGeos = propGeometries();
   const campusItemGeos = campusItemGeometries();
@@ -516,6 +517,12 @@ export function coniferGeometry() {
   }
   return mergeGeometries(parts);
 }
+// From the air the ground's coarser levels cut through what lies in them, and depth steps grow to a metre: roads and
+// creeks flicker. Beyond 80 m such a surface is tested as if this share of its distance closer. Nothing moves on screen.
+function towardsCamera(vertexShader, share) {
+  return vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+    gl_Position.z += projectionMatrix[3][2] * ${share} * smoothstep(80.0, 500.0, length(mvPosition.xyz));`);
+}
 // Ground: flat-colour map + two layers of world-space grain (fine 3 m and coarse 23 m) so speed reads up
 // close, plus flat shading for the low-poly facet look.
 function groundMaterial(tex, tileSize, chunkSize, aerial, far) {
@@ -535,6 +542,7 @@ function groundMaterial(tex, tileSize, chunkSize, aerial, far) {
         float camD = length(vWorld - cameraPosition);
         float fade = 1.0 - smoothstep(60.0, 260.0, camD);
         diffuseColor.rgb *= mix(1.0, 0.82 + g1 * 0.32, fade) * (0.9 + g2 * 0.2);`);
+    if (!tex) sh.vertexShader = towardsCamera(sh.vertexShader, 0.004);
     if (tex) {
       terrainEdgeShader(sh, tileSize, chunkSize);
       sh.uniforms.aerialStrength = aerial?.strength || { value: 0 };
@@ -589,21 +597,25 @@ function grainTexture() {
   return (_grain = t);
 }
 function farConifer() {
+  // It has no trunk, so it reaches into the ground: a gap under it shows as a floating bush.
   // A pentagonal base needs three triangles, not five around a centre.
   // Preserve all silhouette vertices, winding and the closed underside.
-  const c = new THREE.ConeGeometry(0.36, 0.85, 5, 1, true);
+  const c = new THREE.ConeGeometry(0.36, 1.04, 5, 1, true);
   const rim = c.index.array;
   c.setIndex([...rim, rim[6], rim[3], rim[0], rim[9], rim[6], rim[0], rim[12], rim[9], rim[0]]);
   c.clearGroups();
-  c.translate(0, 0.15 + 0.425, 0);
+  c.translate(0, -0.04 + 0.52, 0);
   return paint(c, 0x2f5a34);
 }
 function farBroadleaf() {
   const c = new THREE.OctahedronGeometry(0.5, 0); c.scale(1, 0.8, 1); c.translate(0, 0.62, 0);
+  const p = c.attributes.position;             // its lowest point is in the ground, in place of a trunk
+  for (let i = 0; i < p.count; i++) if (p.getY(i) < 0.3) p.setY(i, -0.15);
+  c.computeVertexNormals();
   return paint(c, 0x4f7d34);
 }
 export function broadleafGeometry() {
-  const trunk = new THREE.CylinderGeometry(0.03, 0.05, 0.45, 5); trunk.translate(0, 0.225, 0);
+  const trunk = new THREE.CylinderGeometry(0.045, 0.07, 0.45, 5); trunk.translate(0, 0.225, 0);
   const crown = new THREE.IcosahedronGeometry(0.5, 0); crown.scale(1, 0.75, 1); crown.translate(0, 0.62, 0);
   const crown2 = new THREE.IcosahedronGeometry(0.33, 0); crown2.translate(0.22, 0.8, 0.1);
   return mergeGeometries([paint(trunk, 0x5c4532), paint(crown.toNonIndexed(), 0x4f7d34), paint(crown2.toNonIndexed(), 0x5a8a3a)]

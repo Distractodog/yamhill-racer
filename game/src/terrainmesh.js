@@ -30,9 +30,17 @@ export function terrainGeometry(td, W, heightFor, i0, j0, i1, j1, st, qi0, qj0) 
     U[uv] = (j - qj0) / QN; U[uv + 1] = (i - qi0) / QN;
     // Padded heights contain the neighbour's samples even before it is loaded.
     // Keep these unnormalised: interpolate the gradient, then normalise in GLSL.
+    // Inside a chunk only the headlights use them: averaged over 16 m, a bank's cut rows would show as teeth.
     if (edge) {
       N[p] = (H[k - 1] - H[k + 1]) / (2 * HS); N[p + 1] = 1;
       N[p + 2] = (H[k - NN] - H[k + NN]) / (2 * HS);
+    } else {
+      const m = Math.round(gi) * NN + Math.round(gj);
+      let a = 0, b = 0;
+      for (let q = -2; q <= 2; q++) for (let r = 1; r <= 2; r++) {
+        a += H[m + q * NN - r] - H[m + q * NN + r]; b += H[m - r * NN + q] - H[m + r * NN + q];
+      }
+      N[p] = a / (30 * HS); N[p + 1] = 1; N[p + 2] = b / (30 * HS);
     }
     return v;
   };

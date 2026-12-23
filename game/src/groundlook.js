@@ -61,6 +61,12 @@ const SNOW = {
 const SHADE_CHUNK = THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );',
   'getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.color *= farShadeAt();');
 
+// A low beam grazing a bank lights every second facet: a saw-tooth edge. On open ground the lamps see the smooth slope
+// (terrainmesh.js edgeNormal); sun and moon keep the facets.
+const spotAt = SHADE_CHUNK.indexOf('NUM_SPOT_LIGHTS');
+const GROUND_CHUNK = spotAt < 0 ? SHADE_CHUNK : SHADE_CHUNK.slice(0, spotAt)
+  + SHADE_CHUNK.slice(spotAt).replace('geometryPosition, geometryNormal,', 'geometryPosition, normalize(vEdgeNormal),');
+
 // kind: 'ground' | 'road' (the ground's grain g1, g2 must exist) | 'far' | 'tree' | 'roof' | 'grass'
 export function weathered(material, kind) {
   const before = material.onBeforeCompile, key = material.customProgramCacheKey();
@@ -113,7 +119,7 @@ ${plants ? SEASON_GLSL : ''}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 ${plants ? 'if (seasonOn > 0.0) diffuseColor.rgb = seasonGround(diffuseColor.rgb);' : ''}
 ${SNOW[kind] ? `if (snowCover > 0.0) { float up = dot(normal, ${UP}); diffuseColor.rgb = mix(diffuseColor.rgb, ${SNOW_COLOR}, ${SNOW[kind]}); }` : ''}`)
-      .replace('#include <lights_fragment_begin>', SHADE_CHUNK);
+      .replace('#include <lights_fragment_begin>', kind === 'ground' ? GROUND_CHUNK : SHADE_CHUNK);
   };
   material.customProgramCacheKey = () => `yr-look-${kind}|${key}`;
   return material;
