@@ -151,7 +151,9 @@ function landscape(tiles, world, positions, texture) {
       let step = d < 4000**2 ? 1 : !low && d < 9000**2 ? 2 : 4;
       if (group?.visible) {
         const rx = Math.max(0, Math.abs(x) - 1000), rz = Math.max(0, Math.abs(z) - 1000);
-        const dy = Math.max(0, at.y - tile.mid);
+        // The near tile may be a single textured terrain level. Keep it
+        // directly below the camera at altitude, with the same stitched edges.
+        const dy = group.userData?.aerial ? 0 : Math.max(0, at.y - tile.mid);
         const radius = (tile.step === 0 ? 1550 : 1350) * (low ? .7 : 1);
         if (rx*rx + rz*rz + dy*dy < radius*radius) step = 0;
         else { group.visible = false; hidden.push(group); }

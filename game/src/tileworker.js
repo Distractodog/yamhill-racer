@@ -1,6 +1,6 @@
 // Module workers have their own module graph. No scene, renderer or physics state lives here.
 import { decodeTileSteps } from './tilepack.js';
-import { tileMeshes } from './tilemeshes.js';
+import { tileMeshes, simpleChunks } from './tilemeshes.js';
 
 function drain(steps) {
   let result;
@@ -25,11 +25,16 @@ function buffers(value, out) {
   else if (value && typeof value === 'object') for (const k in value) buffers(value[k], out);
 }
 
-self.onmessage = ({ data: { id, raw, td, W } }) => {
+self.onmessage = ({ data: { id, raw, td, W, simple } }) => {
   try {
     if (raw) {
       const value = drain(decodeTileSteps(raw));
-      self.postMessage({ id, value }, [value.hbuf, value.tbuf, value.sbuf, value.pbuf]);
+      const transfer = new Set([value.hbuf, value.tbuf, value.sbuf, value.pbuf]);
+      if (simple) {
+        value.simple = drain(simpleChunks(W, simple.tx, simple.tz, value.hbuf));
+        buffers(value.simple, transfer);
+      }
+      self.postMessage({ id, value }, [...transfer]);
     } else {
       td.terrainAt = meshGround(td);
       const value = drain(tileMeshes(td, W)), transfer = new Set();

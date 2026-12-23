@@ -34,8 +34,33 @@ export function restoreRoad(r, material) {
   return o;
 }
 
+function* terrainChunks(out, td, W, heightFor, simple) {
+  const HS = W.hstep, HN = W.hn;
+  // Shared fine boundaries at every LOD; coarse interiors retain road clearance.
+  const CHUNK = TERRAIN_CHUNK, QN = (HN - 1) / 2, STEPS = simple ? [4] : TERRAIN_STEPS;
+  for (let i0 = 0; i0 < HN - 1; i0 += CHUNK) for (let j0 = 0; j0 < HN - 1; j0 += CHUNK) {
+    const i1 = Math.min(i0 + CHUNK, HN - 1), j1 = Math.min(j0 + CHUNK, HN - 1);
+    const levels = [], qi0 = i0 >= QN ? QN : 0, qj0 = j0 >= QN ? QN : 0, quarter = (qi0 ? 2 : 0) + (qj0 ? 1 : 0);
+    for (const st of STEPS) {
+      const geo = terrainGeometry(td, W, heightFor, i0, j0, i1, j1, st, qi0, qj0);
+      levels.push(packGeometry(geo)); yield 'terrain' + st;
+    }
+    out.chunks.push({ levels, quarter, cx: td.x0 + (j0 + j1) / 2 * HS, cz: td.z0 + (i0 + i1) / 2 * HS, lv: -1 });
+  }
+}
+
+// The baked ground already contains the road colours. Keep the same 4 m
+// perimeter samples even when the interior has just one 16 m level.
+export function* simpleChunks(W, tx, tz, hbuf) {
+  const H = new Float32Array(hbuf), NN = W.hn + 2 * W.hm;
+  const td = { H, NN, x0: (tx - .5) * W.tile, z0: (tz - .5) * W.tile };
+  const out = { chunks: [] };
+  yield* terrainChunks(out, td, W, (i, j) => H[i * NN + j], true);
+  return out;
+}
+
 export function* tileMeshes(td, W) {
-  const { H, NN } = td, T = W.tile, HS = W.hstep, HN = W.hn;
+  const { H, NN } = td, T = W.tile, HS = W.hstep;
   const out = { chunks: [], roads: [], treeLods: [], buildingLods: [] };
   // near roads, the coarser terrain levels take the lowest height around each vertex, so a big coarse triangle can
   // never bulge up through a road the fine terrain was carved under
@@ -72,17 +97,7 @@ export function* tileMeshes(td, W) {
       for (let p = Math.max(0, gj - st); p <= Math.min(NN - 1, gj + st); p++) h = Math.min(h, H[q * NN + p]);
     return h;
   };
-  // Shared fine boundaries at every LOD; coarse interiors retain road clearance.
-  const CHUNK = TERRAIN_CHUNK, QN = (HN - 1) / 2, STEPS = TERRAIN_STEPS;
-  for (let i0 = 0; i0 < HN - 1; i0 += CHUNK) for (let j0 = 0; j0 < HN - 1; j0 += CHUNK) {
-    const i1 = Math.min(i0 + CHUNK, HN - 1), j1 = Math.min(j0 + CHUNK, HN - 1);
-    const levels = [], qi0 = i0 >= QN ? QN : 0, qj0 = j0 >= QN ? QN : 0, quarter = (qi0 ? 2 : 0) + (qj0 ? 1 : 0);
-    for (const st of STEPS) {
-      const geo = terrainGeometry(td, W, heightFor, i0, j0, i1, j1, st, qi0, qj0);
-      levels.push(packGeometry(geo)); yield 'terrain' + st;
-    }
-    out.chunks.push({ levels, quarter, cx: td.x0 + (j0 + j1) / 2 * HS, cz: td.z0 + (i0 + i1) / 2 * HS, lv: -1 });
-  }
+  yield* terrainChunks(out, td, W, heightFor, false);
   const material = new THREE.MeshBasicMaterial();
   for (const batch of mergeRoadBatches(roadBatches(td.renderRoads))) {
     out.roads.push(packRoad(yield* placeRoadBlockSteps(td, material, batch, roadLODSteps)));
