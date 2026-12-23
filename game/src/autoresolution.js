@@ -16,15 +16,15 @@ export const RESOLUTION = {
 
 export function createAutoResolution(options = {}) {
   const o = { ...RESOLUTION, ...options }, samples = new Float64Array(1500), last = SCALES.length - 1;
-  let n, total, i, settle, slowRuns, slowSum, okRuns, smoothMs, base, tries, trial, raiseWait, leave, leaveWait;
+  let n, total, i, settle, slowRuns, okRuns, smoothMs, base, tries, trial, raiseWait, leave, leaveWait;
   function clear() { n = total = 0; }
   function reset() {
-    clear(); i = 0; settle = o.settleMs; slowRuns = slowSum = okRuns = smoothMs = tries = leave = 0;
+    clear(); i = 0; settle = o.settleMs; slowRuns = okRuns = smoothMs = tries = leave = 0;
     base = null; trial = false; raiseWait = o.raiseMs; leaveWait = o.leaveMs;
   }
   function go(to) {
     if (to === i) return false;
-    i = to; settle = o.settleMs; slowRuns = slowSum = okRuns = smoothMs = 0; return true;
+    i = to; settle = o.settleMs; slowRuns = okRuns = smoothMs = 0; return true;
   }
   // the mean interval without the slowest few: unlike the median it also sees every third frame being late
   function average() {
@@ -34,18 +34,18 @@ export function createAutoResolution(options = {}) {
   }
   function decide(ms) {
     if (ms <= o.slowMs) {
-      slowRuns = slowSum = 0; base = null; tries = 0;
+      slowRuns = 0; base = null; tries = 0;
       if (trial && ++okRuns >= o.runs) { trial = false; if (i === 0) raiseWait = o.raiseMs; }
       smoothMs = ms < o.smoothMs ? smoothMs + o.windowMs : 0;
       if (trial || i === 0 || smoothMs < raiseWait) return false;
       trial = true; return go(i - 1);
     }
-    smoothMs = okRuns = 0; slowSum += ms;
+    smoothMs = okRuns = 0;
     if (++slowRuns < o.runs) return false;
-    const mean = slowSum / slowRuns; slowRuns = slowSum = 0;
+    slowRuns = 0;                    // compare by the last window only: the slowness may have begun part-way through the first
     if (trial) { trial = false; raiseWait = Math.min(o.raiseMaxMs, raiseWait * 2); return go(i + 1); }
     if (leave > 0) return false;
-    if (!base || mean <= base.ms * o.helps) { base = { i, ms: mean }; tries = 0; }
+    if (!base || ms <= base.ms * o.helps) { base = { i, ms }; tries = 0; }
     else if (++tries >= o.tries || i === last) {
       const back = base.i; base = null; tries = 0;
       leave = leaveWait; leaveWait = Math.min(o.leaveMaxMs, leaveWait * 2);
@@ -58,7 +58,7 @@ export function createAutoResolution(options = {}) {
     // one frame: its interval, playing = the player is driving (no menu, pause or hidden tab), loading = map tiles are
     // being built (left out, but the evidence so far stays). True when `scale` has changed.
     add(ms, playing = true, loading = false) {
-      if (!playing) { clear(); slowRuns = slowSum = 0; settle = Math.max(settle, o.resumeMs); return false; }
+      if (!playing) { clear(); slowRuns = 0; settle = Math.max(settle, o.resumeMs); return false; }
       if (loading || !(ms > 0) || ms > o.maxGap) return false;
       if (leave > 0) leave -= ms;
       if (settle > 0) { settle -= ms; return false; }

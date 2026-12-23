@@ -44,6 +44,8 @@
   .sound-row output { text-align: right; color: #ffd76a; font-variant-numeric: tabular-nums; }
   #settings-panel .graphics-status { margin: 8px 0; font-size: 12px; }
   #graphics-measure { flex: none; }
+  .graphics-resolution { display: block; margin-top: 14px; }
+  #settings-panel #graphics-about { grid-template-columns: 60px 1fr; gap: 6px 12px; margin-top: 12px; font-size: 12px; }
   #credits { border-top: 1px solid #ffffff25; margin-top: 20px; padding-top: 12px; color: #aebcaf; font-size: 11px; line-height: 1.6; }
   #credits a { color: inherit; }
   @media (max-width: 600px) { #minimap { width: 140px !important; height: 140px !important; } #menu-bar { flex-direction: column; } #settings-panel { top: 104px; max-height: calc(100dvh - 120px); } }
@@ -166,6 +168,9 @@
       <div id="graphics-modes" class="atmo-seg" role="group" aria-labelledby="graphics-heading"></div>
       <p id="graphics-status" class="graphics-status" aria-live="polite"></p>
       <button id="graphics-measure" type="button" class="atmo-option">Measure again</button>
+      <label class="graphics-resolution"><input type="checkbox" id="graphics-resolution"> Automatic resolution</label>
+      <p class="graphics-status">Draws the 3D view a little less sharp when the game runs slowly, and sharp again when there is room. Text and maps stay sharp.</p>
+      <dl id="graphics-about"></dl>
     </section>
     <h3>Vehicle tuning</h3>
     <p>Make each vehicle feel right for you. Changes are saved automatically.</p>

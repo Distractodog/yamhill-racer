@@ -45,6 +45,12 @@ test('graphics chip slow, then the processor is the limit: keeps the step that h
   const c = createAutoResolution(), log = play(c, 120, { gpu: 34, cpu: 24 });
   assert.deepEqual(log.map(l => l[1]), [0.9, 0.8, 0.7, 0.6, 0.8]);
 });
+test('slowness that begins part-way through a window still finds its step', () => {
+  for (let at = 10; at < 13; at += 0.25) {
+    const c = createAutoResolution(); play(c, at, { gpu: 8 });
+    const log = play(c, 40, { gpu: 62 }); assert.deepEqual(log.map(l => l[1]), [0.9, 0.8, 0.7, 0.6], `begins at ${at} s`);
+  }
+});
 test('single long frames change nothing', () => {
   assert.deepEqual(play(createAutoResolution(), 300, { gpu: 8, spike: { every: 60, ms: 90 } }), []);
   assert.deepEqual(play(createAutoResolution(), 300, { gpu: 8, spike: { every: 100, ms: 900 } }), []);

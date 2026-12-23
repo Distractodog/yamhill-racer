@@ -728,8 +728,8 @@ function frame(now) {
       .then(render => { horizon = render; }).catch(e => console.warn('Distant terrain unavailable', e));
   }
   clouds.update(dt, camera, space.away, distant && !!horizon);
-  // after the atmosphere's fog: view distance; Auto measures only frames of real play
-  graphics.frame(dt, !(sessionSpawn.blocked || frozen || respawnHold.blocked || challenges.blocked || builder.open || minimap.open || settings.open || !warmup.done || document.hidden));
+  // after the atmosphere's fog: view distance; Auto and automatic resolution measure only frames of real play
+  graphics.frame(dt, !(sessionSpawn.blocked || frozen || respawnHold.blocked || challenges.blocked || builder.open || minimap.open || settings.open || !warmup.done || document.hidden), home && world.pendingTiles() > 0);
   windView.update(dt);
   garage.update(dt);
   const garageBlocked = sessionSpawn.blocked || challenges.state !== 'idle';

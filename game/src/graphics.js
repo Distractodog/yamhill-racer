@@ -72,12 +72,13 @@ export function createFpsMeter({ seconds = 5, maxGap = 250 } = {}) {
   };
 }
 
-// saved per browser: { mode, auto: { level, weak, fps } | null } (auto = Auto's last measured pick)
+// saved per browser: { mode, auto: { level, weak, fps } | null, autoResolution } (auto = Auto's last measured pick;
+// autoResolution is on unless switched off, also for settings saved before it existed)
 export function cleanGraphics(raw) {
   const mode = MODES.includes(raw?.mode) ? raw.mode : 'auto';
   const a = raw?.auto;
   const auto = a && LEVELS.includes(a.level) ? { level: a.level, weak: a.weak === true, fps: Number.isFinite(a.fps) ? Math.round(a.fps) : 0 } : null;
-  return { mode, auto };
+  return { mode, auto, autoResolution: raw?.autoResolution !== false };
 }
 export function loadGraphics(storage) {
   try { return cleanGraphics(JSON.parse(storage?.getItem(GRAPHICS_KEY) || 'null')); } catch { return cleanGraphics(null); }

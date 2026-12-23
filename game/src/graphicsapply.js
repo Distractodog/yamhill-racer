@@ -2,7 +2,10 @@
 // world's drawing distances (world.setDetail), the GPU effect pools (effects.setCaps) and the headlight beam
 // (lights.setDetail). Everything changes in
 // one go, so turning shadows on / off costs one round of shader compiles, not a stream of them. Auto measures ~5 s of
-// play once (or when asked again) and remembers its pick (graphics.js: yr-graphics-2).
+// play once (or when asked again) and remembers its pick (graphics.js: yr-graphics-2). Automatic resolution
+// (autoresolution.js) then scales the level's pixel ratio; it starts over at every level change and waits while Auto
+// measures, so Auto always judges a level at its full resolution.
+import { createAutoResolution } from './autoresolution.js';
 import { MIN_CAMERA_FAR, MODES, autoPick, createFpsMeter, graphicsFor, hardwareGuess, loadGraphics, saveGraphics } from './graphics.js';
 
 function browserEnv() {
@@ -26,10 +29,18 @@ export function createGraphics({ renderer, scene, camera, sun, storage = browser
   const level = () => state.mode === 'auto' ? autoLevel() : state.mode;
   const weak = () => state.mode === 'auto' && state.auto?.weak === true;
 
+  const resolution = createAutoResolution();
+  const notify = () => listeners.forEach(fn => { try { fn(); } catch (e) { console.warn('graphics:', e); } });
+  // only the 3D view: the page around it (HUD, menus, maps) keeps the screen's own resolution
+  function applyPixelRatio() {
+    const ratio = current.pixelRatio * resolution.scale;
+    if (renderer && renderer.getPixelRatio?.() !== ratio) renderer.setPixelRatio(ratio);
+  }
+
   function apply() {
     const p = graphicsFor(level(), { dpr: env.dpr, weak: weak() });
     const prev = current; current = p;
-    if (renderer && renderer.getPixelRatio?.() !== p.pixelRatio) renderer.setPixelRatio(p.pixelRatio);
+    resolution.reset(); applyPixelRatio();
     const shadows = p.shadow > 0;
     if (renderer?.shadowMap) renderer.shadowMap.enabled = shadows;
     if (sun) {
@@ -44,7 +55,7 @@ export function createGraphics({ renderer, scene, camera, sun, storage = browser
     world?.setDetail?.(worldDetail(p));
     effects?.setCaps?.(p.effectCaps);
     lights?.setDetail?.(p.headlights);
-    listeners.forEach(fn => { try { fn(); } catch (e) { console.warn('graphics:', e); } });
+    notify();
   }
   const worldDetail = (p = current) => ({ load: p.load, terrain: p.terrain, treeNear: p.treeNear, treeFar: p.treeFar, props: p.props,
     scenery: p.scenery, campusItems: p.campusItems, townNear: p.townNear, townFar: p.townFar, campusNear: p.campusNear,
@@ -58,24 +69,32 @@ export function createGraphics({ renderer, scene, camera, sun, storage = browser
   }
   // Auto again from the start, like a first load: the hardware guess, then ~5 s of play
   function remeasure() {
-    state = { mode: 'auto', auto: null }; saveGraphics(storage, state);
+    state = { ...state, mode: 'auto', auto: null }; saveGraphics(storage, state);
     meter = createFpsMeter(); apply();
+  }
+  function setAutoResolution(on) {
+    state = { ...state, autoResolution: on === true }; saveGraphics(storage, state);
+    resolution.reset(); applyPixelRatio(); notify();
   }
   if (state.mode === 'auto' && !state.auto) meter = createFpsMeter();
 
   // every frame after the atmosphere has set the fog: scale it by the view distance; playing = the player is driving
-  // (no spawn map, menu, pause or shader warm-up), the only frames Auto measures
-  function frame(dt, playing = true) {
+  // (no spawn map, menu, pause or shader warm-up), the only frames Auto and automatic resolution measure; loading = map tiles are being built
+  function frame(dt, playing = true, loading = false) {
     const fog = scene?.fog;
     if (fog) {
       if (fog.far !== setFar) { fogNear = fog.near; fogFar = fog.far; }
       fog.near = fogNear * current.view; fog.far = setFar = fogFar * current.view;
     }
-    if (!meter || !playing) return;
+    if (!meter) {
+      if (state.autoResolution && resolution.add(dt * 1000, playing, loading)) { applyPixelRatio(); notify(); }
+      return;
+    }
+    if (!playing) return;
     if (!meter.add(dt * 1000)) return;
     const r = meter.result(); meter = null;
     const pick = autoPick({ level: level(), fps: r.fps, cores: env.cores, mobile: env.mobile });
-    state = { mode: 'auto', auto: { ...pick, fps: Math.round(r.fps) } };
+    state = { ...state, mode: 'auto', auto: { ...pick, fps: Math.round(r.fps) } };
     saveGraphics(storage, state); apply();
   }
 
@@ -84,7 +103,7 @@ export function createGraphics({ renderer, scene, camera, sun, storage = browser
     // world.js loadWorld: the first tiles are loaded with the level's radius
     get worldDetail() { return worldDetail(); },
     attach(parts) { if (parts.world) world = parts.world; if (parts.effects) effects = parts.effects; if (parts.lights) lights = parts.lights; apply(); },
-    set, remeasure, frame,
+    set, remeasure, frame, setAutoResolution,
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     get mode() { return state.mode; },
     get level() { return current.level; },
@@ -92,5 +111,7 @@ export function createGraphics({ renderer, scene, camera, sun, storage = browser
     get measuring() { return !!meter; },
     get measured() { return meter ? meter.seconds : 0; },
     get settings() { return current; },
+    get autoResolution() { return state.autoResolution; },
+    get resolutionScale() { return resolution.scale; },       // 1 = the level's own resolution
   };
 }

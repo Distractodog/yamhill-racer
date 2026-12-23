@@ -32,6 +32,7 @@ eq([L.view, L.shadow, L.water, L.treeFar], [0.6, 0, false, 600], 'Low: view ×0.
 ok(L.load < 1 && L.props < 1 && L.scenery < 1 && L.campusItems < 1 && L.particles < H.particles, 'Low: smaller load radius, near-only props, fewer particles');
 eq(graphicsFor('nonsense').level, 'high', 'unknown level → High');
 
+
 // ---- Auto: hardware guess, then the measured pick
 eq(hardwareGuess({ cores: 2 }), 'low'); eq(hardwareGuess({ cores: 4 }), 'medium'); eq(hardwareGuess({ cores: 8 }), 'high');
 eq(hardwareGuess({ cores: 0 }), 'high', 'unknown cores: High'); eq(hardwareGuess({ cores: 8, mobile: true }), 'medium', 'phone: Medium');
@@ -62,12 +63,14 @@ eq(pick(undefined, NaN, { cores: 4 }), { level: 'medium', weak: false }, 'nothin
 
 // ---- saved settings
 const memory = (init = {}) => { const s = new Map(Object.entries(init)); return { getItem: k => s.has(k) ? s.get(k) : null, setItem: (k, v) => s.set(k, String(v)), map: s }; };
-eq(cleanGraphics(null), { mode: 'auto', auto: null }, 'default Auto');
-eq(cleanGraphics({ mode: 'ultra', auto: { level: 'epic' } }), { mode: 'auto', auto: null }, 'unknown values dropped');
-eq(cleanGraphics({ mode: 'low', auto: { level: 'medium', weak: 'yes', fps: 41.6 } }), { mode: 'low', auto: { level: 'medium', weak: false, fps: 42 } });
-eq(loadGraphics(memory({ [GRAPHICS_KEY]: '{bad json' })), { mode: 'auto', auto: null }, 'broken JSON → default');
-eq(loadGraphics({ getItem() { throw Error('blocked'); } }), { mode: 'auto', auto: null }, 'blocked storage → default');
-{ const s = memory(); saveGraphics(s, { mode: 'medium', auto: null }); eq(JSON.parse(s.map.get(GRAPHICS_KEY)), { mode: 'medium', auto: null }); }
+eq(cleanGraphics(null), { mode: 'auto', auto: null, autoResolution: true }, 'default Auto');
+eq(cleanGraphics({ mode: 'low', autoResolution: false }), { mode: 'low', auto: null, autoResolution: false });
+for (const mode of ['auto', 'low', 'medium', 'high']) eq(cleanGraphics({ mode, auto: { level: 'medium', weak: false, fps: 44 } }), { mode, auto: { level: 'medium', weak: false, fps: 44 }, autoResolution: true }, `settings saved before it existed: ${mode}`);
+eq(cleanGraphics({ mode: 'extreme', auto: { level: 'epic' } }), { mode: 'auto', auto: null, autoResolution: true }, 'unknown values dropped');
+eq(cleanGraphics({ mode: 'low', auto: { level: 'medium', weak: 'yes', fps: 41.6 } }), { mode: 'low', auto: { level: 'medium', weak: false, fps: 42 }, autoResolution: true });
+eq(loadGraphics(memory({ [GRAPHICS_KEY]: '{bad json' })), { mode: 'auto', auto: null, autoResolution: true }, 'broken JSON → default');
+eq(loadGraphics({ getItem() { throw Error('blocked'); } }), { mode: 'auto', auto: null, autoResolution: true }, 'blocked storage → default');
+{ const s = memory(); saveGraphics(s, { mode: 'medium', auto: null }); eq(JSON.parse(s.map.get(GRAPHICS_KEY)), { mode: 'medium', auto: null, autoResolution: true }); }
 
 // ---- applying a level: renderer, sun, camera, fog, world, effects, all in one call
 function rig(storage = memory(), env = { dpr: 2, cores: 8, mobile: false }) {
@@ -113,7 +116,24 @@ function rig(storage = memory(), env = { dpr: 2, cores: 8, mobile: false }) {
   eq(Math.round(r.camera.far), 1760);
   r.g.set('high'); eq([r.sun.shadow.mapSize.x, r.camera.far, r.renderer.ratio], [2048, 2200, 1.5], 'back to High');
   r.atmosphere(); r.g.frame(1 / 60); eq([r.scene.fog.near, r.scene.fog.far], [250, 1500]);
-  ok(!r.g.set('ultra'), 'unknown mode refused'); eq(r.g.mode, 'high');
+  ok(!r.g.set('extreme'), 'unknown mode refused'); eq(r.g.mode, 'high');
+}
+
+// ---- automatic resolution on the renderer (its rules: tools/autoresolution_test.mjs)
+{
+  const r = rig(memory({ [GRAPHICS_KEY]: JSON.stringify({ mode: 'high', auto: null }) }));
+  const drive = (ms, seconds) => { for (let t = 0; t < seconds * 1000; t += ms) r.g.frame(ms / 1000, true); };
+  let told = 0; r.g.onChange(() => told++);
+  drive(25, 9); eq([r.g.resolutionScale, r.renderer.ratio, told], [0.9, 1.5 * 0.9, 1], 'slow frames: one step');
+  const world = r.world.calls.length; drive(20, 9);
+  eq([r.g.resolutionScale, r.world.calls.length], [0.8, world], 'only the pixel ratio changes');
+  r.g.set('medium'); eq([r.g.resolutionScale, r.renderer.ratio], [1, 1.25], 'a new level starts at its own resolution');
+  drive(25, 9); ok(r.g.resolutionScale < 1); r.g.setAutoResolution(false);
+  eq([r.g.resolutionScale, r.renderer.ratio, JSON.parse(r.storage.map.get(GRAPHICS_KEY)).autoResolution], [1, 1.25, false], 'switched off: full resolution, saved');
+  drive(40, 60); eq(r.renderer.ratio, 1.25, 'off stays off');
+  r.g.remeasure(); eq(r.g.autoResolution, false, 'Measure again keeps the switch');
+  r.g.setAutoResolution(true); let n = 0; while (r.g.measuring) { r.g.frame(0.025); n++; if (r.g.measuring) eq(r.g.resolutionScale, 1, 'Auto measures at full resolution'); }
+  eq([r.g.level, r.renderer.ratio], ['medium', 1.25], 'Auto picks a level first');
 }
 
 // ---- Auto: hardware guess, 5 s of play, saved pick, remembered, measured again only on request
@@ -128,7 +148,7 @@ function rig(storage = memory(), env = { dpr: 2, cores: 8, mobile: false }) {
   ok(frames >= 199 && frames <= 201, `about 5 s of frames (${frames})`);
   eq([r.g.level, r.g.auto], ['medium', { level: 'medium', weak: false, fps: 40 }], '40 fps on High → Medium');
   eq(changes, ['medium'], 'one change when the pick lands');
-  eq(JSON.parse(storage.map.get(GRAPHICS_KEY)), { mode: 'auto', auto: { level: 'medium', weak: false, fps: 40 } }, 'pick saved');
+  eq(JSON.parse(storage.map.get(GRAPHICS_KEY)), { mode: 'auto', auto: { level: 'medium', weak: false, fps: 40 }, autoResolution: true }, 'pick saved');
 
   const again = rig(storage, { dpr: 2, cores: 8, mobile: false });
   eq([again.g.mode, again.g.level, again.g.measuring, again.renderer.ratio, again.sun.shadow.mapSize.x], ['auto', 'medium', false, 1.25, 1024], 'next load: the saved pick, no new measurement');
@@ -188,15 +208,19 @@ function rig(storage = memory(), env = { dpr: 2, cores: 8, mobile: false }) {
     replaceChildren(...c) { this.children = c; }, append(...c) { this.children.push(...c); },
     addEventListener(t, fn) { (this.listeners[t] ||= []).push(fn); }, click() { (this.listeners.click || []).forEach(fn => fn()); },
     setAttribute(k, v) { this.attrs[k] = String(v); }, getAttribute(k) { return this.attrs[k] ?? null; } });
-  const nodes = { 'graphics-modes': el(), 'graphics-status': el('p'), 'graphics-measure': el('button') };
+  const nodes = { 'graphics-modes': el(), 'graphics-status': el('p'), 'graphics-measure': el('button'), 'graphics-about': el('dl'), 'graphics-resolution': el('input') };
   const doc = { getElementById: id => nodes[id] || null, createElement: el };
   const r = rig(memory({ [GRAPHICS_KEY]: JSON.stringify({ mode: 'auto', auto: { level: 'medium', weak: false, fps: 44 } }) }));
   const ui = bindGraphicsSettings(r.g, doc);
   const buttons = nodes['graphics-modes'].children, pressed = () => buttons.filter(b => b.attrs['aria-pressed'] === 'true').map(b => b.dataset.graphics);
   eq(buttons.map(b => [b.dataset.graphics, b.textContent, b.type]), [['auto', 'Auto', 'button'], ['low', 'Low', 'button'], ['medium', 'Medium', 'button'], ['high', 'High', 'button']]);
+  eq(nodes['graphics-about'].children.length, 8, 'every level explained'); ok(nodes['graphics-about'].children.every(n => n.textContent.length > 2));
+  ok(nodes['graphics-resolution'].checked, 'automatic resolution on by default');
   eq(pressed(), ['auto']); ok(/Auto picked Medium \(44 fps measured\)/.test(nodes['graphics-status'].textContent), nodes['graphics-status'].textContent);
-  buttons[1].click(); eq([r.g.level, pressed()], ['low', ['low']], 'a click applies at once'); ok(/^Low:/.test(nodes['graphics-status'].textContent));
+  buttons[1].click(); eq([r.g.level, pressed()], ['low', ['low']], 'a click applies at once'); ok(/^Low is on/.test(nodes['graphics-status'].textContent));
   buttons[3].click(); eq([r.g.level, r.renderer.ratio, r.sun.castShadow], ['high', 1.5, true]);
+  nodes['graphics-resolution'].checked = false; nodes['graphics-resolution'].listeners.change[0](); eq(r.g.autoResolution, false, 'the switch');
+  nodes['graphics-resolution'].checked = true; nodes['graphics-resolution'].listeners.change[0]();
   nodes['graphics-measure'].click();
   eq([r.g.mode, r.g.measuring, pressed(), nodes['graphics-measure'].hidden], ['auto', true, ['auto'], true], 'Measure again');
   ok(/Measuring while you drive/.test(nodes['graphics-status'].textContent));
