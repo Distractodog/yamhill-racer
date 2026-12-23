@@ -35,3 +35,10 @@
 #mp-chat-input { box-sizing: border-box; width: 100%; margin-top: 6px; padding: 9px; border: 1px solid #ffffff80; border-radius: 6px; background: #14241af5; color: white; font: 13px system-ui, sans-serif; pointer-events: auto; }
 #mp-chat-input::placeholder { color: #d1d8d2; }
 #mp-chat [role=status] { color: #ffd76a; }
+
+#mp-quick, .mp-bubble { position: fixed; color: white; background: #10251ef5; box-shadow: 0 5px 25px #0005; border-radius: 16px; font: 16px system-ui; }
+#mp-quick { z-index: 36; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 240px; padding: 18px; }
+#mp-quick h2 { margin: 0 0 10px; font-size: 20px; }
+#mp-quick button { display: block; width: 100%; margin: 5px 0; text-align: left; }
+#mp-quick button:focus { outline: 3px solid #ffd23f; }
+.mp-bubble { z-index: 8; padding: 6px 12px; transform: translate(-50%, -100%); pointer-events: none; white-space: nowrap; font-weight: bold; color: #ffe695; }

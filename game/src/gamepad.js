@@ -13,6 +13,7 @@ export const PAD_ACTIONS = {
   flapsUp: P('Flaps up a notch', 12, 'air'), flapsDown: P('Flaps down a notch', 13, 'air'),
   races: P('Race list', 14), vehicles: P('Vehicles', 15), map: P('Map', 8), menu: P('Menu', 9),
   glider: P('Open / fold glider', 10, 'ground'), upright: P('Flip upright', 11),
+  quickChat: P('Quick chat', null),
   lights: P('Lights on / off', null), home: P('Return to your starting point', null), photo: P('Photo mode', null), replay: P('Replay', null), autoland: P('Autoland', null, 'air'),
 };
 const HELD = new Set(['throttle', 'brake', 'handbrake', 'lean', 'cannon', 'missile', 'flares', 'flapsUp', 'flapsDown']);   // read while held; the rest act on a press

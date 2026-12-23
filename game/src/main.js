@@ -444,9 +444,10 @@ vehicles.onSwitch(checkArmament);
 vehicles.onTypeChange(checkArmament);
 
 const mpButton = document.getElementById('mp-button');
+let party;
 const loadMultiplayer = lazy(async () => {
   // Hosts and joining guests must have layout and combat handlers before connecting.
-  const [{ mp: client, createMPMenu, createChat, createCollisions, createRemotes, createRaces }] =
+  const [{ mp: client, createParty, createMPMenu, createChat, createCollisions, createRemotes, createRaces }] =
     await Promise.all([import('./mp/entry.js'), loadBuilder(), loadWeapons()]);
   net = client;
   for (const sub of subscriptions) sub.off = net.on(sub.type, sub.fn);
@@ -455,8 +456,10 @@ const loadMultiplayer = lazy(async () => {
     colors: cosmetics.get(vehicles.current.kind), glider: gliderColors.get(vehicles.current.kind) || {} }));
   remotes = await createRemotes({ scene, camera, minimap, world, audio, night: () => atmosphere.night });
   mpMenu = createMPMenu({ mp: net, settings, tuning: { car: tuning, bike: bikeTuning, jet: jetTuning }, atmosphere, wind, gui, beforeOpen: () => garage.close() });
-  chat = createChat({ mp: net, clearKeys, canOpen: () => !settings.open && !garage.open && !vehicles.open &&
-    !challenges.menuOpen && challenges.state !== 'finished' && !builder.open && !minimap.open && !sessionSpawn.blocked });
+  const canOpen = () => !settings.open && !garage.open && !vehicles.open &&
+    !challenges.menuOpen && challenges.state !== 'finished' && !builder.open && !minimap.open && !sessionSpawn.blocked && !stage;
+  chat = createChat({ mp: net, clearKeys, canOpen });
+  party = createParty({ mp: net, settings, canOpen, camera, car, remotes });
   mpCollisions = createCollisions({ mp: net, player: () => vehicles.current, vehicles: [vehicles.car, vehicles.bike, ...vehicles.aircraft],
     predictedState: remotes.predictedState, enabled: () => mpMenu.world.bump });
   createRaces({ challenges, car });
@@ -907,6 +910,7 @@ function frame(now) {
   if (stage) { stage.frame(dt, weaponPad); camera.updateMatrixWorld(); }
   else if (builder.open) builder.update(dt); else if (!space.updateCamera(camera, camMode, dt)) { updateCamera(dt); lookAround(dt); }
   if (!stage) weapons.shakeCamera(dt, shakeScale);
+  party?.draw();
   combat.draw();
   space.prepare(camera);
   earth.update(dt, camera); earthWorld = earth.world;
