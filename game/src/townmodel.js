@@ -1,5 +1,6 @@
 // Meshes for town buildings planned by townbuild.js. One merged mesh per 200 m block,
-// with a simpler copy from 300 m to 900 m. Walls and roofs come from the campus mesh builder; colours are converted to linear there. Campus buildings are not handled here.
+// with a simpler copy from 300 m to 900 m. Walls and roofs come from the campus mesh builder;
+// colours are converted to linear there. Campus buildings are not handled here.
 import { BufferAttribute } from '../vendor/three/three.module.js';
 import { mergeGeometries } from '../vendor/three/addons/utils/BufferGeometryUtils.js';
 import { buildCampusGeometry } from './campusmodel.js';
@@ -38,7 +39,7 @@ export function blockOf(plan) {
 }
 
 // Near mesh (windows, doors, porches: towndetail.js) and a far mesh (walls and roof only), in the same colours.
-export function footprintMeshes(plan, ground, street) {
+export function footprintMeshes(plan, ground, street = streetGrid()) {
   const pts = plan.parts[0]?.pts || [];
   if (pts.length < 3) return null;
   try {

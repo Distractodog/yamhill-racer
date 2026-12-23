@@ -610,7 +610,7 @@ function grainTexture() {
   t.anisotropy = 8;
   return (_grain = t);
 }
-function farConifer() {
+export function farConifer() {
   // It has no trunk, so it reaches into the ground: a gap under it shows as a floating bush.
   // A pentagonal base needs three triangles, not five around a centre.
   // Preserve all silhouette vertices, winding and the closed underside.
@@ -621,7 +621,7 @@ function farConifer() {
   c.translate(0, -0.04 + 0.52, 0);
   return paint(c, 0x2f5a34);
 }
-function farBroadleaf() {
+export function farBroadleaf() {
   const c = new THREE.OctahedronGeometry(0.5, 0); c.scale(1, 0.8, 1); c.translate(0, 0.62, 0);
   const p = c.attributes.position;             // its lowest point is in the ground, in place of a trunk
   for (let i = 0; i < p.count; i++) if (p.getY(i) < 0.3) p.setY(i, -0.15);
