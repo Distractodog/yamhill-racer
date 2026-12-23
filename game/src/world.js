@@ -148,8 +148,9 @@ export async function loadWorld(renderer, detailIn = {}) {
         map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
         map.generateMipmaps = true; map.minFilter = THREE.LinearMipmapLinearFilter; map.magFilter = THREE.LinearFilter; map.needsUpdate = true;
         out.textures.push(map);
-        // strength 0..1, and the distances from the camera (m) between which it takes over
-        out.aerial = { map, origin: new THREE.Vector2(td.x0, td.z0), strength: { value: 0 }, edge: { value: new THREE.Vector2(-2, -1) } };
+        // strength 0..1, and the distances from the camera (m) between which it takes over;
+        // z: 1 = its water too, 0 = not under the tile's own transparent water
+        out.aerial = { map, origin: new THREE.Vector2(td.x0, td.z0), strength: { value: 0 }, edge: { value: new THREE.Vector3(-2, -1, 1) } };
         renderer.initTexture(map); yield 'texture';
       }
     }
@@ -431,7 +432,7 @@ export async function loadWorld(renderer, detailIn = {}) {
       v.group.userData.aerial = agl > FIRST_AGL;
       if (v.aerial) {
         v.aerial.strength.value = v.simple ? 1 : THREE.MathUtils.smoothstep(agl, 100, 250);
-        if (v.simple) v.aerial.edge.value.set(-2, -1); else v.aerial.edge.value.set(edge - 150, edge);
+        if (v.simple) v.aerial.edge.value.set(-2, -1, 1); else v.aerial.edge.value.set(edge - 150, edge, reach > 0 ? 0 : 1);
       }
       v.detail.visible = !v.simple && reach > 0;
       for (const c of v.chunks) {
@@ -521,19 +522,20 @@ function groundMaterial(tex, tileSize, chunkSize, aerial) {
     if (tex) {
       terrainEdgeShader(sh, tileSize, chunkSize);
       sh.uniforms.aerialStrength = aerial?.strength || { value: 0 };
-      sh.uniforms.aerialEdge = aerial?.edge || { value: new THREE.Vector2(-2, -1) };
+      sh.uniforms.aerialEdge = aerial?.edge || { value: new THREE.Vector3(-2, -1, 1) };
       sh.uniforms.aerialMap = { value: aerial?.map || null };
       sh.uniforms.tileOrigin = { value: aerial?.origin || new THREE.Vector2() };
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', `#include <common>
           uniform float aerialStrength;
-          uniform vec2 aerialEdge;
+          uniform vec3 aerialEdge;
           uniform sampler2D aerialMap;
           uniform vec2 tileOrigin;`)
-        .replace('#include <map_fragment>', `#include <map_fragment>
+        .replace('#include <color_fragment>', `#include <color_fragment>
           if (aerialStrength > 0.0) {
             vec4 aerial = texture2D(aerialMap, (vWorld.xz - tileOrigin) / ${tileSize.toFixed(1)});
-            diffuseColor.rgb = mix(diffuseColor.rgb, aerial.rgb, aerial.a * aerialStrength
+            float painted = mix(smoothstep(0.5, 0.9, aerial.a), min(1.0, aerial.a * 2.0), aerialEdge.z);
+            diffuseColor.rgb = mix(diffuseColor.rgb, aerial.rgb, painted * aerialStrength
               * smoothstep(aerialEdge.x, aerialEdge.y, distance(vWorld.xz, cameraPosition.xz)));
           }`);
     }

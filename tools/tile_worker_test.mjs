@@ -111,3 +111,34 @@ for (const name of process.argv.length > 2 ? process.argv.slice(2) : ['0_0', '10
   void dropped;
   console.log('PASS worker lanes: decode first, one worker for upgrades, cancelled work never sent');
 }
+
+// The aerial picture (aerialpaint.js) without a canvas: water exactly where the tile's own water is, crowns on trees.
+{
+  const { aerialPaint, AERIAL_PX: N, AERIAL_WATER } = await import('../game/src/aerialpaint.js');
+  const blank = new Proxy({}, { get: (_, k) => k === 'getImageData' ? () => ({ data: new Uint8ClampedArray(N * N * 4) }) : () => {}, set: () => true });
+  globalThis.OffscreenCanvas = class { getContext() { return blank; } };
+  const raw = await readTileRaw(file => {
+    const b = fs.readFileSync('game/assets/tiles/2_-10/' + file);
+    return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
+  }, W.packed);
+  const decoded = drain(decodeTileSteps(raw)), trees = new Float32Array(decoded.tbuf);
+  const treeless = drain(aerialPaint(W, 2, -10, { ...decoded, tbuf: new ArrayBuffer(0) }, [{}]));
+  const picture = drain(aerialPaint(W, 2, -10, decoded, [{}]));
+  const td = makeTileData(W, 2, -10, decoded), m = W.tile / N;
+  let wet = 0, wrong = 0;
+  for (let i = 0; i < N; i += 5) for (let j = 0; j < N; j += 5) {
+    const x = td.x0 + (j + .5) * m, z = td.z0 + (i + .5) * m, water = Number.isFinite(td.waterLevelAt(x, z));
+    if (water) wet++;
+    if (water !== (treeless[(i * N + j) * 4 + 3] === AERIAL_WATER)) wrong++;
+  }
+  assert(wet > 2000 && wrong < wet * .03, `water in its real shape: ${wrong} of ${wet} sampled water pixels differ`);
+  let crowns = 0;
+  for (let t = 0; t < trees.length; t += 4) {
+    const j = Math.floor((trees[t] - td.x0) / m), i = Math.floor((trees[t + 1] - td.z0) / m);
+    if (picture[(i * N + j) * 4 + 3]) crowns++;
+  }
+  assert(crowns > trees.length / 4 * .999, 'every tree is in the picture');
+  delete globalThis.OffscreenCanvas;
+  assert.equal(drain(aerialPaint(W, 2, -10, decoded, [{}])), null);
+  console.log('PASS aerial picture:', wet, 'water samples,', wrong, 'at a shore differ;', crowns, 'trees painted');
+}

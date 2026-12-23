@@ -10,7 +10,7 @@ import { campusDrive } from './campusdrive.js';
 import { planFootprint, roadContext } from './townmodel.js';
 import { TRACK, trackXZ } from './campustrack.js';
 
-export const AERIAL_PX = 1024;
+export const AERIAL_PX = 1024, AERIAL_WATER = 128;
 const N = AERIAL_PX, STEP = 1.5;                    // STEP: data.js road sampling
 const css = hex => '#' + hex.toString(16).padStart(6, '0');
 const rgb = c => `rgb(${c.map(v => Math.round(Math.min(1, v) * 255)).join()})`;
@@ -23,8 +23,8 @@ function crowns(hex, light, tint) {
     return c.convertLinearToSRGB().toArray().map(v => v * 255);
   });
 }
-const CONIFER = crowns(0x2f5a34, .72, (a, b) => new THREE.Color().setHSL(.30 + a * .05, .25, .75 + b * .35));
-const BROAD = crowns(0x4f7d34, .86, (a, b) => new THREE.Color().setHSL(.24 + a * .06, .45, .85 + b * .3));
+const CONIFER = crowns(0x2f5a34, .64, (a, b) => new THREE.Color().setHSL(.30 + a * .05, .25, .75 + b * .35));
+const BROAD = crowns(0x4f7d34, .80, (a, b) => new THREE.Color().setHSL(.24 + a * .06, .45, .85 + b * .3));
 const WATER = [61, 143, 196], WATER_ALPHA = .84;    // world.js waterMat
 
 const line = (ctx, pts) => { ctx.beginPath(); for (const [x, z] of pts) ctx.lineTo(x, z); };
@@ -98,7 +98,8 @@ function* paintRoofs(ctx, tile, spot) {
   }
 }
 
-// out: RGBA, rgb = the finished picture everywhere, alpha = where something was painted over the ground image.
+// out: RGBA, rgb = the finished picture everywhere, alpha = where something was painted over the ground image
+// (AERIAL_WATER for water, which world.js leaves out where the water itself is drawn).
 function* paintWater(out, W, tile, H, pond, levels) {
   const NN = W.hn + 2 * W.hm, HS = W.hstep, HM = W.hm, cells = W.hn - 1, k = cells / N;
   const level = q => { const id = pond[q]; return id ? levels[id] ?? -Infinity : -Infinity; };
@@ -114,26 +115,35 @@ function* paintWater(out, W, tile, H, pond, levels) {
       if (deep <= 0) continue;
       const o = (py * N + px) * 4, s = WATER_ALPHA;
       for (let c = 0; c < 3; c++) out[o + c] += (WATER[c] - out[o + c]) * s;
-      out[o + 3] = 255;
+      out[o + 3] = AERIAL_WATER;
     }
   }
 }
 
 function* paintTrees(out, trees, x0, z0, scale) {
-  for (let t = 0; t < trees.length; t += 4) {
+  // two rounds: the shade beside every tree (once per pixel: alpha 254 marks it), then the crowns over it
+  for (const shade of [true, false]) for (let t = 0; t < trees.length; t += 4) {
     if (t % 32000 === 0) yield 'aerial-trees';
-    const broad = trees[t + 3] > 0, h = trees[t + 2], cx = (trees[t] - x0) * scale, cz = (trees[t + 1] - z0) * scale;
-    const seed = (Math.abs(trees[t] * 13 + trees[t + 1] * 7) | 0) & 15, c = (broad ? BROAD : CONIFER)[seed];
-    const r = h * (broad ? .325 : .13) * scale;     // mean crown radius of the meshes
+    const broad = trees[t + 3] > 0, h = trees[t + 2];
+    const r = h * (broad ? .325 : .13) * scale * (shade ? 1.25 : 1);     // mean crown radius of the meshes
+    const cx = (trees[t] - x0) * scale + (shade ? r * .3 : 0), cz = (trees[t + 1] - z0) * scale - (shade ? r * .25 : 0);
+    const c = (broad ? BROAD : CONIFER)[(Math.abs(trees[t] * 13 + trees[t + 1] * 7) | 0) & 15];
     const x1 = Math.max(0, Math.floor(cx - r)), x2 = Math.min(N - 1, Math.floor(cx + r));
     const z1 = Math.max(0, Math.floor(cz - r)), z2 = Math.min(N - 1, Math.floor(cz + r));
     for (let z = z1; z <= z2; z++) for (let x = x1; x <= x2; x++) {
       const dx = (x + .5 - cx) / r, dz = (z + .5 - cz) / r, d = Math.hypot(dx, dz);
       const a = Math.min(1, (1 - d) * r + .5); if (a <= 0) continue;     // soft rim, one pixel wide
-      const light = 1.06 - d * .12 + (dz - dx) * .1;                     // brighter towards the midday sun
       const o = (z * N + x) * 4;
-      for (let k = 0; k < 3; k++) out[o + k] += (c[k] * light - out[o + k]) * a;
-      if (a > .15) out[o + 3] = 255;
+      if (shade) {
+        if (a < .5 || out[o + 3] === 254 || out[o + 3] === AERIAL_WATER) continue;
+        for (let k = 0; k < 3; k++) out[o + k] *= .7;
+        out[o + 3] = 254;
+        continue;
+      }
+      const light = 1.06 - d * .12 + (dz - dx) * .16;                    // brighter towards the midday sun
+      const wet = out[o + 3] === AERIAL_WATER, part = wet ? a * .3 : a;  // a creek still shows between the trees over it
+      for (let k = 0; k < 3; k++) out[o + k] += (c[k] * light - out[o + k]) * part;
+      if (a > .15 && !wet) out[o + 3] = 255;
     }
   }
 }
