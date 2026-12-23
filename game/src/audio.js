@@ -28,7 +28,10 @@ export class CarAudio {
   }
 
   view(inside, paused) {
-    this.inside = inside;
+    if (this.cabin && this.inside !== inside) {
+      this.inside = inside;
+      this.cabin.frequency.setTargetAtTime(inside ? 1550 : 20000, this.ctx.currentTime, .055);
+    }
     this.paused = paused;
     this.radio?.play(!paused && !document.hidden);
   }
@@ -68,7 +71,14 @@ export class CarAudio {
     const master = ctx.createGain(); master.gain.value = level; master.connect(fxOut);
     this.master = master;
     this.engineOut = ctx.createGain(); this.engineOut.gain.value = level; this.engineOut.connect(engOut);
-    this.engine = new EngineVoice(ctx, this.engineOut);
+    // Muffle only the local motor in first person. Remote engines retain their spatial mix.
+    if (this.mixer) {
+      this.cabin = ctx.createBiquadFilter();
+      this.cabin.type = 'lowpass'; this.cabin.Q.value = -.5;
+      this.cabin.frequency.value = 20000;
+      this.cabin.connect(this.engineOut);
+    }
+    this.engine = new EngineVoice(ctx, this.cabin || this.engineOut);
     this.effects = new EffectsAudio(ctx, master, { remote: this.opts.remote, volume: this.opts.effectsVolume ?? 1 });
   }
 

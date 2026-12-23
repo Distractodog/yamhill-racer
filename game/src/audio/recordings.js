@@ -20,9 +20,9 @@ export function recordedEffect(ctx, name) {
       try {
         const response = await fetch(new URL(`../../assets/audio/${file}`, import.meta.url));
         if (response.ok === false) throw new Error(`HTTP ${response.status}`);
-        const bytes = await response.arrayBuffer();
-        entry.buffer = await ctx.decodeAudioData(bytes);
-        effectSoundLog.push({ effect: name, file, bytes: bytes.byteLength, seconds: entry.buffer.duration, rate: entry.buffer.sampleRate });
+        const data = await response.arrayBuffer(), bytes = data.byteLength;
+        entry.buffer = await ctx.decodeAudioData(data);
+        effectSoundLog.push({ effect: name, file, bytes, seconds: entry.buffer.duration, rate: entry.buffer.sampleRate });
       } catch (error) {
         effectSoundLog.push({ effect: name, file, error: String(error?.message || error), fallback: 'procedural' });
       }
