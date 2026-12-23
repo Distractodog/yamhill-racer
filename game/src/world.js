@@ -32,7 +32,7 @@ const AHEAD_S = 5, AHEAD_MAX = 1200;     // look-ahead loading at speed (AHEAD_M
 const DETAIL = { load: 1, terrain: 1, treeNear: 420, treeFar: Infinity, props: 1, scenery: 1, campusItems: 1, townNear: 1, townFar: 1,
   campusNear: 250, shadows: true, water: true };
 
-export async function loadWorld(renderer, onProgress = () => {}, detailIn = {}) {
+export async function loadWorld(renderer, detailIn = {}) {
   const detail = { ...DETAIL, ...detailIn };
   const notePerf = installPerf(renderer);
   const base = 'assets/';
@@ -299,10 +299,10 @@ export async function loadWorld(renderer, onProgress = () => {}, detailIn = {}) 
       job.img?.forEach(b => b.close?.());
     },
   });
-  function startLoad(tx, tz, now = false) {
+  function startLoad(tx, tz) {
     const k = world.key(tx, tz);
     if (vis.has(k) || !available.has(k)) return null;
-    return queue.start(k, { tx, tz }, now);
+    return queue.start(k, { tx, tz });
   }
 
   // which tiles should be loaded around a point
@@ -317,11 +317,11 @@ export async function loadWorld(renderer, onProgress = () => {}, detailIn = {}) 
     return out;
   }
 
-  // initial load: everything around the spawn, fully built before the game starts
-  const [sx, sz] = W.spawn;
-  const first = wanted(sx, sz, LOAD_R * detail.load);
-  let done = 0;
-  await Promise.all(first.map(([tx, tz]) => (startLoad(tx, tz, true) || Promise.resolve()).then(() => onProgress(++done, first.length))));
+  // Start empty: the session picker chooses the streaming focus before any tile is requested.
+  function spawnProgress(x, z) {
+    const tiles = wanted(x, z, LOAD_R * detail.load);
+    return { done: tiles.filter(([tx, tz]) => vis.has(world.key(tx, tz))).length, total: tiles.length };
+  }
 
   // vel (m/s, optional): at speed, also load around a point up to AHEAD_S seconds ahead, nearest-to-that-point
   // first, and allow more build time per frame, so the map keeps up even at 1000 km/h
@@ -430,7 +430,7 @@ export async function loadWorld(renderer, onProgress = () => {}, detailIn = {}) 
     setRaceReturnPoint(point) {
       raceReturnTiles = point ? wanted(point.x, point.z, 500).filter(t => vis.has(world.key(...t))) : [];
     },
-    buildStatus,
+    buildStatus, spawnProgress,
     setRaceLoadPoints(points = []) {
       const tiles = new Map();
       for (const [x, z] of points) for (const tile of wanted(x, z, 160)) tiles.set(world.key(...tile), tile);

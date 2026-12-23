@@ -20,7 +20,7 @@ import { createAtmosphere } from './atmosphere.js';
 import { createClouds } from './clouds.js';
 import { CarAudio } from './audio.js';
 import { createDirections } from './directions.js';
-import { createMinimap, preloadMinimap } from './minimap.js';
+import { createMinimap } from './minimap.js';
 import { draw3D } from './mapview.js';
 import { createChallenges } from './challenges.js';
 import { createPinGuide } from './pin.js';
@@ -108,9 +108,7 @@ const OLD_DEFAULTS = { topSpeed: [270, 600], accel: [17], brakeDecel: [32] };
 for (const k in OLD_DEFAULTS) if (OLD_DEFAULTS[k].includes(tuning[k])) tuning[k] = TUNING_DEFAULTS[k];
 const save = () => { try { localStorage.setItem('yr-tuning-2', JSON.stringify(tuning)); } catch {} };
 
-const loadingEl = document.getElementById('loading');
-preloadMinimap();          // the map picture's levels are made (in a worker) while the world loads: the spawn map needs them
-const world = await loadWorld(renderer, (n, of) => { loadingEl.textContent = `Loading map… ${n}/${of}`; }, graphics.worldDetail);
+const world = await loadWorld(renderer, graphics.worldDetail);
 const rim = makeRim(world.W.rim);
 scene.add(world.group);
 const rimRing = createRimRing({ scene, rim: world.W.rim });
@@ -132,11 +130,7 @@ const vehicles = createVehicles({ scene, world, tuning, bikeTuning, jetTuning, r
 const car = vehicles.player;
 const glider = new Glider(vehicles.car);         // G opens a hang-glider wing over the car (glider.js)
 const bikeGlider = new Glider(vehicles.bike, BIKE_GLIDER);   // …and a smaller one over the dirt bike
-const [sx, sz] = world.spawn;
-// campus drives are mostly gravel service roads in OpenStreetMap; take asphalt if it is close, else gravel
-let spawn = world.placeOn(sx, sz, 3, 80);
-if (world.surfaceAt(spawn[0], spawn[1]) !== 3) spawn = world.placeOn(sx, sz, 4, 150);
-car.reset(...spawn);
+// The world is empty until a start is chosen. createSpawn.move resets on loaded ground.
 const effects = new Effects(scene);
 const drivingFX = new DrivingFX(scene);
 // day/night cycle + weather (atmosphere.js, daycycle.js); ?daySpeed=60 runs the clock 60× faster (testing)
@@ -495,7 +489,8 @@ function updateCamera(dt) {
   const airborne = !car.grounded && car.airTime > 0.2;
   const pathPitch = Math.atan2(car.vel.y, hs + 1);                   // gliding: look along the glide path
   camPitch += ((gl ? pathPitch * 0.8 : airborne ? camPitch : slope * 0.6) - camPitch) * Math.min(1, dt * 3);
-  if (camY === null) camY = rp.y;
+  const firstView = camY === null;
+  if (firstView) camY = rp.y;
   camY += (rp.y - camY) * Math.min(1, dt * (airborne ? 4 : 7));
   // shake: only impacts and hard landings
   shake = Math.max(shake * Math.exp(-dt * 6), car.hit * 0.025, car.landing * 0.35);
@@ -515,7 +510,7 @@ function updateCamera(dt) {
     tmp.set(car.renderPos.x - cx * dist, camY + high - Math.sin(camPitch) * dist, car.renderPos.z - cz * dist);
     tmp.y = Math.min(tmp.y, chaseCeiling(tmp, rp, car.vel, dt));
     // Race start/cancel teleports: focus streaming on the destination immediately, like the aircraft camera.
-    if (camPos.distanceToSquared(tmp) > 10000) camPos.copy(tmp);
+    if (firstView || camPos.distanceToSquared(tmp) > 10000) camPos.copy(tmp);
     else camPos.lerp(tmp, 1 - Math.exp(-dt * 22));
     clampChaseCamera(rp, 0.9);
     camera.position.copy(camPos);
@@ -641,7 +636,10 @@ function frame(now) {
   // Race loading always builds/renders, even if a map gesture was left active behind its overlay.
   // Paused for ground to load: build faster (not while the spawn map waits for a click: the player may zoom any moment)
   const raceLoading = challenges.blocked, mapBusy = minimap.busy && !raceLoading;
-  if (home && !mapBusy && (!sessionSpawn.blocked || sessionSpawn.loading || !space.unlock.unlocked)) world.updateLOD(camera.position, builder.open ? null : car.vel, respawnHold.blocked || challenges.blocked || sessionSpawn.loading ? 8 : 0);
+  if (home && !earth.loading && !mapBusy) {
+    if (sessionSpawn.loading) world.updateLOD(car.pos, null, 8);
+    else if (!sessionSpawn.blocked) world.updateLOD(camera.position, builder.open ? null : car.vel, respawnHold.blocked || raceLoading ? 8 : 0);
+  }
   if (home) world.updateShadows(car.renderPos);
   sun.position.copy(car.renderPos).addScaledVector(SUN_DIR, 160);   // shadow camera spans 60..260 m from the sun
   sun.target.position.copy(car.renderPos);
@@ -703,7 +701,10 @@ window.game.earth = { go: (lat, lon, name) => goEarth({ lat, lon, name }), home:
 window.game.audio = audio;              // tools/sound_check.mjs
 // Every fresh load starts in the car; V still switches vehicles during play.
 
-sessionSpawn.start({ world, car, minimap, challenges, settings, clearKeys, rim, vehicles, space });
+sessionSpawn.start({ world, car, minimap, challenges, settings, clearKeys, rim, vehicles, space,
+  // The streaming focus had no ground height. Start the chase view at the actual destination.
+  onPlaced() { camY = camYaw = null; camPitch = 0; camCeiling = Infinity; jFollowing = false; },
+});
 window.game.sessionSpawn = sessionSpawn;
 
 Object.assign(window.game, { weapons, combat, graphics, builder, wind, windView, clouds, garage, cosmetics, atmosphere, drivingFX, vehicleLights, respawnHold, warmup, vehicleThumbs });

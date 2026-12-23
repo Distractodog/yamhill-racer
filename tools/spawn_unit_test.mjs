@@ -11,6 +11,24 @@ const selecting=callback(3800,1400);assert(controller.blocked);assert.equal(rese
 loaded=true;await selecting;assert.deepEqual(controller.point,[3800,1400]);assert.equal(welcome,1);assert(!controller.blocked);
 await controller.goHome();assert.equal(quit,1);assert.deepEqual(resets.at(-1),[3800,1400,0]);
 assert.equal(createSpawn().point,null);
+// The centre tile can be ready while a neighbour has yet to enter the queue.
+const streaming = createSpawn(), hints = [];
+let done = 1, placed = 0;
+streaming.start({
+  car, minimap: { ...minimap, pickSpawn(fn, hint) { callback = fn; if (hint) hints.push(hint); } },
+  world: { mapContains: () => true, loadedAt: () => true, pendingTiles: () => 0,
+    spawnProgress: () => ({ done, total: 2 }) },
+  settings: { closeWelcome() {}, showWelcome() {} }, clearKeys() {}, onPlaced() { placed++; },
+});
+const arrival = callback(3800, 1400);
+assert.equal(hints.at(-1), 'Loading… 1 of 2');
+assert(streaming.blocked);
+assert.equal(placed, 0);
+done = 2;
+await arrival;
+assert.equal(hints.at(-1), 'Loading… 2 of 2');
+assert.equal(placed, 1);
+assert(!streaming.blocked);
 const g=buildCampusGateGeometry(()=>100);g.computeBoundingBox();assert(g.boundingBox.min.y>=100);
 const p=g.attributes.position,c=Math.cos(CAMPUS_GATE.yaw),s=Math.sin(CAMPUS_GATE.yaw);
 for(let i=0;i<p.count;i++){assert(Number.isFinite(p.getY(i)));const u=(p.getX(i)-CAMPUS_GATE.x)*c-(p.getZ(i)-CAMPUS_GATE.z)*s;assert(Math.abs(u)>7.8,'gate must leave the driveway open');}

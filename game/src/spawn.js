@@ -9,7 +9,7 @@ export function createSpawn() {
     if (!choosing && loading && (api?.vehicles?.open || /^(KeyV|(Digit|Numpad)[123]|ArrowUp|ArrowDown|Enter|Escape)$/.test(e.code))) return;
     e.preventDefault(); e.stopImmediatePropagation();
   }, true);
-  async function move(x, z) {
+  async function move(x, z, onProgress = () => {}) {
     const { world, car, clearKeys } = api;
     loading = true; clearKeys();
     try {
@@ -17,11 +17,15 @@ export function createSpawn() {
       // Move the streaming focus while physics is paused; reset only on loaded ground.
       car.pos.set(x, car.pos.y, z); car.vel.set(0, 0, 0); car._lastLoaded = null;
       car.savePrev(); car.interpolate(0);
-      while (!world.loadedAt(x, z) || world.pendingTiles() > 0) {
+      while (true) {
+        const progress = world.spawnProgress?.(x, z);
+        if (progress) onProgress(progress);
+        if (world.loadedAt(x, z) && (progress ? progress.done === progress.total : world.pendingTiles() === 0)) break;
         if (performance.now() > deadline) throw new Error('Loading took too long. Please choose a point again.');
         await new Promise(resolve => setTimeout(resolve, 100));
       }
       car.reset(x, z, 0); car.safe = []; car._lastLoaded = null;
+      api.onPlaced?.();
     } finally { loading = false; clearKeys(); }
   }
   async function choose(x, z) {
@@ -33,7 +37,11 @@ export function createSpawn() {
     }
     minimap.pickSpawn(choose, 'Loading your starting point…', chooseSpace);
     try {
-      await move(x, z);
+      let lastHint = '';
+      await move(x, z, ({ done, total }) => {
+        const hint = `Loading… ${done} of ${total}`;
+        if (hint !== lastHint) { minimap.pickSpawn(choose, hint, chooseSpace); lastHint = hint; }
+      });
       spawn = [x, z]; choosing = false;
       minimap.pickSpawn(null); minimap.toggle(false);
       settings.showWelcome();

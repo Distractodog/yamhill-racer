@@ -27,7 +27,25 @@ globalThis.fetch = async path => {
 let uploads = 0, compiles = 0;
 const renderer = { initTexture() { uploads++; }, async compileAsync() { compiles++; } };
 const world = await loadWorld(renderer);
-assert.equal(world.loadedTiles(), 1, 'the campus tile finishes building, including its water mesh');
+assert.equal(world.loadedTiles(), 0, 'manifest loading requests no tiles');
+assert.equal(uploads, 0);
+for (const query of ['heightAt', 'terrainAt', 'groundAt', 'surfaceAt', 'baseHeightAt', 'rampAt']) {
+  assert(Number.isFinite(world[query](0, 0)), `${query} is safe before the first tile`);
+}
+assert.equal(world.waterLevelAt(0, 0), -Infinity);
+assert(world.normalAt(0, 0).equals(new THREE.Vector3(0, 1, 0)));
+assert.equal(world.terrainNormalAt(0, 0, new THREE.Vector3()), null);
+assert.deepEqual(world.buildingsNear(0, 0), []);
+world.treesNear(0, 0, 100, () => assert.fail('no trees before loading'));
+assert.deepEqual(world.placeOn(0, 0, 3), [0, 0, 0]);
+assert.deepEqual(world.spawnProgress(0, 0), { done: 0, total: 1 });
+const deadline = performance.now() + 30000;
+while (world.spawnProgress(0, 0).done < 1) {
+  assert(performance.now() < deadline, 'chosen campus tile finishes building');
+  world.updateLOD(new THREE.Vector3(0, 100, 0), null, 8);
+  await new Promise(resolve => setTimeout(resolve, 1));
+}
+assert.equal(world.loadedTiles(), 1, 'chosen campus tile finishes building, including its water mesh');
 assert.equal(uploads, 4);
 let seamMeshes = 0;
 world.group.traverse(o => { if (o.geometry?.getAttribute('edgeNormal')) seamMeshes++; });

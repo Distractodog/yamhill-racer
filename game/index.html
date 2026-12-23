@@ -80,10 +80,16 @@
 <link rel="stylesheet" href="src/mp/mp.css">
 <script type="importmap">
 { "imports": {
-  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
-  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
-  "lil-gui": "https://cdn.jsdelivr.net/npm/lil-gui@0.19.2/dist/lil-gui.esm.min.js"
+  "three": "./vendor/three/three.module.js",
+  "three/addons/": "./vendor/three/addons/",
+  "lil-gui": "./vendor/lil-gui/lil-gui.esm.min.js"
 } }
+</script>
+<link rel="modulepreload" href="./vendor/three/three.module.js">
+<!-- Prepare the picker image while the rest of the game modules download. -->
+<script type="module">
+  import { preloadMinimap } from './src/minimap.js';
+  preloadMinimap();
 </script>
 </head>
 <body>
