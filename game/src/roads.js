@@ -297,6 +297,57 @@ function roadMesh({ P, C }, groundMat) {
   return strips;
 }
 
+// At a tile cut the two one-sided tangents need not agree. Their cross sections
+// touch at the centre but fan apart on just one side. Fill only that sector,
+// sharing the actual strip vertices (including paint); never extend a whole
+// strip over the other one. Called once when both full neighbours are present.
+export function roadJoin(a, b, material) {
+  const P = [], C = [], vertical = a.tx !== b.tx;
+  const edge = vertical ? b.x0 : b.z0, ends = new Map();
+  for (const r of b.renderRoads) for (const i of [0, r.n - 1]) {
+    if ((vertical ? r.x : r.z)[i] === edge) ends.set((vertical ? r.z : r.x)[i], [r, i]);
+  }
+  for (const r of a.renderRoads) for (const i of [0, r.n - 1]) {
+    const x = r.x[i], z = r.z[i];
+    if ((vertical ? x : z) !== edge) continue;
+    const pair = ends.get(vertical ? z : x);
+    if (!pair) continue;
+    const [s, j] = pair;
+    if (s.kind !== r.kind || Math.abs(s.y[j] - r.y[i]) > .05) continue;
+    // Both strips may start (or both end) here. Match the same physical side.
+    const flip = !!i === !!j ? -1 : 1;
+    const turn = (r.lx[i] * s.lz[j] - r.lz[i] * s.lx[j]) * flip;
+    if (!turn) continue;
+    const side = Math.sign(turn) * (i ? 1 : -1);
+    const school = campusRoad(x, z, r.kind), cols = columns(r, school, false);
+    function point(t, k, o, dy) {
+      const px = x + t.lx[k] * o, pz = z + t.lz[k] * o;
+      let y = t.y[k] + t.c[k] * o + dy;
+      if (t.kind === 'trail') y = Math.max(y, (t === r ? a : b).terrainAt(px, pz) + .015);
+      return [px, y, pz];
+    }
+    for (let k = 0; k < cols.length - 1; k++) {
+      const dy = cols[k][1];
+      if (dy < 0 || dy !== cols[k+1][1]) continue;
+      if (dy && !s.sw[side * flip > 0 ? 0 : 1]) continue;
+      const u = Math.max(0, side * cols[k][0]), v = Math.max(0, side * cols[k+1][0]);
+      if (u === v) continue;
+      const match = o => dy ? s.hw + (o-r.hw) * s.sw[side * flip > 0 ? 0 : 1] / r.sw[side > 0 ? 0 : 1] : o * s.hw / r.hw;
+      const p = o => point(r, i, o * side, dy), q = o => point(s, j, match(o) * side * flip, dy);
+      const lo = Math.min(u, v), hi = Math.max(u, v);
+      const rgb = colourOf(cols[k][2], r.kind, i, true);
+      const tri = (one, two, three) => {
+        if (turn > 0) P.push(...one, ...three, ...two);
+        else P.push(...one, ...two, ...three);
+        C.push(...rgb, ...rgb, ...rgb);
+      };
+      tri(p(lo), p(hi), q(hi));
+      if (lo) tri(p(lo), q(hi), q(lo));
+    }
+  }
+  return P.length ? roadMesh({ P, C }, material) : null;
+}
+
 // near + far versions of a batch: the far one is shown once the camera is FAR_AT m beyond the batch's extent
 export function roadLOD(D, groundMat, batch) {
   const steps = roadLODSteps(D, groundMat, batch); let r;
