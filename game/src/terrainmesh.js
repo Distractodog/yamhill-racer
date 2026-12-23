@@ -84,9 +84,12 @@ export function terrainGeometry(td, W, heightFor, i0, j0, i1, j1, st, qi0, qj0) 
 // Ground retains flat facets except within 4 m of a chunk edge. World-space
 // distance makes the band the same width at every LOD, and shared edge samples
 // make its lighting independent of which neighbour has streamed in.
+// The mesh has no `normal`, and the sun's shadow lookup (normalBias) reads the vertex's: a missing one is NaN there and
+// no shadow falls. The smooth slope serves, at every level. The #include stays, for shaders that patch it further.
 export function terrainEdgeShader(shader, tileSize, chunkSize) {
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', '#include <common>\nattribute vec3 edgeNormal;\nvarying vec3 vEdgeNormal;')
+    .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nobjectNormal = normalize(edgeNormal);')
     .replace('#include <begin_vertex>', '#include <begin_vertex>\nvEdgeNormal = normalMatrix * edgeNormal;');
   shader.fragmentShader = shader.fragmentShader
     .replace('#include <common>', '#include <common>\nvarying vec3 vEdgeNormal;')
