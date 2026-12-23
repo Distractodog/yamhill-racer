@@ -50,24 +50,53 @@ function decodeExact(a, v, n, tx, tz) {
   return out;
 }
 
-// Row-major occupancy of the baker's 7 m grid followed by offset, height and type planes.
+// Row-major occupancy of the baker's 7 m grid, quarter-metre heights and type bits.
 function decodeGrid(a, n, tx, tz) {
-  const side = 286, cells = side*side, start = 20 + Math.ceil(cells/8);
-  if (n > cells || a.length !== start + 3*n + Math.ceil(n/8)) throw Error('Invalid tree grid length');
+  const cells = 286*286, start = 52 + Math.ceil(cells/8);
+  if (n > cells || a.length !== start + n + Math.ceil(n/8) || (a[start-1] & 15))
+    throw Error('Invalid tree grid length or padding');
   const out = new Float32Array(n*4);
-  let i = 0;
-  for (let cell = 0; cell < cells; cell++) {
-    if (!(a[20+(cell>>3)] & (128 >> (cell&7)))) continue;
-    const dx = a[start+i], dz = a[start+n+i], h = a[start+2*n+i];
-    const x = (cell%side)*7 + (dx+.5)/36, z = Math.floor(cell/side)*7 + (dz+.5)/36;
-    if (i >= n || dx >= 252 || dz >= 252 || x >= 2000 || z >= 2000 || h < 24 || h > 192)
-      throw Error('Invalid tree grid cell');
-    out[4*i] = tx*2000-1000+x;
-    out[4*i+1] = tz*2000-1000+z;
+  for (let i = 0; i < n; i++) {
+    const h = a[start+i];
+    if (h < 24 || h > 192) throw Error('Invalid tree height');
     out[4*i+2] = h/4;
-    out[4*i+3] = (a[start+3*n+(i>>3)] >> (7-(i&7))) & 1;
-    i++;
+    out[4*i+3] = (a[start+n+(i>>3)] >> (7-(i&7))) & 1;
   }
-  if (i !== n || (a[start-1] & 15)) throw Error('Invalid tree occupancy');
+  positions(new DataView(a.buffer), 20, a.subarray(52, start), out, tx, tz);
   return out.buffer;
+}
+
+// PCG64 XSL-RR 128/64, matching the baker after the ground texture noise.
+// Eight base-65536 limbs keep the multiply-and-add exact in Number arithmetic.
+function positions(view, start, occupied, out, tx, tz) {
+  const read = i => view.getUint16(start+2*i, true);
+  let a=read(0), b=read(1), c=read(2), d=read(3), e=read(4), f=read(5), g=read(6), h=read(7);
+  const ia=read(8), ib=read(9), ic=read(10), id=read(11), ie=read(12), iff=read(13), ig=read(14), ih=read(15);
+  const carry = x => Math.floor(x/65536);
+  for (let axis = 0; axis < 2; axis++) {
+    const origin = (axis ? tz : tx)*2000-1000;
+    let i = axis;
+    for (let cell = 0; cell < 286*286; cell++) {
+      const A = ia + 63045*a;
+      const B = ib + 63045*b + 40908*a + carry(A);
+      const C = ic + 63045*c + 40908*b + 57188*a + carry(B);
+      const D = id + 63045*d + 40908*c + 57188*b + 17285*a + carry(C);
+      const E = ie + 63045*e + 40908*d + 57188*c + 17285*b + 23972*a + carry(D);
+      const F = iff + 63045*f + 40908*e + 57188*d + 17285*c + 23972*b + 8134*a + carry(E);
+      const G = ig + 63045*g + 40908*f + 57188*e + 17285*d + 23972*c + 8134*b + 60677*a + carry(F);
+      const H = ih + 63045*h + 40908*g + 57188*f + 17285*e + 23972*d + 8134*c + 60677*b + 9056*a + carry(G);
+      a=A&65535; b=B&65535; c=C&65535; d=D&65535; e=E&65535; f=F&65535; g=G&65535; h=H&65535;
+      if (!(occupied[cell>>3] & (128 >> (cell&7)))) continue;
+      let lo = (a^e) | ((b^f)<<16), hi = (c^g) | ((d^h)<<16);
+      if (h & 32768) { const t = lo; lo = hi; hi = t; }
+      const r = (h>>10)&31;
+      const upper = r ? ((hi>>>r) | (lo<<(32-r))) : hi;
+      const lower = r ? ((lo>>>r) | (hi<<(32-r))) : lo;
+      const u = ((upper>>>0)*2097152 + (lower>>>11)) / 9007199254740992;
+      const center = origin + (axis ? Math.floor(cell/286) : cell%286)*7 + 3.5;
+      out[i] = Math.min(origin+1999.99, Math.max(origin+.01, center+(-3.15 + 6.3*u)));
+      i += 4;
+    }
+    if (i !== out.length + axis) throw Error("Invalid tree occupancy");
+  }
 }
