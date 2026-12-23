@@ -19,6 +19,15 @@ export function makeRim(config) {
   }
   return {
     contains,
+    // Ray/circle intersection. Allow enough lead for a cold download, including slow road traffic.
+    approach({pos, vel}) {
+      const x = pos.x - cx, z = pos.z - cz, speed = Math.hypot(vel.x, vel.z);
+      const dot = x * vel.x + z * vel.z, gap = r - Math.hypot(x,z);
+      if (speed < 1 || dot <= 0 || gap < 0 || gap > Math.max(1500, speed * 22)) return null;
+      const b = dot / speed, distance = Math.sqrt(b*b + gap*(2*r-gap)) - b;
+      if (distance > Math.max(1500, speed * 22)) return null;
+      return { x: pos.x + distance * vel.x / speed, z: pos.z + distance * vel.z / speed };
+    },
     constrain(vehicle) {
       const p = vehicle.pos, v = vehicle.vel, half = vehicle.half;
       const body = half ? Math.hypot(half.x, Math.max(half.front, -half.back)) : 2.2;

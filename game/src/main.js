@@ -296,17 +296,36 @@ minimap.onSpaceTarget?.(bodyId => space.setTarget(bodyId));
 earth = { mode: 'yamhill', active: false, update() {}, leave() {} };
 let earthRequest = 0, crossing = false;
 if (rim) rim.cross = () => {
-  if (!roaming() || mp.roomCode || performance.now() < earth.retryAt || car.type === 'ship') return false;
+  if (!roaming() || mp.roomCode || mp.inGame || !navigator.onLine || performance.now() < earth.retryAt || car.type === 'ship') return false;
   crossing = true;
   goEarth({edge:true}).catch(ignoreLoadError).finally(() => crossing = false);
   return true;
 };
+async function ensureEarth() {
+  const { createEarthMode } = await loadEarth();
+  if (!earth.go) earth = createEarthMode({ scene, world, vehicles, challenges, multiplayer: mp, directions, respawnHold, space, minimap });
+}
+let nextApproach = 0;
+function prepareEdge(now) {
+  if (!rim || crossing) return;
+  if (!roaming() || mp.roomCode || mp.inGame || car.type === 'ship' || !navigator.onLine) {
+    earth.cancelPreparation?.();
+    return;
+  }
+  if (now < nextApproach || now < earth.retryAt) return;
+  nextApproach = now + 250;
+  const point = rim.approach(vehicles.current);
+  if (earth.go) earth.prepare(point, now);
+  else if (point) {
+    nextApproach = now + 20000;
+    ensureEarth().then(() => { nextApproach = 0; }, ignoreLoadError);
+  }
+}
 async function goEarth({ lat, lon, name, edge }, joining = false) {
   if (mp.roomCode && !joining) { car.say?.('Leave multiplayer before changing places.', 4); return false; }
   const request = ++earthRequest;
-  const { createEarthMode } = await loadEarth();
+  await ensureEarth();
   if (request !== earthRequest) return false;
-  if (!earth.go) earth = createEarthMode({ scene, world, vehicles, challenges, multiplayer: mp, directions, respawnHold, space, minimap });
   if (sessionSpawn.blocked && !sessionSpawn.chooseEarth()) return Promise.resolve(false);
   autoland.off(); challenges.quit(); respawnHold.cancel();
   if (minimap.open) minimap.toggle(false);
@@ -925,6 +944,7 @@ function frame(now) {
   party?.draw();
   combat.draw();
   space.prepare(camera);
+  prepareEdge(now);
   earth.update(dt, camera); earthWorld = earth.world;
   if (home) world.tick?.(now / 1000);
   // the full map being zoomed / dragged (and 300 ms after: minimap.busy) gets the main thread: no world building then.
@@ -1008,7 +1028,7 @@ Object.defineProperty(window.game, 'stage', { get: () => stage }); Object.assign
 window.game.space = space;
 // debug hook (tools/earth_browser_test.mjs): game.earth.go(lat, lon, name), .mode, .world
 window.game.earth = { go: (lat, lon, name) => goEarth({ lat, lon, name }), home: goHome,
-  get mode() { return earth.mode; }, get world() { return earth.world; }, get holding() { return earth.holding; }, get active() { return earth.active; } };
+  get preparing() { return !!earth.preparing; }, get mode() { return earth.mode; }, get world() { return earth.world; }, get holding() { return earth.holding; }, get active() { return earth.active; } };
 window.game.audio = audio;              // tools/sound_check.mjs
 // Every fresh load starts in the car; V still switches vehicles during play.
 

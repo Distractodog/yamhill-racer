@@ -215,6 +215,7 @@ export async function createEarthWorld(options) {
   const bstyle = bstyleOf(options.bstyle ?? new URLSearchParams(globalThis.location?.search || '').get('bstyle'));
   const frame = makeFrame(lat, lon);
   const born = performance.now();
+  let preparing = !!options.preparation;
   const useWorker = options.useWorker ?? (typeof Worker !== 'undefined' && !('fetchImpl' in options));
   const group = new THREE.Group(); group.name = 'earth-world';
   const cells = new Map();            // key → { ci, cj, state: 'queued'|'building'|'ready', data, texture, view, waiters }
@@ -282,7 +283,7 @@ export async function createEarthWorld(options) {
     c.state = 'building'; building++;
     // quick (United States: see earthsource.js); the zoom-16 photo for the cell under the player when not flying fast
     const d = ring(c);
-    requestBuild(c, { far: d > FINE, z: d === 0 && !fast() ? USGS_Z : QUICK_Z, high: d === 0 }).then(({ cell, texture, fineTexture }) => {
+    requestBuild(c, { far: d > FINE, z: d === 0 && !preparing && !fast() ? USGS_Z : QUICK_Z, high: d === 0 }).then(({ cell, texture, fineTexture }) => {
       const t0 = DEBUG ? performance.now() : 0;
       building--; if (disposed) { closeAll(texture, fineTexture); return; }
       finish(c, cell, texture, fineTexture);
@@ -328,7 +329,7 @@ export async function createEarthWorld(options) {
     const max = !home ? Math.max(1, pool.length) : (fast() ? FAST_BUILDS : MAX_BUILDS) + 2 * Math.max(0, pool.length - 1);
     while (building < max) {
       while (ups.length && !canUpgrade(ups[0])) ups.shift();
-      const up = !fast() && upgrading < Math.max(1, pool.length) && ups[0];
+      const up = !preparing && !fast() && upgrading < Math.max(1, pool.length) && ups[0];
       if (up && (!queue.length || up.prio + UP_BEHIND < queue[0].prio)) upgrade(ups.shift());
       else if (queue.length) start(queue.shift());
       else break;
@@ -349,7 +350,8 @@ export async function createEarthWorld(options) {
     const ax = x + Math.max(-2 * CELL, Math.min(2 * CELL, vx * AHEAD_S)), az = z + Math.max(-2 * CELL, Math.min(2 * CELL, vz * AHEAD_S));
     const want = new Map();
     const add = (ci, cj, d) => { if (!inReach(ci, cj)) return; const k = key(ci, cj); if (!(want.get(k) <= d)) want.set(k, d); };
-    for (let dj = -SHOW; dj <= SHOW; dj++) for (let di = -SHOW; di <= SHOW; di++) {
+    const radius = preparing ? 1 : SHOW;
+    for (let dj = -radius; dj <= radius; dj++) for (let di = -radius; di <= radius; di++) {
       const ci = pci + di, cj = pcj + dj;
       add(ci, cj, Math.hypot(ci * CELL - x, cj * CELL - z));
     }
@@ -375,6 +377,11 @@ export async function createEarthWorld(options) {
       }
     }
     for (const c of cells.values()) if (c.state === 'queued' && !want.has(c.k)) c.state = 'new';
+    // With the same request budget, build the visible side of the rim first.
+    if (preparing) {
+      const angle = options.preparation.heading;
+      for (const c of queue) c.prio -= 0.3 * CELL * (c.ci * Math.sin(angle) + c.cj * Math.cos(angle));
+    }
     queue.sort((a, b) => a.prio - b.prio);
     // show / hide / level of detail; the views still to make, in streaming order; drop the far cache
     const ready = []; views.length = 0; viewAt = 0; ups = [];
@@ -588,6 +595,7 @@ export async function createEarthWorld(options) {
   let barriers;
   const world = {
     name, lat, lon, frame, group, credits: areaCredits(frame, region), isEarth: true,
+    activate() { preparing = false; replan = true; },
     update, spawnPoint, placeOn, network: (pos, runways) => roadNetwork(world,pos,runways),
     heightAt, terrainAt, groundAt: heightAt, baseHeightAt: terrainAt,
     normalAt, surfaceAt,
@@ -645,8 +653,15 @@ export async function createEarthWorld(options) {
   // the centre cell is ready before this resolves, so spawnPoint() can land on a road straight away
   const centre = ensure(0, 0);
   const ready = new Promise(r => centre.waiters.push(r));
+  // Terminate workers even if the centre is still downloading. Release the waiter on cancellation.
+  options.preparation?.signal.addEventListener('abort', () => {
+    world.dispose();
+    for (const done of centre.waiters) done();
+  }, { once: true });
   update(new THREE.Vector3(0, 0, 0));
   await ready;
+  if (disposed) return null;
+  if (preparing) return world;
   update(new THREE.Vector3(0, 0, 0));
   while (runPart(centre));             // the ground under the spawn whole before placing (behind the loading hold)
   spawnPoint();

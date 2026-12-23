@@ -60,6 +60,30 @@ export function createEarthMode({ scene, world, vehicles, challenges, multiplaye
     status = doc.createElement('div'); status.id = 'earth-status'; status.hidden = true;
     doc.body.append(credits, label, status);
   }
+  // Only reuse the middle of the centre cell, leaving room to steer before the next cell.
+  let prepared = null, nextStart = 0;
+  const nearby = p => Math.hypot(p.x - prepared.x, p.z - prepared.z) < 800;
+  function cancelPreparation() {
+    prepared?.controller.abort();
+    prepared = null;
+  }
+  function prepare(point, now) {
+    if (prepared) {
+      if (point && nearby(point)) prepared.last = now;
+      else if (now - prepared.last > 4000) cancelPreparation();
+      return;
+    }
+    if (!point || now < nextStart || loading || earth) return;
+    nextStart = now + 20000;
+    const controller = new AbortController();
+    const job = prepared = { ...point, controller, last: now };
+    const {x, z} = vehicles.current.vel;
+    job.promise = createWorld({ ...coordinates(point.x, point.z), name: 'Yamhill County', log,
+      preparation: { signal: controller.signal, heading: Math.atan2(x,z) } }).catch(e => {
+      if (!controller.signal.aborted) log('Earth preparation failed', e);
+      return null;
+    });
+  }
   function say(text, seconds = 0) {
     statusTimer = seconds;
     if (status) { status.textContent = text; status.hidden = !text; }
@@ -103,13 +127,13 @@ export function createEarthMode({ scene, world, vehicles, challenges, multiplaye
     if (label) { label.textContent = `${place.lat.toFixed(4)}, ${place.lon.toFixed(4)} · ${place.name}`; label.hidden = false; }
     fromEdge = !!place.motion;
     returning = null;
-    const [x, z, yaw] = fromEdge ? [0,0,0] : next.spawnPoint();
-    hold = { x, z, yaw, motion:place.motion, t: 0 };
+    const [x, z, yaw] = fromEdge ? place.local : next.spawnPoint();
+    hold = { x, z, yaw, motion:place.motion, deadline:place.deadline, t: 0 };
     const v = vehicles.current; v.pos.y = -Infinity; freeze(v);
   }
   function place(v) {
     if (hold.motion?.v === v) {
-      restore(hold.motion,earth,0,0); hold=null; say(''); return;
+      restore(hold.motion,earth,hold.x,hold.z); hold=null; say(''); return;
     }
     const p = earth.spawnPoint();
     hold = null;
@@ -136,13 +160,23 @@ export function createEarthMode({ scene, world, vehicles, challenges, multiplaye
     const token = ++loads, where = { lat, lon, name, motion };
     loading = where; say(`Loading ${name}…`);
     let next;
-    try { next = await createWorld({ lat, lon, name, log }); }
-    catch (e) {
+    const job = motion && prepared && nearby(motion.v.pos) ? prepared : null;
+    if (job) {
+      prepared = null;
+      where.deadline = performance.now() + 1200;
+    } else cancelPreparation();
+    try {
+      next = await (job ? job.promise : createWorld({ lat, lon, name, log }));
+      if (!next) throw new Error('Ground unavailable');
+    } catch (e) {
       if (token === loads) { loading = null; say(`Could not load ${name}: ${e?.message || e}`, 6); }
       return false;
     }
     if (token !== loads) { next.dispose(); return false; }        // another place was picked, or H was pressed
     loading = null;
+
+    where.local = job ? next.frame.toLocal(lat,lon) : [0,0];
+    const [x,z] = where.local;
     const missing = next.cellInfo?.(0,0)?.missing;
     if (missing && (missing.terrain === missing.of || missing.vector === missing.of)) {
       next.dispose(); say('Map data unavailable. Check your connection and try again.',6);
@@ -150,13 +184,15 @@ export function createEarthMode({ scene, world, vehicles, challenges, multiplaye
       return false;
     }
     if (motion && (vehicles.current !== motion.v || multiplayer?.roomCode || challenges.state !== 'idle' ||
-        !next.loadedAt(0,0) || !missing)) {
+        !next.loadedAt(x,z) || !missing)) {
       next.dispose(); say('Could not load ground beyond the map.',5); return false;
     }
+    if (job) next.activate?.();
     enter(next, where);
     return true;
   }
   function leave() {
+    cancelPreparation();
     loads++;
     const wasLoading = !!loading; loading = null;
     if (!earth) { if (wasLoading) say(''); return false; }
@@ -203,7 +239,9 @@ export function createEarthMode({ scene, world, vehicles, challenges, multiplaye
       // placed once the ground under the spot and the cells around it are built (or AROUND_MAX after the spot's own)
       const loaded = earth.loadedAt(hold.x, hold.z);
       if (loaded) hold.around = (hold.around || 0) + dt;
-      const ready = loaded && (hold.around > AROUND_MAX || (earth.readyAround ? earth.readyAround(hold.x, hold.z) : earth.pendingTiles() === 0));
+      // A warm crossing can leave as soon as its neighbours arrive. Bound the extra
+      // wait by wall time, including time spent finishing the centre download.
+      const ready = loaded && ((hold.deadline && performance.now() >= hold.deadline) || hold.around > AROUND_MAX || (earth.readyAround ? earth.readyAround(hold.x, hold.z) : earth.pendingTiles() === 0));
       if (ready || (loaded && hold.t > HOLD_MAX)) place(v);
       else freeze(v);
       return;
@@ -224,6 +262,7 @@ export function createEarthMode({ scene, world, vehicles, challenges, multiplaye
   }
 
   return {
+    prepare, cancelPreparation, get preparing() { return !!prepared; },
     cross, get retryAt() { return retryAt; }, go, leave, update, useEarthWorld, registerShip,
     get active() { return !!earth; },
     get world() { return earth; },
