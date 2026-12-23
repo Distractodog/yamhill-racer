@@ -16,16 +16,16 @@ const browser = await puppeteer.launch({ executablePath: process.env.CHROME || '
 const stop = setTimeout(() => { console.log('TIME LIMIT'); browser.close(); }, 25 * 60000);
 const errors = [], report = {}, wait = ms => new Promise(r => setTimeout(r, ms));
 const PLACES = {
-  campus: { x: -542, z: 440, yaw: 1.8 }, town: { x: 19451, z: -11032, yaw: -1.573 }, forest: { x: -2100, z: -9300, yaw: .6, road: 4 },
+  campus: { x: -542, z: 440, yaw: 1.8 }, town: { x: 19451, z: -11032, yaw: -1.573 }, forest: { x: -4247, z: -9845, yaw: 0, road: 4 },
   west: { x: -542, z: 440, yaw: -1.35 }, field: { x: -760, z: 640, yaw: -1.3, road: 0 }, highwest: { x: 2500, z: -1500, yaw: -1.4, air: 260 },
-  farm: { x: 13000, z: 2200, yaw: 1.2, road: 3 }, air400: { x: -2100, z: -9300, yaw: 2.6, air: 400 }, air2000: { x: -2100, z: -9300, yaw: 2.6, air: 2000 }, campusair: { x: -700, z: 1400, yaw: 2.9, air: 260 },
+  farm: { x: 13000, z: 2200, yaw: 1.2, road: 3 }, air400: { x: -2100, z: -9300, yaw: 2.6, air: 400 }, air2000: { x: -2100, z: -9300, yaw: 2.6, air: 2000 }, down2000: { x: -4247, z: -9845, yaw: 2.6, air: 2000, dive: .75 }, campusair: { x: -700, z: 1400, yaw: 2.9, air: 260 },
 };
 // name: [minutes into the cycle, weather, season, extra]
 const LOOKS = { noon: [15, 'clear'], morning: [1.5, 'clear'], golden: [26, 'clear'], sunset: [29.6, 'clear'], night: [40, 'clear'], overcast: [15, 'clear', , 'overcast'], rain: [15, 'rain'],
   snow: [15, 'snow', 'winter'], storm: [15, 'storm'], bolt: [15, 'storm', , 'bolt'], spring: [15, 'clear', 'spring'], summer: [15, 'clear', 'summer'], autumn: [15, 'clear', 'autumn'], winter: [15, 'clear', 'winter'] };
 const SHOTS = ['noon', 'golden', 'sunset', 'night', 'overcast', 'rain', 'snow', 'storm', 'spring', 'autumn', 'winter'].map(l => `${l}-campus`)
   .concat(['noon', 'sunset', 'snow', 'autumn', 'winter', 'spring'].flatMap(l => [`${l}-town`, `${l}-forest`]), ['noon-farm', 'autumn-farm', 'morning-campus'],
-    ['noon-air400', 'noon-air2000', 'sunset-air400', 'autumn-air2000', 'snow-air400', 'snow-air2000', 'overcast-air400', 'winter-air400', 'noon-campusair', 'golden-west', 'sunset-west', 'noon-field', 'golden-field', 'golden-highwest', 'sunset-highwest', 'night-west']);
+    ['noon-air400', 'noon-air2000', 'sunset-air400', 'autumn-air2000', 'noon-down2000', 'autumn-down2000', 'snow-down2000', 'snow-air400', 'snow-air2000', 'overcast-air400', 'winter-air400', 'noon-campusair', 'golden-west', 'sunset-west', 'noon-field', 'golden-field', 'golden-highwest', 'sunset-highwest', 'night-west']);
 try {
   const page = await browser.newPage(); await page.setViewport({ width: 1280, height: 800, deviceScaleFactor: v.bench ? 1.5 : 1 });
   watchErrors(page, 'sky', errors);
@@ -42,6 +42,8 @@ try {
     if (p.air) { await page.evaluate(p => { const g = game; g.vehicles.choose('jet', 'prop'); const j = g.vehicles.current; j.placeInAir(p.x, g.world.terrainAt(p.x, p.z) + p.air, p.z, p.yaw, 70); j.savePrev(); g.setCam(0); }, p); }
     await page.waitForFunction(() => game.world.pendingTiles() === 0, { timeout: 60000 }); await wait(p.air ? 2500 : 2000);
     if (p.air) await page.evaluate(p => { const j = game.vehicles.current; j.placeInAir(p.x, game.world.terrainAt(p.x, p.z) + p.air, p.z, p.yaw, 70); j.savePrev(); }, p);
+    if (p.dive) await page.evaluate(p => { const j = game.vehicles.current, at = j.pos.clone(), q = j.quat.clone(), a = q.clone().set(Math.sin(p.dive / 2), 0, 0, Math.cos(p.dive / 2)); q.multiply(a);
+      const hold = () => { if (game.vehicles.current !== j || game.letGo) return; j.pos.copy(at); j.quat.copy(q); j.vel.set(0, 0, 20).applyQuaternion(q); j.ang.set(0, 0, 0); j.savePrev(); requestAnimationFrame(hold); }; hold(); }, p);
   };
   const look = name => page.evaluate(async ([minutes, weather, season, extra]) => { season ??= 'summer';
     const a = game.atmosphere, isNew = 'season' in a.settings, o = a.cycle.out;

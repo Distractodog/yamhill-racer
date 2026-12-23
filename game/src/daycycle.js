@@ -11,7 +11,7 @@ export const ATMOSPHERE_PRESETS = [
 
 // Rain's two harder brothers, laid over the time of day the same way
 const WEATHER_LOOKS = [
-  { id: 'snow', sky: '#b9c4cd', fog: '#ccd5db', zenith: '#a3b0bb', glow: '#ffffff', shine: 0, near: 60, far: 1100, sun: '#eef2f8', power: .9, hemi: '#e6edf5', ground: '#8a929a', ambient: 1.6, night: 0, wetness: 0 },
+  { id: 'snow', sky: '#b9c4cd', fog: '#ccd5db', zenith: '#a3b0bb', glow: '#ffffff', shine: 0, near: 120, far: 1800, sun: '#eef2f8', power: .9, hemi: '#e6edf5', ground: '#8a929a', ambient: 1.6, night: 0, wetness: 0 },
   { id: 'storm', sky: '#5d6d76', fog: '#76878d', zenith: '#404e58', glow: '#dfe8e8', shine: 0, near: 70, far: 900, sun: '#cbd8de', power: .5, hemi: '#aebfc6', ground: '#39443e', ambient: 1.3, night: 0, wetness: .8 },
 ];
 

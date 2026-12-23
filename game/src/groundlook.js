@@ -69,6 +69,7 @@ export function weathered(material, kind) {
     Object.assign(shader.uniforms, lookUniforms, shadeUniforms);
     const plants = kind === 'ground' || kind === 'far' || kind === 'grass', tree = kind === 'tree';
     // a tree is in the shade as a whole, by what stands over its top: no speckles between its own faces
+    // a building is not shaded by what is within 4 m (its own eaves: too fine for this picture; 1.0 is 8 km deep)
     const at = tree ? 'vec4(0.0, 1.12, 0.0, 1.0)' : 'vec4(transformed, 1.0)';
     shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>
 #if defined( USE_SHADOWMAP )
@@ -81,7 +82,7 @@ ${tree ? 'uniform float seasonOn, seasonSome; uniform vec3 seasonTreeA, seasonTr
 #ifdef USE_INSTANCING
   shadeAt = instanceMatrix * shadeAt;
 #endif
-  vFarShade = (farShadeMatrix * modelMatrix * shadeAt).xyz; }
+  vFarShade = (farShadeMatrix * modelMatrix * shadeAt).xyz;${kind === 'roof' ? ' vFarShade.z -= 0.0005;' : ''} }
 #endif`);
     if (tree) shader.vertexShader = shader.vertexShader.replace('#include <color_vertex>', `#include <color_vertex>
 if (seasonOn > 0.0 && color.r > color.b * 1.05 && color.g > color.r) {
