@@ -1,5 +1,5 @@
 // The race menu (J): a centred panel in the V picker's style with one card per race — a small picture of the route
-// drawn on the baked map (minimap.jpg), distance, vehicle, ramps (rings for aircraft), your best time and medal —
+// drawn on the baked map (minimap.js), distance, vehicle, ramps (rings for aircraft), your best time and medal —
 // filter tabs Car / Bike / Aircraft / All, the selected race's medal targets, Start, and in a multiplayer game with
 // other players "Invite players" (mp/races.js's invite step). challenges.js owns it and passes keys in while it's open.
 // Keys: ←/→/↑/↓ choose · 1–4 filter · Enter start · Esc (or J, in challenges.js) close. Mouse: click a card to select
@@ -32,7 +32,8 @@ export function mapPicture(base) {
     if (typeof Image === 'undefined') return null;
     const [mm, mi] = await Promise.all([import('./minimap.js'), import('./mapimage.js')]);
     const { meta, img } = await mm.preloadMinimap(base);
-    return { meta, img, draw: mi.drawMapImage, revision: () => mi.mapImageRevision(img) };
+    return { meta, img, revision: () => mi.mapImageRevision(img), sharpen: () => mi.upgradeMapImage(img),
+      draw: (...args) => mi.drawMapImage(...args, { upgrade: false, patches: false }) };
   })().catch(() => null);
   return picture;
 }
@@ -130,13 +131,17 @@ export function createRaceMenu({ list, best, medals, rewards = null, fmtTime, ba
       (racing() ? ' · Backspace restarts your run' : '');
   }
 
+  let repaint = 0;
   async function paintPreviews() {
     const pic = await mapPicture(base);
     if (!open) return;
     const rev = pic ? pic.revision() : 0;
-    if (rev === drawnRev) return;
-    drawnRev = rev;
-    cards.forEach((card, i) => { try { drawRoutePreview(card.querySelector('canvas'), list[i], pic); } catch {} });
+    if (rev !== drawnRev) {
+      drawnRev = rev;
+      cards.forEach((card, i) => { try { drawRoutePreview(card.querySelector('canvas'), list[i], pic); } catch {} });
+    }
+    pic?.sharpen?.();                                                // the full picture, for short routes' close views
+    clearTimeout(repaint); repaint = setTimeout(() => { if (open) paintPreviews(); }, 900);    // redraw when it is there
   }
 
   const focusSel = () => cards[sel]?.focus?.({ preventScroll: true });
@@ -170,7 +175,6 @@ export function createRaceMenu({ list, best, medals, rewards = null, fmtTime, ba
     open = true; root.hidden = false;
     refresh(); focusSel(); cards[sel]?.scrollIntoView?.({ block: 'nearest' });
     paintPreviews();
-    setTimeout(() => { if (open) paintPreviews(); }, 900);          // patches of the map picture that arrived meanwhile
   }
   // restore: the player dismissed it. Otherwise (a race starting, another panel opening) focus just leaves the menu, so
   // the next Space is the handbrake, not a button press.

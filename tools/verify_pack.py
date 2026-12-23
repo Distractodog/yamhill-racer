@@ -127,8 +127,6 @@ def sizes(root, exclude_baseline=False):
         if rel.parts[0] == 'tiles':
             name = p.name.removesuffix('.gz')
             group = 'tiles/ground' if name.startswith('ground.') else 'tiles/'+name
-        elif rel.parts[0] == 'minimap-detail':
-            group = 'minimap-detail'
         elif len(rel.parts) == 1:
             group = p.name
         else:

@@ -11,7 +11,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 from skimage.metrics import structural_similarity
-from imagecodec_v3 import encode_ground, encode_detail, GROUND_QUALITY, DETAIL_QUALITY, WEBP_METHOD
+from imagecodec_v3 import encode_ground, GROUND_QUALITY, WEBP_METHOD
 
 
 def verify(assets, converted=None):
@@ -22,15 +22,13 @@ def verify(assets, converted=None):
     rows = []
     for path in sample:
         row = {'tile': path.parent.name}
-        for kind, source, encode in [('ground', path, encode_ground),
-                                     ('detail', assets/'minimap-detail'/(path.parent.name+'.webp'), encode_detail)]:
+        for kind, source, encode in [('ground', path, encode_ground)]:
             with Image.open(source) as opened:
                 original = opened.convert('RGB')
             if converted is None:
                 raw = encode(original)
             else:
-                destination = (converted/'tiles'/path.parent.name/'ground.webp' if kind == 'ground'
-                               else converted/'minimap-detail'/(path.parent.name+'.webp'))
+                destination = converted/'tiles'/path.parent.name/'ground.webp'
                 raw = destination.read_bytes()
             with Image.open(io.BytesIO(raw)) as opened:
                 decoded = opened.convert('RGB')
@@ -39,9 +37,9 @@ def verify(assets, converted=None):
             score = structural_similarity(np.asarray(original), np.asarray(decoded), channel_axis=2, data_range=255)
             row[kind] = {'ssim': float(score), 'before': source.stat().st_size, 'after': len(raw)}
         rows.append(row)
-        print(f'{len(rows)}/20 {row["tile"]}: ground {row["ground"]["ssim"]:.6f}, detail {row["detail"]["ssim"]:.6f}', flush=True)
+        print(f'{len(rows)}/20 {row["tile"]}: ground {row["ground"]["ssim"]:.6f}', flush=True)
     summary = {}
-    for kind, threshold in [('ground', .97), ('detail', .95)]:
+    for kind, threshold in [('ground', .97)]:
         values = [r[kind] for r in rows]
         before, after = (sum(v[k] for v in values) for k in ('before','after'))
         mean = sum(v['ssim'] for v in values) / len(values)
@@ -51,7 +49,7 @@ def verify(assets, converted=None):
     return {'selection': '20 evenly spaced lexicographically sorted ground JPEG paths, endpoints inclusive',
             'method': 'Full-resolution RGB skimage structural_similarity defaults: 7x7 window, sample covariance, data_range255',
             'comparison': 'actual converted files' if converted else 'fresh deterministic encoding',
-            'quality': {'ground': GROUND_QUALITY, 'detail': DETAIL_QUALITY, 'method': WEBP_METHOD},
+            'quality': {'ground': GROUND_QUALITY, 'method': WEBP_METHOD},
             'summary': summary, 'rows': rows, 'pass': all(s['pass'] for s in summary.values())}
 
 

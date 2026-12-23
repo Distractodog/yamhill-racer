@@ -28,7 +28,7 @@ Every decoded geometry value, including road heights/cross slopes, is equal to t
 
 ## Imagery
 
-Ground WebP remains quality 86/method 6 at original dimensions and RGB/sRGB interpretation. Detail WebP remains quality 75/method 6. The follow-up does not recompress imagery. Ground mean SSIM must remain ≥0.97 over the fixed 20-tile sample; detail must remain ≥0.95. See the validation file for measured means/minima.
+Ground WebP remains quality 86/method 6 at original dimensions and RGB/sRGB interpretation. The follow-up does not recompress imagery. Ground mean SSIM must remain ≥0.97 over the fixed 20-tile sample. See the validation file for measured means/minima.
 
 The previous campus map patch uses the current runtime track mesh, retaining rim shading and image dimensions. Image metrics do not replace visual approval.
 

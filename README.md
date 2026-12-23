@@ -71,10 +71,9 @@ Roof support and terrain-aligned track paint have regression checks in
 
 ### Clear maps and glider colors
 
-The overview map uses higher-quality compression. Close views load 1 m/pixel detail
-images only for visible tiles; the full map can zoom to 32×. `tools/build_minimap.py`
-rebuilds the overview and `minimap-detail/` images from existing tiles without changing
-terrain. Run `node tools/minimap_detail_test.mjs` to verify loading/cache behavior.
+The map opens with a small overview; the full one downloads when you zoom in. Close views paint
+1 m/pixel street pictures in a worker from the visible tiles' own files. `tools/build_minimap.py`
+rebuilds the overview pictures from existing tiles without changing terrain. Run `node tools/minimap_detail_test.mjs` to verify loading/cache behavior.
 
 Garage → Car / Dirt bike → Glider colors changes the wing/tail, center stripe, and accent panels for
 the car and dirt bike separately. Make wing one color removes contrasting stripes;

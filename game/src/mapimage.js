@@ -12,11 +12,18 @@ const TILE = 512, PAD = 4, LIMIT = 16, MAX_PATCHES = 96;
 // With a worker (mapimageworker.js) the picture is decoded once per batch of missing patches, and once at the start
 // for the levels: ½, ¼ and ⅛ size, each from the one before. Without one, patches are cut one at a time with
 // createImageBitmap(bytes, rect) and a zoomed-out view draws the whole <img> as before.
+// Staged: the <img> and its bytes can be a small preview of the picture (options.size = the full picture's [w, h],
+// options.full = its URL). Everything keeps using full-picture coordinates; the preview supplies the ¼ and ⅛ levels.
+// The full file is downloaded only when a still view is drawn above UPGRADE_SCALE (or upgradeMapImage is called), and
+// then adds the ½ level and the patches. Until then, or if that fails, zoomed-in views show the preview.
+export const UPGRADE_SCALE = .3;       // above ¼, so a whole-map view on a 1440p-high canvas still fits the preview
 const sources = new WeakMap(), mips = new WeakMap();
 export const LEVEL_FACTORS = [.5, .25, .125], LEVEL_TILE = 1024, LEVEL_PAD = 2;
-export function prepareMapImage(image, blob, { worker = makeWorker() } = {}) {
+export function prepareMapImage(image, blob, { worker = makeWorker(), size = null, full = null } = {}) {
   if (!blob || typeof createImageBitmap !== 'function') return;
-  const src = { blob, busy: false, failed: false, revision: 0, worker: null, jobs: new Map(), next: 0 };
+  const src = { blob, busy: false, failed: false, revision: 0, worker: null, jobs: new Map(), next: 0, size, full, retry: 0 };
+  const share = size ? (image.naturalWidth || image.width) / size[0] : 1;         // preview size / full size
+  const factors = LEVEL_FACTORS.filter(f => f <= share).map(f => f / share);
   sources.set(image, src);
   if (!worker) return;
   let ready;
@@ -24,7 +31,7 @@ export function prepareMapImage(image, blob, { worker = makeWorker() } = {}) {
   mips.set(image, mip);
   src.worker = worker;
   worker.onmessage = ({ data }) => {
-    if (data.level) { mip.levels.push(data.level); mip.levels.sort((a, b) => b.width - a.width); src.revision++; if (mip.levels.length >= LEVEL_FACTORS.length) ready(); return; }
+    if (data.level) { mip.levels.push(data.level); mip.levels.sort((a, b) => b.width - a.width); src.revision++; if (mip.levels.length >= factors.length) ready(); return; }
     if (data.levelsDone) { ready(); return; }
     const job = src.jobs.get(data.id); src.jobs.delete(data.id); job?.(data);
   };
@@ -33,7 +40,18 @@ export function prepareMapImage(image, blob, { worker = makeWorker() } = {}) {
     for (const job of src.jobs.values()) job({ error: 'worker' });
     src.jobs.clear();
   };
-  worker.postMessage({ type: 'init', blob, factors: LEVEL_FACTORS, tile: LEVEL_TILE, pad: LEVEL_PAD });
+  worker.postMessage({ type: 'init', blob, factors, tile: LEVEL_TILE, pad: LEVEL_PAD });
+}
+// fetch the full picture of a staged one (once; a failure is retried after 30 s at the earliest)
+export function upgradeMapImage(image) {
+  const src = sources.get(image);
+  if (!src?.full || src.upgrading || Date.now() < src.retry) return;
+  src.upgrading = true;
+  fetch(src.full).then(r => { if (!r.ok) throw Error('Map picture: ' + r.status); return r.blob(); }).then(blob => {
+    src.blob = blob; src.full = null; src.revision++;
+    const have = mips.get(image)?.levels.map(l => l.width / src.size[0]) || [];
+    src.worker?.postMessage({ type: 'init', blob, factors: LEVEL_FACTORS.filter(f => !have.includes(f)), tile: LEVEL_TILE, pad: LEVEL_PAD });
+  }).catch(() => { src.retry = Date.now() + 30000; }).finally(() => { src.upgrading = false; });
 }
 function makeWorker() {
   if (typeof Worker !== 'function') return null;
@@ -129,25 +147,30 @@ function request(src, cache, missing) {
 // options.load = false: draw only what is already there and has been drawn before (no new patches cut, no first
 // upload of a patch that arrived meanwhile: the level under it instead, nor the 9600² original while the levels are
 // still being made): minimap.js while the full map moves
-export function drawMapImage(ctx, image, ox, oy, scale, { load = true } = {}) {
+// options.upgrade = false: never start the full picture's download. options.patches = false: levels only.
+export function drawMapImage(ctx, image, ox, oy, scale, { load = true, upgrade = true, patches = true } = {}) {
   if (!(scale > 0) || !Number.isFinite(scale)) return;
-  const width = image.naturalWidth || image.width, height = image.naturalHeight || image.height;
+  const src = sources.get(image), staged = !!src?.size;
+  const [width, height] = src?.size || [image.naturalWidth || image.width, image.naturalHeight || image.height];
   const left = Math.max(0, -ox / scale), top = Math.max(0, -oy / scale);
   const right = Math.min(width, (ctx.canvas.width - ox) / scale), bottom = Math.min(height, (ctx.canvas.height - oy) / scale);
   if (right <= left || bottom <= top) return;
   const x0 = Math.floor(left / TILE), y0 = Math.floor(top / TILE);
   const x1 = Math.ceil(right / TILE), y1 = Math.ceil(bottom / TILE), count = (x1 - x0) * (y1 - y0);
   const mip = mips.get(image);
-  if (scale < .5 || count > MAX_PATCHES) {
+  if (load && upgrade && scale > UPGRADE_SCALE) upgradeMapImage(image);
+  // a preview has no full-size pixels to cut patches from
+  if (scale < .5 || count > MAX_PATCHES || !patches || staged && (src.full || src.failed)) {
     const level = levelFor(mip, width, scale);
     if (level) drawLevel(ctx, level, width, height, ox, oy, scale, left, top, right, bottom);
-    else if (load || !sources.get(image)?.worker) ctx.drawImage(image, ox, oy, width * scale, height * scale);
+    else if (load || staged || !src?.worker) ctx.drawImage(image, ox, oy, width * scale, height * scale);
     return;
   }
   let cache = caches.get(image);
   if (!cache) { cache = new Map(); caches.set(image, cache); }
   cache.limit = Math.max(LIMIT, count);    // the whole view stays cached (a big full map at ½ scale needs ~80)
-  const src = sources.get(image), under = levelFor(mip, width, Infinity), missing = [];
+  const under = levelFor(mip, width, Infinity), missing = [];
+  if (staged && !under) ctx.drawImage(image, ox, oy, width * scale, height * scale);     // no levels: the preview under the patches
   for (let ty = y0; ty < y1; ty++) for (let tx = x0; tx < x1; tx++) {
     const key = `${tx},${ty}`, x = tx * TILE, y = ty * TILE;
     let patch = cache.get(key);

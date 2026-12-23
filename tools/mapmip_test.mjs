@@ -2,7 +2,7 @@
 // mapimageworker.js) and batched patches, mapview.js (still / moving, the moved old drawing), minimapdetail.js load:false.
 //   node tools/mapmip_test.mjs
 import assert from 'node:assert/strict';
-import { drawMapImage, prepareMapImage, mapImageRevision, mapImageReady, warmMapImage, levelTiles, pickMapLevel, LEVEL_FACTORS } from '../game/src/mapimage.js';
+import { drawMapImage, prepareMapImage, mapImageRevision, mapImageReady, warmMapImage, upgradeMapImage, UPGRADE_SCALE, levelTiles, pickMapLevel, LEVEL_FACTORS } from '../game/src/mapimage.js';
 import { createSettle, snapshotPlace, SETTLE_MS, easeZoom, ZOOM_EASE_MS, wheelEases, drawRatio, createQuiet, QUIET_MS, draw3D, BEHIND_MAP_MS } from '../game/src/mapview.js';
 import { createMapDetail } from '../game/src/minimapdetail.js';
 const tick = () => new Promise(r => setTimeout(r, 0));
@@ -228,12 +228,44 @@ globalThis.createImageBitmap = (...a) => { bitmapCalls.push(a); return new Promi
   assert(draw3D({ open: true, drawn: false, multiplayer: false, spawn: true, busy: true, now: 0, last: 0 }), 'nothing drawn yet: one frame');
 }
 
+// ---- staged: a 2400² preview stands in for the 9600² picture until a close view fetches the full file
+{
+  const preview = { naturalWidth: 2400, naturalHeight: 2400 }, worker = fakeWorker(), asked = [];
+  let answer, ready = false; const realFetch = globalThis.fetch;
+  globalThis.fetch = url => { asked.push(url); return new Promise(r => { answer = r; }); };
+  prepareMapImage(preview, { bytes: 'small' }, { worker, size: [9600, 9600], full: 'full.webp' });
+  assert.deepEqual(worker.posted[0].factors, [1, .5], 'the preview gives the ¼ and ⅛ levels');
+  mapImageReady(preview).then(() => { ready = true; });
+  worker.onmessage({ data: levelMsg(.25) }); worker.onmessage({ data: levelMsg(.125) }); await tick();
+  assert(ready, 'the spawn map waits only for the preview');
+  const draw = (s, opt) => { const c = fakeCtx(1000, 700); drawMapImage(c, preview, 500 - 4800 * s, 350 - 4800 * s, s, opt); return c.draws; };
+  let d = draw(.07);
+  assert(d.every(x => x.src.level === .125)); assert.equal(asked.length, 0, 'whole map: no full download');
+  const t = d[0]; assert(Math.abs(t.a[2] - t.src.width * 8 * .07) < 1e-6, 'full-picture coordinates');
+  draw(2, { upgrade: false }); draw(2, { load: false }); draw(UPGRADE_SCALE);
+  assert.equal(asked.length, 0, 'corner map, moving map and the largest whole-map view: no full download');
+  d = draw(2); draw(2);
+  assert.deepEqual(asked, ['full.webp'], 'a still close view: one download');
+  assert(d.length && d.every(x => x.src.level === .25), 'the preview meanwhile'); assert.equal(worker.posted.length, 1, 'no patches cut from the preview');
+  answer({ ok: false, status: 404 }); await tick(); draw(2);
+  assert.equal(asked.length, 1, 'a failed download is not repeated at once');
+  const now = Date.now; Date.now = () => now() + 31000; upgradeMapImage(preview); Date.now = now;
+  assert.equal(asked.length, 2, 'retried after 30 s');
+  const rev = mapImageRevision(preview), full = { bytes: 'full' };
+  answer({ ok: true, blob: async () => full }); await tick();
+  assert(mapImageRevision(preview) > rev, 'a cached map redraws');
+  assert.equal(worker.posted[1].blob, full); assert.deepEqual(worker.posted[1].factors, [.5], 'only the missing level');
+  draw(2); assert.equal(worker.posted[2].type, 'patches', 'then original-resolution patches');
+  draw(2, { patches: false }); assert.equal(worker.posted.length, 3); assert.equal(asked.length, 2);
+  globalThis.fetch = realFetch;
+}
+
 // ---- minimapdetail.js draw(…, { load: false }): only images already shown, nothing requested or evicted
 {
   const tiles = []; for (let x = -5; x <= 5; x++) for (let z = -5; z <= 5; z++) tiles.push([x, z]);
-  const meta = { mpp: 5, extent: [-11000, -11000, 11000, 11000], detail: { tile: 2000, path: 'detail/', tiles } };
+  const meta = { mpp: 5, extent: [-11000, -11000, 11000, 11000], detail: { tile: 2000, tiles } };
   const calls = [], jobs = [];
-  const det = createMapDetail(meta, 'assets/', url => { calls.push(url); return new Promise(r => jobs.push(() => r({ url }))); });
+  const det = createMapDetail(meta, 'assets/', key => { calls.push(key); return new Promise(r => jobs.push(() => r({ image: { key }, water: null }))); });
   const draws = [], ctx = { canvas: { width: 420, height: 420 }, drawImage: (...a) => draws.push(a) };
   const view = (x, z, opt) => det.draw(ctx, 210 - (x + 11000), 210 - (z + 11000), 5, opt);
   view(0, 0); while (jobs.length) { jobs.splice(0).forEach(f => f()); await tick(); }

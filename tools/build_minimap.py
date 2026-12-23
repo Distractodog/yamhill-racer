@@ -1,11 +1,13 @@
-"""Bakes game/assets/minimap.jpg: one north-up picture of the whole map for the in-game map (M).
+"""Bakes the in-game map's pictures of the whole map, north up, into game/assets/:
+minimap.webp (5 m/px), minimap-preview.webp (a quarter of that size, what the game opens with) and minimap.json,
+plus minimap-track.webp (the campus running track alone, for the street pictures the game paints itself).
 
 Reads what build_tiles.py already made (no raw data needed): each tile's ground.png, surface.bin (ponds) and
 tile.json (roads, trails, buildings). Drawn at 2 m/px, then shrunk to OUT_MPP so lines are smooth.
 
-  .venv/bin/python tools/build_minimap.py      (~20 s)
+  .venv/bin/python tools/build_minimap.py      (~2 min)
 """
-import json, os
+import json, math, os
 from pathlib import Path
 import sys
 
@@ -15,10 +17,11 @@ from PIL import Image, ImageDraw
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'tools'))
 import tilefmt                                      # reads packed or plain tile files
-from campusmap_v3 import paint_track
+from campusmap_v3 import paint_track, track_triangles
 from minimap_roads import paint_roads
 ASSETS = Path(os.environ.get('YR_ASSETS', ROOT / 'game' / 'assets'))
 DRAW_MPP, OUT_MPP = 2.0, 5.0
+PREVIEW = 4                           # the preview is 1/4 the size: mapimage.js uses it as the picture's 1/4 level
 ROAD = {  # (fill colour, outline colour, width in metres on the map; a bit wider than real so they read)
     'asphalt': ((70, 73, 82), (235, 235, 230), 14),
     'gravel': ((222, 205, 165), (120, 104, 76), 10),
@@ -72,14 +75,20 @@ if rim:                               # round map: shade everything beyond the r
     cx, cz = px(rim['cx'], rim['cz']); rr = rim['r'] / DRAW_MPP
     draw.ellipse([cx - rr, cz - rr, cx + rr, cz + rr], outline=(194, 243, 255), width=max(2, int(round(30 / DRAW_MPP))))
 out = img.resize((int(W * DRAW_MPP / OUT_MPP), int(H * DRAW_MPP / OUT_MPP)), Image.LANCZOS)
-dst = ASSETS / 'minimap.jpg'
-quality = 82
-out.save(dst, quality=quality, subsampling=0, optimize=True)
-meta = {'extent': world['extent'], 'mpp': OUT_MPP, 'size': list(out.size)}
+files = {'full': 'minimap.webp', 'preview': 'minimap-preview.webp'}
+out.save(ASSETS / files['full'], quality=80, method=4)
+out.resize((out.width // PREVIEW, out.height // PREVIEW), Image.LANCZOS).save(ASSETS / files['preview'], quality=80, method=6)
+# the running track alone, transparent, 1 m/px: maptilepaint.js has no other source for it on the street pictures
+points = [p for t in track_triangles() for p in t['pts']]
+tx0, tz0 = (math.floor(min(p[k] for p in points)) - 2 for k in (0, 1))
+tw, th = (math.ceil(max(p[k] for p in points)) + 2 - o for k, o in ((0, tx0), (1, tz0)))
+track = Image.new('RGBA', (tw, th))
+paint_track(track, tx0, tz0, 1)
+track.save(ASSETS / 'minimap-track.webp', quality=90, method=6)
+meta = {'extent': world['extent'], 'mpp': OUT_MPP, 'size': list(out.size), **files}
 if rim: meta['rim'] = {'cx': rim['cx'], 'cz': rim['cz'], 'r': rim['r']}
-tiles.clear()  # release parsed road geometry before baking each detailed tile
-print('Overview saved:', dst.stat().st_size, 'bytes', flush=True)
-from build_minimap_detail import bake_details
-meta['detail'] = bake_details(world, ASSETS)
+# street pictures: painted in the game from each tile's own files (game/src/minimapdetailworker.js)
+meta['detail'] = {'tile': T, 'track': {'file': 'minimap-track.webp', 'x': tx0, 'z': tz0, 'w': tw, 'h': th}, 'tiles': world['tiles']}
 (ASSETS / 'minimap.json').write_text(json.dumps(meta))
-print(dst, out.size, f'{dst.stat().st_size / 1e6:.2f} MB', 'q', quality)
+for name in (*files.values(), 'minimap-track.webp'):
+    print(name, f'{(ASSETS / name).stat().st_size / 1e6:.2f} MB')

@@ -27,18 +27,18 @@ export const PIN_COLOR = '#ff2fd6';      // magenta: apart from the challenge co
 export const EARTH_SPAN = 36000, EARTH_REDRAW_S = .25, EARTH_FULL_ZOOM = 11;
 
 // The map picture and its ½ ¼ ⅛ levels (made in a worker: mapimage.js) are started early (main.js calls this before the
-// world loads), so the spawn map, the first thing a player sees, opens with them ready instead of drawing the 9600²
+// world loads), so the spawn map, the first thing a player sees, opens with them ready instead of drawing the
 // original while the world is still being built.
 const preloads = new Map();
 export function preloadMinimap(base = './assets/') {
   if (!preloads.has(base)) preloads.set(base, (async () => {
     const meta = await fetch(base + 'minimap.json').then(r => r.json());
-    // one download: the <img> and the bytes mapimage.js cuts new patches from off the main thread
-    const blob = await fetch(base + 'minimap.jpg').then(r => r.blob());
+    // the small overview (~1 MB) is all the start needs; mapimage.js fetches the full one when a view is zoomed in
+    const blob = await fetch(base + meta.preview).then(r => r.blob());
     const img = new Image();
     img.src = URL.createObjectURL(blob);
     await img.decode();
-    prepareMapImage(img, blob);
+    prepareMapImage(img, blob, { size: meta.size, full: base + meta.full });
     return { meta, img };
   })());
   return preloads.get(base);
@@ -49,7 +49,7 @@ export async function createMinimap(base = './assets/') {
   const { meta, img } = await preloadMinimap(base);
   await Promise.race([mapImageReady(img), new Promise(r => setTimeout(r, LEVELS_WAIT_MS))]);
   const imagery = createMapImagery(meta, base);
-  const [ex0, ez0] = meta.extent, mpp = meta.mpp;
+  const [ex0, ez0] = meta.extent, mpp = meta.mpp, [mapW, mapH] = meta.size;    // map units: pixels of the full overview
   // While the full map is zoomed / dragged (and QUIET_MS after) it is "busy": it draws at pixel ratio 1, and the game
   // holds its world building and warm-up (main.js) and the street detail's parsing (hold) until it is quiet again.
   const quiet = createQuiet(), waiters = [];
@@ -217,12 +217,12 @@ export async function createMinimap(base = './assets/') {
 
   // full map view: zoom 1 = whole map fits; (vx, vy) = image pixel at the centre of the canvas
   const MAX_ZOOM = 1024;         // vector detail remains crisp down to individual metres
-  let zoom = 1, vx = img.width / 2, vy = img.height / 2, carPx = [vx, vy];
+  let zoom = 1, vx = mapW / 2, vy = mapH / 2, carPx = [vx, vy];
   const toggle = v => {
     if (spawnPicker && v !== true) return;
     open = v ?? !open; full.classList.toggle('open', open); corner.classList.toggle('hidden', open);
     if (!open) { detail.update([0,0,0,0],0); moving = false; }
-    if (open) { refreshSpace(); zoom = 1; vx = img.width / 2; vy = img.height / 2; settle.reset(); }       // always opens on the whole map
+    if (open) { refreshSpace(); zoom = 1; vx = mapW / 2; vy = mapH / 2; settle.reset(); }       // always opens on the whole map
     if (open && earthAway && earthAt && earthPicker) {         // Earth mode: on the player, ready to zoom out
       earthPicker.focus(earthAt.lat, earthAt.lon, EARTH_FULL_ZOOM); earthPicker.setPlayer(earthAt.lat, earthAt.lon, earthAt.heading);
     }
@@ -232,11 +232,11 @@ export async function createMinimap(base = './assets/') {
   corner.addEventListener('click', () => toggle(true));
   full.addEventListener('click', e => { if (e.target === full) toggle(false); });   // the dark border closes it
 
-  const fitScale = () => Math.min(fc.width / img.width, fc.height / img.height);
+  const fitScale = () => Math.min(fc.width / mapW, fc.height / mapH);
   function clampView() {          // never scroll past the edge of the map picture
     const s = fitScale() * zoom, hw = fc.width / s / 2, hh = fc.height / s / 2;
-    vx = hw * 2 >= img.width ? img.width / 2 : Math.min(img.width - hw, Math.max(hw, vx));
-    vy = hh * 2 >= img.height ? img.height / 2 : Math.min(img.height - hh, Math.max(hh, vy));
+    vx = hw * 2 >= mapW ? mapW / 2 : Math.min(mapW - hw, Math.max(hw, vx));
+    vy = hh * 2 >= mapH ? mapH / 2 : Math.min(mapH - hh, Math.max(hh, vy));
     if (rim && zoom > 1) {
       const [rx, ry] = toPx(rim.cx, rim.cz), dx = vx - rx, dy = vy - ry;
       const limit = Math.max(0, rim.r / mpp - Math.min(hw, hh) * .35), length = Math.hypot(dx, dy);
@@ -274,7 +274,7 @@ export async function createMinimap(base = './assets/') {
     try { localStorage.setItem('yr-pin-1', JSON.stringify(pin)); } catch {}
     for (const f of pinListeners) f(pin);
   }
-  const onMap = (x, z) => { const [a, b] = toPx(x, z); return a >= 0 && b >= 0 && a < img.width && b < img.height && (!rim || Math.hypot(x-rim.cx,z-rim.cz)<=rim.r); };
+  const onMap = (x, z) => { const [a, b] = toPx(x, z); return a >= 0 && b >= 0 && a < mapW && b < mapH && (!rim || Math.hypot(x-rim.cx,z-rim.cz)<=rim.r); };
   let drag = null, pinch = null;
   const pointers = new Map();
   const pinchState = () => { const [a,b] = [...pointers.values()]; return { x:(a[0]+b[0])/2, y:(a[1]+b[1])/2, distance:Math.hypot(a[0]-b[0],a[1]-b[1]) }; };
@@ -447,10 +447,10 @@ export async function createMinimap(base = './assets/') {
       cctx.fillStyle = '#222824'; cctx.fillRect(0, 0, W, H);   // off the map (same as the baked picture)
       cctx.imageSmoothingQuality = 'high';
       const cox = W / 2 - px * s, coy = H / 2 - py * s;
-      drawMapImage(cctx, img, cox, coy, s);
+      drawMapImage(cctx, img, cox, coy, s, { upgrade: false });      // the street pictures cover it
       cctx.save();
       if (rim) { const [rx, ry, rr] = rimAt(cox, coy, s); cctx.beginPath(); cctx.arc(rx, ry, rr, 0, Math.PI * 2); cctx.clip(); }
-      imagery.draw(cctx, cox, coy, s);
+      imagery.draw(cctx, cox, coy, s, { minScale: .1 });
       cctx.restore();
       strokeRim(cctx, cox, coy, s, d);
       const cmap = (gx, gz) => { const [a, b] = toPx(gx, gz); return [W / 2 + (a - px) * s, H / 2 + (b - py) * s]; };
@@ -495,11 +495,11 @@ export async function createMinimap(base = './assets/') {
           imagery.draw(mapCtx,ox,oy,s);
           mapCtx.restore();
         }
-        const vecKey=[W,H,vx,vy,zoom,d,detail.revision].join(':');
+        const vecKey=[W,H,vx,vy,zoom,d,detail.revision,imagery.revision].join(':');
         if(vecKey!==mapVecKey){
           mapVec.width=W;mapVec.height=H;mapVecKey=vecKey;vecView={ox,oy,s,w:W,h:H};
           vecCtx.save();clipRim(vecCtx);
-          detail.draw(vecCtx,{bounds,ppm,d,map:fmap});labels(vecCtx);
+          detail.draw(vecCtx,{bounds,ppm,d,map:fmap,water:c=>imagery.drawWater(c,ox,oy,s)});labels(vecCtx);
           vecCtx.restore();
         }
         if(!busyNow())warmMapImage(fctx,img);   // a level tile's first upload now, under the picture, not mid-gesture
