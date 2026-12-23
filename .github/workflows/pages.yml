@@ -1,4 +1,3 @@
-# Publishes the game/ folder to GitHub Pages on every push to main.
 name: Deploy game to GitHub Pages
 on:
   push:
@@ -16,12 +15,33 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.fourth.outputs.page_url || steps.third.outputs.page_url || steps.second.outputs.page_url || steps.first.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Build and verify the release
+        run: |
+          node tools/build_site.mjs "$RUNNER_TEMP/site"
+          CHROME_PATH="$(command -v google-chrome)" node tools/site_smoke.mjs "$RUNNER_TEMP/site"
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: game
-      - id: deployment
+          path: ${{ runner.temp }}/site
+      - id: first
+        uses: actions/deploy-pages@v4
+        continue-on-error: true
+      - id: second
+        if: steps.first.outcome == 'failure'
+        uses: actions/deploy-pages@v4
+        continue-on-error: true
+      - id: third
+        if: steps.second.outcome == 'failure'
+        uses: actions/deploy-pages@v4
+        continue-on-error: true
+      - id: fourth
+        if: steps.third.outcome == 'failure'
         uses: actions/deploy-pages@v4
