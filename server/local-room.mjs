@@ -3,7 +3,7 @@ export function attachRoomClient(room, ws, lobby, onEmpty = () => {}, isCurrent 
   const cleanup = () => {
     if (!room.session(ws)) return;
     room.expire();
-    room.leave(ws);
+    room.leave(ws, true);
     if (isCurrent()) lobby.update(room.info);
     if (isCurrent() && !room.clients.size) onEmpty();
   };

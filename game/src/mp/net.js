@@ -153,12 +153,13 @@ export class Net {
     this._socket = socket;
     this._timeout = this._timers.setTimeout(() => {
       if (this._socket === socket) this._end('timeout');
-    }, this.isHost ? 10000 : 40000);
+    }, this._pass ? Math.max(1,this._until-this._clock()) : this.isHost ? 10000 : 40000);
     socket.onopen = () => {
       if (socket !== this._socket) return;
       const skin = this._skin();
       this._skinSignature = JSON.stringify(skin);
-      this._write({ t: this.isHost ? 'hello' : 'join-request', name: this.me.name, code: this.me.code, host: this.isHost, skin, invite: this.invite });
+      if (this._pass) { this._write({ t:'resume', token:this._pass }); return; }
+      this._write({ ...(!this.isHost && {party:1}), t: this.isHost ? 'hello' : 'join-request', name: this.me.name, code: this.me.code, host: this.isHost, skin, invite: this.invite });
     };
     socket.onmessage = event => {
       if (socket !== this._socket) return;
@@ -173,6 +174,7 @@ export class Net {
     socket.onclose = () => { if (socket === this._socket) this._drop('connection-lost'); };
   }
   _receive(msg) {
+    if (msg.t === 'pass') { this._pass = msg.token; return; }
     if (msg.t === 'stats-game') this.statsGameId = msg.id;
     if (msg.t === 'join-declined') {
       this._emit(msg.t, msg); this._end('declined'); return;
@@ -189,7 +191,9 @@ export class Net {
       this.players.clear();
       for (const p of msg.players) if (p && typeof p.id === 'string') this.players.set(p.id, p);
       if (!this.inGame && this.players.has(this.me.id)) {
-        this.inGame = true;
+        this.inGame = true; this._until = 0;
+        if (this._pass) this._retried = false;
+        if (this._terminal) { this.send(this._terminal); this._terminal = null; }
         this._timers.clearTimeout(this._timeout); this._timeout = null;
         this._pending?.resolve(); this._pending = null;
         this._stateTimer = this._timers.setInterval(() => this._tick(), 1000 / 15);
@@ -237,7 +241,10 @@ export class Net {
     if (msg.t === 'state' && this._socket.bufferedAmount > 65536) return false;
     try { this._socket.send(JSON.stringify(msg)); return true; } catch { return false; }
   }
-  send(msg) { return this.inGame && this._write(msg); }
+  send(msg) {
+    if (!this.inGame && this._until && ['race-finish','race-cancel'].includes(msg.t)) this._terminal = msg;
+    return this.inGame && this._write(msg);
+  }
   _clearConnection() {
     this._timers.clearInterval(this._heartbeatTimer); this._heartbeatTimer = null;
     this._timers.clearInterval(this._stateTimer); this._timers.clearInterval(this._pingTimer);
@@ -248,14 +255,16 @@ export class Net {
     if (socket) { socket.onopen = socket.onmessage = socket.onclose = socket.onerror = null; socket.close(); }
   }
   _drop(reason) {
-    const retry = this.inGame && !this._retried;
+    if (this.inGame && this._pass) this._until = this._clock()+15000;
+    const retry = this._pass ? this._clock() < this._until : this.inGame && !this._retried;
     if (!retry) { this._end(reason); return; }
     this.statsGameId = null;
     this._clearConnection(); this.inGame = false; this.players.clear(); this._retried = true;
     this._retryTimer = this._timers.setTimeout(() => { this._retryTimer = null; this._connect(); }, 500);
-    this._emit('disconnected', { reason, retrying: true });
+    this._emit('disconnected', { reason, retrying:true, resuming:!!this._pass });
   }
   _end(reason) {
+    this._pass = null; this._until = 0; this._terminal = null;
     const active = !!this.roomCode;
     this._timers.clearTimeout(this._retryTimer); this._retryTimer = null;
     this.statsGameId = null;

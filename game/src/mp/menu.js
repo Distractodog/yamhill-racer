@@ -205,7 +205,7 @@ export function createMPMenu({ mp, settings, tuning, atmosphere, wind, gui, befo
     try { mp.setName($('name').value); await (game ? mp.requestJoin(game.id, game.invite) : mp.host()); $('status').textContent = ''; }
     catch (error) {
       const messages = { 'request-pending': 'You already have a pending request.', 'rate-limit': 'Too many requests — try again in a minute.',
-        'full': 'This game is full.', 'no-host': 'This game is no longer available.', 'host-left': 'The host left.',
+        'resume-expired': 'Rejoin expired. Ask to join again.', 'full': 'This game is full.', 'no-host': 'This game is no longer available.', 'host-left': 'The host left.',
         'left': 'Request cancelled.', 'timeout': 'The request timed out. Try again.', 'lobby-unavailable': 'Open games are unavailable. Try again.' };
       $('status').textContent = declineMessage || messages[error?.reason] || `Could not connect: ${error?.message || error}`;
     }
@@ -226,10 +226,10 @@ export function createMPMenu({ mp, settings, tuning, atmosphere, wind, gui, befo
   $('world').addEventListener('change', e => { if (e.target.id === 'mp-bump') world.setBump(e.target.value === 'on'); else if (e.target.id === 'mp-travel') world.setTravel(e.target.checked); else world.setMode(e.target.value); render(); });
   $('leave').addEventListener('click', () => { world.restore(); mp.leave(); render(); });
   mp.on('joined', ({ player }) => { if (player.id !== mp.me.id) say(`${player.name} joined`); render(); });
-  mp.on('left', ({ id }) => { say(`${names.get(id)?.name || 'A player'} left`); render(); });
+  mp.on('left', ({ id, until }) => { if (!until) say(`${names.get(id)?.name || 'A player'} left`); render(); });
   mp.on('kicked', () => { say('You were removed'); render(); });
   mp.on('closed', ({ reason }) => { say(reason === 'full' ? 'This game is full' : reason === 'no-host' ? 'This game is no longer available' : reason === 'host-left' ? 'The host left — game over' : 'Could not join this game'); render(); });
-  mp.on('disconnected', () => { if (!panel.hidden) listing.open(); });
+  mp.on('disconnected', m => { if (m?.resuming) say('Reconnecting…'); if (!panel.hidden) listing.open(); });
   for (const event of ['connected', 'disconnected', 'roster', 'world']) mp.on(event, render);
   render();
   $('copy').onclick = async () => {

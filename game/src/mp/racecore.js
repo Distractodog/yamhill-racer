@@ -197,6 +197,7 @@ export function createRaceCore({ mp, challenges, ui = {}, timers = globalThis, p
     if (active && m.inviteId === active.inviteId && !active.finished.has(m.from)) { active.out.add(m.from); ui.results?.(rows()); }
   }
   function onLeft(m) {
+    if (m.until) return;
     if (outgoing?.replies.has(m.id)) { outgoing.replies.set(m.id, 'decline'); settle(); }
     if (incoming?.from === m.id) clearIncoming();
     if (active && !active.finished.has(m.id)) { active.out.add(m.id); ui.results?.(rows()); }
@@ -276,7 +277,7 @@ export function createRaceCore({ mp, challenges, ui = {}, timers = globalThis, p
 
   const handlers = { invite: onInvite, 'invite-reply': onReply, 'race-start': onRaceStart, 'race-progress': onProgress,
     'race-finish': onRaceFinish, 'race-cancel': onRaceCancel, left: onLeft,
-    disconnected: () => reset(true), closed: () => reset(true) };
+    disconnected: m => { if (!m?.resuming) reset(true); }, closed: () => reset(true) };
   for (const [k, fn] of Object.entries(handlers)) mp.on(k, fn);
   const hook = { onLocalStart: leave, onQuit, onFinish, onDnf, onGate, hudHtml, pick };
   return {

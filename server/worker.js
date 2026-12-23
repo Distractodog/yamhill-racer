@@ -34,6 +34,7 @@ export class RelayRoom {
     this.layoutStored = new Map();
     this.layoutSaving = Promise.resolve();
     this.counted = false;
+    this.savedPassRevision = 0;
     this.lobby = new RoomLobby(this);
     const sockets = ctx.getWebSockets();
     const first = sockets[0]?.deserializeAttachment();
@@ -48,6 +49,8 @@ export class RelayRoom {
     ctx.blockConcurrencyWhile(async () => {
       const before = this.lobby.snapshot();
       if (this.room.host) {
+        const saved = await ctx.storage.get('passes');
+        if (saved?.created === this.room.host.created) this.room.passes = new Map(saved.entries);
         this.counted = (await ctx.storage.get('counted')) === true;
         this.room.world = (await ctx.storage.get('world')) ?? null;
         const layout = await ctx.storage.get('layout');
@@ -97,7 +100,7 @@ export class RelayRoom {
     await this.expire();
     if (!this.room.session(ws)) return;
     let type; try { type = JSON.parse(message)?.t; } catch {}
-    const lobbyChange = ['hello', 'join-request', 'join-accept', 'join-decline', 'join-policy', 'heartbeat', 'kick', 'leave'].includes(type);
+    const lobbyChange = ['resume', 'hello', 'join-request', 'join-accept', 'join-decline', 'join-policy', 'heartbeat', 'kick', 'leave'].includes(type);
     const lobbyBefore = this.lobby.snapshot();
     if (type === 'join-request' && await this.lobby.prepare(ws, message) === false) return;
     const original = lobbyBefore.find(([peer]) => peer === ws);
@@ -106,6 +109,7 @@ export class RelayRoom {
     const oldClients = [...this.room.clients.keys()];
     const hadHost = !!this.room.host;
     this.room.receive(ws, message);
+    this.savePasses();
     const lostHost = hadHost && !this.room.host;
     for (const peer of oldClients) this.saveSession(peer);
     if (!this.counted && this.room.players.length >= 2) {
@@ -148,13 +152,23 @@ export class RelayRoom {
     if (this.room.world) await this.ctx.storage.put('world', this.room.world);
     else await this.ctx.storage.delete('world');
   }
+  savePasses() {
+    if (this.savedPassRevision === this.room.passRevision) return;
+    this.savedPassRevision = this.room.passRevision;
+    const storage = this.ctx.storage;
+    const write = this.room.passes.size
+      ? storage.put('passes', { created:this.room.host.created, entries:[...this.room.passes] })
+      : storage.delete('passes');
+    this.ctx.waitUntil?.(write);
+  }
   async webSocketClose(ws) {
     await this.expire();
     if (!this.room.session(ws)) return;
     const lobbyBefore = this.lobby.snapshot();
     const oldWorld = this.room.world;
     const oldClients = [...this.room.clients.keys()];
-    this.room.leave(ws);
+    this.room.leave(ws, true);
+    this.savePasses();
     for (const peer of oldClients) this.saveSession(peer);
     if (!this.room.players.length && this.counted) {
       this.counted = false;
@@ -171,6 +185,7 @@ export class RelayRoom {
     if (this.room.deadline > this.room.now()) return;
     const before = this.lobby.snapshot(), oldWorld = this.room.world;
     this.room.expire();
+    this.savePasses();
     await this.finishExpiry(before, oldWorld);
   }
   async finishExpiry(before, oldWorld) {
