@@ -1,4 +1,4 @@
-// Earth mode (Stage 1): a place picked on the map's Earth tab (or the spawn picker) is built in the browser
+// Earth mode: a place picked on the map's Earth tab (or the spawn picker) is built in the browser
 // (earthworld.js) and every vehicle moves onto it. Meanwhile Yamhill's world is hidden and does not stream, its races,
 // challenges, ramps, pins and directions are off, and room positions use the shared origin.
 // H goes home: the vehicles get their Yamhill world back exactly and the earth world is disposed. The ship flying up
@@ -87,7 +87,10 @@ export function createEarthMode({ scene, world, vehicles, challenges, multiplaye
     if (old) { scene.remove(old.group); old.dispose(); } else overlays(true);
     directions?.setArea(next);
     challenges?.setCourseWorld(next, (...args) => {
-      if (!multiplayer?.inGame) return racePicker(...args);
+      if (!multiplayer?.roomCode) {
+        const [area,car,start,close] = args;
+        return racePicker(area,car,race => { directions?.clear(); start(race); },close);
+      }
       say('Earth races are for single players only.', 4);
     });
     if (challenges) scene.getObjectByName('challenge-markers').visible = true;
@@ -123,7 +126,7 @@ export function createEarthMode({ scene, world, vehicles, challenges, multiplaye
     const [x,z]=valley(...earth.frame.toLatLon(v.pos.x,v.pos.z));
     const {cx,cz,r}=world.W.rim;
     if (Math.hypot(x-cx,z-cz)>r-20 || !world.mapContains(x,z,6)) return;
-    returning={x,z,motion:capture(v,earth),focus:v.pos.clone().set(x,v.pos.y,z)};
+    returning={x,z,started:performance.now(),motion:capture(v,earth),focus:v.pos.clone().set(x,v.pos.y,z)};
     say('Loading Yamhill…');
   }
   async function go(lat, lon, name, motion) {
@@ -141,8 +144,13 @@ export function createEarthMode({ scene, world, vehicles, challenges, multiplaye
     if (token !== loads) { next.dispose(); return false; }        // another place was picked, or H was pressed
     loading = null;
     const missing = next.cellInfo?.(0,0)?.missing;
+    if (missing && (missing.terrain === missing.of || missing.vector === missing.of)) {
+      next.dispose(); say('Map data unavailable. Check your connection and try again.',6);
+      if (!earth && !world.loadedAt(vehicles.current.pos.x,vehicles.current.pos.z)) respawnHold?.request?.(vehicles.current);
+      return false;
+    }
     if (motion && (vehicles.current !== motion.v || multiplayer?.roomCode || challenges.state !== 'idle' ||
-        !next.loadedAt(0,0) || !missing || missing.terrain === missing.of)) {
+        !next.loadedAt(0,0) || !missing)) {
       next.dispose(); say('Could not load ground beyond the map.',5); return false;
     }
     enter(next, where);
@@ -206,6 +214,10 @@ export function createEarthMode({ scene, world, vehicles, challenges, multiplaye
       world.updateLOD(focus,null,8);
       if (motion.v !== vehicles.current || multiplayer?.roomCode) { returning=null; say(''); }
       else if (world.loadedAt(x,z)) { leave(); restore(motion,world,x,z); }
+      else if (performance.now()-returning.started > 20000) {
+        returning=null; fromEdge=false;
+        say('Yamhill could not load. You can still drive here.',5);
+      }
       return;
     }
     earth.update(vehicles.current?.pos || camera.position);

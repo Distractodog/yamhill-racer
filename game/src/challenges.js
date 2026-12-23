@@ -445,7 +445,7 @@ export async function createChallenges({ scene, world, car, minimap, vehicles = 
     const recording = ghost.finish(t, car, isBest);
     if (isBest) { best[ch.id] = { time: t, splits: splits.slice(), date: new Date().toLocaleDateString('en-CA') }; saveBest(); }
     const won = medals.record(ch, t);
-    recordPlayEvent('race-finish', won.medal);
+    if (!localMenu) recordPlayEvent('race-finish', won.medal);
     result = { time: t, prev: prev?.time, isBest, medal: won.medal };
     const unlocked = localMenu ? [] : rewards.complete(ch, t);
     blip(880, 0.12); setTimeout(() => blip(1320, 0.3), 130);
@@ -618,7 +618,7 @@ export async function createChallenges({ scene, world, car, minimap, vehicles = 
       }
       if (state === 'countdown') {
         const before = Math.ceil(cd); if (sync) cd = (sync.at - sync.now()) / 1000; else cd -= dt; const now = Math.ceil(cd);
-        if (cd <= 0) { state = 'running'; recordPlayEvent('race-start'); t = sync ? -cd : 0; ghost.start(ch, car, opponent); opponent = null; count.textContent = 'GO!'; blip(880, 0.35); setTimeout(() => { if (count.textContent === 'GO!') count.style.display = 'none'; }, 700); }
+        if (cd <= 0) { state = 'running'; if (!localMenu) recordPlayEvent('race-start'); t = sync ? -cd : 0; ghost.start(ch, car, opponent); opponent = null; count.textContent = 'GO!'; blip(880, 0.35); setTimeout(() => { if (count.textContent === 'GO!') count.style.display = 'none'; }, 700); }
         else if (now !== before) { count.textContent = String(now); blip(440, 0.15); }
       } else if (state === 'running') {
         if (sync) t = Math.max(0, (sync.now() - sync.at) / 1000); else t += dt;

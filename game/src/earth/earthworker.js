@@ -7,7 +7,7 @@ import { cellTransfers } from './cellbuild.js';
 let source = null;
 self.onmessage = async ({ data: m }) => {
   if (m.type === 'init') {
-    source = createEarthSource({ frame: makeFrame(m.lat, m.lon), fetchImpl: globalThis.fetch.bind(globalThis), imagery: m.imagery, region: m.region, bstyle: m.bstyle, log: console.warn });
+    source = createEarthSource({ concurrency: 3, frame: makeFrame(m.lat, m.lon), fetchImpl: globalThis.fetch.bind(globalThis), imagery: m.imagery, region: m.region, bstyle: m.bstyle, log: console.warn });
     return;
   }
   if (m.type !== 'build') return;

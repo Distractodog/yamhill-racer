@@ -39,3 +39,14 @@ for(const v of [vehicles.car,vehicles.bike,vehicles.jet]){
   assert(error<.001 && v.quat.equals(back) && v.vel.x===-speed);
   console.log(v.kind,'round trip error',error);
 }
+
+// Service outage keeps the current world and momentum, with no guesses about missing elevation.
+const failed=createEarthMode({world:home,vehicles,scene,challenges,doc:null,createWorld:async options=>{
+  const w=await createWorld(options);
+  w.cellInfo=()=>({missing:{terrain:4,vector:4,of:4}});
+  return w;
+}});
+const velocity=vehicles.current.vel.clone();
+await failed.cross();
+assert(!failed.active && !failed.blocked && failed.retryAt>performance.now());
+assert(vehicles.current.vel.equals(velocity));

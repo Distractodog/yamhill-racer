@@ -8,11 +8,11 @@ export function roadNetwork(world, pos, runways = false) {
     for (const road of world.cellRoads(i,j)) {
       if (road.cls === 2 || !!road.runway !== runways) continue;
       let a;
-      for (const [x,z,y] of road.pts) {
+      for (const [x,z] of road.pts) {
         const key = Math.round(x*2) + ',' + Math.round(z*2);
         let b = ids.get(key);
         if (b == null) {
-          b = nodes.length; ids.set(key,b); nodes.push([x,z,runways ? world.heightAt(x,z) : y]); links.push(new Map());
+          b = nodes.length; ids.set(key,b); nodes.push([x,z,runways ? world.heightAt(x,z) : undefined]); links.push(new Map());
         }
         if (a != null && a !== b && !links[a].has(b)) {
           edges.push([a,b,road.w]); links[a].set(b,road.w); links[b].set(a,road.w);

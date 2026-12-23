@@ -472,7 +472,7 @@ export async function createMinimap(base = './assets/', { lazyTabs = false } = {
       if (open) earthPicker?.setPlayer(lat, lon, heading);
       else if (cornerEarth) {
         cornerEarth.setPlayer(lat, lon, heading);
-        cornerEarth.setView(lat, lon, zoomForSpan(lat, EARTH_SPAN, cornerEarth.view.width));
+        cornerEarth.setView(lat, lon, zoomForSpan(lat, directions || overlay ? 1800 : EARTH_SPAN, cornerEarth.view.width));
         cornerEarth.redraw();
       }
     }
@@ -601,6 +601,11 @@ export async function createMinimap(base = './assets/', { lazyTabs = false } = {
   // moving: the full map is open and its view changed in the last 150 ms (main.js leaves the 3D view behind it alone)
   // busy: moving, or input in the last QUIET_MS (main.js holds world building, warm-up and the 3D view meanwhile)
   // targetZoom: where an eased zoom is going (tools/lib/maplag.mjs)
+  function earthLine(points) {
+    if (!earthFrame) return;
+    const line = points?.map(([x,z]) => earthFrame.toLatLon(x,z));
+    cornerEarth?.setRoute(line); earthPicker?.map.setRoute(line);
+  }
   return { update, toggle, get detailStats() { return detail.stats; }, get zoom() { return zoom; }, get targetZoom() { return goal?.z ?? zoom; },
     get moving() { return open && moving; }, get busy() { return busyNow(); },
     setDirectionHandlers(begin, choose, clear) { directionBegin=begin; directionChoose=choose; directionClear=clear; },
@@ -614,8 +619,7 @@ export async function createMinimap(base = './assets/', { lazyTabs = false } = {
     setEarthRoute(fn) { earthRoute=fn; },
     setDirections(points) {
       directions=points;
-      const line = earthFrame && points?.map(([x,z]) => earthFrame.toLatLon(x,z));
-      cornerEarth?.setRoute(line); earthPicker?.map.setRoute(line);
+      earthLine(overlay?.route || points);
     },
     searchHost, setSearchHandler(begin) { searchBegin = begin; }, onClose(fn) { closeListeners.push(fn); },
     // ring a place and bring it to the middle, `across` metres of map around it; null: no ring
@@ -637,7 +641,7 @@ export async function createMinimap(base = './assets/', { lazyTabs = false } = {
       full.querySelector('.fm-hint').textContent = callback ? message : normalHint;
       for (const command of ['close', 'unpin', 'car', 'directions']) full.querySelector(`[data-z="${command}"]`).hidden = !!callback;
       if (callback && !open) toggle(true);
-    }, setOverlay: o => { overlay = o; }, get open() { return open; },
+    }, setOverlay: o => { overlay = o; earthLine(o?.route || directions); }, get open() { return open; },
     setExtraMarkers: f => { extraMarkers = f; },
     onEarthPick: fn => { earthListeners.push(fn); },
     setEarthAway: away => {                                // Earth mode: M opens on the Earth tab
