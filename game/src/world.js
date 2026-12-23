@@ -163,6 +163,7 @@ export async function loadWorld(renderer, detailIn = {}) {
       yield 'texture';
     }
     const { NN } = td, HM = W.hm, HN = W.hn;
+    if (job.previous) yield 'bridges';
     // Copy bridge metadata onto rendering strips before drawing the shallow road skirts.
     if (!job.simple) out.bridges = yield* buildBridgeSteps(td, campusMat);
     if (out.bridges) g.add(out.bridges.near, out.bridges.far);
@@ -173,6 +174,7 @@ export async function loadWorld(renderer, detailIn = {}) {
       for (const [x, z] of b.pts) { const h = td.terrainAt(x, z); lo = Math.min(lo, h); hi = Math.max(hi, h); }
       b.lo = lo; b.top = hi + (b.h || 6);
     }
+    if (!job.simple) yield 'mesh-request';
     const request = !job.simple && workers.meshes(td, W, job);
     const pack = job.simple ? raw.simple || (yield* simpleChunks(W, tx, tz, td.H.buffer))
       : (request && (yield request)) || (yield* tileMeshes(td, W));
@@ -235,7 +237,7 @@ export async function loadWorld(renderer, detailIn = {}) {
       const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(wpos, 3)); wg.computeVertexNormals();
       const m = new THREE.Mesh(wg, waterMat); m.receiveShadow = true; m.renderOrder = 1; g.add(m);
     }
-    yield;
+    yield 'campus';
     // buildings: planned town blocks, plus the hand-made campus
     const cGeos = [], lGeos = [];
     if (td.tx === 0 && td.tz === 0) cGeos.push(buildCampusGateGeometry(td.terrainAt));
@@ -259,7 +261,7 @@ export async function loadWorld(renderer, detailIn = {}) {
       const lm = new THREE.Mesh(mergeGeometries(lGeos), campusMat); lm.name = 'landmarks'; lm.castShadow = lm.receiveShadow = true; g.add(lm);
       lGeos.forEach(x => x.dispose());
     }
-    yield* addProps(g, out.propLods, td, propGeos, propMat);
+    yield* addProps(g, out.propLods, td, propGeos, propMat, pack.props);
     yield* addCampusItems(g, out.campusItemLods, td, campusItemGeos, propMat);
     out.nightPools = g.children.filter(m => m.name === 'night-lamp-pools');
     out.scenery = createTileScenery(td); g.add(out.scenery.group);

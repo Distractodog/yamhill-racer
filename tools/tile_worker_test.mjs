@@ -94,7 +94,7 @@ for (const name of process.argv.length > 2 ? process.argv.slice(2) : ['0_0', '10
 {
   const sent = [];
   globalThis.Worker = class { constructor() { sent.push(this.log = []); } postMessage(m) { this.log.push([m.id, m.raw || 'mesh ' + m.td.tx]); this.last = m.id; } };
-  const w = createTileWorkers(), td = tx => ({ tx, roads: [], buildings: [] }), previous = {};
+  const w = createTileWorkers(), td = tx => ({ tx, roads: [], buildings: [], sourcePaths: [] }), previous = {};
   const gone = { previous };
   w.meshes(td(1), W, { previous }); const dropped = w.meshes(td(2), W, gone); w.meshes(td(3), W, { previous });
   assert.deepEqual(sent.map(l => l.map(m => m[1])), [['mesh 1']]);

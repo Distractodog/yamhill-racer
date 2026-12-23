@@ -3,6 +3,7 @@ import * as THREE from '../vendor/three/three.module.js';
 import { terrainGeometry, TERRAIN_CHUNK, TERRAIN_STEPS } from './terrainmesh.js';
 import { roadLODSteps, roadBatches, buildJunctions } from './roads.js';
 import { mergeRoadBatches, placeRoadBlockSteps } from './meshmerge.js';
+import { placeProps } from './props.js';
 import { blockOf, footprintMeshes, mergeBlock, planFootprint, roadContext } from './townmodel.js';
 
 // Plain records keep the transfer list independent of Three's object graph.
@@ -156,5 +157,7 @@ export function* tileMeshes(td, W) {
     out.buildingLods.push({ near: packGeometry(nearG), far: packGeometry(farG), cx: cell.cx, cz: cell.cz });
     yield 'buildings';
   }
+  out.props = placeProps({ paths: td.sourcePaths, junctions: td.renderJunctions, buildings: td.buildings });
+  yield 'props';
   return out;
 }
