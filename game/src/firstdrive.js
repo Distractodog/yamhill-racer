@@ -1,6 +1,6 @@
 // The first drive: six small prompts for a new player, each cleared by doing it. Shown once per browser, skippable,
 // and replayed from How to play. The step logic is pure (tools/firstdrive_test.mjs); createFirstDrive draws it.
-import { actionKeys, fillKeys } from './keys.js';
+import { actionKeys, fillKeys, onKeys } from './keys.js';
 const KEY = 'yr-first-drive-1', OLD_WELCOME = 'yr-welcome-hidden-1';   // a player who hid the old welcome card knows the game
 const TICK_S = 0.8, END_S = 7;
 
@@ -53,6 +53,7 @@ export function createFirstDrive({ storage, input, visible }) {
     if (e.code === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); stop(); }
     else if (e.target === skip && /^(Enter|NumpadEnter|Space)$/.test(e.code)) e.gameUI = true;   // presses Skip, not the handbrake
   }, true);
+  onKeys(() => { drawn = ''; });
   function stop() { steps = null; drawn = ''; noteT = 0; box.hidden = true; if (document.activeElement === skip) skip.blur(); }
   function start() {
     try { storage?.setItem(KEY, '1'); } catch {}

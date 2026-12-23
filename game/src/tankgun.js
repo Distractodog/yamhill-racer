@@ -1,7 +1,7 @@
+import { keyDown } from './keys.js';
 // Tank-only input and model animation. Angles are radians; positive pitch raises the gun.
 export const isTank = v => v?.kind === 'car' && v.type === 'tank';
 export const TURRET_RATE = 40 * Math.PI / 180, PITCH_MIN = -8 * Math.PI / 180, PITCH_MAX = 20 * Math.PI / 180;
-export const tankDriveKey = (tank, code) => !tank || !code.startsWith('Arrow');
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const stick = x => Math.abs(x || 0) > .12 ? x : 0;
 
@@ -10,8 +10,8 @@ export function updateTankGun(v, dt, keys, pad, blocked) {
   const u = v.mesh.userData;
   if (!u.turret || !u.barrel) return;
   if (!blocked) {
-    const traverse = clamp((keys.has('ArrowLeft') ? 1 : 0) - (keys.has('ArrowRight') ? 1 : 0) - stick(pad?.axes?.[2]), -1, 1);
-    const elevate = clamp((keys.has('ArrowUp') ? 1 : 0) - (keys.has('ArrowDown') ? 1 : 0) - stick(pad?.axes?.[3]), -1, 1);
+    const traverse = clamp((keyDown('turretLeft', keys) ? 1 : 0) - (keyDown('turretRight', keys) ? 1 : 0) - stick(pad?.axes?.[2]), -1, 1);
+    const elevate = clamp((keyDown('gunUp', keys) ? 1 : 0) - (keyDown('gunDown', keys) ? 1 : 0) - stick(pad?.axes?.[3]), -1, 1);
     const yaw = u.turret.rotation.y + traverse * TURRET_RATE * dt;
     u.turret.rotation.y = Math.atan2(Math.sin(yaw), Math.cos(yaw));
     u.barrel.rotation.x = -clamp(-u.barrel.rotation.x + elevate * TURRET_RATE * dt, PITCH_MIN, PITCH_MAX);

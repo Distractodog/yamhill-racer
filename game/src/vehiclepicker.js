@@ -9,6 +9,7 @@
 import { vehicleTypes, typeInfo } from './vehicletypes.js';
 import { VEHICLES } from './vehicles.js';
 import { typeStats } from './vehiclestats.js';
+import { isKey, shortcut, actionKeys, keyText } from './keys.js';
 import { THUMB_W, THUMB_H } from './vehiclethumbs.js';
 
 const KINDS = VEHICLES.map(v => v.kind);
@@ -63,8 +64,9 @@ export function createVehiclePicker({ vehicles, thumbs, onOpen = () => {}, onClo
   const typeIndex = kind => Math.max(0, types(kind).findIndex(t => t.id === vehicles.getType(kind)));
   function helpFor(kind, id) {
     const v = vehicles.vehicleFor(kind, id), base = VEHICLES.find(x => x.kind === kind).help;
-    if (v?.help) return v.help;                               // (the helicopter brings its own)
-    return typeInfo(kind, id)?.physics?.noWheelie ? base.replace('Shift wheelie · ', '') : base;
+    if (id === 'heli') return '{powerUp}/{powerDown} up/down · {rudderLeft}/{rudderRight} turn · {noseDown} {noseUp} {rollLeft} {rollRight} tilt to fly that way (let go to hover) · land gently on flat ground';
+    if (v?.help) return v.help;
+    return typeInfo(kind, id)?.physics?.noWheelie ? base.replace('{lean} wheelie · ', '') : base;
   }
 
   function paint(canvas, kind, id) {
@@ -107,8 +109,8 @@ export function createVehiclePicker({ vehicles, thumbs, onOpen = () => {}, onClo
     lockNote.hidden = !race;
     const shown = row === 'types' ? types(kind)[tsel] : typeInfo(kind, vehicles.getType(kind));
     root.querySelector('.vp-desc').innerHTML = `<strong>${esc(shown.name)}</strong> ${esc(shown.description)}`;
-    root.querySelector('.vp-help').textContent = helpFor(kind, shown.id);
-    root.querySelector('.vp-hint').textContent = `1–3 switch · ←/→ vehicle · ↓ types · Enter or click to choose · V or Esc to close` +
+    root.querySelector('.vp-help').textContent = keyText(helpFor(kind, shown.id));
+    root.querySelector('.vp-hint').textContent = `1–3 switch · ←/→ vehicle · ↓ types · Enter or click to choose · ${actionKeys('vehicles')} or Esc to close` +
       (race ? ' · switching vehicle ends the race you\'re in' : '');
     thumbs?.want([...KINDS.map(k => [k, vehicles.getType(k)]), ...types(kind).map(t => [kind, t.id])]);
   }
@@ -176,11 +178,11 @@ export function createVehiclePicker({ vehicles, thumbs, onOpen = () => {}, onClo
   // ---- keys (vehicles.js calls this from its capture listener)
   function keydown(e) {
     if (e.gameUI) return;
-    if (e.code === 'KeyV') { if (!e.repeat) open ? close({ restore: false }) : show(); e.preventDefault(); e.stopImmediatePropagation(); return; }
+    if (open ? shortcut(e, 'vehicles') : isKey(e, 'vehicles')) { if (!e.repeat) open ? close({ restore: false }) : show(); e.preventDefault(); e.stopImmediatePropagation(); return; }
     if (!open) return;
     // another panel's key (J races, M map, T settings, B builder): close the picker and hand the key on, so that panel
     // opens (vehicles.js's listener runs before theirs)
-    if (/^Key[JMTB]$/.test(e.code)) { if (!e.repeat) close({ restore: false }); return; }
+    if (shortcut(e, 'races map settings build')) { if (!e.repeat) close({ restore: false }); return; }
     const letter = e.key?.length === 1 ? e.key.toLowerCase() : '';     // (A/D/W/S by the printed letter too)
     e.gameUI = true; e.stopImmediatePropagation();
     const is = (code, l) => e.code === code || letter === l;

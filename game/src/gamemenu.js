@@ -1,3 +1,4 @@
+import { shortcut } from './keys.js';
 // Disclosure navigation: retain native buttons/links and their existing handlers.
 export function createGameMenu({ onOpen = () => {}, onChange = () => {} } = {}) {
   const bar = document.getElementById('menu-bar');
@@ -27,7 +28,7 @@ export function createGameMenu({ onOpen = () => {}, onChange = () => {} } = {}) 
       return;
     }
     // Dismiss for game actions and let the existing settings/game handlers use the key.
-    if (/^(Key[VJMTPRFHCGLU]|F8|Backspace)$/.test(e.code)) { close(true); return; }
+    if (e.code === 'F8' || shortcut(e, 'vehicles races map settings removePin reset upright home camera glider lights units raceRestart photo replay')) { close(true); return; }
     e.gameUI = true;
     if (e.code === 'Escape') {
       e.preventDefault(); e.stopImmediatePropagation(); close(true); return;

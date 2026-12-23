@@ -1,4 +1,5 @@
 import { editingInput } from './chatkeys.js';
+import { isKey } from './keys.js';
 // Drive starts here (x, z, heading): on the campus road, with 200 m of clear asphalt ahead and no race ring near
 export const CAMPUS = [-476, 146, 3.12];
 
@@ -6,16 +7,15 @@ export const CAMPUS = [-476, 146, 3.12];
 // The world is empty until one is chosen; the ground there streams in while physics is paused.
 export function createSpawn() {
   let choosing = true, loading = false, spawn = null, api;
-  const allowed = new Set(['Equal', 'Minus', 'NumpadAdd', 'NumpadSubtract', 'Digit0', 'Numpad0']);
   addEventListener('keydown', e => {
     if (!choosing && !loading) return;
     if (choosing && api?.screen?.open) {
       // the start screen and the map's own buttons work from the keyboard; the game never sees these keys
       if (editingInput(e.target) || e.code === 'Tab' || (/^(Enter|NumpadEnter|Space)$/.test(e.code) && api.screen.owns(e.target))) { e.gameUI = true; return; }
     }
-    if (choosing && !loading && allowed.has(e.code)) return;
+    if (choosing && !loading && ['zoomIn', 'zoomOut', 'zoomFit'].some(id => isKey(e, id))) return;
     // H pauses driving while home streams in, but the V picker must still work.
-    if (!choosing && loading && (api?.vehicles?.open || /^(KeyV|(Digit|Numpad)[123]|ArrowUp|ArrowDown|Enter|Escape)$/.test(e.code))) return;
+    if (!choosing && loading && (api?.vehicles?.open || isKey(e, 'vehicles') || /^((Digit|Numpad)[123]|ArrowUp|ArrowDown|Enter|Escape)$/.test(e.code))) return;
     e.preventDefault(); e.stopImmediatePropagation();
   }, true);
   // refuse(): checked once the ground is there; true leaves the vehicle unplaced and move() returns false
@@ -102,7 +102,7 @@ export function createSpawn() {
   }
   return {
     chooseSpace, chooseEarth,
-    get blocked() { return choosing || loading; },
+    get blocked() { return choosing || loading; }, get screen() { return api?.screen; },
     get loading() { return loading; },      // a chosen point (or H) is streaming in
     get pickerAllowed() { return !choosing; },
     get point() { return spawn && spawn.slice(0, 2); },

@@ -14,6 +14,7 @@ import { groundWreckLook, disposeCombatLook } from '../combatlook.js';
 // SUV, Sport bike…). Lights (lights.js) are glowing lenses only, on while it's dark where you are.
 // Speed: each model's plain painted parts are merged per moving part (a car is 5 draw calls), built once per vehicle
 // kind and only rebuilt when that player's colours change; far away a plain block stands in for it.
+import { comfort } from '../comfort.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { paintedModel, sanitizeCosmetics } from '../cosmetics.js';
@@ -710,7 +711,8 @@ export function makeRemotes({ scene, camera, minimap, mp = null, world = null, a
         const dx = a - W / 2, dy = b - H / 2, k = Math.min((W / 2 - m) / Math.abs(dx || 1e-9), (H / 2 - m) / Math.abs(dy || 1e-9));
         a = W / 2 + dx * k; b = H / 2 + dy * k;
       }
-      ctx.beginPath(); ctx.arc(a, b, (inside ? 5.5 : 4) * d, 0, Math.PI * 2);
+      ctx.beginPath(); const s = (inside ? 7 : 5) * d;
+      if (comfort.clear) { ctx.moveTo(a, b - s); ctx.lineTo(a + s, b); ctx.lineTo(a, b + s); ctx.lineTo(a - s, b); ctx.closePath(); } else ctx.arc(a, b, (inside ? 5.5 : 4) * d, 0, Math.PI * 2);
       ctx.fillStyle = bodyColor(r, r.kind || 'car'); ctx.fill();
       ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.8 * d; ctx.stroke();
       if (!inside) continue;
