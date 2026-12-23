@@ -1,7 +1,7 @@
 import { lazy, ignoreLoadError } from './lazy.js';
 import { loadEarth, loadSpaceMap } from './minimap.js';
 import { editingInput, protectChatKeys } from './chatkeys.js';
-import { createComfortSettings, onComfort } from './comfort.js';
+import { calmFlashes, createComfortSettings, onComfort } from './comfort.js';
 import { createMouseLook } from './mouselook.js';
 import { createPad, padValue, padDown } from './gamepad.js';
 import { createMoments, createReplayBuffer } from './replaybuffer.js';
@@ -25,6 +25,8 @@ import { createGarage } from './garage.js';
 import { createVehicleLights } from './lights.js';
 import { createAtmosphere } from './atmosphere.js';
 import { createClouds } from './clouds.js';
+import { createFarShadows } from './farshadows.js';
+import { createGrass } from './grass.js';
 import { CarAudio } from './audio.js';
 import { createDirections } from './directions.js';
 import { createMinimap } from './minimap.js';
@@ -170,7 +172,7 @@ const bikeGlider = new Glider(vehicles.bike, BIKE_GLIDER);   // …and a smaller
 const effects = new Effects(scene);
 const drivingFX = new DrivingFX(scene);
 // day/night cycle + weather (atmosphere.js, daycycle.js); ?daySpeed=60 runs the clock 60× faster (testing)
-const atmosphere = createAtmosphere({ scene, sun, sunDirection: SUN_DIR, world, speed: Number(new URLSearchParams(location.search).get('daySpeed')) || 1 });
+const atmosphere = createAtmosphere({ scene, sun, sunDirection: SUN_DIR, world, calm: calmFlashes, speed: Number(new URLSearchParams(location.search).get('daySpeed')) || 1 });
 // hidden ?weather=clear|rain|morning (screenshots, tools/cloud_shots.mjs): that weather at that time, not saved
 { const w = new URLSearchParams(location.search).get('weather');
   if (['clear', 'rain', 'morning'].includes(w)) { atmosphere.set({ cycle: true, weather: w === 'rain' ? 'rain' : 'clear' }, false); atmosphere.jump(w === 'morning' ? 'morning' : 'day'); } }
@@ -178,6 +180,7 @@ settings.bindAtmosphere(atmosphere, atmosphere.presets);
 const vehicleLights = createVehicleLights(scene);
 graphics.attach({ world, effects, lights: vehicleLights }); bindGraphicsSettings(graphics);
 const audio = new CarAudio();
+atmosphere.lightning.onThunder = distance => { if (audio.ctx && audio.mixer) import('./audio/thunder.js').then(m => m.playThunder(audio.ctx, audio.mixer.effects, distance)).catch(() => {}); };
 connectTreeBreaks(world, mp, audio);
 settings.bindSound(audio);              // Settings → Sound: master / engines / effects volumes
 const minimap = await createMinimap('./assets/', { lazyTabs: true });
@@ -200,6 +203,7 @@ const wind = createWind({ seed: crypto.getRandomValues(new Uint32Array(1))[0], w
 for (const v of [vehicles.car, vehicles.bike, ...vehicles.aircraft]) v.wind = wind;
 const windView = createWindView({ scene, wind, current: () => vehicles.current });
 const clouds = createClouds({ scene, wind, atmosphere, quality: () => graphics.level, ground: (x, z) => (earth?.world || world).terrainAt(x, z) });
+const farShadows = createFarShadows({ renderer, world }), grass = createGrass({ scene, world, wind });
 const pinGuide = createPinGuide({ scene, world, car, minimap, challenges });
 
 booted(.85);
@@ -833,12 +837,12 @@ function frame(now) {
   drivingFX.update(frozen || sessionSpawn.blocked ? 0 : dt, car);
   cosmetics.setWetness(atmosphere.wetness);
   cosmetics.update(frozen || sessionSpawn.blocked ? 0 : dt, vehicles.current);
-  atmosphere.update(stage ? 0 : dt, camera);
+  atmosphere.update(stage ? 0 : dt, camera, space.away);
   const distant = home && !sessionSpawn.blocked && camera.position.y < 14000;
   if (distant && !horizonRequested) {
     horizonRequested = true;
     import('./farterrain.js').then(m => m.createHorizon(world, scene))
-      .then(render => { horizon = render; }).catch(e => console.warn('Distant terrain unavailable', e));
+      .then(render => { horizon = render; clouds.high = render.high; }).catch(e => console.warn('Distant terrain unavailable', e));
   }
   clouds.update(stage ? 0 : dt, camera, space.away, distant && !!horizon);
   // after the atmosphere's fog: view distance; Auto and automatic resolution measure only frames of real play
@@ -867,6 +871,9 @@ function frame(now) {
   }
   const focus = stage?.focus || car.renderPos;
   if (home) world.updateShadows(focus);
+  const inValley = home && !sessionSpawn.blocked;
+  farShadows.update(dt, camera.position, SUN_DIR, graphics.settings, inValley);
+  grass.update(dt, now / 1000, camera.position, car.renderPos, vehicles.current.kind === 'bike' ? .5 : 1.9, stage ? 0 : car.vel.length(), graphics.settings.grass, inValley);
   sun.position.copy(focus).addScaledVector(SUN_DIR, 160);   // shadow camera spans 60..260 m from the sun
   sun.target.position.copy(focus);
   if (home) { pinGuide.update(dt); directions.update(dt); rimRing?.update(car.renderPos); }
@@ -952,7 +959,7 @@ sessionSpawn.start({ world, car, minimap, challenges, clearKeys, rim, vehicles, 
 });
 window.game.sessionSpawn = sessionSpawn; window.game.firstDrive = firstDrive; window.game.lastPlace = lastPlace;
 
-Object.assign(window.game, { weapons, combat, graphics, builder, wind, windView, clouds, garage, cosmetics, atmosphere, drivingFX, vehicleLights, respawnHold, warmup, vehicleThumbs });
+Object.assign(window.game, { weapons, combat, graphics, builder, wind, windView, clouds, farShadows, grass, garage, cosmetics, atmosphere, drivingFX, vehicleLights, respawnHold, warmup, vehicleThumbs });
 Object.assign(window.game, { multiplayer: { mp, chat, menu: { open: openMultiplayer }, collisions: mpCollisions, tuning: { car: tuning, bike: bikeTuning, jet: jetTuning } } });
 window.game.remotes = remotes;
 
