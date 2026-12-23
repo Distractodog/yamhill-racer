@@ -123,6 +123,7 @@ const parts = {
     const kept = await saved(); await page.evaluate(() => { const v = game.vehicles.current; v.placeInAir(0, 900, 0, 0, 500); }); await wait(3600); assert.deepEqual([(await saved()).x, (await saved()).z], [kept.x, kept.z], 'not in the air');
     await page.evaluate(() => { game.vehicles.switchTo('car'); game.car.reset(-481, 120, 0); }); await wait(3600); const ground = await saved(); assert.equal(ground.kind, 'car');
     await page.evaluate(() => game.challenges.start(0)); await wait(4500); assert.deepEqual((await saved()).time, ground.time, 'not in a race'); await page.evaluate(() => game.challenges.quit());
+    // (each page is closed after use: many at once slow each other down)
     // places that are no longer safe: inside the real Main Building and in a real campus pond → the campus, with a line of text
     const spots = await page.evaluate(() => { const w = game.world, out = {};
       for (let x = -900; x < -100; x += 5) for (let z = 0; z < 800; z += 5) { const p = game.lastPlace.problem(x, z); if (p && !out[p]) out[p] = [x, z]; } return out; });
@@ -132,8 +133,9 @@ const parts = {
       const p = await open(why, { ...known, 'yr-last-place-1': place(...spots[why]) }); await p.click('#start-continue'); await driving(p); await wait(500);
       const s = await state(p); assert(Math.hypot(s.x + 476, s.z - 146) < 3, why + ' → campus'); assert.equal(s.kind, 'car'); assert(await visible(p, '#first-drive'));
       if (why === 'in water') await p.shot('10-continue-moved-to-campus');
+      await p.close();
     }
-    for (const bad of ['{broken', place(99999, 0), JSON.stringify({ x: 'a' })]) { const p = await open('damaged', { ...known, 'yr-last-place-1': bad }); assert(!await visible(p, '#start-continue'), bad); }
+    for (const bad of ['{broken', place(99999, 0), JSON.stringify({ x: 'a' })]) { const p = await open('damaged', { ...known, 'yr-last-place-1': bad }); assert(!await visible(p, '#start-continue'), bad); await p.close(); }
     console.log('continue: unsafe and damaged places fall back');
   },
   // no mouse at all: start, drive, help tabs, first drive's Skip, and starting from the error message

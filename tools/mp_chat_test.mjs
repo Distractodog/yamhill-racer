@@ -74,4 +74,3 @@ onKey({ code: 'KeyW', key: 'w', target: doc.body }); assert.equal(keys.size, 0, 
 doc.activeElement = doc.body;
 onKey({ code: 'KeyQ', key: 'q', target: doc.body }); assert.ok(keys.has('KeyQ'), 'fire key still reaches game outside chat');
 console.log('PASS chat sanitation, rate limit, focus, authoritative text rendering, history/fade, lifecycle and main key handling');
-
