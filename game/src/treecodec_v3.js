@@ -3,6 +3,7 @@ export function decodeTrees(buffer) {
   const a = new Uint8Array(buffer), v = new DataView(buffer);
   if (a.length < 20 || a[0] !== 84 || a[1] !== 82 || a[2] !== 86 || a[3] !== 51) throw new Error('Invalid tree header');
   const n = v.getUint32(4, true), tx = v.getInt32(8, true), tz = v.getInt32(12, true), ne = v.getUint32(16, true);
+  if (ne === 0xfffffffe) return decodeGrid(a, n, tx, tz);
   if (ne === 0xffffffff) return decodeExact(a, v, n, tx, tz);
   if (a.length !== 20 + n * 9 + ne * 12) throw new Error('Invalid tree payload length');
   const out = new ArrayBuffer(n * 16), dv = new DataView(out), h0 = 20 + n * 5;
@@ -47,4 +48,26 @@ function decodeExact(a, v, n, tx, tz) {
     if(x<x0||x>x0+2000||z<z0||z>z0+2000)throw Error('Tree outside tile core');
   }
   return out;
+}
+
+// Row-major occupancy of the baker's 7 m grid followed by offset, height and type planes.
+function decodeGrid(a, n, tx, tz) {
+  const side = 286, cells = side*side, start = 20 + Math.ceil(cells/8);
+  if (n > cells || a.length !== start + 3*n + Math.ceil(n/8)) throw Error('Invalid tree grid length');
+  const out = new Float32Array(n*4);
+  let i = 0;
+  for (let cell = 0; cell < cells; cell++) {
+    if (!(a[20+(cell>>3)] & (128 >> (cell&7)))) continue;
+    const dx = a[start+i], dz = a[start+n+i], h = a[start+2*n+i];
+    const x = (cell%side)*7 + (dx+.5)/36, z = Math.floor(cell/side)*7 + (dz+.5)/36;
+    if (i >= n || dx >= 252 || dz >= 252 || x >= 2000 || z >= 2000 || h < 24 || h > 192)
+      throw Error('Invalid tree grid cell');
+    out[4*i] = tx*2000-1000+x;
+    out[4*i+1] = tz*2000-1000+z;
+    out[4*i+2] = h/4;
+    out[4*i+3] = (a[start+3*n+(i>>3)] >> (7-(i&7))) & 1;
+    i++;
+  }
+  if (i !== n || (a[start-1] & 15)) throw Error('Invalid tree occupancy');
+  return out.buffer;
 }

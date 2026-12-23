@@ -7,12 +7,9 @@ import numpy as np
 from scipy.ndimage import gaussian_filter
 
 from heightcodec_v3 import encode
+from compact_land import rounded_land
 
 SAMPLE = '0_0 -1_0 0_-1 1_1 2_1 4_1 6_-2 9_-6 10_-6 -5_-3 -4_-6 3_-10'.split()
-
-
-def land(dem, scale):
-    return np.rint(gaussian_filter(np.rint(dem * scale), .7)) / scale
 
 
 def measure(raw):
@@ -20,7 +17,7 @@ def measure(raw):
         errors, size, predicted = [], 0, 0
         for tile in SAMPLE:
             dem = np.load(raw / 'tiles' / tile / 'dem.npy').astype('<f4')
-            h = land(dem, scale)[8:-8, 8:-8]
+            h = rounded_land(dem, scale)[8:-8, 8:-8]
             errors.append(np.abs(h - gaussian_filter(dem, .7)[8:-8, 8:-8]))
             size += len(gzip.compress(encode(h.tobytes()), mtime=0))
             q = (h * scale).astype(np.int32)

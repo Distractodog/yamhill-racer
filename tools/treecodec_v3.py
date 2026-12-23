@@ -61,6 +61,7 @@ def decode_trees(payload):
     if len(payload)<HEADER.size:
         raise ValueError('Truncated tree header')
     magic,n,tx,tz,ne = HEADER.unpack_from(payload)
+    if magic == MAGIC and ne == GRID: return decode_grid(payload, n, tx, tz)
     if magic==MAGIC and ne==EXACT: return decode_exact(payload,n,tx,tz)
     if magic!=MAGIC or len(payload)!=HEADER.size+n*9+ne*12:
         raise ValueError('Invalid tree payload')
@@ -83,3 +84,46 @@ def decode_trees(payload):
     if not np.isfinite(result).all():
         raise ValueError('Nonfinite decoded trees')
     return result.tobytes()
+
+
+# One candidate per 7 m cell in row-major order. Store occupancy, two
+# 1/36 m offsets, quarter-metre height and a packed broadleaf bit.
+SIDE = 286
+GRID = 0xfffffffe
+
+
+def encode_grid(raw, tx, tz):
+    trees = np.frombuffer(raw, '<f4').reshape(-1, 4)
+    xy = trees[:, :2].astype(float) - [tx*2000-1000, tz*2000-1000]
+    cells = (xy // 7).astype(int)
+    idx = cells[:, 1]*SIDE + cells[:, 0]
+    if (not np.isfinite(trees).all() or np.any(xy < 0) or np.any(xy >= 2000)
+            or np.any(np.diff(idx) <= 0) or np.any(trees[:, 2] < 6)
+            or np.any(trees[:, 2] > 48) or not np.isin(trees[:, 3], [0, 1]).all()):
+        raise ValueError('Trees do not fit the 7 m placement grid')
+    occupied = np.zeros(SIDE*SIDE, bool)
+    occupied[idx] = True
+    offsets = np.floor((xy % 7)*36).astype('u1')
+    return (HEADER.pack(MAGIC, len(trees), tx, tz, GRID) + np.packbits(occupied).tobytes()
+            + offsets.T.tobytes() + np.rint(trees[:, 2]*4).astype('u1').tobytes()
+            + np.packbits(trees[:, 3].astype('u1')).tobytes())
+
+
+def decode_grid(payload, n, tx, tz):
+    size = (SIDE*SIDE+7)//8
+    if len(payload) != HEADER.size + size + 3*n + (n+7)//8:
+        raise ValueError('Invalid tree grid length')
+    data = np.frombuffer(payload, 'u1', offset=HEADER.size)
+    idx = np.flatnonzero(np.unpackbits(data[:size]))
+    offsets = data[size:size+2*n].reshape(2, n).T
+    heights = data[size+2*n:size+3*n]
+    if len(idx) != n or np.any(idx >= SIDE*SIDE) or np.any(heights < 24) or np.any(heights > 192):
+        raise ValueError('Invalid tree grid')
+    xy = np.column_stack((idx % SIDE, idx // SIDE))*7 + (offsets+.5)/36
+    if np.any(offsets >= 252) or np.any(xy >= 2000):
+        raise ValueError('Invalid tree offset')
+    out = np.empty((n, 4), '<f4')
+    out[:, :2] = xy + [tx*2000-1000, tz*2000-1000]
+    out[:, 2] = heights / 4
+    out[:, 3] = np.unpackbits(data[size+3*n:])[:n]
+    return out.tobytes()

@@ -41,8 +41,9 @@ def decode(payload):
     if len(payload) < HEADER.size:
         raise ValueError('Truncated height header')
     magic, n, flags, base, count = HEADER.unpack_from(payload)
-    if magic != MAGIC or not n or flags not in (0, LOSSLESS) or not np.isfinite(base):
+    if magic != MAGIC or not n or flags not in (0, LOSSLESS, 16) or not np.isfinite(base):
         raise ValueError('Unsupported height header')
+    if flags == 16: return decode_land(payload, n, base, count)
     if flags == LOSSLESS:
         if struct.unpack_from('<I',payload,8)[0] != 0 or count != 0 or len(payload) != HEADER.size + 4*n*n:
             raise ValueError('Invalid lossless height payload')
@@ -72,3 +73,43 @@ def decode(payload):
     if not np.isfinite(out).all():
         raise ValueError('Nonfinite decoded heights')
     return out.tobytes()
+
+
+def encode_land(h):
+    """Flag 16: 1/16 m predictor plus verbatim float exceptions in scan order."""
+    n = len(h)
+    if h.shape != (n, n) or not np.isfinite(h).all():
+        raise ValueError('Invalid land grid')
+    base = int(np.floor(h.min()))
+    q = np.rint((h.astype(np.float64) - base) * 16)
+    if q.max() > 65535:
+        return encode(h.astype('<f4').tobytes())
+    mask = (base + q / 16 != h) | ((h == 0) & np.signbit(h))
+    residual = q.astype(np.int32)
+    residual[:, 1:] -= residual[:, :-1]
+    residual[1:] -= residual[:-1]
+    residual = residual.astype(np.int16).astype(np.int32)
+    zig = ((residual << 1) ^ (residual >> 31)).astype('<u2')
+    return (HEADER.pack(MAGIC, n, 16, base, int(mask.sum())) +
+            zig.view('u1').reshape(-1, 2).T.tobytes() + np.packbits(mask).tobytes() +
+            h[mask].astype('<f4').view('u1').reshape(-1, 4).T.tobytes())
+
+
+def decode_land(payload, n, base, count):
+    size = n*n
+    start = HEADER.size + 2*size
+    end = start + (size+7)//8
+    if len(payload) != end + 4*count or not base.is_integer():
+        raise ValueError('Invalid land length or base')
+    raw = np.frombuffer(payload, 'u1', 2*size, HEADER.size).reshape(2, size).T.tobytes()
+    zig = np.frombuffer(raw, '<u2').astype(np.int32).reshape(n, n)
+    q = ((zig >> 1) ^ -(zig & 1)).cumsum(0).cumsum(1) % 65536
+    h = (base + q.ravel()/16).astype('<f4')
+    mask = np.unpackbits(np.frombuffer(payload, 'u1', end-start, start))[:size].astype(bool)
+    if mask.sum() != count:
+        raise ValueError('Invalid land exception count')
+    raw = np.frombuffer(payload, 'u1', offset=end).reshape(4, count).T.tobytes()
+    h[mask] = np.frombuffer(raw, '<f4')
+    if not np.isfinite(h).all():
+        raise ValueError('Invalid land height')
+    return h.tobytes()
