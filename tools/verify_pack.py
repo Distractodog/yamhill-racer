@@ -111,7 +111,7 @@ def check_receipt(source, destination, files):
             require(isinstance(profile,dict) and set(profile)=={'codec','source'},'invalid v3 receipt profile schema')
             codec=profile['codec']
             require(isinstance(codec,str) and (codec=='legacy-unrecorded' or (len(codec)==64 and all(c in '0123456789abcdef' for c in codec))),'invalid v3 receipt codec profile')
-            original=('ground.jpg' if 'ground.jpg' in receipt['source'] else 'ground.png') if name=='ground.webp' else (name if name in receipt['source'] else name.removesuffix('.gz'))
+            original=('ground.jpg' if 'ground.jpg' in receipt['source'] else 'ground.png') if name=='ground.avif' else (name if name in receipt['source'] else name.removesuffix('.gz'))
             require(profile['source']==receipt['source'].get(original),'v3 receipt profile source checksum differs')
 
 
@@ -163,7 +163,7 @@ def verify(src, dst, only=()):
                 print(f'tile {tx},{tz}: arrays '+('IDENTICAL' if not diffs else 'DIFFER: '+', '.join(diffs)),flush=True)
                 require(not diffs,'arrays differ: '+', '.join(diffs))
             else:
-                files = {'height.bin.gz','surface.bin.gz','ponds.bin.gz','trees.bin.gz','tile.json.gz','ground.webp'}
+                files = {'height.bin.gz','surface.bin.gz','ponds.bin.gz','trees.bin.gz','tile.json.gz','ground.avif'}
                 actual = {p.name for p in d.iterdir()}
                 require(actual in (files,files|{'v3.json'}),'v3 tile filename set differs')
                 if 'v3.json' in actual:

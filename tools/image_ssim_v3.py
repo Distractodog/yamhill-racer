@@ -11,7 +11,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 from skimage.metrics import structural_similarity
-from imagecodec_v3 import encode_ground, GROUND_QUALITY, WEBP_METHOD
+from imagecodec_v3 import encode_ground, GROUND_QUALITY, AVIF_SPEED
 
 
 def verify(assets, converted=None):
@@ -28,7 +28,7 @@ def verify(assets, converted=None):
             if converted is None:
                 raw = encode(original)
             else:
-                destination = converted/'tiles'/path.parent.name/'ground.webp'
+                destination = converted/'tiles'/path.parent.name/'ground.avif'
                 raw = destination.read_bytes()
             with Image.open(io.BytesIO(raw)) as opened:
                 decoded = opened.convert('RGB')
@@ -49,7 +49,7 @@ def verify(assets, converted=None):
     return {'selection': '20 evenly spaced lexicographically sorted ground JPEG paths, endpoints inclusive',
             'method': 'Full-resolution RGB skimage structural_similarity defaults: 7x7 window, sample covariance, data_range255',
             'comparison': 'actual converted files' if converted else 'fresh deterministic encoding',
-            'quality': {'ground': GROUND_QUALITY, 'method': WEBP_METHOD},
+            'quality': {'minimum_ground': GROUND_QUALITY, 'speed': AVIF_SPEED},
             'summary': summary, 'rows': rows, 'pass': all(s['pass'] for s in summary.values())}
 
 

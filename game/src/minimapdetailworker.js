@@ -1,7 +1,7 @@
 // Off the main thread for minimapdetail.js: { id, base, key: 'tx_tz', tile (m), track } → { id, image, water } (or { id, error }).
 // image: the tile's street picture, 1 m per pixel (maptilepaint.js), from files the world streams anyway.
 // water: its outlines (maptilepaint.js waterOutlines) for the calm close-up map, or null for a dry tile.
-import { gunzip } from './tilepack.js';
+import { groundFile, gunzip } from './tilepack.js';
 import { decodeGeometry } from './geometrycodec_v3.js';
 import { paintStreets, waterNeighbours, waterOutlines } from './maptilepaint.js';
 import { traceWater, WATER } from './minimapdetail.js';
@@ -23,7 +23,7 @@ self.onmessage = async ({ data: { id, base, key, tile: T, track } }) => {
     const dir = `${base}tiles/${key}/`, [tx, tz] = key.split('_').map(Number), x0 = tx * T - T / 2, z0 = tz * T - T / 2;
     const onTrack = track && track.x < x0 + T && track.x + track.w > x0 && track.z < z0 + T && track.z + track.h > z0;
     if (onTrack) trackImage ||= picture(base + track.file).catch(e => { trackImage = null; throw e; });
-    const [ground, surface, json, run] = await Promise.all([picture(dir + 'ground.webp'), surfaceOf(base, key),
+    const [ground, surface, json, run] = await Promise.all([picture(dir + groundFile(3)), surfaceOf(base, key),
       unpack(dir + 'tile.json.gz'), onTrack ? trackImage : null]);
     const canvas = new OffscreenCanvas(T, T), ctx = canvas.getContext('2d', { willReadFrequently: true });   // painted on the CPU: the GPU is busy drawing the map
     ctx.imageSmoothingQuality = 'high'; ctx.drawImage(ground, 0, 0, T, T); ground.close();

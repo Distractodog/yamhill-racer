@@ -11,7 +11,7 @@ Per tile, game/assets/tiles/<tx>_<tz>/:
   height.bin    float32 (HN+2*HM)^2 heights on a 4 m grid: the tile's 501^2 vertices plus HM vertices of margin
   surface.bin   uint8 2000^2 surface classes at 1 m (0 grass, 1 forest floor, 5 pond / river bed, 6 building pad, 7 track)
   ground.png    2048^2 stylised ground colours
-  (written packed by default — height.bin.gz, surface.bin.gz, ponds.bin.gz, tile.json.gz, trees.bin.gz, ground.webp, see tilefmt.py;
+  (written packed by default — height.bin.gz, surface.bin.gz, ponds.bin.gz, tile.json.gz, trees.bin.gz, ground.avif, see tilefmt.py;
    v3 quantizes heights within 1 cm and tree positions within 2 cm, preserving raster bytes;
    YR_PACK=0 writes the plain files above)
   trees.bin     float32 [x, z, height, broadleaf] per tree
@@ -708,7 +708,7 @@ for tx, tz in TILES:
     for c, rgb in SURF_COL.items(): col[s2 == c] = np.array(rgb, np.float32)
     tone = ndimage.gaussian_filter(rng.standard_normal((TEXN // 8, TEXN // 8)).astype(np.float32), 4)
     col *= 1 + ndimage.zoom(tone / (tone.std() + 1e-6), 8, order=1)[:TEXN, :TEXN, None] * 0.05
-    # Lossless intermediate: feather final colours before the optional WebP encode.
+    # Lossless intermediate: feather final colours before the optional AVIF encode.
     tilefmt.write_ground(out, Image.fromarray(np.clip(col, 0, 255).astype(np.uint8)), False)
 
     # ---- heights: core + margin from the global grid

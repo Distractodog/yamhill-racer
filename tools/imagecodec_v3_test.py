@@ -10,6 +10,6 @@ for encode in (encode_ground,):
     a = encode(image)
     assert a == encode(image), 'repeat builds must be deterministic'
     decoded = Image.open(io.BytesIO(a))
-    assert decoded.format == 'WEBP' and decoded.size == image.size and decoded.mode == 'RGB'
-    assert a[:4] == b'RIFF' and a[8:12] == b'WEBP'
-print('PASS: deterministic WebP, unchanged dimensions, RGB, ground quality')
+    assert decoded.format == 'AVIF' and decoded.size == image.size and decoded.mode == 'RGB'
+    assert a[4:12] == b'ftypavif'
+print('PASS: deterministic AVIF, unchanged dimensions, RGB, ground quality')

@@ -101,9 +101,16 @@ export async function loadWorld(renderer, detailIn = {}) {
         const raw = await readTileRaw(fetchReader(dir, options), W.packed);
         return (await workers.decode(raw, { tx, tz, simple, ground: await ground }, W, job)) || raw;
       },
-      // ground colours as four 1024^2 quarters (cropped off the main thread), so each uploads in its own slice
-      () => ground.then(b => [0, 1, 2, 3].map(q =>
-        createImageBitmap(b, (q % 2) * 1024, (q >> 1) * 1024, 1024, 1024, { imageOrientation: 'none' }))));
+      // Decode once, then crop the bitmap for four separately budgeted uploads.
+      async () => {
+        const source = await createImageBitmap(await ground, { imageOrientation: 'none' });
+        try {
+          return [0, 1, 2, 3].map(q =>
+            createImageBitmap(source, (q % 2) * 1024, (q >> 1) * 1024, 1024, 1024));
+        } finally {
+          source.close();
+        }
+      });
   }
 
   // An upgrade replaces its tile in one frame, so its meshes go to the graphics card before that, a share per frame:

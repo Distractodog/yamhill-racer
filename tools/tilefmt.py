@@ -3,7 +3,7 @@
 V3 heights use lossless H3Q0 flag8 float-bit prediction; trees use exact
 TRV3 coordinate/height byte planes. Legacy v3 quantized payloads remain readable.
 Surface and pond rasters remain byte-identical gzip; geometry uses lossless G3E1 JSON;
-ground.webp keeps full RGB dimensions. See the individual codec modules.
+ground.avif keeps full RGB dimensions. See the individual codec modules.
 Gzip level 9 and mtime zero make identical inputs byte reproducible.
 """
 import gzip, io, json, os
@@ -48,7 +48,7 @@ def write_bytes(out, name, raw, packed=True):
 def write_ground(out, img, packed=True):
     """img: PIL RGB image (2048^2)."""
     if packed:
-        with open(os.path.join(out, 'ground.webp'), 'wb') as f: f.write(encode_ground(img))
+        with open(os.path.join(out, 'ground.avif'), 'wb') as f: f.write(encode_ground(img))
     else: img.save(os.path.join(out, 'ground.png'))
 
 
@@ -73,7 +73,7 @@ def read_json(tile_dir):
 
 
 def read_ground(tile_dir):
-    webp = os.path.join(tile_dir, 'ground.webp')
-    if os.path.exists(webp): return Image.open(webp).convert('RGB')
+    avif = os.path.join(tile_dir, 'ground.avif')
+    if os.path.exists(avif): return Image.open(avif).convert('RGB')
     p = os.path.join(tile_dir, 'ground.jpg')
     return Image.open(p if os.path.exists(p) else os.path.join(tile_dir, 'ground.png')).convert('RGB')

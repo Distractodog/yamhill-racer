@@ -36,7 +36,7 @@ def bake():
 
         left, top = tx*2000-1000, tz*2000-1000
         size = (PIXELS, PIXELS)
-        with Image.open(folder / 'ground.webp') as source:
+        with Image.open(folder / 'ground.avif') as source:
             tile = source.convert('RGB').resize(size, Image.Resampling.BOX)
         trees = np.frombuffer(decode_trees(read('trees')), '<f4').reshape(-1, 4)
         ij = ((trees[:, :2] - [left, top]) * (PIXELS/2000)).astype(int).clip(0, PIXELS-1)
@@ -46,7 +46,7 @@ def bake():
         water = np.frombuffer(read('ponds'), '<u2').reshape(517, 517)[8:508, 8:508]
         mask = Image.fromarray((water > 0).astype('uint8')*255).resize(size, Image.Resampling.BOX)
         tile.paste('#407e9a', mask=mask.point(lambda a: min(255, a*2)))
-        # The near renderer draws streets and roofs separately from ground.webp.
+        # The near renderer draws streets and roofs separately from ground.avif.
         # Supersample these so they remain legible from above the streaming radius.
         detail = Image.new('RGBA', (512, 512))
         draw = ImageDraw.Draw(detail)

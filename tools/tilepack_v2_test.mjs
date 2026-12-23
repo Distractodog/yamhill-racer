@@ -18,7 +18,7 @@ try {
     assert.equal(Buffer.from(data[key]).toString('hex'),expected[name],`JS/Python ${name} differs`);
   assert.deepEqual(data.tile,JSON.parse(Buffer.from(expected['tile.json'],'hex')));
   assert.deepEqual(requests,['height.bin.gz','surface.bin.gz','trees.bin.gz','ponds.bin.gz','tile.json.gz']);
-  assert.equal(groundFile(3),'ground.webp');
+  assert.equal(groundFile(3),'ground.avif');
   for(const version of [undefined,0,1,2,4,'3']){
     assert.throws(()=>groundFile(version),/expected packed v3/);
     await assert.rejects(readTileData(()=>assert.fail('unsupported formats must not fetch'),version),/expected packed v3/);

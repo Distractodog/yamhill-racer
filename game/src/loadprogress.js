@@ -1,7 +1,7 @@
 // How far the map pieces for a starting point have come, for the start screen's bar. The tile loader (world.js) only
 // says how many pieces are in the world; the bytes are counted here, around fetch, and only while a start is loading.
 // The bar is 85% downloading, 15% building: it is full only when the world really has every piece.
-const TILE = /assets\/tiles\/([^/]+)\//, FILES = 6;     // files in one piece (tilepack.js + ground.webp)
+const TILE = /assets\/tiles\/([^/]+)\//, FILES = 6;     // files in one piece (tilepack.js + ground.avif)
 const LOST_MS = 3000, STALL_MS = 30000;
 export const LOST = 'The internet connection dropped, so the map could not load.';
 export const SLOW = 'The map is taking too long to load. Check your internet connection.';
