@@ -26,7 +26,7 @@ try {
   await page.keyboard.press('Escape');
   await openMenu(page); await shot('open');
   assert.deepEqual(await page.$$eval('#menu-panel > *', items => items.map(el => el.id)),
-    ['mp-button', 'vehicles-button', 'races-button', 'garage-button', 'settings-button', 'help-button', 'suggest-button']);
+    ['mp-button', 'vehicles-button', 'races-button', 'garage-button', 'photo-button', 'replay-button', 'settings-button', 'controls-button', 'help-button', 'suggest-button']);
   await page.keyboard.press('KeyW');
   assert.equal(await page.evaluate(() => game.keys.size), 0);
   await page.focus('#suggest-button'); await page.keyboard.press('Tab');
