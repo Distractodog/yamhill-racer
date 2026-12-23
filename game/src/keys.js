@@ -62,7 +62,7 @@ export const ACTIONS = {
   raceRetry: K('races', 'Race again after finishing', 'Enter'),
   raceNext: K('races', 'Next race after finishing', 'KeyN'),
   // multiplayer
-  quickChat: K('multiplayer', 'Quick chat', 'Comma'),
+  quickChat: K('multiplayer', 'Quick chat', 'Semicolon'),
   chat: K('multiplayer', 'Write a message', 'Enter', { alt: 'NumpadEnter' }),
   chatSend: K('multiplayer', 'Send the message', 'Enter', { alt: 'NumpadEnter', fixed: true }),
   chatClose: K('multiplayer', 'Close the message box', 'Escape', { fixed: true }),
