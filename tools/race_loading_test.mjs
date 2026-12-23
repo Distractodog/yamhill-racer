@@ -3,6 +3,8 @@ import { raceLoadPoints, raceGroundProgress, createRaceLoadState } from '../game
 
 const race = { start: { x: 990, z: 990 }, route: [[990,990],[990,1490],[2490,1490]], gates: [] };
 const points = raceLoadPoints(race);
+const sprint = { ...race, length: 2696, gates: [{x:-349.88,z:-1094.6}] };
+assert(raceLoadPoints(sprint).some(([x,z]) => x === -349.88 && z === -1094.6), 'short race finish is prepared across tile boundaries');
 assert(points.some(([x,z]) => x === 1240 && z === 1240), 'neighbour across a start tile corner');
 assert(points.some(([x,z]) => x === 1490 && z === 1490), 'first kilometre follows the bend');
 assert(!points.some(([x]) => x > 1490), 'does not request the whole far course');

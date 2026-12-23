@@ -2,26 +2,9 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 export const GHOST_KEY = 'yr-ghost-1';
-export const GHOST_LIMITS = { samples: 12001, seconds: 600, races: 8, bytes: 1500000 };
-const kinds = new Set(['car', 'bike', 'jet']);
-export function ghostCourse(ch) {
-  const text = JSON.stringify([ch.id, ch.vehicle || 'car', ch.start, ch.gates, ch.route, ch.track, ch.ramps]);
-  let hash = 2166136261;
-  for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 16777619);
-  return `${ch.vehicle || 'car'}:${text.length}:${hash >>> 0}`;
-}
+import { GHOST_LIMITS, ghostCourse, validGhost, kinds, durationLimit } from './ghostformat.js';
+export { GHOST_LIMITS, ghostCourse, validGhost };
 const pose = (time, vehicle) => [time, ...vehicle.pos.toArray(), ...vehicle.quat.toArray()];
-export function validGhost(run, course) {
-  if (!run || run.course !== course || !kinds.has(run.kind) || !Number.isFinite(run.time) || run.time <= 0 || run.time > GHOST_LIMITS.seconds ||
-      !Array.isArray(run.samples) || run.samples.length < 2 || run.samples.length > GHOST_LIMITS.samples) return false;
-  let last = -1;
-  for (const s of run.samples) {
-    if (!Array.isArray(s) || s.length !== 8 || !s.every(Number.isFinite) || s[0] <= last || s[0] < 0 || s[0] > run.time ||
-        s.slice(1, 4).some(v => Math.abs(v) > 1e6) || Math.abs(Math.hypot(...s.slice(4)) - 1) > .01) return false;
-    last = s[0];
-  }
-  return run.samples[0][0] === 0 && last === run.time;
-}
 function readStore(storage) {
   try {
     const raw = storage?.getItem(GHOST_KEY);
@@ -41,15 +24,15 @@ export function saveGhost(storage, run) {
   if (text.length > GHOST_LIMITS.bytes) return false;
   try { storage?.setItem(GHOST_KEY, text); return !!storage; } catch { return false; }
 }
-export function createGhostRecorder(course, kind, vehicle) {
+export function createGhostRecorder(course, kind, vehicle, interval = .05) {
   const samples = [pose(0, vehicle)]; let invalid = false;
   return {
     sample(t, v, force = false) {
       if (invalid || !Number.isFinite(t) || t < samples.at(-1)[0]) { invalid = true; return; }
-      if (t > GHOST_LIMITS.seconds) { invalid = true; return; }
+      if (t > durationLimit(kind)) { invalid = true; return; }
       const last = samples.at(-1);
       if (t === last[0]) return;
-      if (force || t - last[0] >= .05 - 1e-9) {
+      if (force || t - last[0] >= interval - 1e-9) {
         if (samples.length >= GHOST_LIMITS.samples) { invalid = true; return; }
         samples.push(pose(t, v));
       }
@@ -87,10 +70,12 @@ export function createGhost({ scene, storage } = {}) {
   let recorder = null, replay = null, mesh = null, kind = null;
   const position = new THREE.Vector3(), quaternion = new THREE.Quaternion();
   return {
-    start(ch, vehicle) {
+    start(ch, vehicle, opponent) {
       this.stop(); kind = ch.vehicle || 'car'; const course = ghostCourse(ch);
       if (!kinds.has(kind) || vehicle.kind !== kind) return;
-      recorder = createGhostRecorder(course, kind, vehicle); replay = loadGhost(storage, course, kind);
+      // Keep long races inside the same sample and storage budgets.
+      recorder = createGhostRecorder(course, kind, vehicle, ch.medals?.bronze > GHOST_LIMITS.seconds ? .1 : .05);
+      replay = opponent || loadGhost(storage, course, kind);
       if (replay && scene) { mesh = silhouette(kind); scene.add(mesh); }
     },
     update(time, vehicle) {
@@ -101,8 +86,9 @@ export function createGhost({ scene, storage } = {}) {
         if (mesh.visible) { mesh.position.copy(position); mesh.quaternion.copy(quaternion); }
       }
     },
+    gate(time, vehicle) { recorder?.sample(time, vehicle, true); },
     finish(time, vehicle, isBest) {
-      const run = recorder?.finish(time, vehicle); if (isBest && run) saveGhost(storage, run); this.stop();
+      const run = recorder?.finish(time, vehicle); if (isBest && run) saveGhost(storage, run); this.stop(); return run;
     },
     stop() {
       recorder = replay = null; kind = null;

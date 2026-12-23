@@ -52,7 +52,7 @@ try {
  const race = { ...ch, name: 'Ghost integration', length: 10, route: [[0, 0], [0, 10]], gates: [{ x: 0, z: 0, yaw: 0, w: 20 }, { x: 0, z: 10, yaw: 0, w: 20 }] };
  globalThis.fetch = async url => ({ ok: true, json: async () => url.endsWith('challenges.json') ? [race] : [] });
  const world = { loadedAt: () => true, pendingTiles: () => 0, heightAt: () => 0, setRamps() {}, setFixedRamps() {} };
- const driver = { kind: 'car', pos: new THREE.Vector3(), quat: new THREE.Quaternion(), vel: new THREE.Vector3(), safe: [], reset(x, z, yaw) { this.pos.set(x, 1, z); this.quat.setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw); } };
+ const driver = { heading: () => 0, kind: 'car', pos: new THREE.Vector3(), quat: new THREE.Quaternion(), vel: new THREE.Vector3(), safe: [], reset(x, z, yaw) { this.pos.set(x, 1, z); this.quat.setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw); } };
  const { createChallenges } = await import('../game/src/challenges.js');
  const scene2 = new THREE.Scene(), races = await createChallenges({ scene: scene2, world, car: driver, minimap: {} });
  await races.start(0); assert.equal(races.state, 'countdown'); races.update(3.1); assert.equal(races.state, 'running');

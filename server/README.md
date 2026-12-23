@@ -35,7 +35,7 @@ npx wrangler deploy --config server/wrangler.toml
 Wrangler creates the `ROOMS` Durable Object binding and the SQLite-backed
 `RelayRoom` namespace using migration `v1`. Migration `v3` adds the `LOBBY` binding and shared SQLite-backed `Lobby` namespace. Keep that migration for subsequent
 deploys. Migration `v2` adds the separate SQLite-backed `Stats` namespace and
-`STATS` binding; keep all three migrations. Set the private stats key before deploying:
+`STATS` binding; keep those migrations and the appended v4 migration for Scores. Set the private stats key before deploying:
 
 ```sh
 npx wrangler secret put STATS_KEY --config server/wrangler.toml
@@ -154,7 +154,7 @@ The client uses text/plain sendBeacon with credential-free keepalive fetch fallb
 It skips localhost, 127.0.0.1, IPv6 loopback and `?nostats` (also with other query
 parameters). Analytics errors never prevent startup or multiplayer. Only the
 GitHub Pages origin `https://distractodog.github.io` is accepted for client reports.
-The local Node relay remains multiplayer-only. Existing Cloudflare Web Analytics
+The local Node relay supports multiplayer and in-memory scores. It has no stats dashboard. Existing Cloudflare Web Analytics
 is separate and remains enabled.
 
 Collected session data is deliberately limited:
@@ -195,8 +195,7 @@ counter keys are not migrated. Cumulative report sequence numbers prevent duplic
 or out-of-order beacons from overwriting newer session data. Request bodies are
 stream-bounded at 8 KiB and only whitelisted fields reach storage.
 
-Deploy the relay before publishing the game. No additional Durable Object binding
-or migration is required for session stats; the combined lobby requires `v3`. The director should verify a published start,
+Deploy the relay before publishing the game. Session stats and errors use the existing Stats object. The lobby requires `v3` and scores require `v4`. The director should verify a published start,
 a 60-second heartbeat, tab hide/show, a completed race and a two-browser game on
 the private page. Also check with uBlock enabled. This worker did not deploy.
 
@@ -207,3 +206,44 @@ node --check server/stats.mjs
 # Standalone populated dashboard screenshots, desktop and mobile (director):
 node tools/stats_shots.mjs --out /tmp/yr-stats-shots
 ```
+
+## Race times and ghosts
+
+Publish the Worker before the matching game. Keep migrations v1 through v3.
+Migration v4 adds the SQLite-backed Scores class and SCORES binding. Keep the
+existing private stats key. The Worker imports the game's race definitions.
+Publish them together again whenever a route, start, gate, ramp or class changes.
+Changed courses have new boards. Earlier records stay in the old namespace
+until cleared by the operator. The local relay keeps scores in memory only.
+
+The first eligible solo finish offers sharing. Settings can turn it on or off.
+Off prevents future uploads. Opening Fastest times is a separate public read.
+Remove a listed time from that race's list in the same browser. Clearing site
+data or changing browsers loses the removal key. Backups omit the key and
+sharing preference. Names are public, can repeat and have no proof of identity.
+
+- GET /scores?course=… lists up to 20 records with name, seconds, UTC date and
+  a random replay ID. Adding &ghost=… fetches a recording. Each pose contains
+  elapsed seconds, world x/y/z and rotation quaternion.
+- POST to the course URL sends a random browser key, name, checkpoint times
+  and replay with course version, vehicle class, total seconds and poses.
+  Removal sends the key and a remove flag. The board keeps a hash of the key
+  and the public fields and recording. It discards splits. A faster run replaces
+  the earlier one. Removal and displacement also delete the recording.
+- The request limit is 420,000 bytes. Each board allows 600 reads and 60 writes
+  per minute, with six writes per key. In-memory limits reset on object restart.
+  Checks cover timing, speed, ordered gates, air rings and the ground corridor.
+  No physics simulation or trusted client attestation runs on the server.
+  A fabricated plausible replay can pass. Extra browser keys can claim extra places.
+  After deployment, verify a solo finish, public replay and removal in a browser.
+
+## Error reports
+
+The game sends at most three POST /error requests per visit. Settings can turn
+them off. Loopback and ?nostats skip reporting. Only fixed message phrases,
+known file basenames, line numbers, release version, graphics level, vehicle
+class and browser family are accepted. Keep the release label in errorreport.js
+current when publishing. The private dashboard adds server receipt time.
+Reports carry no visitor ID or session ID. The Stats object allows 60 per minute
+and keeps at most 200 for up to 60 days with daily cleanup. Existing visit and
+multiplayer reporting has separate data and controls.

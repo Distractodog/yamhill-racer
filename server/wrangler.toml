@@ -26,3 +26,11 @@ class_name = "Lobby"
 [[migrations]]
 tag = "v3"
 new_sqlite_classes = ["Lobby"]
+
+[[durable_objects.bindings]]
+name = "SCORES"
+class_name = "Scores"
+
+[[migrations]]
+tag = "v4"
+new_sqlite_classes = ["Scores"]
