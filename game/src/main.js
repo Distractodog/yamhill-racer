@@ -584,6 +584,7 @@ function updateDebug(dt) {
     `gamepads: ${pads.length ? '\n' + pads.join('\n') : 'none'}`,
   ].join('\n');
 }
+let horizon, horizonRequested = false;
 function frame(now) {
   requestAnimationFrame(frame);
   wind.update(Math.max(0, (now - last) / 1000));
@@ -616,7 +617,13 @@ function frame(now) {
   cosmetics.setWetness(atmosphere.wetness);
   cosmetics.update(frozen || sessionSpawn.blocked ? 0 : dt, vehicles.current);
   atmosphere.update(dt, camera);
-  clouds.update(dt, camera, space.away);
+  const distant = home && !sessionSpawn.blocked && camera.position.y < 14000;
+  if (distant && !horizonRequested) {
+    horizonRequested = true;
+    import('./farterrain.js').then(m => m.createHorizon(world, scene))
+      .then(render => { horizon = render; }).catch(e => console.warn('Distant terrain unavailable', e));
+  }
+  clouds.update(dt, camera, space.away, distant && !!horizon);
   // after the atmosphere's fog: view distance; Auto measures only frames of real play
   graphics.frame(dt, !(sessionSpawn.blocked || frozen || respawnHold.blocked || challenges.blocked || builder.open || minimap.open || settings.open || !warmup.done || document.hidden));
   windView.update(dt);
@@ -653,7 +660,9 @@ function frame(now) {
   // the full map (M, or the spawn map) covers the screen: the 3D view, dimmed behind it, holds its last frame (one is
   // drawn if there is none yet: the spawn map opens before the first frame); in multiplayer ~4 times a second (mapview.js)
   if (raceLoading || draw3D({ open: minimap.open, drawn: drawn3D, multiplayer: mp.inGame, spawn: sessionSpawn.blocked, busy: mapBusy, now, last: last3D })) {
-    space.render(camera); drawn3D = true; last3D = now;
+    if (distant && horizon) horizon(camera, graphics, atmosphere, space);
+    else space.render(camera);
+    drawn3D = true; last3D = now;
   }
   spaceMapElapsed += dt;
   if (spaceMapElapsed >= .25) {

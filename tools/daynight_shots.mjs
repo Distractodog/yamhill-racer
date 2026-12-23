@@ -1,10 +1,10 @@
 // Director: serve game/ at YR_URL (default 8173), then run through the heavy gate:
 //   node tools/daynight_shots.mjs --out /tmp/yr-daynight [--speed 60]
-// Day/night cycle + rain in the real game (?daySpeed): a fresh load starts at morning; screenshots at morning,
+// Day/night cycle + rain in the real game (?daySpeed): a fresh load starts at clear midday. Screenshots at morning,
 // midday, golden hour, rose dusk, night and rain (car turned toward the sun / moon), the Settings section (cycle on and
 // off) and the ☰ Menu without Atmosphere; then one whole cycle at the accelerated speed (rain switched on half way)
 // measuring frame times, atmosphere.update cost and three.js shader programs (must not change: no recompiles).
-// Fails on page errors, a start that is not morning, an Atmosphere menu item, new shader programs during the cycle,
+// Fails on page errors, a start outside the day phase, an Atmosphere menu item, new shader programs during the cycle,
 // or atmosphere.update over 0.5 ms at the 95th percentile. Review the PNGs.
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -26,7 +26,7 @@ try {
   await startGame(page, { url: url.href });
   const start = await page.evaluate(() => ({ phase: game.atmosphere.phase, time: game.atmosphere.time, speed: game.atmosphere.speed, settings: game.atmosphere.settings }));
   console.log('start', start); report.start = start;
-  assert.equal(start.phase, 'morning', 'a fresh load starts at morning'); assert.equal(start.speed, speed); assert.equal(start.settings.cycle, true);
+  assert.equal(start.phase, 'day', 'a fresh load starts in daylight'); assert.equal(start.speed, speed); assert.equal(start.settings.cycle, true);
   await page.waitForFunction(() => game.warmup.done, { timeout: 60000 });
   const wait = ms => new Promise(r => setTimeout(r, ms));
   const shot = name => page.screenshot({ path: `${out}/${name}.png` });
@@ -91,5 +91,5 @@ try {
   assert.deepEqual(run.phases.sort(), ['day', 'dusk', 'morning', 'night']);
   assert.deepEqual(errors, []);
   await writeFile(`${out}/daynight.json`, JSON.stringify(report, null, 2));
-  console.log(`PASS daynight shots → ${out}: starts at morning, ${Object.keys(report.shots).join(', ')}, menu, settings on/off, ${run.frames} frames over one cycle at ${speed}× (no new shader programs, atmosphere p95 ${run.atmosphereP95} ms)`);
+  console.log(`PASS daynight shots → ${out}: starts in daylight, ${Object.keys(report.shots).join(', ')}, menu, settings on/off, ${run.frames} frames over one cycle at ${speed}× (no new shader programs, atmosphere p95 ${run.atmosphereP95} ms)`);
 } finally { await browser.close(); }

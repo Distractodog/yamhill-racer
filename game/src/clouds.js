@@ -207,7 +207,7 @@ export function createClouds({ scene, wind = null, atmosphere = null, quality = 
     }
   }
 
-  function place(layer, x, y, z, low) {
+  function place(layer, x, y, z, low, distant) {
     const { def, span, meshes: ms, used } = layer, cell = def.cell, radius = def.radius, rim = radius * .12;
     const cover = layer.cover, grown = def.grow ? def.grow(eased) : 1, seed = layer.seed;
     used.fill(0); layer.count = 0;
@@ -248,7 +248,7 @@ export function createClouds({ scene, wind = null, atmosphere = null, quality = 
         const v = Math.min(def.variants - 1, Math.floor(hash(ix, iz, seed ^ 601) * def.variants));
         // far ones: same direction and angular size, pulled into the sky shell (big ones further, to stay in REACH)
         const dx = cx - x, dy = cy - y, dz = cz - z, d = Math.hypot(dx, dy, dz);
-        const k = def.lift ? 1 : Math.min(d > NEAR ? (NEAR + (SHELL - NEAR) * (d - NEAR) / (d - NEAR + SOFT)) / d : 1, REACH / (d + sx + sy));
+        const k = distant || def.lift ? 1 : Math.min(d > NEAR ? (NEAR + (SHELL - NEAR) * (d - NEAR) / (d - NEAR + SOFT)) / d : 1, REACH / (d + sx + sy));
         const e = ms[v].instanceMatrix.array, j = used[v]++ * 16;
         e[j] = cos * sx * k; e[j + 1] = 0; e[j + 2] = -sin * sx * k; e[j + 3] = 0;
         e[j + 4] = 0; e[j + 5] = sy * k; e[j + 6] = 0; e[j + 7] = 0;
@@ -268,7 +268,7 @@ export function createClouds({ scene, wind = null, atmosphere = null, quality = 
     counts[def.id] = layer.count;
   }
 
-  function update(dt, camera, hidden = false) {
+  function update(dt, camera, hidden = false, distant = false) {
     if (disposed) return;
     const at = camera?.position || camera;
     const x = at?.x, y = at?.y, z = at?.z;
@@ -290,7 +290,7 @@ export function createClouds({ scene, wind = null, atmosphere = null, quality = 
     for (const layer of layers) {
       layer.driftX += windX * layer.def.drift * step; layer.driftZ += windZ * layer.def.drift * step;
       layer.cover = layer.def.cover(eased);
-      place(layer, x, y, z, low);
+      place(layer, x, y, z, low, distant);
     }
   }
 
