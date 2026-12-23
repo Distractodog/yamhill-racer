@@ -20,6 +20,23 @@ export function countVisit(scope = window) {
     const cleanup = [];
     const ua = navigator.userAgent || '';
     const browser = /Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Other';
+    let reports = 0;
+    async function report(e) {
+      try {
+        if (reports >= 3 || localStorage.getItem('yr-errors-1') === 'off') return;
+        reports++;
+        const { describeError } = await import('./errorreport.js');
+        if (localStorage.getItem('yr-errors-1') === 'off') return;
+        await scope.fetch('https://yamhill-racer-relay.yamhill-racer.workers.dev/error', {
+          method:'POST', credentials:'omit', redirect:'error', referrerPolicy:'no-referrer',
+          body:JSON.stringify(describeError(e,scope.game,browser))
+        });
+      } catch { /* Do not report a report failure. */ }
+    }
+    for (const type of ['error','unhandledrejection']) {
+      scope.addEventListener?.(type,report);
+      cleanup.push(() => scope.removeEventListener?.(type,report));
+    }
     const sample = () => {
       const g = scope.game, vehicle = g?.vehicles?.current;
       if (g && !bound) {

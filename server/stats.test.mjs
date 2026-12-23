@@ -500,3 +500,21 @@ test('chat retention and total cap drop oldest, preserve full logs and sort game
   finally { Date.now = realNow; }
   assert.equal((await f.stats.records('chat:', CHAT_CAP)).length, 0); assert.equal(f.data.has('chat-count'), false);
 });
+
+test('private error table accepts only safe fields and rate limits anonymous reports', async () => {
+  const f = fixture();
+  const send = body => worker.fetch(new Request('https://relay/error', {
+    method:'POST', headers:{Origin:ORIGIN}, body:JSON.stringify(body)
+  }), f.env);
+  const report = {message:'Cannot read properties of null',file:'main.js',line:321,version:'2026.12.23',graphics:'ultra',vehicle:'car',browser:'Edge'};
+  assert.equal((await send({...report, name:'secret',room:'ABCDE',chat:'Hello',url:'private'})).status,204);
+  const {at,...saved} = [...f.data.values()][0];
+  assert.deepEqual(saved,report);
+  await send({message:'private',file:'private',line:'private',version:'private',graphics:'private',vehicle:'private',browser:'private'});
+  assert(!JSON.stringify([...f.data.values()]).includes('private'));
+  assert.equal((await worker.fetch(new Request('https://relay/stats'),f.env)).status,404);
+  const html = await (await worker.fetch(new Request('https://relay/stats?key=test-key'),f.env)).text();
+  assert(html.includes(report.message) && html.includes('ultra'));
+  for (let i=0;i<58;i++) await send(report);
+  assert.equal((await send(report)).status,429);
+});

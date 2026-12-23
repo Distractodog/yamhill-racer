@@ -13,7 +13,7 @@ function fixture(search = '', hostname = 'distractodog.github.io') {
     addEventListener: (k, f) => listeners.set(k, f), removeEventListener: k => listeners.delete(k),
     setInterval: (fn, ms) => { timers.set(ms, fn); return ms; }, clearInterval: id => timers.delete(id),
   };
-  return { scope, bodies, fetches, store, timers, emit: k => listeners.get(k)?.(), advance: ms => { now += ms; } };
+  return { scope, bodies, fetches, store, timers, emit: (k,e) => listeners.get(k)?.(e), advance: ms => { now += ms; } };
 }
 test('start/60s heartbeat/end, hidden silence, visible resume and pagehide deduplication', async () => {
   const f = fixture(), tracker = countVisit(f.scope);
@@ -46,4 +46,27 @@ test('collects gameplay snapshots and race counters; IDs are per load, visitor I
   const b = await f.bodies.at(-1); assert.deepEqual(b.vehicles, ['aircraft:stealth']); assert.equal(b.mp.maxPlayers, 2); assert.equal(b.builder, true); assert.equal(b.graphics, 'medium');
   assert.deepEqual(b.races, { started: 1, finished: 1, medals: { gold: 1, silver: 0, bronze: 0 } }); tracker.stop();
   const other = countVisit(f.scope); const second = await f.bodies.at(-1); assert.equal(second.v, b.v); assert.notEqual(second.s, b.s); other.stop();
+});
+
+test('only three anonymous errors, no free text, URL, identity or saved data', async () => {
+  const f = fixture('?room=ABCDE');
+  f.scope.game = {graphics:{level:'ultra'},vehicles:{current:{kind:'car',pos:[123,456]}},multiplayer:{name:'Alice'}};
+  f.store.set('secret','stored data');
+  const tracker = countVisit(f.scope);
+  const e = {message:'Cannot read properties of null (Alice, chat, ABCDE, 123,456, stored data, mail@example.com)',
+    filename:'https://example.com/private/main.js?room=ABCDE#spot=123,456',lineno:321};
+  f.store.set('yr-errors-1','off'); await f.emit('error',e);
+  assert.equal(f.fetches.length,0);
+  f.store.delete('yr-errors-1');
+  for (let i=0;i<5;i++) await f.emit('error',e);
+  assert.equal(f.fetches.length,3);
+  for (const req of f.fetches) {
+    assert.equal(req.referrerPolicy,'no-referrer'); assert.equal(req.credentials,'omit');
+    assert.deepEqual(JSON.parse(req.body),{message:'Cannot read properties of null',file:'main.js',line:321,version:'2026.12.23',graphics:'ultra',vehicle:'car',browser:'Edge'});
+  }
+  console.log('Complete error body',f.fetches[0].body);
+  tracker.stop();
+  for (const g of [fixture('?nostats'),fixture('','localhost'),fixture('','127.0.0.1')]) {
+    countVisit(g.scope); await g.emit('error',e); assert.equal(g.fetches.length,0);
+  }
 });

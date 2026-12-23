@@ -1,4 +1,5 @@
 // Bounded anonymous session analytics. Never retain addresses, paths or raw visitor IDs.
+import { cleanReport } from '../game/src/errorreport.js';
 import { chatText } from '../game/src/mp/chatwire.js';
 export const ORIGIN = 'https://distractodog.github.io';
 export const DAY = 86400000;
@@ -72,12 +73,20 @@ export class Stats {
         day = new Date(Date.parse(`${day}T12:00:00Z`) - DAY).toISOString().slice(0, 10);
       }
       await this.trimChats();
-      return new Response(renderStats(rows, await this.records('session:'), await this.records('game:'), now, await this.records('chat:', CHAT_CAP)), { headers: {
+      return new Response(renderStats(rows, await this.records('session:'), await this.records('game:'), now, await this.records('chat:', CHAT_CAP), await this.records('error:', 200)), { headers: {
         'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer',
         'X-Robots-Tag': 'noindex, nofollow', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'",
       } });
     }
     const body = await request.json().catch(() => ({}));
+    if (path === '/error') {
+      const minute = Math.floor(now / 60000);
+      if (this.minute !== minute) { this.minute = minute; this.errors = 0; }
+      if (++this.errors > 60) return new Response(null,{status:429});
+      await storage.put('error:'+now+':'+crypto.randomUUID(), { ...cleanReport(body), at:now });
+      await this.trim('error:', r => r.at, 200);
+      return new Response(null,{status:204});
+    }
     if (path === '/chat') {
       if (!Array.isArray(body?.lines) || body.lines.length > 128) return new Response(null, { status: 400 });
       const records = {};
@@ -161,6 +170,7 @@ export class Stats {
   async alarm() {
     await this.trim('session:', s => s.start);
     await this.trim('game:', s => s.start);
+    await this.trim('error:', r => r.at, 200);
     await this.trimChats();
     const cutoff = date(Date.now() - (RETENTION - 1) * DAY);
     for (const prefix of ['day:', 'visitor:']) {
@@ -192,6 +202,11 @@ export async function hit(request, env) {
   }
   let b;
   try { b = JSON.parse(text + decoder.decode()); } catch { return new Response(null, { status: 400, headers }); }
+  if (new URL(request.url).pathname === '/error') {
+    if (typeof b?.message !== 'string') return new Response(null,{status:400,headers});
+    const response = await statsObject(env).fetch(new Request('https://stats/error', { method:'POST', body:JSON.stringify(cleanReport(b)) }));
+    return new Response(null,{status:response.status,headers});
+  }
   if (!b || !idOK(b.v) || (b.event ? !['start', 'heartbeat', 'end'].includes(b.event) || !idOK(b.s) : typeof b.p !== 'string' || !b.p.startsWith('/') || b.p.length > 512)) return new Response(null, { status: 400, headers });
   // Stable keyed hash supports distinct visitors over the retention window; raw IDs are discarded.
   const hash = await hashOf(`${env.STATS_KEY || 'anonymous'}:${b.v}`);
@@ -230,7 +245,7 @@ export function peakConcurrent(sessions, from, to) {
   }
   return peak;
 }
-export function renderStats(rows, sessions = [], games = [], now = Date.now(), chats = []) {
+export function renderStats(rows, sessions = [], games = [], now = Date.now(), chats = [], errors = []) {
   sessions = [...sessions].sort((a, b) => b.start - a.start);
   games = [...games].sort((a, b) => b.start - a.start);
   const today = date(now), gameDays = new Map(games.map(g => [g, mpDays(g)]));
@@ -283,6 +298,8 @@ ${table(['Start', 'End', 'Duration / active', 'Country', 'Player', 'Vehicles', '
 <h2>Multiplayer games</h2>${table(['Start', 'End', 'Game', 'Host nickname', 'Max players', '2+ player days (Pacific)', 'Player nicknames', 'Duration'], games.map(g => tr([
   time(g.start), `${time(g.end ?? g.last)}${g.end == null ? ' <small>(last report)</small>' : ''}`, `${esc(g.code)}<br><small>${esc(g.id)}</small>`, esc(g.host || 'anonymous'), g.maxPlayers, gameDays.get(g).map(esc).join('<br>') || '—', (g.names || []).map(esc).join(', '), duration((g.end ?? g.last) - g.start),
 ])).join(''))}
+<h2>Game errors</h2>
+${table(['Received','Message','File','Line','Version','Graphics','Vehicle','Browser'], errors.reverse().map(r => tr([time(r.at),r.message,r.file,r.line,r.version,r.graphics,r.vehicle,r.browser].map(esc))).join(''))}
 <h2>Chats</h2><p>Newest games first. Messages are retained for ${RETENTION} days, up to ${CHAT_CAP.toLocaleString()} messages in total.</p>${chatHTML}
 <h2>Per day</h2><p>Visits are page loads; daily unique totals count visitor-days. MP games are counted when at least two players are in the same game: once per game per Pacific day, derived from the retained game records above. Summary cards count distinct games in each period. Older records use the start day when daily presence was unavailable. Only visit counters survive detail-record caps.</p>
 ${table(['Date (Pacific)', 'Visits', 'Unique visitors', 'MP games', 'Play time'], daily.map(r => tr([r.day, r.visits, r.unique, r.games, duration(r.play)])).join('') + tr(['30-day totals', totals.visits, totals.unique, totals.games, duration(totals.play)]))}
