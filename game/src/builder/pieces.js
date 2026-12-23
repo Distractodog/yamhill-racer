@@ -125,7 +125,7 @@ function model(d) {
       r.y.push(d.shape==='up'?t*d.h:d.shape==='down'?(1-t)*d.h:d.h);r.c.push(0);
       r.lx.push(d.shape==='curve'?Math.cos(a):1);r.lz.push(d.shape==='curve'?Math.sin(a):0);
     }
-    group.add(buildRoads({},material,[{r,a:0,b:n-1}]));
+    const road=buildRoads({},material,[{r,a:0,b:n-1}]);road.geometry.computeVertexNormals();group.add(road);
     if(d.shape==='bridge') {
       const steps=buildBridgeSteps({renderRoads:[r],terrainAt:()=>0},material);let result;while(!(result=steps.next()).done);
       result.value.near.visible=true;group.add(result.value.near);result.value.far.geometry.dispose();group.userData.bridgePiers=result.value.report.piers;

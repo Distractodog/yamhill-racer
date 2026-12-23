@@ -539,7 +539,7 @@ function towardsCamera(vertexShader, share) {
 }
 // Ground: flat-colour map + two layers of world-space grain (fine 3 m and coarse 23 m) so speed reads up
 // close, plus flat shading for the low-poly facet look.
-function groundMaterial(tex, tileSize, chunkSize, aerial, far) {
+export function groundMaterial(tex, tileSize, chunkSize, aerial, far) {
   const mat = tex ? new THREE.MeshLambertMaterial({ map: tex, flatShading: true })
     : new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   const detail = grainTexture();                 // one shared texture, built once
@@ -556,7 +556,11 @@ function groundMaterial(tex, tileSize, chunkSize, aerial, far) {
         float camD = length(vWorld - cameraPosition);
         float fade = 1.0 - smoothstep(60.0, 260.0, camD);
         diffuseColor.rgb *= mix(1.0, 0.82 + g1 * 0.32, fade) * (0.9 + g2 * 0.2);`);
-    if (!tex) sh.vertexShader = towardsCamera(sh.vertexShader, 0.004);
+    // Roads carry no normals (roads.js): flat shading takes them from the faces, but the shadow lookup (normalBias) reads
+    // the vertex's, and a missing one is NaN there: no shadows. Up is close enough on any road. Not
+    // material.defaultAttributeValues: WebGL keeps that value outside the VAO, so another material can overwrite it.
+    if (!tex) sh.vertexShader = towardsCamera(sh.vertexShader, 0.004)
+      .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);');
     if (tex) {
       terrainEdgeShader(sh, tileSize, chunkSize);
       sh.uniforms.aerialStrength = aerial?.strength || { value: 0 };

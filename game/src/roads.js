@@ -286,7 +286,8 @@ export function* buildRoadsSteps(D, groundMat, batch, far = false) {
   yield 'road-mesh';
   return roadMesh(tris, groundMat);
 }
-// no normals: the road material is flat shaded, which takes them from the faces
+// no normals: the road material (world.js groundMaterial) is flat shaded and gives the shadow lookup an up normal;
+// any other material needs computeVertexNormals() on these meshes (builder/pieces.js)
 function roadMesh({ P, C }, groundMat) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3));
