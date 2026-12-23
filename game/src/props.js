@@ -98,8 +98,11 @@ function addStops(stops, p) {
     const hx = (ax - bx) / L, hz = (az - bz) / L;          // heading of a car arriving at this end
     const rx = -hz, rz = hx;                               // its right
     const back = Math.min(6.5, L * 0.45);
-    const x = ax + (bx - ax) / L * back + rx * (p.w / 2 + 0.9);
-    const z = az + (bz - az) / L * back + rz * (p.w / 2 + 0.9);
+    // on the right of an arriving car; behind the sidewalk where there is one (left/right of the drawing direction)
+    const walk = p.sidewalk === 'both' || p.sidewalk === 'yes' || p.sidewalk === (i === 0 ? 'left' : 'right') ? 1.8 : 0;
+    const off = p.w / 2 + walk + 0.9;
+    const x = ax + (bx - ax) / L * back + rx * off;
+    const z = az + (bz - az) / L * back + rz * off;
     if (inCampus(x, z)) continue;
     stops.push({ x, z, yaw: yawOf(-hx, -hz) });
   }

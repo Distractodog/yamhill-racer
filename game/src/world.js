@@ -22,6 +22,7 @@ import { aerialPaint, AERIAL_PX } from './aerialpaint.js';
 import { createTileWorkers } from './tileworkers.js';
 import { tileMeshes, simpleChunks, restoreGeometry, restoreRoad } from './tilemeshes.js';
 import { PROP_R, addProps, propGeometries, showProps } from './propsmodel.js';
+import { SIGN_R, signMaterial, showSigns } from './signsmodel.js';
 import { CAMPUS_ITEM_R, addCampusItems, campusItemGeometries, showCampusItems } from './campusitemsmodel.js';
 
 export const SURFACES = ['grass', 'forest floor', 'dirt trail', 'asphalt', 'gravel', 'water', 'concrete', 'running track'];
@@ -44,6 +45,8 @@ export async function loadWorld(renderer, detailIn = {}) {
   const notePerf = installPerf(renderer);
   const base = 'assets/';
   const W = await fetch(base + 'world.json').then(r => r.json());
+  // names, limits and routes for the road signs, and paint on the roads (signs.js); without the file there are none
+  const signs = fetch(base + 'signs.json').then(r => r.ok ? r.json() : null).catch(() => null);
   const world = makeWorld(W), workers = createTileWorkers();
   const T = W.tile, HS = W.hstep;
   const group = new THREE.Group();
@@ -151,7 +154,7 @@ export async function loadWorld(renderer, detailIn = {}) {
   function* buildTile(tx, tz, raw, img, job = {}) {
     const decoded = job.previous ? null : raw.hbuf ? raw : yield* decodeTileSteps(raw);
     const td = job.previous?.td || (yield* makeTileDataSteps(W, tx, tz, decoded));
-    const g = new THREE.Group(), out = { td, group: new THREE.Group(), detail: g, simple: job.simple, chunks: [], treeLods: [], buildingLods: [], propLods: [], campusLods: [], campusItemLods: [], treeMats: null, tgrid: null, solids: [] };
+    const g = new THREE.Group(), out = { td, group: new THREE.Group(), detail: g, simple: job.simple, chunks: [], treeLods: [], buildingLods: [], propLods: [], campusLods: [], campusItemLods: [], signBlocks: [], treeMats: null, tgrid: null, solids: [] };
     out.textures = []; out.materials = []; job.partial = out;
     out.group.add(g);
     const quarterMats = job.previous?.materials || [];
@@ -188,7 +191,11 @@ export async function loadWorld(renderer, detailIn = {}) {
       for (const [x, z] of b.pts) { const h = td.terrainAt(x, z); lo = Math.min(lo, h); hi = Math.max(hi, h); }
       b.lo = lo; b.top = hi + (b.h || 6);
     }
-    if (!job.simple) yield 'mesh-request';
+    if (!job.simple) {
+      const known = yield signs, paint = known?.tiles[world.key(tx, tz)] ?? known?.tiles[`${tx}_${tz}`];
+      td.signs = paint ? { paint: { s: [], ...paint }, texts: known.texts } : null;
+      yield 'mesh-request';
+    }
     const request = !job.simple && workers.meshes(td, W, job);
     const pack = job.simple ? raw.simple || (yield* simpleChunks(W, tx, tz, td.H.buffer))
       : (request && (yield request)) || (yield* tileMeshes(td, W));
@@ -274,6 +281,12 @@ export async function loadWorld(renderer, detailIn = {}) {
     if (lGeos.length) {
       const lm = new THREE.Mesh(mergeGeometries(lGeos), campusMat); lm.name = 'landmarks'; lm.castShadow = lm.receiveShadow = true; g.add(lm); out.solids.push(lm);
       lGeos.forEach(x => x.dispose());
+    }
+    for (const { cx, cz, geometry } of pack.signs) {
+      const geo = restoreGeometry(geometry), mesh = new THREE.Mesh(geo, signMaterial());
+      mesh.name = 'road-signs'; mesh.position.set(cx, 0, cz); mesh.visible = false; g.add(mesh);
+      out.signBlocks.push({ mesh, cx, cz, y: geo.boundingSphere.center.y });
+      if (job.previous) yield* upload(mesh);
     }
     yield* addProps(g, out.propLods, td, propGeos, propMat, pack.props);
     yield* addCampusItems(g, out.campusItemLods, td, campusItemGeos, propMat);
@@ -471,6 +484,7 @@ export async function loadWorld(renderer, detailIn = {}) {
         b.near.castShadow = d < townRange.shadow;
       }
       showBridges(v.bridges, cam);
+      showSigns(v.signBlocks, cam, SIGN_R * detail.props);
       showProps(v.propLods, cam, PROP_R * detail.props);
       showCampusItems(v.campusItemLods, cam, CAMPUS_ITEM_R * detail.campusItems);
       for (const c of v.campusLods) {

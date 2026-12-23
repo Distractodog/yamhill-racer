@@ -46,7 +46,7 @@ const inside = (pts, x, z) => {
   return c;
 };
 // edges with unit direction, length and outward normal
-function edges(pts) {
+export function edges(pts) {
   return pts.map((p, i) => {
     const q = pts[(i + 1) % pts.length], dx = q[0] - p[0], dz = q[1] - p[1], L = Math.hypot(dx, dz) || 1;
     const ux = dx / L, uz = dz / L; let ox = uz, oz = -ux;
@@ -55,7 +55,7 @@ function edges(pts) {
     return { p, q, ux, uz, L, ox, oz };
   });
 }
-const shade = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
+export const shade = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
 
 function walls(m, pts, y0, y1, col) {
   for (const e of edges(pts)) m.quad([e.p[0], y0, e.p[1]], [e.q[0], y0, e.q[1]], [e.q[0], y1, e.q[1]], [e.p[0], y1, e.p[1]], col, [e.ox, 0, e.oz]);
@@ -74,7 +74,7 @@ function longFirst(pts) {
   return l01 >= l12 ? pts : [pts[1], pts[2], pts[3], pts[0]];
 }
 
-function box(m, b, floor) {
+export function box(m, b, floor) {
   const r = b.a * D2R, ux = Math.cos(r), uz = Math.sin(r), vx = -uz, vz = ux, c = b.c;
   const pts = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([s, t]) => [c[0] + ux * s * b.L / 2 + vx * t * b.W / 2, c[1] + uz * s * b.L / 2 + vz * t * b.W / 2]);
   walls(m, pts, floor + b.y0, floor + b.y1, b.color); cap(m, pts, floor + b.y1, shade(b.color, 1.05));
@@ -261,7 +261,7 @@ function roof(m, pts, part, yTop) {
   const W = Math.hypot(r4[2][0] - r4[1][0], r4[2][1] - r4[1][1]), L = Math.hypot(r4[1][0] - r4[0][0], r4[1][1] - r4[0][1]);
   const [A, B, C, Dd] = grow(r4, over), yE = yTop - over * tan, yR = yTop + W / 2 * tan;
   const v = (p, y) => [p[0], y, p[1]], mid = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
-  const under = shade(R.color, 0.55);
+  const under = R.under || shade(R.color, 0.55);
   const face = (a, b, c, d) => { if (d) { m.quad(a, b, c, d, R.color, [0, 1, 0]); m.quad(a, b, c, d, under, [0, -1, 0]); } else { m.tri(a, b, c, R.color, [0, 1, 0]); m.tri(a, b, c, under, [0, -1, 0]); } };
   if (R.type === 'gable') {
     const rDA = mid(Dd, A), rBC = mid(B, C);
@@ -311,6 +311,7 @@ export function buildCampusGeometry(b, ground, far = false) {
     doorsOn(m, pts, part, floor);
     roof(m, pts, part, top);
     if (part.porch) porch(m, pts, part.porch, floor, ground);
+    b.dress?.(m, part, pts, floor, top, ground);      // town buildings (towndetail.js)
     if (!far || !b.satelliteDetail) for (const bx of part.boxes || []) box(m, bx, floor);
   }
   return m.geometry();

@@ -9,11 +9,14 @@ import { GAME_URL, startGame, holdCar, watchErrors } from './lib/startgame.mjs';
 const { values: v } = parseArgs({ options: { out: { type: 'string' }, only: { type: 'string' }, level: { type: 'string' }, roads: { type: 'boolean' } } });
 const out = v.out || '/tmp/yr-scenery', only = v.only?.split(',');
 await mkdir(out, { recursive: true });
-// look: [x, height above the ground there, z, x, height, z] puts the camera itself somewhere
 const PLACES = {
   town: { x: 19451, z: -11032, yaw: -1.573 }, sheridan: { x: 3794, z: 1288, yaw: -1.834 }, willamina: { x: -3306, z: 3499, yaw: 2.008 },
   farm: { x: 14400, z: 2698, yaw: 2.4 }, highway18: { x: 7199, z: 1331, yaw: 1.81 }, junction: { x: 19410, z: -11270, yaw: -1.56 },
   homes: { x: 3613, z: 1091, yaw: 1.65 }, gravel: { x: 13401, z: 2215, yaw: 1.67 }, campus: { x: -542, z: 440, yaw: 1.8 },
+  // look: the camera itself, [x, height over the ground there, z, towards x, height, z]; the car waits near it
+  corner: { x: 19410, z: -11270, yaw: -1.56, look: [19385, 2.2, -11268, 19360, 2.6, -11276] },
+  shops: { x: 19451, z: -11032, yaw: -1.573, look: [19415, 2.5, -11036, 19385, 3.5, -11016] },
+  porches: { x: 3613, z: 1091, yaw: 1.65, look: [3655, 3, 1092, 3690, 2.5, 1072] },
   air400: { x: 14400, z: 2698, yaw: 2.4, air: 400 }, air1000: { x: 14400, z: 2698, yaw: 2.4, air: 1000 }, townair400: { x: 20400, z: -10300, yaw: -2.2, air: 400 },
 };
 const LOOKS = { noon: [15, 'clear', 'summer'], night: [40, 'clear', 'summer'], snow: [15, 'snow', 'winter'], autumn: [15, 'clear', 'autumn'], rain: [15, 'rain', 'summer'] };
@@ -72,6 +75,11 @@ try {
     const [place, name] = shot.split('-');
     if (only && !only.includes(shot) && !only.includes(place) && !only.includes(name)) continue;
     await go(place); await dress(name);
+    const { look } = PLACES[place];
+    await page.evaluate(q => { const g = game; g.eye?.(); if (!q) return;       // our own view, put in just before each frame is drawn
+      const draw = g.renderer.render, y = (x, z, h) => g.world.terrainAt(x, z) + h;
+      g.renderer.render = function (scene, camera) { if (camera === g.camera) { camera.position.set(q[0], y(q[0], q[2], q[1]), q[2]); camera.lookAt(q[3], y(q[3], q[5], q[4]), q[5]); camera.updateMatrixWorld(); } return draw.call(this, scene, camera); };
+      g.eye = () => { g.renderer.render = draw; g.eye = null; }; }, look); if (look) await wait(300);
     await page.screenshot({ path: `${out}/${shot}.png` });
     report[shot] = await page.evaluate(() => ({ tris: game.renderer.info.render.triangles, calls: game.renderer.info.render.calls }));
     console.log(shot, JSON.stringify(report[shot]));
