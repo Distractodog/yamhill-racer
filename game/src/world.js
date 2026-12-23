@@ -461,7 +461,13 @@ function grainTexture() {
   return (_grain = t);
 }
 function farConifer() {
-  const c = new THREE.ConeGeometry(0.36, 0.85, 5); c.translate(0, 0.15 + 0.425, 0);
+  // A pentagonal base needs three triangles, not five around a centre.
+  // Preserve all silhouette vertices, winding and the closed underside.
+  const c = new THREE.ConeGeometry(0.36, 0.85, 5, 1, true);
+  const rim = c.index.array;
+  c.setIndex([...rim, rim[6], rim[3], rim[0], rim[9], rim[6], rim[0], rim[12], rim[9], rim[0]]);
+  c.clearGroups();
+  c.translate(0, 0.15 + 0.425, 0);
   return paint(c, 0x2f5a34);
 }
 function farBroadleaf() {
