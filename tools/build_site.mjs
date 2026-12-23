@@ -1,0 +1,88 @@
+// Build only for Pages. Keep the source tree runnable as plain browser modules.
+import { build, version } from 'esbuild';
+import { createHash } from 'node:crypto';
+import { cp, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { dirname, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const game = fileURLToPath(new URL('../game/', import.meta.url));
+if (!process.argv[2]) throw Error('Usage: node tools/build_site.mjs <empty-output-directory>');
+const out = resolve(process.argv[2]);
+if (out === resolve(game) || out.startsWith(game)) throw Error('Choose a directory outside game/');
+await mkdir(out, { recursive: true });
+if ((await readdir(out)).length) throw Error('Output directory must be empty');
+
+const digest = createHash('sha256').update(version).update(await readFile(new URL(import.meta.url)));
+const workers = {};
+const entries = { main: 'src/main.js', minimap: 'src/minimap.js', visits: 'src/visits.js' };
+const sources = new Map();
+const css = new Map();
+const key = path => relative(game, path).replaceAll('/', '-');
+const url = /new\s+URL\(\s*(['"])(\.\.?\/[^'"]+\.(?:js|css))\1\s*,\s*import\.meta\.url\s*\)/g;
+for (const folder of ['src', 'vendor']) {
+  for (const file of (await readdir(resolve(game, folder), { recursive: true })).sort()) {
+    if (!/\.(js|css)$/.test(file)) continue;
+    const path = resolve(game, folder, file);
+    const text = await readFile(path, 'utf8');
+    digest.update(key(path)).update(text);
+    if (folder !== 'src' || !file.endsWith('.js')) continue;
+    sources.set(path, text.replace(url, (_, quote, ref) => {
+      const target = resolve(dirname(path), ref);
+      const name = key(target);
+      if (ref.endsWith('.css')) css.set(name, target);
+      else workers[name.slice(0, -3)] = target;
+      return `new URL('./${name}', import.meta.url)`;
+    }));
+  }
+}
+// Worker entries can refer back to themselves through shared modules. Version
+// their directory as a unit to avoid cyclic filename hashes. Two levels keep
+// the audio and texture URLs relative to the same assets/ directory.
+const prefix = 'code/' + digest.digest('hex').slice(0, 16);
+const dir = resolve(out, prefix);
+await mkdir(dir, { recursive: true });
+const options = {
+  absWorkingDir: game, entryPoints: entries, bundle: true, splitting: true, format: 'esm',
+  target: 'es2022', minify: true, metafile: true, outdir: dir, chunkNames: 'chunk-[hash]',
+  alias: { 'three/addons': './vendor/three/addons', three: './vendor/three/three.module.js',
+    'lil-gui': './vendor/lil-gui/lil-gui.esm.min.js' },
+  plugins: [{ name: 'module-urls', setup(api) {
+    api.onLoad({ filter: /\.js$/ }, ({ path }) => sources.has(path) ? { contents: sources.get(path) } : undefined);
+  } }],
+};
+// Workers have independent JS heaps. Bundle each with its dependencies so they
+// don't split the game's startup code into a separate chunk per worker.
+await build({ ...options, entryPoints: workers, splitting: false });
+
+// esbuild splits on every distinct set of entry points. Give optional entries
+// a common set of already-eager dependencies to keep those shared chunks together.
+const { metafile } = await build({ ...options, write: false });
+function reachable(path, seen = new Set()) {
+  if (seen.has(path)) return seen;
+  seen.add(path);
+  for (const dep of metafile.inputs[path].imports)
+    if (!dep.external && dep.kind !== 'dynamic-import') reachable(dep.path, seen);
+  return seen;
+}
+const eager = reachable(entries.main);
+const lazy = new Set(Object.values(metafile.inputs).flatMap(input =>
+  input.imports.filter(i => i.kind === 'dynamic-import' && !eager.has(i.path)).map(i => i.path)));
+const shared = new Set();
+for (const entry of lazy)
+  for (const path of reachable(entry)) if (eager.has(path)) shared.add(path);
+const imports = [...shared].map(path => 'import ' + JSON.stringify(resolve(game, path)) + ';').join('\n');
+for (const entry of lazy) {
+  const path = resolve(game, entry);
+  if (sources.has(path)) sources.set(path, sources.get(path) + '\n' + imports);
+}
+const result = await build(options);
+for (const [name, path] of css) await cp(path, resolve(dir, name));
+for (const path of ['vendor/three/LICENSE', 'vendor/lil-gui/LICENSE.md']) await cp(resolve(game, path), resolve(out, path));
+const styles = await readFile(resolve(game, 'presentation.css'), 'utf8');
+const html = (await readFile(resolve(game, 'index.html'), 'utf8'))
+  .replace(/<script type="importmap">[\s\S]*?<\/script>\s*<link rel="modulepreload"[^>]*>/, '')
+  .replace('<link rel="stylesheet" href="presentation.css">', '<style>' + styles + '</style>')
+  .replaceAll(/src\/(main|minimap|visits)\.js/g, prefix + '/$1.js');
+await writeFile(resolve(out, 'index.html'), html);
+await cp(resolve(game, 'assets'), resolve(out, 'assets'), { recursive: true });
+console.log(prefix, Object.keys(result.metafile.outputs).length, 'modules including', Object.keys(workers).length, 'workers');
