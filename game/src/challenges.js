@@ -172,6 +172,8 @@ function makeRamp(world, r) {
 // canAutoOpen(): false while a start ring must not pop the menu up by itself (Settings, How to play, the ☰ Menu, …)
 export async function createChallenges({ scene, world, car, minimap, vehicles = null, audio = null, base ='./assets/', onPlace = () => {},
   canOpenMenu = () => true, onMenuOpen = () => {}, canAutoOpen = () => true, compileRace = () => null }) {
+  const homeWorld = world;
+  let localMenu, dialog;
   const list = await fetch(base + 'challenges.json').then(r => r.json());
   const ghost = createGhost({ scene });
   let opponent = null;
@@ -300,6 +302,7 @@ export async function createChallenges({ scene, world, car, minimap, vehicles = 
   }
 
   async function start(i, opts = {}) {
+    if (!!localMenu !== (typeof i === 'object')) return;
     if (!opts.mp) mpHook?.onLocalStart?.();
     loading?.cancel(); loadingView.hide(); world.setRaceLoadPoints?.([]);
     sync = opts.sync || null; opponent = opts.opponent;
@@ -311,7 +314,7 @@ export async function createChallenges({ scene, world, car, minimap, vehicles = 
     loadStatus = null;
     try {
       ghost.stop();
-      ch = list[i]; sel = i; result = null; returning = false; wrongWayTime = 0;
+      ch = localMenu ? i : list[i]; sel = i; result = null; returning = false; wrongWayTime = 0;
       closeMenu(); done.style.display = 'none';
       vehicles?.switchTo(ch.vehicle || 'car', { place: false });
       car.glide?.cancel();
@@ -433,7 +436,7 @@ export async function createChallenges({ scene, world, car, minimap, vehicles = 
     done.querySelector('[data-action="races"]').addEventListener('click', () => openMenu());
     done.querySelector('[data-action="roam"]').addEventListener('click', quit);
   }
-  const nextRace = () => start(raceMenu ? raceMenu.nextAfter(sel) : (sel + 1) % list.length);
+  const nextRace = () => localMenu ? openMenu() : start(raceMenu ? raceMenu.nextAfter(sel) : (sel + 1) % list.length);
 
   function finish() {
     state = 'finished'; clearBarriers();
@@ -444,7 +447,7 @@ export async function createChallenges({ scene, world, car, minimap, vehicles = 
     const won = medals.record(ch, t);
     recordPlayEvent('race-finish', won.medal);
     result = { time: t, prev: prev?.time, isBest, medal: won.medal };
-    const unlocked = rewards.complete(ch, t);
+    const unlocked = localMenu ? [] : rewards.complete(ch, t);
     blip(880, 0.12); setTimeout(() => blip(1320, 0.3), 130);
     beam.visible = false; minimap.setOverlay?.(null); split.style.opacity = 0; splitT = 0;
     done.innerHTML = `<h2>${ch.name}</h2>
@@ -457,10 +460,10 @@ export async function createChallenges({ scene, world, car, minimap, vehicles = 
       ${splitsHtml(prev?.splits, prev?.time, t)}
       ${unlocked.map(r => `<div class="ch-reward"><span>NEW LIVERY UNLOCKED</span><strong>${r.name}</strong><small>Available in your Garage</small></div>`).join('')}
       <div id="ch-mp-results"></div>
-      ${sync ? '' : '<div class="score-tools"></div>'}
+      ${sync || localMenu ? '' : '<div class="score-tools"></div>'}
       ${ACTIONS}`;
     wireActions();
-    if (!sync && typeof window !== 'undefined') {
+    if (!sync && !localMenu && typeof window !== 'undefined') {
       const root = done.querySelector('.score-tools'), course = ch, index = sel, times = splits.slice();
       import('./scores.js').then(m => {
         if (root?.isConnected) m.finishTools(root, course, recording, times, opponent => start(index,{ opponent }), fmtTime);
@@ -529,11 +532,17 @@ export async function createChallenges({ scene, world, car, minimap, vehicles = 
   function openMenu(i = null, opts = {}) {
     if (state === 'placing') return;
     if (!menuOpen) { if (!canOpenMenu()) return; onMenuOpen(); }
+    if (localMenu) {
+      menuOpen = true; done.style.display = 'none';
+      dialog = localMenu(world, car, start, closeMenu);
+      if (!dialog) menuClosed();
+      return;
+    }
     const first = !raceMenu;
     menuOpen = true; done.style.display = 'none'; menuUI().show(i ?? (first ? sel : null), opts);
   }
   function menuClosed() { menuOpen = false; if (state === 'finished') done.style.display = 'block'; }
-  function closeMenu() { raceMenu?.close(); menuClosed(); }
+  function closeMenu() { dialog?.remove(); dialog = null; raceMenu?.close(); menuClosed(); }
 
   // capture phase: runs before the map's own Esc handler, so Esc with the full map open only closes the map
   addEventListener('keydown', e => {
@@ -550,6 +559,7 @@ export async function createChallenges({ scene, world, car, minimap, vehicles = 
       return;
     }
     // the menu's keys (held arrows repeat)
+    if (dialog && !shortcut(e, 'races')) { e.gameUI = true; return; }
     if (menuOpen && !shortcut(e, 'races')) { if (!e.repeat || e.code.startsWith('Arrow')) menuUI().keydown(e); return; }
     if (e.repeat) return;
     if (isKey(e, 'glider') && car.glide && (state === 'placing' || state === 'countdown' || state === 'running')) {
@@ -565,6 +575,11 @@ export async function createChallenges({ scene, world, car, minimap, vehicles = 
   }, true);
 
   return {
+    setCourseWorld(next, menu) {
+      closeMenu(); quit(); world = next || homeWorld; localMenu = menu;
+      sel = 0;
+      for (const q of fixedRamps) if (q.grp) q.grp.visible = !next;
+    },
     get blocked() { return state === 'placing'; },
     get loadingStatus() { return loadStatus; },
     list, get state() { return state; }, get vehicle() { return ch?.vehicle || 'car'; }, get time() { return t; }, get next() { return next; }, get menuOpen() { return menuOpen; },
@@ -589,7 +604,7 @@ export async function createChallenges({ scene, world, car, minimap, vehicles = 
     },
     update(dt) {
       curPos.set(car.pos.x, car.pos.z); curY = car.pos.y;
-      for (const q of fixedRamps) if (!q.grp) {           // fixed ramps: mesh once the road under them has loaded
+      if (!localMenu) for (const q of fixedRamps) if (!q.grp) {           // fixed ramps: mesh once the road under them has loaded
         const { x, z, yaw } = q.r, ex = x + Math.sin(yaw) * RAMP_LEN, ez = z + Math.cos(yaw) * RAMP_LEN;
         if (world.loadedAt(x, z) && world.loadedAt(ex, ez)) { q.grp = makeRamp(world, q.r); group.add(q.grp); }
       }
@@ -612,7 +627,7 @@ export async function createChallenges({ scene, world, car, minimap, vehicles = 
         // a teleport (R reset) is not a crossing: only count normal movement
         if (!returning && curPos.distanceTo(lastPos) < 40 && crossed(ch.gates[next])) passGate();
       }
-      markers.update(dt, state === 'idle');
+      if (!localMenu) markers.update(dt, state === 'idle');
       if (splitT > 0 && (splitT -= dt) <= 0) split.style.opacity = 0;
       if (state !== 'idle') renderHud();
       lastPos.copy(curPos); lastY = curY;

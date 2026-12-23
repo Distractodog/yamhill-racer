@@ -584,6 +584,7 @@ export async function createEarthWorld(options) {
     return [x0, z0, 0];
   }
 
+  let barriers;
   const world = {
     name, lat, lon, frame, group, credits: areaCredits(frame, region), isEarth: true,
     update, spawnPoint, placeOn,
@@ -592,7 +593,7 @@ export async function createEarthWorld(options) {
     // the bare ground's slope (steepterrain.js); none on a bridge deck, like Yamhill's road overlays
     terrainNormalAt: (x, z, out, y) => (heightAt(x, z, y) > terrainAt(x, z) + 0.01 ? null : normalAt(x, z, out, y)), waterLevelAt, treesNear, buildingsNear,
     overlayAt: absent, roofAt: absent, roofUnder: absent, onRoof: no, recentRoof: no, roofGrip: () => 1,
-    rampAt: zero, ramps: EMPTY, setRamps() {}, setFixedRamps() {}, breakTree: no, collideRaceBarriers: zero, setRaceBarriers() {},
+    rampAt: zero, ramps: EMPTY, setRamps() {}, setFixedRamps() {}, breakTree: no, collideRaceBarriers: (v, dt) => barriers?.collide(v, dt) || 0, setRaceBarriers(layer) { barriers = layer; },
     // true once the cell under (x, z) is built: its heights for physics, its meshes made (shown on the next update)
     loadedAt: (x, z) => !!cellAt(x, z)?.data?.H, has: (ci, cj) => cells.get(key(ci, cj))?.state === 'ready',
     // the cell under (x, z) and its 8 neighbours (inside the playable square) are built

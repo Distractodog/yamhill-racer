@@ -195,7 +195,7 @@ const challenges = await createChallenges({ scene, world, car, minimap, vehicles
 },
   // the race menu (J, ☰ Menu → Races, a start ring) closes the other panels like they close it; not over the spawn
   // map, the Garage or the builder; a start ring doesn't pop it over Settings / How to play / the ☰ Menu either
-  canOpenMenu: () => !space?.away && !earth?.active && !sessionSpawn.blocked && !garage.open && !builder.open,
+  canOpenMenu: () => !space?.away && !earth?.blocked && !sessionSpawn.blocked && !garage.open && !builder.open,
   canAutoOpen: () => !space?.away && !earth?.active && !settings.open,
   onMenuOpen: () => { settings.close(); garage.close(); vehicles.close(); if (minimap.open) minimap.toggle(false); clearKeys(); } });
 const wind = createWind({ seed: crypto.getRandomValues(new Uint32Array(1))[0], world,
@@ -299,7 +299,7 @@ async function goEarth({ lat, lon, name }) {
   const request = ++earthRequest;
   const { createEarthMode } = await loadEarth();
   if (request !== earthRequest) return false;
-  if (!earth.go) earth = createEarthMode({ scene, world, vehicles, respawnHold, space, minimap });
+  if (!earth.go) earth = createEarthMode({ scene, world, vehicles, challenges, multiplayer: mp, respawnHold, space, minimap });
   if (sessionSpawn.blocked && !sessionSpawn.chooseEarth()) return Promise.resolve(false);
   challenges.quit(); respawnHold.cancel();
   if (minimap.open) minimap.toggle(false);
@@ -875,8 +875,8 @@ function frame(now) {
   const picking = (vehicles.open || challenges.menuOpen) && !mp.inGame, frozen = !!net?.watching || garage.open || picking || builder.open || !!stage;
   if (challenges.blocked) acc = 0;
   acc += sessionSpawn.blocked || frozen || respawnHold.blocked || challenges.blocked || earth.blocked ? 0 : dt;
-  while (acc >= STEP && !challenges.blocked && !respawnHold.blocked && !earth.blocked && !builder.open) { car.savePrev(); if (!combat.stopped) { autoland.step(STEP, input); car.step(STEP, input); if (home) { builder.step(vehicles.current); mpCollisions?.step(STEP); challenges.constrain(); rim?.constrain(car); } } acc -= STEP; }
-  if (home) challenges.update(picking || builder.open || stage ? 0 : dt);
+  while (acc >= STEP && !challenges.blocked && !respawnHold.blocked && !earth.blocked && !builder.open) { car.savePrev(); if (!combat.stopped) { autoland.step(STEP, input); car.step(STEP, input); if (earth.active && !space.away) challenges.constrain(); if (home) { builder.step(vehicles.current); mpCollisions?.step(STEP); challenges.constrain(); rim?.constrain(car); } } acc -= STEP; }
+  if (home || (earth.active && !space.away && challenges.state !== 'idle')) challenges.update(picking || builder.open || stage ? 0 : dt);
   car.interpolate(acc / STEP);          // draw the car between physics steps so motion is smooth
   car.input = input;
   if (stage) stage.pose?.(dt); else car.syncMesh(dt);
