@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { startGame, RELAY_URL, GAME_URL, openMenu } from './lib/startgame.mjs';
 const [out,offline] = process.argv.slice(2);
 for (const url of [RELAY_URL,GAME_URL,offline]) assert.equal(new URL(url).hostname,'127.0.0.1');
-const browser = await puppeteer.launch({executablePath:process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+const browser = await puppeteer.launch({...(process.env.CHROME ? {executablePath:process.env.CHROME} : {channel:'chrome'}),
   headless:true,args:['--enable-gpu','--ignore-gpu-blocklist','--use-angle=metal']});
 try {
   const page = await browser.newPage(), errors = [];

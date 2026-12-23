@@ -7,7 +7,7 @@ import { createRaceBot } from './lib/racebot.mjs';
 const out = process.argv[2];
 mkdirSync(out,{recursive:true});
 for (const url of [RELAY_URL,GAME_URL]) assert.equal(new URL(url).hostname,'127.0.0.1');
-const browser = await puppeteer.launch({executablePath:process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+const browser = await puppeteer.launch({...(process.env.CHROME ? {executablePath:process.env.CHROME} : {channel:'chrome'}),
   headless:true,args:['--enable-gpu','--ignore-gpu-blocklist','--use-angle=metal']});
 try {
   for (const choice of ['yes','no']) {
