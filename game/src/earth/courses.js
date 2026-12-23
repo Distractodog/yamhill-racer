@@ -1,6 +1,6 @@
 import { cellOf } from './geo.js';
 
-// Cell clips and vector tile boundaries can split a strip. Join matching vertices, keeping decks separate.
+// Cell clips and vector tile boundaries can split a strip. Join matching vertices, including bridge approaches.
 export function roadNetwork(world, pos) {
   const [cx, cz] = cellOf(pos.x, pos.z);
   const nodes = [], edges = [], ids = new Map(), links = [];
@@ -37,13 +37,13 @@ export function makeCourse(world, pos, target, loop, vehicle) {
   });
   starts.sort((a,b) => a[0]-b[0]);
   let best, score = Infinity;
-  for (const [offset,start] of starts.slice(0,48)) {
+  for (const [offset,start] of starts.filter((_,i) => i%4===0).slice(0,48)) {
     const path = [], seen = new Set();
     let budget = 5000;
-    function walk(id,length,heading) {
+    function walk(id,length,heading,bends = 0) {
       if (--budget < 0 || length > target*1.4 || path.length > 1200) return;
       if (length >= target*.65 && (loop ? id === start : !seen.has(id))) {
-        const cost = Math.abs(target-length) + offset;
+        const cost = Math.abs(target-length) + offset + bends*100;
         if (cost < score) { score = cost; best = [...path,id]; }
         if (loop || length >= target) return;
       }
@@ -57,7 +57,7 @@ export function makeCourse(world, pos, target, loop, vehicle) {
         if (turn > -.55) choices.push({ next, angle, turn });
       }
       choices.sort((a,b) => b.turn-a.turn);
-      for (const c of choices) if (budget > 0) walk(c.next,length+distance(nodes[id],nodes[c.next]),c.angle);
+      for (const c of choices) if (budget > 0) walk(c.next,length+distance(nodes[id],nodes[c.next]),c.angle,bends+1-c.turn);
       path.pop(); seen.delete(id);
     }
     walk(start,0);
