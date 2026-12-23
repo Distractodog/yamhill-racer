@@ -1,7 +1,7 @@
 // Painted marks on the ground: a small east-lawn court and the west-wing stalls (the running
 // track is campustrackmodel.js). Flat quads with polygon offset, not a new surface, so class 7
 // still drives and the drive numbers stay put. No kerbs.
-import * as THREE from 'three';
+import * as THREE from '../vendor/three/three.module.js';
 import { ENTRANCE } from './campus.js';
 
 const RED = [0.62, 0.16, 0.14];

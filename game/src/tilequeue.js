@@ -7,7 +7,10 @@
 // Before, an error inside a build step threw out of the frame loop and left the tile
 // "loading" for good: it never came, and it held one of the three streaming slots.
 //   const q = createTileQueue({ fetch: job => data, build: (job, data) => generator, finish: (job, value) => {}, free: job => {} });
-//   q.start(key, { tx, tz }, sync?)  ·  q.update(budgetMs, job => distance)  ·  q.pending()  ·  q.loading  ·  q.slowStep
+// A build may yield a promise (a worker's reply: the job is parked, others go on) or HOLD (nothing more this frame).
+// cancel(job) drops a tile nobody wants any more, wherever it is: its download stops, a worker request not yet sent is
+// never sent, and what it had built is freed. It does not count as a failure.
+//   q.start(key, { tx, tz }, sync?)  ·  q.active.get(key)  ·  q.cancel(job)  ·  q.update(budgetMs, job => distance)  ·  q.pending()  ·  q.loading  ·  q.slowStep
 // A tile's download: its data and its ground bitmaps (loadBitmaps() → a list of promises, one per bitmap) in parallel.
 // If any part fails, every bitmap made is closed: those already there, and those that arrive after the failure
 // (otherwise each failed tile left up to four 1024² bitmaps behind).
@@ -25,34 +28,55 @@ export async function fetchTileParts(loadData, loadBitmaps) {
   }
 }
 
+export const HOLD = Symbol('next frame');
 export function createTileQueue({ fetch, build, finish, free = () => {}, now = () => performance.now(), retryMs = 1500, maxRetryMs = 12000,
   warn = (...a) => console.warn(...a) }) {
-  const loading = new Set(), failedAt = new Map(), failures = new Map(), jobs = [];
+  const loading = new Set(), active = new Map(), failedAt = new Map(), failures = new Map(), jobs = [];
   let carry = 0;                            // ms of last frame's budget left because the next step didn't fit
   const stepCost = new Map();               // step kind (what the generator yielded before it) -> recent cost, ms
   const slowStep = { label: '', ms: 0 };    // this frame's slowest build step (tools/lib/hitchprobe.mjs reads it)
   const drop = job => { const i = jobs.indexOf(job); if (i >= 0) jobs.splice(i, 1); };
-  function fail(job, e) {
-    warn(`tile ${job.k}:`, e);
+  const leave = job => { if (active.get(job.k) === job) { active.delete(job.k); loading.delete(job.k); } };
+  function discard(job) {
     drop(job);
     try { job.gen?.return(); } catch {}
-    try { free(job); } catch (e2) { warn(`tile ${job.k}: freeing a failed build:`, e2); }
-    job.failed = true; loading.delete(job.k); failedAt.set(job.k, now());
+    try { free(job); } catch (e) { warn(`tile ${job.k}: freeing an unfinished build:`, e); }
+    leave(job);
+  }
+  function cancel(job) {
+    if (job.cancelled || active.get(job.k) !== job) return;
+    job.cancelled = true;
+    job.abort.abort();
+    discard(job);
+  }
+  function fail(job, e) {
+    if (job.cancelled) return;
+    warn(`tile ${job.k}:`, e);
+    discard(job);
+    job.failed = true; failedAt.set(job.k, now());
     failures.set(job.k, (failures.get(job.k) || 0) + 1);
   }
   // one build step: 'more' | 'done' | 'failed'
   function stepOnce(job) {
     let r;
-    try { r = job.gen.next(); } catch (e) { fail(job, e); return 'failed'; }
+    try { r = job.gen.next(job.reply); job.reply = undefined; } catch (e) { fail(job, e); return 'failed'; }
+    // A worker request parks just this build. It still owns its loading slot,
+    // but other tiles can spend the frame budget until the reply arrives.
+    if (!r.done && r.value?.then) {
+      drop(job);
+      r.value.then(reply => { if (job.cancelled) return; job.reply = reply; job.next = 'worker'; jobs.push(job); }, e => fail(job, e));
+      return 'waiting';
+    }
+    if (!r.done && r.value === HOLD) { job.held = true; return 'more'; }
     if (!r.done) { job.next = r.value; return 'more'; }
     drop(job);
     if (!r.value) { fail(job, new Error('the build returned nothing')); return 'failed'; }
     try { finish(job, r.value); } catch (e) { job.partial = r.value; fail(job, e); return 'failed'; }
-    loading.delete(job.k); failedAt.delete(job.k); failures.delete(job.k);
+    leave(job); failedAt.delete(job.k); failures.delete(job.k);
     return 'done';
   }
   return {
-    loading, failedAt, jobs, slowStep,
+    loading, active, failedAt, jobs, slowStep, cancel,
     pending: () => loading.size + jobs.length,
     canStart: k => !loading.has(k) && (failedAt.get(k) ?? -Infinity) <= now() -
       Math.min(maxRetryMs, retryMs * 2 ** Math.min(20, (failures.get(k) || 1) - 1)),
@@ -60,8 +84,10 @@ export function createTileQueue({ fetch, build, finish, free = () => {}, now = (
     start(k, info = {}, sync = false) {
       if (!this.canStart(k)) return null;
       loading.add(k);
-      const job = { ...info, k, reload: failedAt.has(k), gen: null, next: undefined, partial: null, failed: false };
+      const job = { ...info, k, reload: failedAt.has(k), gen: null, next: undefined, partial: null, failed: false, cancelled: false, held: false, abort: new AbortController() };
+      active.set(k, job);
       return Promise.resolve().then(() => fetch(job)).then(data => {
+        if (job.cancelled) { free({ ...job, partial: null, ...data }); return; }     // arrived anyway: only its bitmaps are left
         job.gen = build(job, data);
         if (sync) { while (stepOnce(job) === 'more'); } else jobs.push(job);
       }).catch(e => { if (!job.failed) fail(job, e); });
@@ -76,9 +102,11 @@ export function createTileQueue({ fetch, build, finish, free = () => {}, now = (
     update(budget, order = null) {
       if (order && jobs.length > 1) jobs.sort((p, q) => order(p) - order(q));
       slowStep.ms = 0;
+      for (const job of jobs) job.held = false;
       const t0 = now(), total = budget + carry;
       for (let first = true; jobs.length; first = false) {
-        const t = now(), j = jobs[0], label = j.next;
+        const t = now(), j = jobs.find(job => !job.held), label = j?.next;
+        if (!j) break;
         if (!first && t - t0 + (stepCost.get(label) || 0) > total) break;
         stepOnce(j);
         const d = now() - t, c = stepCost.get(label);

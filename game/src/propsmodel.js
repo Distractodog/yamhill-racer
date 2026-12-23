@@ -1,10 +1,9 @@
 // Instanced street props for one tile. One mesh per type. Only the ones within PROP_R
 // of the camera are copied into the mesh, and that copy waits until the camera has
 // moved, so a parked bench does not rebuild them every frame.
-import { nightAttribute, addLampPools } from './nightlights.js';
+import { nightAttribute, lampPoolSteps } from './nightlights.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { placeProps } from './props.js';
 
 export const PROP_R = 250;
 const MOVE2 = 30 * 30;
@@ -98,10 +97,10 @@ function pack(group, mat, geo, name, items, yAt) {
 }
 
 // Builds the meshes and yields once. `lods` receives one record per tile that has props.
-export function* addProps(group, lods, td, geos, mat) {
-  const placed = placeProps({ paths: td.sourcePaths, junctions: td.sourceJunctions, buildings: td.buildings });
+// placed: props.js placeProps(tile), worked out with the tile's meshes (tilemeshes.js)
+export function* addProps(group, lods, td, geos, mat, placed) {
   const yAt = (x, z) => td.terrainAt(x, z);
-  addLampPools(group, placed.lights, (x, z) => (td.heightAt || td.terrainAt)(x, z), 6, 1.22);
+  yield* lampPoolSteps(group, placed.lights, (x, z) => (td.heightAt || td.terrainAt)(x, z), 6, 1.22);
   const types = [];
   for (const name of ['light', 'pole', 'line', 'stop', 'mail', 'fence']) {
     const key = name === 'mail' ? 'mailboxes' : name === 'light' ? 'lights' : name === 'pole' ? 'poles' : name === 'line' ? 'lines' : name === 'stop' ? 'stops' : 'fences';

@@ -1,0 +1,66 @@
+// Two workers per world. The first only decodes tiles and paints their aerial picture, so the simple version of the
+// tile ahead never waits for full meshes, which the second one builds. The second also decodes while it is idle, and
+// the first helps with meshes only for tiles loaded straight to full (`job.previous` unset: ground vehicles, races).
+// Requests wait here, not in the workers, so one whose job was cancelled meanwhile is never sent.
+// Inputs stay usable for a sliced local retry if a worker cannot start (e.g. a content security policy) or fails.
+export function createTileWorkers() {
+  const lanes = [{}, {}], decodes = [], meshes = [];
+  let disabled = typeof Worker === 'undefined', serial = 0;
+  function disable(error) {
+    if (disabled) return;
+    disabled = true;
+    console.warn('Tile worker unavailable, using local builder', error);
+    for (const lane of lanes) {
+      lane.worker?.terminate();
+      lane.request?.resolve(null);
+      lane.request = null;
+    }
+    for (const r of [...decodes.splice(0), ...meshes.splice(0)]) r.resolve(null);
+  }
+  function start(lane) {
+    const worker = lane.worker = new Worker(new URL('./tileworker.js', import.meta.url), { type: 'module' });
+    worker.onmessage = ({ data: { id, value, error } }) => {
+      if (error) return disable(error);
+      const r = lane.request;
+      if (r?.id !== id) return;
+      lane.request = null;
+      r.resolve(value);
+      pump();
+    };
+    worker.onerror = e => { e.preventDefault(); disable(e.message); };
+    worker.onmessageerror = disable;
+  }
+  function take(list, ok = () => true) {
+    for (let i = 0; i < list.length;) {
+      if (list[i].job?.cancelled) { list.splice(i, 1)[0].resolve(null); continue; }
+      if (ok(list[i])) return list.splice(i, 1)[0];
+      i++;
+    }
+    return null;
+  }
+  function pump() {
+    for (const [i, lane] of lanes.entries()) {
+      if (disabled) return;
+      if (lane.request) continue;
+      const r = take(decodes) || take(meshes, i ? undefined : r => !r.job?.previous);
+      if (!r) continue;
+      lane.request = r; r.id = ++serial;
+      try {
+        if (!lane.worker) start(lane);
+        lane.worker.postMessage({ id: r.id, ...r.message() });
+      } catch (e) { disable(e); }
+    }
+  }
+  const request = (list, job, message) => disabled ? null : new Promise(resolve => { list.push({ job, message, resolve }); pump(); });
+  return {
+    // view: { tx, tz, simple, ground }, the tile, whether to build the simple terrain, and its ground image (a Blob)
+    decode: (raw, view, W, job) => request(decodes, job, () => ({ raw, view, W })),
+    meshes: (td, W, job) => request(meshes, job, () => {
+      const { tx, tz, x0, z0, gx0, gz0, hs, H, NN, trees, treeCount, renderRoads, renderJunctions } = td;
+      const roads = td.roads.map(({ hw, n, x, z }) => ({ hw, n, x: Float64Array.from(x), z: Float64Array.from(z) }));
+      // hand-made buildings are not planned there; a landmark's footprint still matters to the fences
+      const buildings = td.buildings.filter(b => !b.campusPart).map(b => b.landmarkPart ? { pts: b.pts, landmarkPart: true } : b);
+      return { W, td: { tx, tz, x0, z0, gx0, gz0, hs, H, NN, trees, treeCount, renderRoads, renderJunctions, roads, buildings, sourcePaths: td.sourcePaths.map(({ kind, cls, w, stop, pts }) => ({ kind, cls, w, stop, pts })) } };
+    }),
+  };
+}

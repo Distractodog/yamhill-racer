@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as THREE from '../vendor/three/three.module.js';
 
 // Every window and lamp shares this object; changing time never changes a material/program.
 export const nightUniform = { value: 0 };
@@ -37,16 +37,24 @@ const poolMaterial = new THREE.ShaderMaterial({
       #include <colorspace_fragment>
     }`,
 });
-export function addLampPools(group, items, ground, radius = 4.5, forward = 0) {
+export function addLampPools(...args) {
+  const steps = lampPoolSteps(...args);
+  for (;;) { const r = steps.next(); if (r.done) return r.value; }
+}
+// the same, yielding every 60 lamps: a town tile has up to 850, each on 37 ground heights
+export function* lampPoolSteps(group, items, ground, radius = 4.5, forward = 0) {
   if (!items.length) return;
   const p = [], a = [], segments = 12, rings = 3;
-  const vertex = (x, z, r) => { p.push(x, ground(x, z) + .055, z); a.push(.32 * (1 - r) ** 2); };
+  let n = 0, heights = [];
+  const vertex = (x, z, r, k) => { p.push(x, (heights[k] ??= ground(x, z)) + .055, z); a.push(.32 * (1 - r) ** 2); };
   for (const it of items) {
+    if (n++ % 60 === 59) yield 'props';
+    heights = [];
     const x = it.x + Math.sin(it.yaw || 0) * forward, z = it.z + Math.cos(it.yaw || 0) * forward;
-    const at = (r, t) => [x + Math.cos(t) * r * radius, z + Math.sin(t) * r * radius, r];
+    const at = (j, i, t, r = j / rings) => [x + Math.cos(t) * r * radius, z + Math.sin(t) * r * radius, r, j ? (j - 1) * segments + i % segments + 1 : 0];
     for (let j = 0; j < rings; j++) for (let i = 0; i < segments; i++) {
       const t = i * Math.PI * 2 / segments, u = (i + 1) * Math.PI * 2 / segments;
-      const A = at(j / rings, t), B = at((j + 1) / rings, t), C = at((j + 1) / rings, u), D = at(j / rings, u);
+      const A = at(j, i, t), B = at(j + 1, i, t), C = at(j + 1, i + 1, u), D = at(j, i + 1, u);
       // Clockwise in x/z faces upward.
       for (const v of [A, C, B, A, D, C]) vertex(...v);
     }

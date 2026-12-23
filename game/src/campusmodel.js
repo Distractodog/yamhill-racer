@@ -1,7 +1,7 @@
 // Low-poly meshes for the hand-authored campus buildings (campus.js): walls down to the ground, flat roofs with a
 // parapet, gable / hip roofs with eaves, rows of windows per storey, doors, porch roofs on posts, boxes (towers' stone
 // faces, rooftop units, stairs). One flat-shaded, vertex-coloured BufferGeometry per building.
-import * as THREE from 'three';
+import * as THREE from '../vendor/three/three.module.js';
 import { buildingSeed, windowThreshold } from './nightwindows.js';
 import { partPts } from './campus.js';
 import { addEntranceDressing } from './campusprops.js';

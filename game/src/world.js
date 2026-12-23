@@ -6,19 +6,20 @@ import { createTreeBreakFX } from './treebreakfx.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeWorld, makeTileDataSteps } from './data.js';
 import { readTileRaw, decodeTileSteps, fetchReader, groundFile } from './tilepack.js';
-import { createTileQueue, fetchTileParts, frameBudget, REF_FRAME_MS } from './tilequeue.js';
-import { roadLODSteps, roadBatches, buildJunctions } from './roads.js';
+import { createTileQueue, fetchTileParts, frameBudget, HOLD, REF_FRAME_MS } from './tilequeue.js';
 import { buildBridgeSteps, showBridges } from './bridges.js';
-import { mergeRoadBatches, placeRoadBlockSteps } from './meshmerge.js';
 import { installPerf } from './perf.js';
 import { createTileScenery } from './scenery.js';
-import { terrainGeometry, terrainEdgeShader, TERRAIN_CHUNK, TERRAIN_STEPS } from './terrainmesh.js';
+import { terrainEdgeShader, TERRAIN_CHUNK } from './terrainmesh.js';
 import { buildCampusGateGeometry } from './campusgate.js';
 import { placeCampus } from './campusmodel.js';
 import { TRACK } from './campustrack.js';
 import { buildTrackMeshes } from './campustrackmodel.js';
 import { placeLandmarks } from './landmarksmodel.js';
-import { blockOf, footprintMeshes, mergeBlock, planFootprint, roadContext, townRange } from './townmodel.js';
+import { townRange } from './townmodel.js';
+import { aerialPaint, AERIAL_PX } from './aerialpaint.js';
+import { createTileWorkers } from './tileworkers.js';
+import { tileMeshes, simpleChunks, restoreGeometry, restoreRoad } from './tilemeshes.js';
 import { PROP_R, addProps, propGeometries, showProps } from './propsmodel.js';
 import { CAMPUS_ITEM_R, addCampusItems, campusItemGeometries, showCampusItems } from './campusitemsmodel.js';
 
@@ -27,6 +28,11 @@ export const SURFACES = ['grass', 'forest floor', 'dirt trail', 'asphalt', 'grav
 // Tiles within LOAD_R of the camera are loaded (in the background, a few ms per frame); beyond DROP_R they're dropped.
 const LOAD_R = 1300, DROP_R = 2600, FRAME_BUDGET_MS = 5;
 const AHEAD_S = 5, AHEAD_MAX = 1200;     // look-ahead loading at speed (AHEAD_MAX + LOAD_R stays inside DROP_R)
+// Heights above ground (m). From FIRST_AGL up a tile comes as its simple version first (terrain + aerial picture,
+// aerialpaint.js), the full one following at once. Above FULL_AGL (hysteresis) the simple one is enough: between the
+// CLIMB heights houses and trees give way to the same ones in the picture, the farthest first.
+const FIRST_AGL = 180, FULL_AGL = [1450, 1550], CLIMB = [1350, 1650], CLIMB_R = 2600;
+const JET_SPEED = 1000 / 3.6, UPLOAD_BYTES = 1.5e6;     // m/s; new mesh data sent to the graphics card per frame
 
 // detail: Settings → Graphics distances (graphics.js, graphicsapply.js → setDetail); the defaults are High
 const DETAIL = { load: 1, terrain: 1, treeNear: 420, treeFar: Infinity, props: 1, scenery: 1, campusItems: 1, townNear: 1, townFar: 1,
@@ -37,7 +43,7 @@ export async function loadWorld(renderer, detailIn = {}) {
   const notePerf = installPerf(renderer);
   const base = 'assets/';
   const W = await fetch(base + 'world.json').then(r => r.json());
-  const world = makeWorld(W);
+  const world = makeWorld(W), workers = createTileWorkers();
   const T = W.tile, HS = W.hstep;
   const group = new THREE.Group();
   const available = new Set(W.tiles.map(([tx, tz]) => world.key(tx, tz)));
@@ -82,87 +88,134 @@ export async function loadWorld(renderer, detailIn = {}) {
   SHARED.add(treeFX.stumpGeo);
 
   // data and ground bitmaps together; if either fails, the bitmaps made are closed (tilequeue.js fetchTileParts)
-  function fetchTile(tx, tz, reload = false) {
+  function fetchTile(job) {
+    const { tx, tz, reload, simple, abort } = job;
     const dir = `${base}tiles/${tx}_${tz}/`;
-    const options = reload ? { cache: 'reload' } : undefined;
+    const options = { signal: abort.signal, ...(reload ? { cache: 'reload' } : {}) };
+    const ground = fetch(dir + groundFile(W.packed), options).then(r => {
+      if (!r.ok) throw new Error(`${dir}${groundFile(W.packed)}: ${r.status}`);
+      return r.blob();
+    });
     return fetchTileParts(
-      () => readTileRaw(fetchReader(dir, options), W.packed), // unzipped here, decoded in buildTile's steps: tilepack.js
+      async () => {
+        const raw = await readTileRaw(fetchReader(dir, options), W.packed);
+        return (await workers.decode(raw, { tx, tz, simple, ground: await ground }, W, job)) || raw;
+      },
       // ground colours as four 1024^2 quarters (cropped off the main thread), so each uploads in its own slice
-      () => fetch(dir + groundFile(W.packed), options).then(r => {
-        if (!r.ok) throw new Error(`${dir}${groundFile(W.packed)}: ${r.status}`);
-        return r.blob();
-      }).then(b => [0, 1, 2, 3].map(q =>
+      () => ground.then(b => [0, 1, 2, 3].map(q =>
         createImageBitmap(b, (q % 2) * 1024, (q >> 1) * 1024, 1024, 1024, { imageOrientation: 'none' }))));
   }
+
+  // An upgrade replaces its tile in one frame, so its meshes go to the graphics card before that, a share per frame:
+  // three.js uploads whatever is in the scene, drawn or not, and these stand-ins have an invisible material.
+  const uploads = new THREE.Group(), unseen = new THREE.MeshBasicMaterial({ visible: false });
+  group.add(uploads);
+  let uploaded = 0;
+  function* upload(o) {
+    if (o.children.length) for (const child of o.children) yield* upload(child);
+    if (!o.isMesh || respawning) return;
+    const m = o.isInstancedMesh ? new THREE.InstancedMesh(o.geometry, unseen, 0) : new THREE.Mesh(o.geometry, unseen);
+    if (o.isInstancedMesh) {
+      m.instanceMatrix = o.instanceMatrix; m.instanceColor = o.instanceColor;
+      uploaded += o.instanceMatrix.array.byteLength + o.instanceColor.array.byteLength;
+    } else {
+      for (const name in o.geometry.attributes) uploaded += o.geometry.attributes[name].array.byteLength;
+      uploaded += o.geometry.index?.array.byteLength || 0;
+    }
+    m.frustumCulled = false; m.raycast = () => {}; uploads.add(m);
+    if (uploaded > UPLOAD_BYTES) yield HOLD;
+  }
+  const view = { x: 0, z: 0 };                    // the camera, for the levels an upgrade will show first
+  const levelAt = c => {
+    const d = Math.hypot(c.cx - view.x, c.cz - view.z) / detail.terrain;
+    return d < 420 ? 0 : d < 850 ? 1 : d < 1500 ? 2 : 3;
+  };
+  let respawning = false;                         // a hold for loading ground: nothing moves, so upload at will
 
   // builds one tile's data and meshes, yielding between pieces so the frame budget can pause it. job.partial holds what
   // is built so far, so a failure part-way (tilequeue.js) can free it
   function* buildTile(tx, tz, raw, img, job = {}) {
-    const td = yield* makeTileDataSteps(W, tx, tz, yield* decodeTileSteps(raw));
-    const g = new THREE.Group(), out = { td, group: g, chunks: [], treeLods: [], buildingLods: [], propLods: [], campusLods: [], campusItemLods: [], treeMats: null, tgrid: null };
+    const decoded = job.previous ? null : raw.hbuf ? raw : yield* decodeTileSteps(raw);
+    const td = job.previous?.td || (yield* makeTileDataSteps(W, tx, tz, decoded));
+    const g = new THREE.Group(), out = { td, group: new THREE.Group(), detail: g, simple: job.simple, chunks: [], treeLods: [], buildingLods: [], propLods: [], campusLods: [], campusItemLods: [], treeMats: null, tgrid: null };
     out.textures = []; out.materials = []; job.partial = out;
-    const quarterMats = [];
+    out.group.add(g);
+    const quarterMats = job.previous?.materials || [];
+    if (!job.previous) {
+      const image = decoded.aerial ?? (yield* aerialPaint(W, tx, tz, decoded, img));
+      if (image) {
+        const map = new THREE.DataTexture(image, AERIAL_PX, AERIAL_PX);
+        map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
+        map.generateMipmaps = true; map.minFilter = THREE.LinearMipmapLinearFilter; map.magFilter = THREE.LinearFilter; map.needsUpdate = true;
+        out.textures.push(map);
+        // strength 0..1, and the distances from the camera (m) between which it takes over;
+        // z: 1 = its water too, 0 = not under the tile's own transparent water
+        out.aerial = { map, origin: new THREE.Vector2(td.x0, td.z0), strength: { value: 0 }, edge: { value: new THREE.Vector3(-2, -1, 1) } };
+        renderer.initTexture(map); yield 'texture';
+      }
+    }
     for (const bmp of img) {
       const tex = new THREE.Texture(bmp); tex.flipY = false; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
       tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
       tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.needsUpdate = true;
-      const m = groundMaterial(tex, T, TERRAIN_CHUNK * HS); out.textures.push(tex); out.materials.push(m); quarterMats.push(m);
+      const m = groundMaterial(tex, T, TERRAIN_CHUNK * HS, out.aerial); out.textures.push(tex); out.materials.push(m); quarterMats.push(m);
       renderer.initTexture(tex);                   // upload now, one quarter per slice, not on the tile's first frame
       yield 'texture';
     }
-    const { H, NN } = td, HM = W.hm, HN = W.hn;
-    // near roads, the coarser terrain levels take the lowest height around each vertex, so a big coarse triangle can
-    // never bulge up through a road the fine terrain was carved under
-    const near = new Uint8Array(NN * NN);
-    const markBox = (x0, x1, z0, z1) => {
-      const j0 = Math.max(0, Math.floor((x0 - td.gx0) / HS)), j1 = Math.min(NN - 1, Math.ceil((x1 - td.gx0) / HS));
-      const i0 = Math.max(0, Math.floor((z0 - td.gz0) / HS)), i1 = Math.min(NN - 1, Math.ceil((z1 - td.gz0) / HS));
-      for (let i = i0; i <= i1; i++) near.fill(1, i * NN + j0, i * NN + j1 + 1);
-    };
-    for (const r of td.roads) for (let k = 0; k < r.n; k += 2) { const m = r.hw + 6; markBox(r.x[k] - m, r.x[k] + m, r.z[k] - m, r.z[k] + m); }
-    for (const j of td.renderJunctions) {
-      let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity;
-      for (const q of j.ring) { a0 = Math.min(a0, q[0]); a1 = Math.max(a1, q[0]); b0 = Math.min(b0, q[1]); b1 = Math.max(b1, q[1]); }
-      markBox(a0 - 6, a1 + 6, b0 - 6, b1 + 6);
-    }
-    const dilated = st => {                    // any road-near vertex within st cells (box), separable
-      const a = new Uint8Array(NN * NN), b = new Uint8Array(NN * NN);
-      for (let i = 0; i < NN; i++) for (let j = 0; j < NN; j++) {
-        if (!near[i * NN + j]) continue;
-        a.fill(1, i * NN + Math.max(0, j - st), i * NN + Math.min(NN - 1, j + st) + 1);
-      }
-      for (let i = 0; i < NN; i++) for (let j = 0; j < NN; j++) {
-        if (!a[i * NN + j]) continue;
-        for (let q = Math.max(0, i - st); q <= Math.min(NN - 1, i + st); q++) b[q * NN + j] = 1;
-      }
-      return b;
-    };
-    const lowMask = {};
-    for (const st of [2, 4, 8]) { lowMask[st] = dilated(st); yield 'roadmask'; }
-    const heightFor = (gi, gj, st) => {         // gi, gj: height-grid indices (with margin)
-      if (st === 1 || !lowMask[st][gi * NN + gj]) return H[gi * NN + gj];
-      let h = Infinity;
-      for (let q = Math.max(0, gi - st); q <= Math.min(NN - 1, gi + st); q++)
-        for (let p = Math.max(0, gj - st); p <= Math.min(NN - 1, gj + st); p++) h = Math.min(h, H[q * NN + p]);
-      return h;
-    };
-    // Shared fine boundaries at every LOD; coarse interiors retain road clearance.
-    const CHUNK = TERRAIN_CHUNK, QN = (HN - 1) / 2, STEPS = TERRAIN_STEPS;
-    for (let i0 = 0; i0 < HN - 1; i0 += CHUNK) for (let j0 = 0; j0 < HN - 1; j0 += CHUNK) {
-      const i1 = Math.min(i0 + CHUNK, HN - 1), j1 = Math.min(j0 + CHUNK, HN - 1);
-      const levels = [], qi0 = i0 >= QN ? QN : 0, qj0 = j0 >= QN ? QN : 0, mat = quarterMats[(qi0 ? 2 : 0) + (qj0 ? 1 : 0)];
-      for (const st of STEPS) {
-        const m = new THREE.Mesh(terrainGeometry(td, W, heightFor, i0, j0, i1, j1, st, qi0, qj0), mat); m.receiveShadow = true; m.visible = false;
-        g.add(m); levels.push(m); yield 'terrain' + st;
-      }
-      out.chunks.push({ levels, cx: td.x0 + (j0 + j1) / 2 * HS, cz: td.z0 + (i0 + i1) / 2 * HS, lv: -1 });
-    }
+    const { NN } = td, HM = W.hm, HN = W.hn;
+    if (job.previous) yield 'bridges';
     // Copy bridge metadata onto rendering strips before drawing the shallow road skirts.
-    out.bridges = yield* buildBridgeSteps(td, campusMat);
-    // road / trail strips
-    for (const batch of mergeRoadBatches(roadBatches(td.renderRoads))) g.add(yield* placeRoadBlockSteps(td, stripMat, batch, roadLODSteps));   // one near + far pair per block
+    if (!job.simple) out.bridges = yield* buildBridgeSteps(td, campusMat);
     if (out.bridges) g.add(out.bridges.near, out.bridges.far);
-    for (let k = 0; k < td.renderJunctions.length; k += 300) { g.add(buildJunctions(td.renderJunctions.slice(k, k + 300), stripMat)); yield 'junctions'; }
+    // Keep collision bounds on the original footprints, including on the fallback path.
+    if (!job.previous) for (const b of td.buildings) {
+      if (b.campusPart || b.landmarkPart || !b.pts || b.pts.length < 3) continue;
+      let lo = Infinity, hi = -Infinity;
+      for (const [x, z] of b.pts) { const h = td.terrainAt(x, z); lo = Math.min(lo, h); hi = Math.max(hi, h); }
+      b.lo = lo; b.top = hi + (b.h || 6);
+    }
+    if (!job.simple) yield 'mesh-request';
+    const request = !job.simple && workers.meshes(td, W, job);
+    const pack = job.simple ? raw.simple || (yield* simpleChunks(W, tx, tz, td.H.buffer))
+      : (request && (yield request)) || (yield* tileMeshes(td, W));
+    for (const chunk of pack.chunks) {
+      const levels = [];
+      for (const geo of chunk.levels) {
+        const m = new THREE.Mesh(restoreGeometry(geo), quarterMats[chunk.quarter]);
+        m.receiveShadow = true; m.visible = false; out.group.add(m); levels.push(m);
+      }
+      if (job.previous) yield* upload(levels[levelAt(chunk)]);
+      out.chunks.push({ levels, cx: chunk.cx, cz: chunk.cz, lv: -1 });
+      yield 'terrain';
+    }
+    if (job.simple) { out.treeSlots = []; return out; }
+    for (const road of pack.roads) {
+      const o = restoreRoad(road, stripMat); g.add(o);
+      if (job.previous) for (const lod of [o, ...o.children]) if (lod.isLOD) yield* upload(lod.levels.at(-1).object);
+      yield 'roads';
+    }
+    out.treeMats = pack.treeMats; out.treeSlots = pack.treeSlots;
+    for (const { broad, cx, cz, matrices, colors } of pack.treeLods) {
+      const near = new THREE.InstancedMesh(broad ? broadleaf : conifer, treeMat, matrices.length / 16);
+      const far = new THREE.InstancedMesh(broad ? broadFar : coniferFar, treeMat, near.count);
+      near.instanceMatrix.array = matrices;
+      far.instanceMatrix = near.instanceMatrix;
+      near.instanceColor = far.instanceColor = new THREE.InstancedBufferAttribute(colors, 3);
+      near.computeBoundingSphere(); far.computeBoundingSphere();
+      near.receiveShadow = true; near.visible = far.visible = false;
+      g.add(near, far); out.treeLods.push({ near, far, cx, cz });
+      if (job.previous) yield* upload(far);
+      yield 'trees';
+    }
+    for (const cell of pack.buildingLods) {
+      const near = new THREE.Mesh(restoreGeometry(cell.near), buildingMat);
+      const far = new THREE.Mesh(restoreGeometry(cell.far), buildingMat);
+      near.receiveShadow = far.receiveShadow = true;
+      near.visible = far.visible = false;
+      g.add(near, far); out.buildingLods.push({ near, far, cx: cell.cx, cz: cell.cz });
+      if (job.previous) yield* upload(far);
+      yield 'buildings';
+    }
     // ponds + river pools: a quad per height cell touching one. Each corner sits at its own pool's level (a corner
     // outside any pool: the highest one next to it), so a river's stepped pools join into one smooth surface
     const wpos = [], lvAt = (a, b) => { const k = td.pondId[(a + HM) * NN + (b + HM)]; return k ? td.waterLevel[k] : undefined; };
@@ -184,45 +237,10 @@ export async function loadWorld(renderer, detailIn = {}) {
       const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(wpos, 3)); wg.computeVertexNormals();
       const m = new THREE.Mesh(wg, waterMat); m.receiveShadow = true; m.renderOrder = 1; g.add(m);
     }
-    yield;
-    // trees: 250 m chunks, near (full) and far (simple) versions
-    const trees = td.trees, nT = td.treeCount, CH = 250, NC = Math.ceil(T / CH), buckets = new Map();
-    for (let t = 0; t < nT; t++) {
-      const cx = Math.min(NC - 1, Math.floor((trees[t * 4] - td.x0) / CH)), cz = Math.min(NC - 1, Math.floor((trees[t * 4 + 1] - td.z0) / CH));
-      const k = (cz * NC + cx) * 2 + trees[t * 4 + 3]; let l = buckets.get(k); if (!l) buckets.set(k, l = []); l.push(t);
-    }
-    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), tp = new THREE.Vector3();
-    const col = new THREE.Color(), up = new THREE.Vector3(0, 1, 0);
-    let seed = 1 + Math.abs(td.tx * 7919 + td.tz * 104729);
-    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    const treeMats = new Float32Array(nT * 16);
-    out.treeSlots = new Int32Array(nT * 2).fill(-1); // tree index -> chunk index, instance slot
-    for (const [k, list] of buckets) {
-      const broad = k % 2 === 1, cell = (k / 2) | 0;
-      const near = new THREE.InstancedMesh(broad ? broadleaf : conifer, treeMat, list.length);
-      const far = new THREE.InstancedMesh(broad ? broadFar : coniferFar, treeMat, list.length);
-      list.forEach((t, n) => {
-        out.treeSlots[t * 2] = out.treeLods.length; out.treeSlots[t * 2 + 1] = n;
-        const x = trees[t * 4], z = trees[t * 4 + 1], h = trees[t * 4 + 2];
-        const w = broad ? h * (0.55 + rnd() * 0.2) : h * (0.24 + rnd() * 0.08);
-        q.setFromAxisAngle(up, rnd() * Math.PI * 2);
-        m4.compose(tp.set(x, td.terrainAt(x, z) - 0.3, z), q, sc.set(w, h, w));
-        near.setMatrixAt(n, m4); m4.toArray(treeMats, t * 16);
-        if (broad) col.setHSL(0.24 + rnd() * 0.06, 0.45, 0.85 + rnd() * 0.3); else col.setHSL(0.30 + rnd() * 0.05, 0.25, 0.75 + rnd() * 0.35);
-        near.setColorAt(n, col);
-      });
-      far.instanceMatrix.copyArray(near.instanceMatrix.array); far.instanceColor = near.instanceColor;
-      near.computeBoundingSphere(); far.computeBoundingSphere();
-      near.receiveShadow = true; near.visible = false; far.visible = false;
-      g.add(near, far);
-      out.treeLods.push({ near, far, cx: td.x0 + (cell % NC + 0.5) * CH, cz: td.z0 + (((cell / NC) | 0) + 0.5) * CH });
-      yield 'trees';
-    }
-    out.treeMats = treeMats;
+    yield 'campus';
     // buildings: planned town blocks, plus the hand-made campus
-    const cGeos = [], lGeos = [], cells = new Map(), roads = roadContext(td.renderRoads);
+    const cGeos = [], lGeos = [];
     if (td.tx === 0 && td.tz === 0) cGeos.push(buildCampusGateGeometry(td.terrainAt));
-    let planned = 0;
     for (const b of td.buildings) {
       if (b.campusPart) {      // hand-made campus building (campus.js), drawn once from its first footprint
         if (b.campus) { placeCampus(g, out.campusLods, cGeos, b.campus, td.terrainAt, campusMat); yield 'buildings'; }
@@ -232,30 +250,6 @@ export async function loadWorld(renderer, detailIn = {}) {
         if (b.landmark) { placeLandmarks(lGeos, b.landmark, td.terrainAt); yield 'buildings'; }
         continue;
       }
-      if (!b.pts || b.pts.length < 3) continue;
-      let lo = Infinity, hi = -Infinity;
-      for (const [x, z] of b.pts) { const h = td.terrainAt(x, z); lo = Math.min(lo, h); hi = Math.max(hi, h); }
-      const plan = planFootprint(b, roads);
-      const meshes = footprintMeshes(plan, td.terrainAt);
-      b.lo = lo; b.top = hi + (b.h || 6);   // collision keeps the footprint height so drive times stay put
-      if (meshes) {
-        const block = blockOf(plan);
-        let cell = cells.get(block.key);
-        if (!cell) cells.set(block.key, cell = { cx: block.cx, cz: block.cz, near: [], far: [] });
-        cell.near.push(meshes.near); cell.far.push(meshes.far);
-      }
-      if (++planned % 8 === 0) yield 'buildings';
-    }
-    for (const cell of cells.values()) {
-      const nearG = mergeBlock(cell.near), farG = mergeBlock(cell.far);
-      if (!nearG || !farG) { nearG?.dispose(); farG?.dispose(); continue; }
-      const near = new THREE.Mesh(nearG, buildingMat), far = new THREE.Mesh(farG, buildingMat);
-      near.receiveShadow = far.receiveShadow = true;
-      near.castShadow = false; far.castShadow = false;
-      near.visible = false; far.visible = false;
-      g.add(near, far);
-      out.buildingLods.push({ near, far, cx: cell.cx, cz: cell.cz });
-      yield 'buildings';
     }
     if (cGeos.length) {
       const cm = new THREE.Mesh(mergeGeometries(cGeos.map(g => nightAttribute(g))), campusMat); cm.name = 'campus'; cm.castShadow = cm.receiveShadow = true; g.add(cm);
@@ -267,7 +261,7 @@ export async function loadWorld(renderer, detailIn = {}) {
       const lm = new THREE.Mesh(mergeGeometries(lGeos), campusMat); lm.name = 'landmarks'; lm.castShadow = lm.receiveShadow = true; g.add(lm);
       lGeos.forEach(x => x.dispose());
     }
-    yield* addProps(g, out.propLods, td, propGeos, propMat);
+    yield* addProps(g, out.propLods, td, propGeos, propMat, pack.props);
     yield* addCampusItems(g, out.campusItemLods, td, campusItemGeos, propMat);
     out.nightPools = g.children.filter(m => m.name === 'night-lamp-pools');
     out.scenery = createTileScenery(td); g.add(out.scenery.group);
@@ -284,26 +278,44 @@ export async function loadWorld(renderer, detailIn = {}) {
   const lastUser = m => { const ps = renderer.properties?.get(m)?.programs; return !!ps && [...ps.values()].some(p => p.usedTimes === 1); };
   function dispose(v) {
     v.group.traverse(o => { if (o.isInstancedMesh) o.dispose(); if (o.geometry && !SHARED.has(o.geometry)) o.geometry.dispose(); });
-    v.textures.forEach(t => t.dispose()); v.materials.forEach(m => { if (lastUser(m)) keepers.add(m); else m.dispose(); });
+    v.textures.forEach(t => { t.dispose(); t.image?.close?.(); });
+    v.materials.forEach(m => { if (lastUser(m)) keepers.add(m); else m.dispose(); });
     group.remove(v.group);
   }
 
   // fetch → build in time slices → add to the world; a tile that fails is freed and retried later (tilequeue.js)
   const queue = createTileQueue({
-    fetch: job => fetchTile(job.tx, job.tz, job.reload),
+    fetch: job => job.previous ? { img: [] } : fetchTile(job),
     build: (job, { data, img }) => { job.img = img; return buildTile(job.tx, job.tz, data, img, job); },
-    finish: (job, v) => { world.add(v.td); vis.set(job.k, v); group.add(v.group); treeFX.attach(v); lastShadowAt = null; },
+    finish: (job, v) => {
+      // Promote in one frame, keeping the same query objects and four textures.
+      // The old group owns them until the replacement has finished successfully.
+      if (job.previous) {
+        const old = job.previous;
+        if (vis.get(job.k) !== old) { dispose(v); return; }
+        v.aerial = old.aerial;
+        v.materials.push(...old.materials.splice(0));
+        v.textures.push(...old.textures.splice(0));
+        dispose(old);
+      } else world.add(v.td);
+      vis.set(job.k, v); group.add(v.group);
+      if (!v.simple) treeFX.attach(v);
+      lastShadowAt = null;
+    },
     free: job => {
       const v = job.partial;
       if (v) { if (vis.get(job.k) === v) { vis.delete(job.k); world.remove(job.tx, job.tz); } dispose(v); }
       job.img?.forEach(b => b.close?.());
     },
   });
-  function startLoad(tx, tz) {
+  function startLoad(tx, tz, simple) {
     const k = world.key(tx, tz);
-    if (vis.has(k) || !available.has(k)) return null;
-    return queue.start(k, { tx, tz });
+    const previous = vis.get(k);
+    if ((previous && (!previous.simple || simple)) || !available.has(k)) return null;
+    return queue.start(k, { tx, tz, simple, previous });
   }
+  // distance from a point to a tile's square
+  const tileDistance = (tx, tz, x, z) => Math.hypot(Math.max(0, Math.abs(tx * T - x) - T / 2), Math.max(0, Math.abs(tz * T - z) - T / 2));
 
   // which tiles should be loaded around a point
   function wanted(x, z, R) {
@@ -318,9 +330,10 @@ export async function loadWorld(renderer, detailIn = {}) {
   }
 
   // Start empty: the session picker chooses the streaming focus before any tile is requested.
+  const full = ([tx, tz]) => vis.get(world.key(tx, tz))?.simple === false;
   function spawnProgress(x, z) {
     const tiles = wanted(x, z, LOAD_R * detail.load);
-    return { done: tiles.filter(([tx, tz]) => vis.has(world.key(tx, tz))).length, total: tiles.length };
+    return { done: tiles.filter(full).length, total: tiles.length };
   }
 
   // vel (m/s, optional): at speed, also load around a point up to AHEAD_S seconds ahead, nearest-to-that-point
@@ -329,6 +342,7 @@ export async function loadWorld(renderer, detailIn = {}) {
   // The budget is for a 60 Hz frame; slower frames get more (tilequeue.js frameBudget), by the frame interval measured
   // here (smoothed; gaps over 250 ms, a hidden tab or a held frame, are left out).
   let lastAt = 0, frameMs = REF_FRAME_MS, raceLoadTiles = [], raceReturnTiles = [];
+  let wantFull = true;
   const buildStatus = { budget: 0 };
   function update(cam, vel, extraMs = 0) {
     const at = performance.now(), gap = at - lastAt; lastAt = at;
@@ -346,7 +360,28 @@ export async function loadWorld(renderer, detailIn = {}) {
     // at most 3 tiles in flight, but the tile under the camera never waits behind look-ahead tiles from before a
     // respawn / teleport
     const [cx, cz] = world.tileIndex(cam.x, cam.z);
-    for (const [tx, tz] of [...want.values()].sort((p, q) => d2(p) - d2(q))) if (queue.loading.size < 3 || (tx === cx && tz === cz)) startLoad(tx, tz);
+    // Ground vehicles need every obstacle even at top speed, so low down tiles load straight to full.
+    const agl = cam.y - world.terrainAt(cam.x, cam.z);
+    view.x = cam.x; view.z = cam.z; view.agl = agl; respawning = !!extraMs;
+    wantFull = respawning || agl < FULL_AGL[wantFull ? 1 : 0];
+    const simple = !respawning && agl > FIRST_AGL;
+    // Drop work left behind by a turn, a respawn or a teleport, before it holds up the tiles needed now.
+    for (const job of [...queue.active.values()]) {
+      if (!want.has(job.k) && !pinned.has(job.k) && Math.min(tileDistance(job.tx, job.tz, cam.x, cam.z), tileDistance(job.tx, job.tz, ax, az)) > R + 200) queue.cancel(job);
+    }
+    let loads = 0, upgrades = 0;
+    for (const job of queue.active.values()) if (job.previous) upgrades++; else loads++;
+    // Upgrades have their own slots, worker and turn in the queue: they never hold up a tile that is not there yet.
+    // At jet speed one at a time, and none for a tile already behind.
+    const most = sp >= JET_SPEED ? 1 : 2;
+    for (const [tx, tz] of [...want.values()].sort((p, q) => d2(p) - d2(q))) {
+      const k = world.key(tx, tz), v = vis.get(k), pin = pinned.has(k);
+      if (queue.loading.has(k) || (v && !v.simple)) continue;
+      if (!v) { if ((loads < 3 || (tx === cx && tz === cz)) && startLoad(tx, tz, simple && !pin)) loads++; continue; }
+      if (upgrades >= most || !(wantFull || pin)) continue;
+      if (sp >= JET_SPEED && !pin && ((tx * T - cam.x) * vel.x + (tz * T - cam.z) * vel.z) / sp < -T / 2) continue;
+      if (startLoad(tx, tz, false)) upgrades++;
+    }
     for (const [k, v] of vis) {
       const t = world.tiles.get(k); if (!t) continue;
       const dx = Math.max(t.x0 - cam.x, 0, cam.x - (t.x0 + T)), dz = Math.max(t.z0 - cam.z, 0, cam.z - (t.z0 + T));
@@ -355,7 +390,9 @@ export async function loadWorld(renderer, detailIn = {}) {
     // build steps within this frame's budget, nearest tile first, by the same point the loads are ordered by (after a
     // respawn / teleport the queue can still hold tiles from where the vehicle was)
     buildStatus.budget = frameBudget(FRAME_BUDGET_MS + Math.min(4, sp / 60), frameMs) + extraMs;
-    queue.update(buildStatus.budget, j => d2([j.tx, j.tz]));
+    // tiles not there yet before upgrades. Stand-ins of the last frame's uploads are done with.
+    uploads.clear(); uploaded = 0;
+    queue.update(buildStatus.budget, j => d2([j.tx, j.tz]) + (j.previous ? 1e12 : 0));
   }
 
   // shadow casters: only trees near the car (that's all the shadow area covers); invisible in the normal view
@@ -388,23 +425,34 @@ export async function loadWorld(renderer, detailIn = {}) {
 
   function updateLOD(cam, vel, extraMs = 0) {
     update(cam, vel, extraMs);
+    // reach: how far from the camera houses and trees are drawn. The picture takes over where the first of them ends.
+    const { agl } = view, climb = (agl - CLIMB[0]) / (CLIMB[1] - CLIMB[0]);
+    const reach = climb <= 0 ? Infinity : Math.max(0, 1 - climb) * CLIMB_R;
+    const townFar = Math.min(reach, townRange.far * detail.townFar), treeFar = Math.min(reach, detail.treeFar);
+    const edge = Math.min(townFar, treeFar);
     for (const v of vis.values()) {
-      for (const pool of v.nightPools || []) pool.visible = nightAmount > 0;
-      v.scenery?.update(cam, sceneryTime, nightAmount, 650 * detail.scenery);
+      v.group.userData.aerial = agl > FIRST_AGL;
+      if (v.aerial) {
+        v.aerial.strength.value = v.simple ? 1 : THREE.MathUtils.smoothstep(agl, 100, 250);
+        if (v.simple) v.aerial.edge.value.set(-2, -1, 1); else v.aerial.edge.value.set(edge - 150, edge, reach > 0 ? 0 : 1);
+      }
+      v.detail.visible = !v.simple && reach > 0;
       for (const c of v.chunks) {
-        const d = Math.hypot(c.cx - cam.x, c.cz - cam.z) / detail.terrain;
-        const lv = d < 420 ? 0 : d < 850 ? 1 : d < 1500 ? 2 : 3;
+        const lv = v.simple ? 0 : reach > 0 ? levelAt(c) : Math.max(2, levelAt(c));
         if (lv !== c.lv) { c.levels.forEach((m, i) => m.visible = i === lv); c.lv = lv; }
       }
+      if (!v.detail.visible) continue;
+      for (const pool of v.nightPools || []) pool.visible = nightAmount > 0;
+      v.scenery?.update(cam, sceneryTime, nightAmount, 650 * detail.scenery);
       for (const l of v.treeLods) {
-        const d = Math.hypot(l.cx - cam.x, l.cz - cam.z), near = d < detail.treeNear;
-        l.near.visible = near; l.far.visible = !near && d < detail.treeFar;
+        const d = Math.hypot(l.cx - cam.x, l.cz - cam.z), near = d < Math.min(reach, detail.treeNear);
+        l.near.visible = near; l.far.visible = !near && d < treeFar;
       }
       for (const b of v.buildingLods) {
         const d = Math.hypot(b.cx - cam.x, b.cz - cam.z);
-        const nearR = townRange.near * detail.townNear;
+        const nearR = Math.min(townFar, townRange.near * detail.townNear);
         b.near.visible = d < nearR;
-        b.far.visible = d >= nearR && d < townRange.far * detail.townFar;
+        b.far.visible = d >= nearR && d < townFar;
         b.near.castShadow = d < townRange.shadow;
       }
       showBridges(v.bridges, cam);
@@ -436,7 +484,7 @@ export async function loadWorld(renderer, detailIn = {}) {
       for (const [x, z] of points) for (const tile of wanted(x, z, 160)) tiles.set(world.key(...tile), tile);
       raceLoadTiles = [...tiles.values()];
     },
-    raceLoadProgress: () => raceLoadTiles.length ? raceLoadTiles.filter(([tx, tz]) => vis.has(world.key(tx, tz))).length / raceLoadTiles.length : 1,
+    raceLoadProgress: () => raceLoadTiles.length ? raceLoadTiles.filter(full).length / raceLoadTiles.length : 1,
     tileGroup: key => vis.get(key)?.group,
     loadedTiles: () => vis.size, pendingTiles: () => queue.pending(), buildStep: queue.slowStep });
 }
@@ -456,7 +504,7 @@ export function coniferGeometry() {
 }
 // Ground: flat-colour map + two layers of world-space grain (fine 3 m and coarse 23 m) so speed reads up
 // close, plus flat shading for the low-poly facet look.
-function groundMaterial(tex, tileSize, chunkSize) {
+function groundMaterial(tex, tileSize, chunkSize, aerial) {
   const mat = tex ? new THREE.MeshLambertMaterial({ map: tex, flatShading: true })
     : new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   const detail = grainTexture();                 // one shared texture, built once
@@ -473,7 +521,26 @@ function groundMaterial(tex, tileSize, chunkSize) {
         float camD = length(vWorld - cameraPosition);
         float fade = 1.0 - smoothstep(60.0, 260.0, camD);
         diffuseColor.rgb *= mix(1.0, 0.82 + g1 * 0.32, fade) * (0.9 + g2 * 0.2);`);
-    if (tex) terrainEdgeShader(sh, tileSize, chunkSize);
+    if (tex) {
+      terrainEdgeShader(sh, tileSize, chunkSize);
+      sh.uniforms.aerialStrength = aerial?.strength || { value: 0 };
+      sh.uniforms.aerialEdge = aerial?.edge || { value: new THREE.Vector3(-2, -1, 1) };
+      sh.uniforms.aerialMap = { value: aerial?.map || null };
+      sh.uniforms.tileOrigin = { value: aerial?.origin || new THREE.Vector2() };
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', `#include <common>
+          uniform float aerialStrength;
+          uniform vec3 aerialEdge;
+          uniform sampler2D aerialMap;
+          uniform vec2 tileOrigin;`)
+        .replace('#include <color_fragment>', `#include <color_fragment>
+          if (aerialStrength > 0.0) {
+            vec4 aerial = texture2D(aerialMap, (vWorld.xz - tileOrigin) / ${tileSize.toFixed(1)});
+            float painted = mix(smoothstep(0.5, 0.9, aerial.a), min(1.0, aerial.a * 2.0), aerialEdge.z);
+            diffuseColor.rgb = mix(diffuseColor.rgb, aerial.rgb, painted * aerialStrength
+              * smoothstep(aerialEdge.x, aerialEdge.y, distance(vWorld.xz, cameraPosition.xz)));
+          }`);
+    }
   };
   return mat;
 }
@@ -501,7 +568,13 @@ function grainTexture() {
   return (_grain = t);
 }
 function farConifer() {
-  const c = new THREE.ConeGeometry(0.36, 0.85, 5); c.translate(0, 0.15 + 0.425, 0);
+  // A pentagonal base needs three triangles, not five around a centre.
+  // Preserve all silhouette vertices, winding and the closed underside.
+  const c = new THREE.ConeGeometry(0.36, 0.85, 5, 1, true);
+  const rim = c.index.array;
+  c.setIndex([...rim, rim[6], rim[3], rim[0], rim[9], rim[6], rim[0], rim[12], rim[9], rim[0]]);
+  c.clearGroups();
+  c.translate(0, 0.15 + 0.425, 0);
   return paint(c, 0x2f5a34);
 }
 function farBroadleaf() {
