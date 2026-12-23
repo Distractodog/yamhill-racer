@@ -1,5 +1,7 @@
 # Brief for Grok — Yamhill Racer (research only, no code)
 
+**History only, not instructions (2026-12-23).** Work now happens in T3 Code; start from `AGENTS.md`.
+
 **Start here:** read `AGENTS.md` (repo root) for what the game is (skim sections 1 and 2 only), then this file. The owner pastes
 one line such as *"Read docs/agents/GROK.md and do R-1a"*. Do only that task, then stop.
 

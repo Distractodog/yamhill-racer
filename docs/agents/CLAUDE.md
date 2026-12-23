@@ -1,5 +1,7 @@
 # Brief for Claude (Claude Code) — Yamhill Racer
 
+**History only, not instructions (2026-12-23).** Work now happens in T3 Code; start from `AGENTS.md`.
+
 **Start here:** read `AGENTS.md` (repo root) completely, then this file. Don't read the rest of the code: each piece
 names the files and functions to open. The owner pastes one line such as *"Read docs/agents/CLAUDE.md and do piece RM-1a"*.
 Do only that piece, then stop. (If a private `CLAUDE.md` / `PLAN.md` exists in the repo root, they are the owner's

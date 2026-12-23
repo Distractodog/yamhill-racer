@@ -1,5 +1,7 @@
 # Handing work to AI agents — the index
 
+**History only, not instructions (2026-12-23).** Work now happens in T3 Code; start from `AGENTS.md`.
+
 For the project owner. Four tools, each on a ~$20/month plan with **limited usage** (limits change: check each plan, and
 assume any agent can run out mid-piece). So the work is cut into **pieces** (S = under an hour, M = one sitting, L = split it),
 each ending at a committed, tested state.

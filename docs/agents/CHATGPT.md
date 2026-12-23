@@ -1,5 +1,7 @@
 # Brief for ChatGPT (Codex / agent) — Yamhill Racer
 
+**History only, not instructions (2026-12-23).** Work now happens in T3 Code; start from `AGENTS.md`.
+
 **Start here:** read `AGENTS.md` (repo root) completely, then this file. Don't read the rest of the code: each piece names
 the files and functions to open. The owner pastes one line such as *"Read docs/agents/CHATGPT.md and do piece BUG-1"*.
 Do only that piece, then stop.

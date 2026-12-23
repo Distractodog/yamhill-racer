@@ -1,5 +1,7 @@
 # Brief for Cursor — Yamhill Racer
 
+**History only, not instructions (2026-12-23).** Work now happens in T3 Code; start from `AGENTS.md`.
+
 **Start here:** read `AGENTS.md` (repo root) completely, then this file. You don't need to read the rest of the code:
 each piece below names the exact files and functions to open. The owner pastes one line such as
 *"Read docs/agents/CURSOR.md and do piece TW-0a"*. Do only that piece, then stop.
