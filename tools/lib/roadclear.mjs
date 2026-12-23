@@ -1,10 +1,11 @@
 // Is a spot clear of everything one drives on? Roads with their sidewalks, trails, junctions, all race courses and the
 // fixed ramps, and of houses and water. Used to place signs (tools/build_signs.mjs) and to check them (signs_test.mjs).
+import { ASSETS } from './disktile.mjs';
 import fs from 'node:fs';
 import { RAMP_LEN } from '../../game/src/data.js';
 import { roadHalfWidth } from '../../game/src/ramps.js';
 import { inPoly } from '../../game/src/campus.js';
-const read = name => JSON.parse(fs.readFileSync(new URL('../../game/assets/' + name, import.meta.url)));
+const read = name => JSON.parse(fs.readFileSync(new URL(name, ASSETS)));
 
 function segment(px, pz, ax, az, bx, bz) {
   const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / (dx * dx + dz * dz || 1)));

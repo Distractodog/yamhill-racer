@@ -230,6 +230,10 @@ globalThis.createImageBitmap = (...a) => { bitmapCalls.push(a); return new Promi
 
 // ---- staged: a 2400² preview stands in for the 9600² picture until a close view fetches the full file
 {
+  const capped = { naturalWidth: 2400, naturalHeight: 2400 }, cut = fakeWorker();
+  prepareMapImage(capped, {}, { worker: cut, size: [13600, 13600], full: 'large.webp' });
+  const factors = cut.posted[0].factors;
+  assert.deepEqual(factors.map(f => Math.round(f * 2400)), [2400, 1700], 'keep the capped preview and ⅛');
   const preview = { naturalWidth: 2400, naturalHeight: 2400 }, worker = fakeWorker(), asked = [];
   let answer, ready = false; const realFetch = globalThis.fetch;
   globalThis.fetch = url => { asked.push(url); return new Promise(r => { answer = r; }); };

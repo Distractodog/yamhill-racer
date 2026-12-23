@@ -28,7 +28,7 @@ import { createClouds } from './clouds.js';
 import { createFarShadows } from './farshadows.js';
 import { CarAudio } from './audio.js';
 import { createDirections } from './directions.js';
-import { createMinimap, LABELS } from './minimap.js';
+import { createMinimap } from './minimap.js';
 import { draw3D } from './mapview.js';
 import { createChallenges } from './challenges.js';
 import { createPinGuide } from './pin.js';
@@ -1038,7 +1038,7 @@ let sharedSpot = null;
 if (spotLink) try {
   sharedSpot = (await import('./sharelink.js')).readSpot(location.hash, { world, rim, types: kind => vehicleTypes(kind, { race: true }) });
 } catch (error) { console.warn('Shared link', error); }
-const nearTown = ({ x, z }) => LABELS.reduce((a, b) => (Math.hypot(b.x - x, b.z - z) < Math.hypot(a.x - x, a.z - z) ? b : a)).name;
+const nearTown = ({ x, z }) => minimap.towns.reduce((a, b) => (Math.hypot(b.x - x, b.z - z) < Math.hypot(a.x - x, a.z - z) ? b : a)).name;
 const sharedType = sharedSpot && typeInfo(sharedSpot.kind, sharedSpot.type).name;
 addEventListener('hashchange', () => { if (/^#(spot|join)=/.test(location.hash)) location.reload(); });      // a link opened in this same tab
 sessionSpawn.start({ world, car, minimap, challenges, clearKeys, rim, vehicles, space,

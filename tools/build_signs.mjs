@@ -10,13 +10,11 @@
 // off: street props (props.js) that would stand where one drives, left out by signs.js dropProps.
 // type: 0 stop, 1 speed limit, 2 street names (two blades), 3 state route. road: index into the tile's render strips.
 import fs from 'node:fs';
-import { fork } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
-import { W, loadTile, tileNames } from './lib/disktile.mjs';
+import { ASSETS, W, loadTile, tileNames } from './lib/disktile.mjs';
 import { placeProps } from '../game/src/props.js';
 import { createClear } from './lib/roadclear.mjs';
 
-const PARTS = 4, OUT = new URL('../game/assets/signs.json', import.meta.url);
+const OUT = new URL('signs.json', ASSETS);
 const CAMPUS = (x, z) => x >= -900 && x <= -350 && z >= 130 && z <= 650;
 const RANK = { trunk: 5, primary: 5, secondary: 4, tertiary: 3, unclassified: 2, residential: 2 };
 const deg = a => Math.round(((a * 180 / Math.PI) % 360 + 360) % 360), r1 = v => Math.round(v * 10) / 10;
@@ -58,10 +56,9 @@ function osmRoads(folder) {
   return { match, crossings };
 }
 
-async function part(folder, k) {
+async function build(folder) {
   const { match, crossings } = osmRoads(folder), clear = createClear(), out = {};
-  for (const [n, name] of tileNames().entries()) {
-    if (n % PARTS !== k) continue;
+  for (const name of tileNames()) {
     const td = await loadTile(name), roads = td.renderRoads, rec = out[name] = { s: [], stop: [], cross: [], arrow: [], off: [] };
     const props = placeProps({ paths: td.sourcePaths, junctions: td.renderJunctions, buildings: td.buildings });
     const taken = [...props.stops, ...props.lights, ...props.poles].map(p => [p.x, p.z]);
@@ -137,13 +134,11 @@ async function part(folder, k) {
   return out;
 }
 
-if (process.argv[3] === '--child') process.send(await part(process.argv[2], +process.argv[4]), () => process.exit(0));
-else {
+// One road index shared across the whole bake. Four copies of a regional OSM
+// extract and its bins can otherwise dominate memory on the expanded map.
+{
   const folder = process.argv[2]; if (!folder) throw Error('usage: node tools/build_signs.mjs <raw map data folder>');
-  const parts = await Promise.all(Array.from({ length: PARTS }, (_, k) => new Promise((resolve, reject) => {
-    const child = fork(fileURLToPath(import.meta.url), [folder, '--child', String(k)]); child.on('message', resolve); child.on('error', reject); child.on('exit', c => c && reject(Error(`part ${k} failed`)));
-  })));
-  const all = Object.assign({}, ...parts), texts = [''], seen = new Map(), text = t => { let i = seen.get(t); if (i === undefined) { seen.set(t, i = t ? texts.push(t) - 1 : 0); } return i; };
+  const all = await build(folder), texts = [''], seen = new Map(), text = t => { let i = seen.get(t); if (i === undefined) { seen.set(t, i = t ? texts.push(t) - 1 : 0); } return i; };
   // the same limit or route the same way needs no second sign close by; a crossroads made of two pieces, no second blades
   const kept = [], near = { 1: 700, 2: 32, 3: 1900 }, count = [0, 0, 0, 0], tiles = {};
   for (const name of tileNames()) {

@@ -1,7 +1,7 @@
 // Module workers do not inherit the document import map. Use the same vendored Three URL.
 import * as THREE from '../vendor/three/three.module.js';
 import { terrainGeometry, TERRAIN_CHUNK, TERRAIN_STEPS } from './terrainmesh.js';
-import { roadLODSteps, roadBatches, buildJunctions } from './roads.js';
+import { roadLODSteps, roadBatches, drawnJunctions, buildJunctions } from './roads.js';
 import { mergeRoadBatches, placeRoadBlockSteps } from './meshmerge.js';
 import { placeProps } from './props.js';
 import { dropProps, signBlocks, stopSigns, tagPaint } from './signs.js';
@@ -108,8 +108,9 @@ export function* tileMeshes(td, W) {
   for (const batch of mergeRoadBatches(roadBatches(td.renderRoads))) {
     out.roads.push(packRoad(yield* placeRoadBlockSteps(td, material, batch, roadLODSteps)));
   }
-  for (let k = 0; k < td.renderJunctions.length; k += 300) {
-    out.roads.push(packRoad(buildJunctions(td.renderJunctions.slice(k, k + 300), material)));
+  const junctions = drawnJunctions(td.renderRoads, td.renderJunctions);
+  for (let k = 0; k < junctions.length; k += 300) {
+    out.roads.push(packRoad(buildJunctions(junctions.slice(k, k + 300), material)));
     yield 'junctions';
   }
   // trees: 250 m chunks, near (full) and far (simple) versions

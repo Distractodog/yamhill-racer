@@ -3,7 +3,7 @@
 //            factor, largest first, each made from the one before (½ of ½ …: a mip chain, sharp like the browser's own),
 //            then { levelsDone: true } (also after a failure)
 //   patches: { id, rects: [{ key, sx, sy, sw, sh }] } → { id, patches: [{ key, sx, sy, bitmap }] } (one decode for all)
-// Jobs run one after another, so the ~370 MB decoded picture exists at most once and only while a job runs.
+// Jobs run one after another, so the decoded picture exists at most once and only while a job runs.
 import { levelTiles } from './mapimage.js';
 let blob = null, chain = Promise.resolve();
 // a failed init only means no levels (mapimage.js then draws the original zoomed out); later jobs still run
@@ -41,8 +41,9 @@ async function levels(data) {
   const W = source.width, H = source.height;
   for (const f of data.factors) {
     const width = Math.max(1, Math.round(W * f)), height = Math.max(1, Math.round(H * f));
-    const level = await resize(source, width, height);
-    source.close(); source = level;
+    const level = width === source.width && height === source.height ? source : await resize(source, width, height);
+    if (source !== level) source.close();
+    source = level;
     const tiles = [];
     for (const t of levelTiles(width, height, data.tile, data.pad))
       tiles.push({ x: t.x, y: t.y, w: t.w, h: t.h, px: t.px, py: t.py, bitmap: await createImageBitmap(level, t.px, t.py, t.pw, t.ph) });

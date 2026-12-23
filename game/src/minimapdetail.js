@@ -91,6 +91,7 @@ function workerLoader(meta, base) {
   const fail = () => { for (const job of jobs.values()) job.reject(Error('Map picture worker')); jobs.clear(); };
   const start = () => {
     worker = new Worker(new URL('./minimapdetailworker.js', import.meta.url), { type: 'module' });
+    worker.postMessage({ available: meta.detail.tiles.map(([x,z]) => `${x}_${z}`) });
     worker.onmessage = ({ data }) => { const job = jobs.get(data.id); jobs.delete(data.id); data.error ? job?.reject(Error(data.error)) : job?.resolve(data); };
     worker.onerror = fail;
   };

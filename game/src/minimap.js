@@ -74,6 +74,7 @@ export async function createMinimap(base = './assets/', { lazyTabs = false } = {
   let mapBaseKey = '', mapVecKey = '', vecView = null, moving = false;
   const settle = createSettle();
   const toPx = (x, z) => [(x - ex0) / mpp, (z - ez0) / mpp];   // world metres → map image pixels
+  const towns = meta.towns ? LABELS.concat(meta.towns) : LABELS;
   const rim = meta.rim || null;
   // canvas position of the scenery circle, given the image's top-left and px-per-image-pixel
   const rimAt = (ox, oy, s) => {
@@ -523,7 +524,7 @@ export async function createMinimap(base = './assets/', { lazyTabs = false } = {
       const fmap = (gx, gz) => { const [a, b] = toPx(gx, gz); return [ox + a * s, oy + b * s]; };
       const ppm=s/mpp,bounds=[ex0+(vx-W/2/s)*mpp,ez0+(vy-H/2/s)*mpp,ex0+(vx+W/2/s)*mpp,ez0+(vy+H/2/s)*mpp];
       const clipRim=ctx=>{if(rim){const[rx,ry,rr]=rimAt(ox,oy,s);ctx.beginPath();ctx.arc(rx,ry,rr,0,Math.PI*2);ctx.clip();}};
-      const labels=ctx=>{if(mapDetailLevel(ppm/d)<3)for(const l of LABELS){const[lx,ly]=fmap(l.x,l.z);if(lx>-120&&ly>-30&&lx<W+120&&ly<H+30)label(ctx,l.name,lx,ly,(zoom>25?12:15)*d);}};
+      const labels=ctx=>{if(mapDetailLevel(ppm/d)<3)for(const l of (zoom<2 ? LABELS : towns)){const[lx,ly]=fmap(l.x,l.z);if(lx>-120&&ly>-30&&lx<W+120&&ly<H+30)label(ctx,l.name,lx,ly,(zoom>25?12:15)*d);}};
       if(!moving){
         detail.update(bounds,ppm/d);
         const baseKey=[W,H,vx,vy,zoom,d,imagery.revision,mapImageRevision(img)].join(':');
@@ -606,7 +607,7 @@ export async function createMinimap(base = './assets/', { lazyTabs = false } = {
     const line = points?.map(([x,z]) => earthFrame.toLatLon(x,z));
     cornerEarth?.setRoute(line); earthPicker?.map.setRoute(line);
   }
-  return { update, toggle, get detailStats() { return detail.stats; }, get zoom() { return zoom; }, get targetZoom() { return goal?.z ?? zoom; },
+  return { update, toggle, towns, get detailStats() { return detail.stats; }, get zoom() { return zoom; }, get targetZoom() { return goal?.z ?? zoom; },
     get moving() { return open && moving; }, get busy() { return busyNow(); },
     setDirectionHandlers(begin, choose, clear) { directionBegin=begin; directionChoose=choose; directionClear=clear; },
     setDirectionsStatus(text) {

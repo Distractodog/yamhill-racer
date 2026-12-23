@@ -10,11 +10,12 @@ town: index into towns; near 1: outside that town ("near Amity"). x, z: whole wo
 import json, math, re, sys
 from collections import defaultdict
 from concurrent.futures import ProcessPoolExecutor
+import os
 from pathlib import Path
 import tilefmt
 
 ROOT = Path(__file__).resolve().parents[1]
-ASSETS = ROOT / 'game/assets'
+ASSETS = Path(os.environ.get('YR_ASSETS', ROOT / 'game/assets'))
 MAX_BYTES = 300_000
 IN_TOWN = 2600          # m from the centre: "in" the town, further out "near" it
 SMALLER = {'Delphian': 900}                             # the campus is not a town
@@ -22,6 +23,12 @@ NOT_NAMES = {'Third Street', 'West building by the parking'}    # the game's own
 EDGE = 60               # m kept clear of the circular wall
 # Towns the map already names (minimap.js LABELS) and, for the others, the public building at their centre in the map data
 CIVIC = {'Dayton': 'Dayton Post Office', 'Lafayette': 'Lafayette City Hall', 'Carlton': 'Carlton Fire District'}
+# Public sites in the extended extract. Some are outside the shipped data,
+# or outside a partial stage, so only include sites present on playable tiles.
+ADDITIONAL = {'Grand Ronde': 'Grand Ronde Community Service Center', 'Yamhill': 'Yamhill Carlton School District 1',
+              'Dallas': 'Dallas Aquatic Center', 'Dundee': 'Dundee Post Office', 'Newberg': 'Newberg Public Library',
+              'Rickreall': 'Rickreall Post Office', 'Keizer': 'Keizer Post Office', 'West Salem': 'West Salem Library',
+              'Brooks': 'Brooks Post Office', 'Saint Paul': 'Saint Paul Parochial School'}
 ROADS = {'motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'unclassified', 'residential', 'living_street', 'service', 'track'}
 KINDS = [('amenity', {'school': 'School', 'university': 'University', 'college': 'College', 'library': 'Library', 'townhall': 'City hall',
                       'courthouse': 'Courthouse', 'post_office': 'Post office', 'fire_station': 'Fire station', 'theatre': 'Theater',
@@ -110,11 +117,12 @@ def main(raw, out):
         return b and project((b['minlat'] + b['maxlat']) / 2, (b['minlon'] + b['maxlon']) / 2)
 
     towns = game_labels()
+    civic_names = {v: k for k, v in (CIVIC | ADDITIONAL).items()}
     for e in osm:
         tags, at = e.get('tags', {}), middle(e)
         if not at: continue
-        for town, civic in CIVIC.items():
-            if tags.get('name') == civic: towns.append((town, *at))
+        town = civic_names.get(tags.get('name'))
+        if town: towns.append((town, *at))
     missing = set(CIVIC) - {t[0] for t in towns}
     if missing: raise SystemExit(f'not in the map data: {sorted(missing)}')
     seen = set()

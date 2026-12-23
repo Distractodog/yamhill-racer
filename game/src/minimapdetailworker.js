@@ -18,7 +18,9 @@ function surfaceOf(base, key) {
   return got;
 }
 
-self.onmessage = async ({ data: { id, base, key, tile: T, track } }) => {
+let available;
+self.onmessage = async ({ data: { id, base, key, tile: T, track, available: keys } }) => {
+  if (keys) { available = new Set(keys); return; }
   try {
     const dir = `${base}tiles/${key}/`, [tx, tz] = key.split('_').map(Number), x0 = tx * T - T / 2, z0 = tz * T - T / 2;
     const onTrack = track && track.x < x0 + T && track.x + track.w > x0 && track.z < z0 + T && track.z + track.h > z0;
@@ -28,7 +30,10 @@ self.onmessage = async ({ data: { id, base, key, tile: T, track } }) => {
     const canvas = new OffscreenCanvas(T, T), ctx = canvas.getContext('2d', { willReadFrequently: true });   // painted on the CPU: the GPU is busy drawing the map
     ctx.imageSmoothingQuality = 'high'; ctx.drawImage(ground, 0, 0, T, T); ground.close();
     const around = new Map([['0,0', surface]]);      // off the map or not loading: the water just ends there
-    await Promise.all(waterNeighbours(surface).map(async ([dx, dz]) => around.set(`${dx},${dz}`, await surfaceOf(base, `${tx + dx}_${tz + dz}`).catch(() => null))));
+    await Promise.all(waterNeighbours(surface).map(async ([dx, dz]) => {
+      const next = `${tx + dx}_${tz + dz}`;
+      if (available.has(next)) around.set(`${dx},${dz}`, await surfaceOf(base, next).catch(() => null));
+    }));
     const loops = waterOutlines((dx, dz) => around.get(`${dx},${dz}`)), water = loops.length ? loops : null;
     if (water) { ctx.fillStyle = WATER; ctx.beginPath(); traceWater(ctx, water); ctx.fill(); }
     ctx.translate(-x0, -z0);

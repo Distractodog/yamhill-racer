@@ -371,6 +371,38 @@ export function* roadLODSteps(D, groundMat, batch) {
   return lod;
 }
 
+// Junction corners are stored in centimetres. Even when the strip centre
+// agrees, rounding its two corners separately can expose a sliver of ground.
+// Use the strip's two computed shoulders for the fan too. Only match actual
+// openings with both shoulders within 5 cm. Keep the query rings untouched.
+export function drawnJunctions(roads, junctions) {
+  const ends = new Map();
+  const key = (x,z) => Math.round(x * 100) + ':' + Math.round(z * 100);
+  for (const r of roads) {
+    if (r.widen || r.kind === 'trail') continue;
+    for (const i of [0,r.n-1]) ends.set(key(r.x[i],r.z[i]), [r,i]);
+  }
+  return junctions.map(j => {
+    if (j.gore) return j;
+    const ring = j.ring.slice();
+    for (let k = 0; k < ring.length; k++) {
+      const a = ring[k], next = (k+1) % ring.length, b = ring[next];
+      if (a[3]) continue;
+      const end = ends.get(key((a[0]+b[0])/2, (a[1]+b[1])/2));
+      if (!end) continue;
+      const [r,i] = end;
+      const corner = q => {
+        const o = ((q[0]-r.x[i])*r.lx[i] + (q[1]-r.z[i])*r.lz[i]) > 0 ? r.hw : -r.hw;
+        const x = r.x[i]+o*r.lx[i], z = r.z[i]+o*r.lz[i], y = r.y[i]+o*r.c[i];
+        return Math.hypot(q[0]-x,q[1]-z,q[2]-y) < .05 ? [x,z,y,q[3]] : null;
+      };
+      const u = corner(a), v = corner(b);
+      if (u && v) { ring[k] = u; ring[next] = v; }
+    }
+    return { ...j, ring };
+  });
+}
+
 // Junction pieces: a fan from the centre over the ring (road ends joined by curved corners), plus a sloped skirt
 // along the open (corner) edges so the piece meets the ground like the strips' sides do.
 export function buildJunctions(list, groundMat, far) {

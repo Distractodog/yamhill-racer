@@ -13,7 +13,7 @@ const TILE = 512, PAD = 4, LIMIT = 16, MAX_PATCHES = 96;
 // for the levels: ½, ¼ and ⅛ size, each from the one before. Without one, patches are cut one at a time with
 // createImageBitmap(bytes, rect) and a zoomed-out view draws the whole <img> as before.
 // Staged: the <img> and its bytes can be a small preview of the picture (options.size = the full picture's [w, h],
-// options.full = its URL). Everything keeps using full-picture coordinates; the preview supplies the ¼ and ⅛ levels.
+// options.full = its URL). Everything keeps using full-picture coordinates; the preview supplies the coarsest levels.
 // The full file is downloaded only when a still view is drawn above UPGRADE_SCALE (or upgradeMapImage is called), and
 // then adds the ½ level and the patches. Until then, or if that fails, zoomed-in views show the preview.
 export const UPGRADE_SCALE = .3;       // above ¼, so a whole-map view on a 1440p-high canvas still fits the preview
@@ -23,7 +23,10 @@ export function prepareMapImage(image, blob, { worker = makeWorker(), size = nul
   if (!blob || typeof createImageBitmap !== 'function') return;
   const src = { blob, busy: false, failed: false, revision: 0, worker: null, jobs: new Map(), next: 0, size, full, retry: 0 };
   const share = size ? (image.naturalWidth || image.width) / size[0] : 1;         // preview size / full size
-  const factors = LEVEL_FACTORS.filter(f => f <= share).map(f => f / share);
+  // A capped preview can fall between mip levels. Keep all its pixels until
+  // the full picture supplies the finer levels.
+  const factors = LEVEL_FACTORS.filter(f => f < share).map(f => f / share);
+  if (share < 1) factors.unshift(1);
   sources.set(image, src);
   if (!worker) return;
   let ready;

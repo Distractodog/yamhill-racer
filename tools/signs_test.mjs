@@ -2,11 +2,11 @@
 // a road, trail, junction, race course, ramp or in water; texts are all from the signs file; letters can be drawn.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { loadTile, tileNames, myShare } from './lib/disktile.mjs';
+import { ASSETS, loadTile, tileNames, myShare } from './lib/disktile.mjs';
 import { createClear } from './lib/roadclear.mjs';
 import { placeProps } from '../game/src/props.js';
 import { dropProps, GLYPHS, signBlocks, stopSigns } from '../game/src/signs.js';
-const file = JSON.parse(fs.readFileSync(new URL('../game/assets/signs.json', import.meta.url))), clear = createClear();
+const file = JSON.parse(fs.readFileSync(new URL('signs.json', ASSETS))), clear = createClear();
 assert.equal(clear.races, 14); assert.match(file.credit, /OpenStreetMap/);
 for (const t of file.texts) for (const ch of t.includes('|') || /left|right|through/.test(t) ? '' : t) assert(ch === ' ' || GLYPHS.includes(ch), `no letter for "${ch}" in ${t}`);
 const bad = {}, seen = {}, first = {};

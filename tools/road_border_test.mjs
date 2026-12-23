@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { prepRoad } from '../game/src/data.js';
-import { buildRoads, roadJoin } from '../game/src/roads.js';
+import { buildRoads, roadJoin, drawnJunctions } from '../game/src/roads.js';
 import { loadTile, tileNames } from './lib/disktile.mjs';
 
 const material = new THREE.MeshBasicMaterial();
@@ -47,3 +47,17 @@ for (const [x,z,tx,tz,vertical] of [[-15000,-109.88,-8,0,true], [-15000,-8697.07
   check(a,b,...end(a),...end(b));
   console.log('PASS',x,z);
 }
+
+// The snow-campus hairline is at an interior gravel strip / junction, not a tile cut.
+const campus = await loadTile('0_0');
+const entry = campus.renderJunctions.find(j => j.c[0] === -548.51 && j.c[1] === 441.24);
+const original = structuredClone(entry);
+const [aligned] = drawnJunctions(campus.renderRoads, [entry]);
+const r = campus.renderRoads.find(r => r.x.includes(-544.04) && r.z.includes(440.27));
+const i = r.x.indexOf(-544.04);
+for (const o of [-r.hw, r.hw]) {
+  const x = r.x[i] + r.lx[i]*o, z = r.z[i] + r.lz[i]*o, y = r.y[i] + r.c[i]*o;
+  assert(aligned.ring.some(q => q[0] === x && q[1] === z && q[2] === y));
+}
+assert.deepEqual(entry, original);
+console.log('PASS campus opening');
