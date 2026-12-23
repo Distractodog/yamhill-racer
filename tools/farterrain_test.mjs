@@ -1,0 +1,80 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import * as THREE from 'three';
+import { createHorizon, decodeFar } from '../game/src/farterrain.js';
+import { decodeHeightsV3 } from '../game/src/heightcodec_v3.js';
+
+const read = name => readFileSync(new URL('../game/assets/' + name, import.meta.url));
+const W = JSON.parse(read('world.json')), compressed = read('far.bin.gz');
+assert.ok(compressed.length + read('far.webp').length <= 4_000_000);
+const data = gunzipSync(compressed);
+const bytes = data.buffer.slice(data.byteOffset, data.byteOffset + data.length);
+assert.throws(() => [...decodeFar(bytes.slice(0, -2), { W })], /header/);
+const corrupt = bytes.slice(0);
+new Uint8Array(corrupt)[8] ^= 1;
+assert.throws(() => [...decodeFar(corrupt, { W })], /order/);
+const tiles = [...decodeFar(bytes, { W })];
+assert.equal(tiles.length, W.tiles.length);
+for (const [i, { tx, tz, heights }] of tiles.entries()) {
+  assert.equal(heights.length, 4096);
+  for (const h of heights) assert.ok(h > -100 && h < 6000);
+  if (i % 50 && (tx || tz)) continue;
+  const raw = gunzipSync(read(`tiles/${tx}_${tz}/height.bin.gz`));
+  const real = new Float32Array(decodeHeightsV3(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength)));
+  for (let z = 0; z < 64; z++) for (let x = 0; x < 64; x++) {
+    const k = (Math.min(500, z * 8) + W.hm) * (W.hn + 2 * W.hm) + Math.min(500, x * 8) + W.hm;
+    assert.ok(Math.abs(heights[z * 64 + x] / 4 - real[k]) <= .125);
+  }
+}
+console.log('PASS FAR1', tiles.length, 'tiles, real heights, size and corrupt input checks');
+
+// Exercise the actual terrain handoff without a renderer. A single loaded
+// centre tile should cut an exact hole and retain every 4 m edge vertex.
+const key = (x, z) => x * 1000 + z, group = new THREE.Group();
+const raw = gunzipSync(read('tiles/0_0/height.bin.gz'));
+const H = new Float32Array(decodeHeightsV3(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength)));
+const NN = W.hn + W.hm * 2;
+const terrainAt = (x, z) => H[((z + 1000) / 4 + W.hm) * NN + (x + 1000) / 4 + W.hm];
+const world = { W, key, extent: W.extent, tileGroup: k => k === 0 ? group : undefined,
+  tiles: new Map([[0, { x0: -1000, z0: -1000, H, NN, terrainAt }]]) };
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(70, 1, .3, 2200);
+scene.fog = new THREE.Fog(0, 250, 1500);
+for (const name of ['sky-sun', 'sky-sun-halo', 'sky-moon', 'night-stars']) {
+  const sky = new THREE.Mesh(); sky.name = name; scene.add(sky);
+}
+globalThis.fetch = async path => new Response(read(path.split('/').pop()));
+globalThis.createImageBitmap = async () => ({});
+globalThis.requestAnimationFrame = setImmediate;
+globalThis.location = { search: '' };
+const render = await createHorizon(world, scene);
+const mesh = scene.getObjectByName('far-terrain'), geo = mesh.geometry;
+const original = camera.projectionMatrix.clone();
+for (const y of [300, 2200, 300]) {
+  camera.position.set(0, y, 0);
+  render(camera, { settings: { view: 1 } }, { cycle: { out: { look: { near: 250 } } } }, { render() {
+    assert.equal(scene.fog.far, 15000);
+    assert.equal(camera.projectionMatrix.elements[14], original.elements[14]);
+    assert.equal(group.visible, y === 300);
+    assert.ok(mesh.visible && geo.drawRange.count <= 600000);
+    const p = geo.attributes.position.array, ix = geo.index.array, edge = new Set();
+    let area = 0;
+    for (let i = 0; i < geo.drawRange.count; i += 3) {
+      const a = 3 * ix[i], b = 3 * ix[i + 1], c = 3 * ix[i + 2];
+      const twice = (p[b+2]-p[a+2])*(p[c]-p[a]) - (p[b]-p[a])*(p[c+2]-p[a+2]);
+      assert.ok(twice > 0);
+      area += twice / 2;
+      if (group.visible) for (const v of [a, b, c]) {
+        const x = p[v], z = p[v+2];
+        if (Math.max(Math.abs(x), Math.abs(z)) !== 1000) continue;
+        assert.equal(p[v+1], terrainAt(x, z));
+        edge.add(x * 10000 + z);
+      }
+    }
+    assert.equal(area, (tiles.length - Number(group.visible)) * W.tile ** 2);
+    if (group.visible) assert.equal(edge.size, 2000);
+  } });
+  assert.ok(group.visible && !mesh.visible && camera.projectionMatrix.equals(original));
+  assert.equal(scene.fog.far, 1500);
+}
+console.log('PASS full coverage, winding, exact seams, budget, depth spacing and restoration');

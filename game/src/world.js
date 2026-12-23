@@ -437,6 +437,7 @@ export async function loadWorld(renderer, detailIn = {}) {
       raceLoadTiles = [...tiles.values()];
     },
     raceLoadProgress: () => raceLoadTiles.length ? raceLoadTiles.filter(([tx, tz]) => vis.has(world.key(tx, tz))).length / raceLoadTiles.length : 1,
+    tileGroup: key => vis.get(key)?.group,
     loadedTiles: () => vis.size, pendingTiles: () => queue.pending(), buildStep: queue.slowStep });
 }
 
