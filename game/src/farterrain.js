@@ -4,6 +4,10 @@ import * as THREE from 'three';
 
 const SIDE = 64, GRID = 32, ROW = GRID + 1, TILE = 2000, EDGE = 16;
 const HILLS = 500, BLEND = '0.32';   // m: height of most hills; sine of the angle the sky takes to clear
+// Camera heights (m). From MELT[0] up the land and the horizon haze melt into the flat sky colour, all gone at MELT[1];
+// then the fog eases back to its normal range by CEILING, where main.js stops drawing them and nothing changes on screen.
+const MELT = [10000, 13500];
+const CEILING = 14000;
 const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve));
 
 export function* decodeFar(buffer, world) {
@@ -48,7 +52,7 @@ const dx = [1, 0, -1, 0], dz = [0, 1, 0, -1];
 const start = [0, GRID, ROW * ROW - 1, GRID * ROW];
 const along = [1, ROW, -1, -ROW], inward = [ROW, -1, -ROW, 1];
 
-function landscape(tiles, world, positions, texture) {
+function landscape(tiles, world, positions, texture, skyColor, melt) {
   const byKey = new Map();
   for (const tile of tiles) {
     tile.key = world.key(tile.tx, tile.tz);
@@ -71,6 +75,10 @@ function landscape(tiles, world, positions, texture) {
     shader.uniforms.farRect = { value: new THREE.Vector4(left, top, right - left, bottom - top) };
     shader.vertexShader = 'uniform vec4 farRect;\n' + shader.vertexShader.replace('#include <uv_vertex>',
       '#include <uv_vertex>\n vMapUv = (position.xz - farRect.xy) / farRect.zw;');
+    shader.uniforms.sky = { value: skyColor }; shader.uniforms.melt = melt;
+    // after the fog, in screen colours, the same as the backdrop below: hazed land keeps matching it all the way
+    shader.fragmentShader = 'uniform vec3 sky; uniform float melt;\n' + shader.fragmentShader.replace('#include <fog_fragment>',
+      '#include <fog_fragment>\n gl_FragColor.rgb = mix(gl_FragColor.rgb, linearToOutputTexel(vec4(sky, 1.0)).rgb, melt);');
   };
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'far-terrain';
@@ -166,23 +174,24 @@ function landscape(tiles, world, positions, texture) {
 // The sky behind everything: the fog colour at and below the horizon, blending up to the sky colour, so fully hazed
 // land has no edge. One screen-filling triangle, drawn first. `low` is the height (sine of the angle) where the blend
 // starts; up to there fogged hills can stand in front. The colours are the live scene ones, set by atmosphere.js.
-function backdrop(scene) {
+function backdrop(scene, melt) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 1, 3, -1, 1, -1, 3, 1], 3));
   const low = { value: 0 };
   const mat = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, fog: false, toneMapped: false,
-    uniforms: { sky: { value: scene.background }, haze: { value: scene.fog.color }, low },
+    uniforms: { sky: { value: scene.background }, haze: { value: scene.fog.color }, low, melt },
     vertexShader: `varying vec3 ray;
 void main() {
   ray = vec3(position.x / projectionMatrix[0][0], position.y / projectionMatrix[1][1], -1.0) * mat3(viewMatrix);
   gl_Position = vec4(position, 1.0);
 }`,
     // half a colour step of noise either way hides the bands of a soft 8-bit gradient
-    fragmentShader: `uniform vec3 sky, haze; uniform float low; varying vec3 ray;
+    fragmentShader: `uniform vec3 sky, haze; uniform float low, melt; varying vec3 ray;
 void main() {
   gl_FragColor = vec4(mix(haze, sky, smoothstep(low, low + ${BLEND}, normalize(ray).y)), 1.0);
   #include <colorspace_fragment>
   gl_FragColor.rgb += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, linearToOutputTexel(vec4(sky, 1.0)).rgb, melt);
 }` });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'sky-backdrop'; mesh.frustumCulled = false; mesh.renderOrder = -1000; mesh.visible = false;
@@ -204,10 +213,11 @@ export async function createHorizon(world, scene) {
     buildTile(tile, positions, tiles.length * ROW * ROW); tiles.push(tile);
     if (performance.now() - since > 2) { await nextFrame(); since = performance.now(); }
   }
-  const land = landscape(tiles, world, positions, texture);
+  const melt = { value: 0 };
+  const land = landscape(tiles, world, positions, texture, scene.background, melt);
   land.mesh.visible = false;
   scene.add(land.mesh);
-  const sky = backdrop(scene);
+  const sky = backdrop(scene, melt);
   // Keep the angular sizes of the sky sprites, but depth-test them at infinity.
   for (const name of ['sky-sun', 'sky-sun-halo', 'sky-moon', 'night-stars']) {
     const material = scene.getObjectByName(name).material;
@@ -223,11 +233,13 @@ export async function createHorizon(world, scene) {
     const clear = THREE.MathUtils.smoothstep(atmosphere.cycle.out.look.near, 80, 180);
     const low = graphics.level === 'low';
     const reach = low ? Math.min(5000, range * graphics.settings.view) : range * graphics.settings.view;
-    fog.far += (reach - original) * clear;
+    const y = camera.position.y;
+    melt.value = THREE.MathUtils.smoothstep(y, MELT[0], MELT[1]);
+    fog.far += (reach - original) * clear * (1 - THREE.MathUtils.smoothstep(y, MELT[1], CEILING));
     land.update(camera.position, low);
     land.mesh.visible = sky.mesh.visible = true;
     // Thick haze hides hills close by, which stand higher in the view
-    sky.low.value = THREE.MathUtils.clamp((HILLS - camera.position.y) / fog.far, .025, .2);
+    sky.low.value = THREE.MathUtils.clamp((HILLS - y) / fog.far, .025, .2);
     // Perspective depth = A + B / distance. Shift only A so the far
     // plane reaches past the map diagonal. B (depth spacing at every
     // road, decal and vehicle) stays identical. The implicit near plane

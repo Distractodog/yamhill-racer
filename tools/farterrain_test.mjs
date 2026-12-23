@@ -81,6 +81,23 @@ for (const y of [300, 2200, 300]) {
 }
 console.log('PASS full coverage, winding, exact seams, budget, depth spacing and restoration');
 
+// Climbing: unchanged to 10 km, all sky colour by 13.5 km, normal fog again by 14 km where main.js stops drawing it; no steps.
+const { melt } = sky.material.uniforms;
+let was = 0, wasFar = 30000;
+for (let y = 9000; y <= 14000; y += 20) {
+  camera.position.set(0, y, 0);
+  render(camera, { settings: { view: 1 } }, { cycle: { out: { look: { near: 250 } } } }, { render() {
+    const m = melt.value, far = scene.fog.far;
+    assert.ok(m >= was && m - was < .01 && far <= wasFar, `smooth at ${y} m`);
+    if (y <= 10000) assert.equal(m, 0);
+    if (y >= 13500) assert.equal(m, 1); else assert.equal(far, 30000);
+    if (y === 14000) assert.equal(far, 1500);
+    was = m; wasFar = far;
+  } });
+}
+camera.position.set(0, 300, 0);
+console.log('PASS smooth fade to the plain sky between 10 and 14 km');
+
 for (const [option, range] of [[1, 30000], [2, 15000], [3, 7000]]) {
   globalThis.location.search = `?haze=${option}`;
   const horizonScene = new THREE.Scene();
