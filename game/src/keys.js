@@ -3,7 +3,7 @@
 // too (actionKeys, fillKeys, promptText), so a key changed on the Controls page changes everywhere at once.
 // Pure: no DOM at load time. Saved in this browser under `yr-keys-1` (only what differs from the defaults).
 //   alt: a second key that does the same · mod: held together with it ('Shift', 'Ctrl/⌘') · fixed: cannot be changed
-//   as: always the same key as that action · used: where it is read, G car/bike, T tank, F flying, B building; two
+//   as: always the same key as that action · used: where it is read, G car/bike, T tank, F flying, B building, P photo mode; two
 //   actions may share a key only when they are never read together
 //   letter: the key *labelled* so counts too (AZERTY, Dvorak): 'hold' while held, 'press' on a press, 'only' = only the label
 const K = (group, label, key, extra) => ({ group, label, key, ...extra });
@@ -63,13 +63,18 @@ export const ACTIONS = {
   chat: K('multiplayer', 'Write a message', 'Enter', { alt: 'NumpadEnter' }),
   chatSend: K('multiplayer', 'Send the message', 'Enter', { alt: 'NumpadEnter', fixed: true }),
   chatClose: K('multiplayer', 'Close the message box', 'Escape', { fixed: true }),
+  // camera and photos
+  photo: K('view', 'Photo mode', 'KeyO'),
+  photoTake: K('view', 'Save the photo', 'Enter', { used: 'P' }),
+  flyUp: K('view', 'Photo camera up', 'KeyE', { used: 'P' }),
+  flyDown: K('view', 'Photo camera down', 'KeyQ', { used: 'P' }),
   // building
   build: K('building', 'Build / drive', 'KeyB', { used: 'GTFB' }),
-  flyForward: K('building', 'Fly forward', 'KeyW'),
-  flyLeft: K('building', 'Fly left', 'KeyA'),
-  flyBack: K('building', 'Fly back', 'KeyS'),
-  flyRight: K('building', 'Fly right', 'KeyD'),
-  flyFast: K('building', 'Fly faster', 'ShiftLeft', { alt: 'ShiftRight' }),
+  flyForward: K('building', 'Fly forward', 'KeyW', { used: 'BP' }),
+  flyLeft: K('building', 'Fly left', 'KeyA', { used: 'BP' }),
+  flyBack: K('building', 'Fly back', 'KeyS', { used: 'BP' }),
+  flyRight: K('building', 'Fly right', 'KeyD', { used: 'BP' }),
+  flyFast: K('building', 'Fly faster', 'ShiftLeft', { alt: 'ShiftRight', used: 'BP' }),
   turnLeft: K('building', 'Turn the piece left', 'KeyQ'),
   turnRight: K('building', 'Turn the piece right', 'KeyE'),
   turnLeftFine: K('building', 'Turn left in small steps', 'KeyQ', { mod: 'Shift', as: 'turnLeft' }),
@@ -150,7 +155,7 @@ export function keyDown(id, keys, labels = null, tank = false) {
 }
 
 // ---- changing them
-const usedIn = id => ACTIONS[id].used || { flying: 'F', building: 'B' }[ACTIONS[id].group] || 'GTF';
+const usedIn = id => ACTIONS[id].used || (id === 'photo' ? 'GTFP' : null) || { flying: 'F', building: 'B' }[ACTIONS[id].group] || 'GTF';
 // the turret may take one of a driving key's two (rebuild); after a race Enter is the finish screen's, not the chat's
 const APART = [['chat', 'raceRetry'], ['chat', 'raceNext']];
 function together(a, b) {

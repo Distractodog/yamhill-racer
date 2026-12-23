@@ -28,7 +28,7 @@ export function createGameMenu({ onOpen = () => {}, onChange = () => {} } = {}) 
       return;
     }
     // Dismiss for game actions and let the existing settings/game handlers use the key.
-    if (e.code === 'F8' || shortcut(e, 'vehicles races map settings removePin reset upright home camera glider lights units raceRestart')) { close(true); return; }
+    if (e.code === 'F8' || shortcut(e, 'vehicles races map settings removePin reset upright home camera glider lights units raceRestart photo')) { close(true); return; }
     e.gameUI = true;
     if (e.code === 'Escape') {
       e.preventDefault(); e.stopImmediatePropagation(); close(true); return;

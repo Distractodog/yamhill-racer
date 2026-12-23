@@ -3,14 +3,14 @@ import { PAD_ACTIONS, padButton, buttonName, setPadButton, resetPad, padChanged,
 import { createTabs } from './help.js';
 import { ACTIONS, slots, changeable, assignable, setKey, resetKeys, isChanged, takenBy, onKeys } from './keys.js';
 
-const GROUPS = [['driving', 'Driving and general'], ['flying', 'Flying'], ['races', 'Races'], ['multiplayer', 'Multiplayer'], ['building', 'Building']];
+const GROUPS = [['driving', 'Driving and general'], ['flying', 'Flying'], ['view', 'Camera and photos'], ['races', 'Races'], ['multiplayer', 'Multiplayer'], ['building', 'Building']];
 const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = new URL('./controlspage.css', import.meta.url).href;
 
 // capture(fn): settings.js sends every key press to fn until capture(null)
 // pad.ask(fn): the next controller button goes to fn
-export function createControlsPage(root, { capture, pad }) {
+export function createControlsPage(root, { capture, pad, look }) {
   document.head.append(css);
-  root.innerHTML = `<div class="help-tabs" role="tablist" aria-label="Controls"><button id="controls-tab-keys" type="button" role="tab" aria-controls="controls-keys" aria-selected="true">Keyboard</button><button id="controls-tab-pad" type="button" role="tab" aria-controls="controls-pad" aria-selected="false" tabindex="-1">Controller</button></div>
+  root.innerHTML = `<div class="help-tabs" role="tablist" aria-label="Controls"><button id="controls-tab-keys" type="button" role="tab" aria-controls="controls-keys" aria-selected="true">Keyboard</button><button id="controls-tab-pad" type="button" role="tab" aria-controls="controls-pad" aria-selected="false" tabindex="-1">Controller</button><button id="controls-tab-mouse" type="button" role="tab" aria-controls="controls-mouse" aria-selected="false" tabindex="-1">Mouse</button></div>
     <p class="cp-status" role="status"></p>
     <div id="controls-keys" role="tabpanel" aria-labelledby="controls-tab-keys"><p class="cp-intro">Click a key, then press the one you want. Each action can have two.</p><div class="cp-rows"></div>
       <button type="button" class="menu-button cp-reset-all">Reset all keys</button></div>
@@ -18,7 +18,12 @@ export function createControlsPage(root, { capture, pad }) {
       <h3>Vibration</h3>
       <div class="sound-row"><label for="pad-rumble">Strength</label><input id="pad-rumble" type="range" min="0" max="100" step="5"><output for="pad-rumble"></output></div>
       <h3>Buttons</h3><p class="cp-intro">Click a button, then press the one you want.</p><div class="cp-rows"></div>
-      <button type="button" class="menu-button cp-reset-all">Reset all buttons</button></div>`;
+      <button type="button" class="menu-button cp-reset-all">Reset all buttons</button></div>
+    <div id="controls-mouse" role="tabpanel" aria-labelledby="controls-tab-mouse" hidden><h3>Looking around</h3>
+      <label class="cp-choice"><input type="radio" name="look-mode" value="hold"> <span>Hold the right button and move the mouse<small>The middle button in vehicles whose right button fires</small></span></label>
+      <label class="cp-choice"><input type="radio" name="look-mode" value="lock"> <span>Always, after a click on the view<small>Esc gives the mouse back</small></span></label>
+      <label class="cp-choice"><input type="radio" name="look-mode" value="off"> <span>Off</span></label>
+      <div class="sound-row"><label for="look-speed">Speed</label><input id="look-speed" type="range" min="20" max="300" step="10"><output for="look-speed"></output></div></div>`;
   createTabs(root);
   const rows = root.querySelector('#controls-keys .cp-rows'), status = root.querySelector('.cp-status'), resetAll = root.querySelector('#controls-keys .cp-reset-all');
   let waiting = null;                                     // { id, slot, button } while a key is asked for
@@ -117,5 +122,10 @@ export function createControlsPage(root, { capture, pad }) {
   rumble.addEventListener('input', () => setRumble(rumble.value / 100)); rumble.addEventListener('change', () => pad.test());
   padReset.addEventListener('click', () => { stop(); resetPad(); say('All buttons are back to the usual ones.'); });
   onPad(drawPad); drawPad();
+
+  // ---- mouse
+  const speed = root.querySelector('#look-speed'), showSpeed = () => { speed.nextElementSibling.textContent = `${speed.value}%`; };
+  for (const radio of root.querySelectorAll('[name="look-mode"]')) { radio.checked = radio.value === look.settings.mode; radio.addEventListener('change', () => look.set({ mode: radio.value })); }
+  speed.value = Math.round(look.settings.speed * 100); showSpeed(); speed.addEventListener('input', () => { look.set({ speed: speed.value / 100 }); showSpeed(); });
   return { leave() { if (waiting) stop(); say(); } };
 }

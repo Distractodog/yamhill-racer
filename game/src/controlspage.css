@@ -13,3 +13,7 @@
 #controls-content .cp-reset-all:disabled { opacity: .5; cursor: default; }
 #controls-content .help-tabs + .cp-status { top: 26px; margin-top: -16px; }
 .cp-row.cp-pad { grid-template-columns: 1fr 190px 28px; }
+.cp-choice { display: flex; gap: 9px; align-items: flex-start; margin: 10px 0; line-height: 1.4; cursor: pointer; }
+.cp-choice input { accent-color: var(--yr-gold); margin: 2px 0 0; }
+.cp-choice small { display: block; color: var(--yr-muted); font-size: 12px; }
+#controls-mouse .sound-row { margin-top: 18px; }

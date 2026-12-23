@@ -23,8 +23,8 @@ export function createSettings() {
   createHelp(help);
   // Menu → Controls (controlspage.js), loaded when it is first opened
   const controls = document.getElementById('controls-content'), controlsButton = document.getElementById('controls-button');
-  let capture = null, controlsPage = null, pad = null;             // capture: the page is waiting for a key, and gets every one
-  const loadControls = lazy(async () => { controlsPage = (await import('./controlspage.js')).createControlsPage(controls, { capture: fn => { capture = fn; }, pad }); });
+  let look = null, capture = null, controlsPage = null, pad = null;             // capture: the page is waiting for a key, and gets every one
+  const loadControls = lazy(async () => { controlsPage = (await import('./controlspage.js')).createControlsPage(controls, { capture: fn => { capture = fn; }, pad, look }); });
   const closeButton = document.getElementById('settings-close');
   const unitsSelect = document.getElementById('units-select');
   let current = null, ready = false, changed = () => {}, beforeOpen = () => {}, returnFocus = null;
@@ -95,7 +95,7 @@ export function createSettings() {
     if (!current) return;
     if (e.code === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); close(); return; }
     // Existing game shortcuts still work: dismiss the panel and hand the key to the game.
-    if (!editing && shortcut(e, 'vehicles races map removePin reset upright home camera glider')) { close(); return; }
+    if (!editing && shortcut(e, 'vehicles races map removePin reset upright home camera glider photo')) { close(); return; }
     e.gameUI = true; // Let controls receive the event; game listeners ignore it.
     if (e.code === 'Tab') {
       const items = [...panel.querySelectorAll('button, input, select, textarea, a[href], [tabindex="0"]')].filter(el => el.getClientRects().length && !el.disabled);
@@ -105,7 +105,7 @@ export function createSettings() {
     }
   }, true);
   return {
-    bindPad(value) { pad = value; },
+    bindPad(value) { pad = value; }, bindLook(value) { look = value; },
     // what the controller moves in: this panel, the ☰ Menu or the multiplayer panel
     get panel() { return external?.panel || (menu.open ? document.getElementById('menu-panel') : panel); },
     get open() { return current !== null || external !== null || menu.open; }, close() { menu.close(); close(); closeExternal(); },

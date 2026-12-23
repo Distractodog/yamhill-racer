@@ -1,7 +1,7 @@
 // The player's own controls in a real browser: changed keys, controller, photo mode, replay, options.
-//   node tools/controls_test.mjs <picture directory> [part ...]     parts: keys pad (default: all); server: YR_URL
+//   node tools/controls_test.mjs <picture directory> [part ...]     parts: keys pad photo (default: all); server: YR_URL
 import assert from 'node:assert/strict';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import puppeteer from 'puppeteer-core';
 import { GAME_URL, watchErrors, openMenu } from './lib/startgame.mjs';
 const [out = '.', ...chosen] = process.argv.slice(2);
@@ -34,26 +34,26 @@ const parts = {
     const key = (action, slot) => `[data-action="${action}"] .cp-key:nth-of-type(${slot + 1})`;
     const change = async (action, code, slot = 0) => { await page.click(key(action, slot)); await page.keyboard.press(code); };
     await openMenu(page); await page.click('#controls-button'); await page.waitForSelector('.cp-row', { visible: true }); await wait(300); await page.shot('keys-1-page');
-    await change('throttle', 'KeyI'); assert.equal(await text(page, key('throttle', 0)), 'I');
+    await change('throttle', 'KeyY'); assert.equal(await text(page, key('throttle', 0)), 'Y');
     await page.click(key('camera', 0)); await wait(100); await page.shot('keys-2-press-a-key'); await page.keyboard.press('KeyM');
     assert.match(await text(page, '.cp-status'), /already used for “Open \/ close the map”/); await page.shot('keys-3-clash');
     assert(!await page.evaluate(() => game.minimap.open), 'a key being chosen does nothing in the game');
     await page.evaluate(() => [...document.querySelectorAll('.cp-status button')].find(b => b.textContent === 'Keep it there').click()); assert.equal(await text(page, key('camera', 0)), 'C');
     await change('camera', 'KeyM'); await page.keyboard.press('Enter'); assert.equal(await text(page, key('camera', 0)), 'M'); assert.equal(await text(page, key('map', 0)), 'none');
-    await change('map', 'KeyY'); await change('reset', 'Escape'); assert.equal(await text(page, key('reset', 0)), 'R');
+    await change('map', 'Comma'); await change('reset', 'Escape'); assert.equal(await text(page, key('reset', 0)), 'R');
     await change('reset', 'F5'); assert.match(await text(page, '.cp-status'), /browser/); await page.keyboard.press('Escape'); assert(await shown(page, '#controls-content'), 'Esc only stopped asking');
     await page.shot('keys-4-changed'); await page.click('#settings-close');
     // drive with it
-    await page.keyboard.down('KeyI'); await until(page, () => game.car.vel.length() > 5, 'driving with I'); await page.keyboard.up('KeyI');
+    await page.keyboard.down('KeyY'); await until(page, () => game.car.vel.length() > 5, 'driving with Y'); await page.keyboard.up('KeyY');
     await page.keyboard.down('KeyS'); await until(page, () => game.car.vel.length() < 1, 'braking'); await page.keyboard.up('KeyS'); await wait(1000);
     const still = await speed(page); await page.keyboard.down('KeyW'); await wait(1500); await page.keyboard.up('KeyW'); assert(await speed(page) < still + 1, 'W no longer drives');
-    await page.keyboard.press('KeyY'); await until(page, () => game.minimap.open, 'the map on Y'); assert.match(await text(page, '#fullmap .fm-hint'), /Y or Esc to close/); await page.shot('keys-5-map'); await page.keyboard.press('KeyY');
+    await page.keyboard.press('Comma'); await until(page, () => game.minimap.open, 'the map on ,'); assert.match(await text(page, '#fullmap .fm-hint'), /, or Esc to close/); await page.shot('keys-5-map'); await page.keyboard.press('Comma');
     // help and prompts
-    await openMenu(page); await page.click('#help-button'); assert.equal(await text(page, '#help-driving [data-key="throttle"]'), 'I / ↑'); assert.equal(await text(page, '#help-driving [data-key="map"]'), 'Y');
-    await page.shot('keys-6-help'); await page.click('#help-first-drive'); await until(page, () => /Hold I/.test(document.querySelector('#first-drive p').textContent), 'the first drive says I'); await page.shot('keys-7-first-drive'); await page.keyboard.press('Escape');
-    await page.keyboard.press('KeyV'); await wait(400); assert.match(await text(page, '.vp-help'), /^I\/S drive/); await page.keyboard.press('Escape');
+    await openMenu(page); await page.click('#help-button'); assert.equal(await text(page, '#help-driving [data-key="throttle"]'), 'Y / ↑'); assert.equal(await text(page, '#help-driving [data-key="map"]'), ',');
+    await page.shot('keys-6-help'); await page.click('#help-first-drive'); await until(page, () => /Hold Y/.test(document.querySelector('#first-drive p').textContent), 'the first drive says Y'); await page.shot('keys-7-first-drive'); await page.keyboard.press('Escape');
+    await page.keyboard.press('KeyV'); await wait(400); assert.match(await text(page, '.vp-help'), /^Y\/S drive/); await page.keyboard.press('Escape');
     // after a reload, then all back
-    await page.reload(); await drive(page); await page.keyboard.down('KeyI'); await until(page, () => game.car.vel.length() > 5, 'I after a reload'); await page.keyboard.up('KeyI');
+    await page.reload(); await drive(page); await page.keyboard.down('KeyY'); await until(page, () => game.car.vel.length() > 5, 'Y after a reload'); await page.keyboard.up('KeyY');
     await openMenu(page); await page.click('#controls-button'); await page.waitForSelector('.cp-row', { visible: true }); await page.click('.cp-reset-all'); assert.equal(await text(page, key('throttle', 0)), 'W');
     await page.keyboard.press('Escape'); assert(!await shown(page, '#settings-panel')); assert.equal(await page.evaluate(() => localStorage.getItem('yr-keys-1')), null);
     // typing and the builder keep their protection
@@ -88,6 +88,35 @@ const parts = {
     const fov = () => page.evaluate(() => game.camera.position.distanceTo(game.car.renderPos)), near = await fov(); await tap(11); await wait(600); assert(Math.abs(await fov() - near) > 1, 'the new button changes the camera');
     // a crash is felt
     await page.evaluate(() => { simPad.rumbles.length = 0; }); await tap(3); await page.evaluate(() => { const v = game.vehicles.current; v.pos.y += 9; v.vel.set(0, 0, 6); }); await until(page, () => simPad.rumbles.length > 0, 'rumble on a landing', 15000); console.log('  landing rumble', JSON.stringify(await page.evaluate(() => simPad.rumbles[0])));
+  },
+  // mouse look, then photo mode: fly, zoom, another time of day, the saved PNG, everything back as it was
+  async photo() {
+    const page = await open('photo', { 'yr-atmosphere-1': '{}' });
+    const where = () => page.evaluate(() => { const c = game.camera, v = game.car.renderPos; return { yaw: Math.atan2(c.position.x - v.x, c.position.z - v.z), y: c.position.y - v.y, d: c.position.distanceTo(v) }; });
+    const turned = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+    await wait(1500); const behind = await where(); await page.mouse.move(700, 400); await page.mouse.down({ button: 'right' }); await page.mouse.move(1050, 380, { steps: 8 }); await wait(300);
+    const side = await where(); assert(turned(side.yaw, behind.yaw) > 1, 'the view turned'); assert(Math.abs(side.d - behind.d) < .5); await page.shot('photo-0-look-around'); await page.mouse.up({ button: 'right' }); await wait(1500); assert(turned((await where()).yaw, behind.yaw) < .05, 'and came back');
+    await page.evaluate(() => game.look.set({ mode: 'off' })); await page.mouse.down({ button: 'right' }); await page.mouse.move(600, 380, { steps: 4 }); await wait(100); assert(turned((await where()).yaw, behind.yaw) < .05, 'off'); await page.mouse.up({ button: 'right' }); await page.evaluate(() => game.look.set({ mode: 'hold' }));
+    // photo mode, moving: the car stands still in the picture
+    for (const kind of ['car', 'bike', 'jet']) {
+      await page.evaluate(kind => { game.vehicles.switchTo(kind); game.teleport(-476, 146, 3); const v = game.vehicles.current; v.quat.setFromAxisAngle({ x: 0, y: 1, z: 0 }, 3.12); v.vel.set(0, 0, -18); if (kind === 'jet') { v.pos.y += 60; v.placeInAir?.(v.pos.x, v.pos.y, v.pos.z, 3.12, 120); } }, kind);
+      await wait(400);
+      const state = () => page.evaluate(() => { const v = game.vehicles.current; return JSON.stringify([v.pos, v.quat, v.vel, v.ang, v.msgT, game.atmosphere.time, game.atmosphere.own, game.challenges.time]); });
+      await page.keyboard.press('KeyO'); await until(page, () => game.stage?.kind === 'photo', 'photo mode'); const before = await state(), fov = await page.evaluate(() => game.camera.fov);
+      assert(!await page.evaluate(() => ['hud', 'minimap', 'menu-bar'].some(id => getComputedStyle(document.getElementById(id)).visibility !== 'hidden')), 'no HUD');
+      await page.keyboard.down('KeyD'); await wait(500); await page.keyboard.up('KeyD'); await page.keyboard.down('KeyE'); await wait(150); await page.keyboard.up('KeyE');
+      const at = await page.evaluate(() => { const c = game.camera, v = game.car.renderPos, dx = v.x - c.position.x, dy = v.y + .5 - c.position.y, dz = v.z - c.position.z; c.rotation.reorder('YXZ'); const y = Math.atan2(-dx, -dz) - c.rotation.y, p = Math.atan2(dy, Math.hypot(dx, dz)) - c.rotation.x, k = .0045 * c.fov / 70; return [Math.atan2(Math.sin(y), Math.cos(y)) / k, p / k]; });
+      await page.mouse.move(720, 300); await page.mouse.down(); await page.mouse.move(720 + at[0], 300 + at[1], { steps: 3 }); await page.mouse.up();
+      if (kind === 'bike') await page.$eval('#photo-time', el => { el.value = 1900; el.dispatchEvent(new Event('input')); }); if (kind === 'car') await page.$eval('#photo-fov', el => { el.value = 40; el.dispatchEvent(new Event('input')); });
+      await wait(700); await page.shot(`photo-1-${kind}-panel`);
+      const png = await page.evaluate(async () => { window.saved = null; const make = URL.createObjectURL; URL.createObjectURL = b => { window.saved = b; return make.call(URL, b); }; const click = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { window.savedName = this.download; };
+        document.querySelector('.photo-save').click(); for (let i = 0; i < 100 && !window.saved; i++) await new Promise(r => setTimeout(r, 50)); URL.createObjectURL = make; HTMLAnchorElement.prototype.click = click;
+        const bytes = new Uint8Array(await window.saved.arrayBuffer()); let s = ''; for (let i = 0; i < bytes.length; i += 30000) s += String.fromCharCode(...bytes.subarray(i, i + 30000)); return [window.savedName, btoa(s)]; });
+      const file = Buffer.from(png[1], 'base64'); assert.equal(file.toString('latin1', 1, 4), 'PNG'); assert.match(png[0], /^yamhill-racer-.*\.png$/); await writeFile(`${out}/photo-2-${kind}-saved.png`, file); console.log(`  ${kind}: ${png[0]}, ${file.readUInt32BE(16)} x ${file.readUInt32BE(20)}, ${(file.length / 1e6).toFixed(1)} MB`);
+      await page.keyboard.press('Escape'); await until(page, () => !game.stage, 'photo mode closed'); const after = await page.evaluate(() => game.atmosphere.time); assert(Math.abs(after - JSON.parse(before)[5]) < 1, 'the clock is back'); assert.equal(await page.evaluate(() => JSON.stringify(game.atmosphere.own)), JSON.stringify(JSON.parse(before)[6]));
+      await page.keyboard.press('KeyO'); await until(page, () => game.stage, 'again'); const one = await state(); await wait(600); assert.equal(await state(), one, 'nothing moves while it is open'); await page.keyboard.press('KeyO'); await until(page, () => !game.stage, 'closed again'); assert(Math.abs(await page.evaluate(() => game.camera.fov) - fov) < 15);
+    }
+    assert(await shown(page, '#hud'));
   },
 };
 try {
