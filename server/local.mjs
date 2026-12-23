@@ -1,3 +1,4 @@
+import { localScores } from "./local-scores.mjs";
 import { createServer } from 'node:http';
 import { WebSocketServer } from 'ws';
 import { Room, roomAddress, MAX_MESSAGE_BYTES } from './relay.mjs';
@@ -6,6 +7,7 @@ import { LobbyState } from './lobby.mjs';
 import { attachRoomClient } from './local-room.mjs';
 const lobby = new LobbyState(), rooms = new Map();
 const server = createServer((req, res) => {
+  if (req.url.startsWith("/scores?")) return localScores(req,res).catch(() => res.writeHead(400).end());
   if (req.url === '/lobby' && req.method === 'GET') return res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' }).end(JSON.stringify({ games: lobby.list() }));
   res.writeHead(404).end('Use WebSocket /room/<code>?id=<playerId>');
 });

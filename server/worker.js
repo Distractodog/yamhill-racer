@@ -1,3 +1,5 @@
+import { routeScores } from "./scores.mjs";
+export { Scores } from "./scores.mjs";
 import { lobbyObject } from './lobby.mjs';
 import { RoomLobby } from './room-lobby.mjs';
 export { Lobby } from './lobby.mjs';
@@ -9,6 +11,7 @@ export { Stats } from './stats.mjs';
 export default {
   fetch(request, env) {
     const path = new URL(request.url).pathname;
+    if (path === "/scores") return routeScores(request, env);
     if (path === '/lobby' && request.method === 'GET') return lobbyObject(env).fetch(request);
     if (path === '/hit') return hit(request, env).catch(() => new Response(null, { status: 503 }));
     if (path === '/stats') {
