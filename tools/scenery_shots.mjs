@@ -13,6 +13,7 @@ const PLACES = {
   town: { x: 19451, z: -11032, yaw: -1.573 }, sheridan: { x: 3794, z: 1288, yaw: -1.834 }, willamina: { x: -3306, z: 3499, yaw: 2.008 },
   farm: { x: 14400, z: 2698, yaw: 2.4 }, highway18: { x: 7199, z: 1331, yaw: 1.81 }, junction: { x: 19410, z: -11270, yaw: -1.56 },
   homes: { x: 3613, z: 1091, yaw: 1.65 }, gravel: { x: 13401, z: 2215, yaw: 1.67 }, campus: { x: -542, z: 440, yaw: 1.8 },
+  trail: { x: -670, z: -802, yaw: 0.72 }, bridge: { x: 20325, z: -10553, yaw: -2.59 }, crossing: { x: 19366.4, z: -11269.9, yaw: -1.56 },
   // look: the camera itself, [x, height over the ground there, z, towards x, height, z]; the car waits near it
   corner: { x: 19410, z: -11270, yaw: -1.56, look: [19385, 2.2, -11268, 19360, 2.6, -11276] },
   shops: { x: 19451, z: -11032, yaw: -1.573, look: [19415, 2.5, -11036, 19385, 3.5, -11016] },
