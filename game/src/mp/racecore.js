@@ -67,7 +67,7 @@ export function createRaceCore({ mp, challenges, ui = {}, timers = globalThis, p
   }
   const showLobby = () => ui.lobby?.(lobbyData());
   function invite(raceId, ids) {
-    ids = ids.filter(id => id !== mp.me.id && mp.players.has(id));
+    ids = ids.filter(id => id !== mp.me.id && mp.players.has(id) && !mp.players.get(id).watching);
     // one pending invite at a time: not while one is open for me, accepted-but-unstarted, or I'm already racing
     if (!ids.length || outgoing || incoming || accepted || busy()) return false;
     const inviteId = newId();

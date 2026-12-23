@@ -50,7 +50,10 @@ export class RelayRoom {
       const before = this.lobby.snapshot();
       if (this.room.host) {
         const saved = await ctx.storage.get('passes');
-        if (saved?.created === this.room.host.created) this.room.passes = new Map(saved.entries);
+        if (saved?.created === this.room.host.created) {
+          this.room.passes = new Map(saved.entries);
+          this.room.removed = new Set(saved.removed);
+        }
         this.counted = (await ctx.storage.get('counted')) === true;
         this.room.world = (await ctx.storage.get('world')) ?? null;
         const layout = await ctx.storage.get('layout');
@@ -156,8 +159,8 @@ export class RelayRoom {
     if (this.savedPassRevision === this.room.passRevision) return;
     this.savedPassRevision = this.room.passRevision;
     const storage = this.ctx.storage;
-    const write = this.room.passes.size
-      ? storage.put('passes', { created:this.room.host.created, entries:[...this.room.passes] })
+    const write = this.room.passes.size || this.room.removed.size
+      ? storage.put('passes', { created:this.room.host.created, entries:[...this.room.passes], removed:[...this.room.removed] })
       : storage.delete('passes');
     this.ctx.waitUntil?.(write);
   }

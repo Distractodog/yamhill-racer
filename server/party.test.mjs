@@ -44,6 +44,8 @@ test('8 players, 5 second guest outage, token rotation, missed finish, kick, exp
   assert.equal(room.players.length,8);
   host.send({t:'kick',id:back.id});
   const kicked=client(1); kicked.send({t:'resume',token:back.last('pass').token}); assert.ok(kicked.last('closed'));
+  const fresh=client(1); fresh.join({party:1}); assert.ok(!fresh.last('roster'));
+  assert.equal(host.last('join-request').id,fresh.id);
   room.leave(guests[1].ws,true); advance(15001);
   const late=client(2); late.send({t:'resume',token:guests[1].last('pass').token});
   assert.equal(late.last('closed').reason,'resume-expired');

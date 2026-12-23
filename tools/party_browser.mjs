@@ -48,7 +48,8 @@ try {
     await click(host,'[data-action=accept]'); await admitted(guest);
     await close(guest); await close(host);
     await guest.bringToFront();
-    await guest.keyboard.press('Semicolon');
+    if (n===2) await guest.keyboard.press('Semicolon');
+    else await guest.evaluate(()=>document.body.dispatchEvent(Object.assign(new KeyboardEvent('keydown',{bubbles:true}),{action:'quickChat'})));
     await guest.waitForSelector('#mp-quick',{visible:true});
     await shot(guest,'quick'+n);
     await guest.keyboard.press('Enter');
@@ -66,6 +67,7 @@ try {
     await click(guest,'#mp-watch button:last-child');
     await disconnect(guest);
     await host.waitForFunction(n=>game.multiplayer.mp.players.size===n,{},n);
+    if(n===3) await guest.evaluate(()=>game.vehicles.switchTo('bike'));
     await host.bringToFront();
     for (const mode of ['tag','cops','convoy','hill']) {
       await menu(host);
@@ -82,6 +84,42 @@ try {
     }
     console.log('PASS',n,'players, approval, quick chat, watch, resume, four games');
   }
+  const [,racer,observer]=pages;
+  await menu(observer); await click(observer,'[data-watch]');
+  await host.waitForFunction(()=>[...game.multiplayer.mp.players.values()].some(p=>p.watching));
+  await host.evaluate(()=>game.challenges.openMenu(0));
+  await click(host,'#ch-menu .rm-invite');
+  assert.equal(await host.$$eval('#mp-invite-out input',items=>items.length),1);
+  await click(host,'#mp-invite-out [data-a=invite]');
+  await racer.waitForSelector('#mp-invite-in [data-a=yes]',{visible:true});
+  await click(racer,'#mp-invite-in [data-a=yes]');
+  for (const p of [host,racer]) await p.waitForFunction(()=>game.challenges.state==='running',{timeout:45000});
+  await racer.evaluate(async()=>{
+    const {car,challenges}=game, gate=challenges.runInfo().gates[1];
+    for (const d of [-4,3]) {
+      car.pos.set(gate.x+Math.sin(gate.yaw)*d,gate.y ?? car.pos.y,gate.z+Math.cos(gate.yaw)*d);
+      car.vel.set(0,0,0);
+      for(let i=0;i<2;i++) await new Promise(requestAnimationFrame);
+    }
+  });
+  await racer.waitForFunction(()=>game.challenges.next>1);
+  const checkpoint=await racer.evaluate(()=>{
+    const m=game.multiplayer.mp, connect=m._connect.bind(m);
+    m._connect=()=>{m._connect=connect; setTimeout(connect,4600);};
+    m._socket.close(); return game.challenges.next;
+  });
+  await host.waitForFunction(()=>game.multiplayer.mp.players.size===2);
+  await shot(observer,'watch-race');
+  await host.waitForFunction(()=>game.multiplayer.mp.players.size===3);
+  await admitted(racer);
+  assert.equal(await racer.evaluate(()=>game.challenges.state),'running');
+  assert.equal(await racer.evaluate(()=>game.challenges.next),checkpoint);
+  assert.equal(await observer.evaluate(()=>game.challenges.state),'idle');
+  await shot(racer,'resumed-race');
+  await click(observer,'#mp-watch button:last-child');
+  for (const p of [host,racer]) await p.evaluate(()=>game.challenges.quit());
+  await wait(600);
+  console.log('PASS spectator excluded from race and checkpoint kept after 5 s outage');
   await menu(host); await click(host,'#mp-round-controls button');
   await pages[1].waitForSelector('#mp-round',{visible:true});
   await host.evaluate(()=>game.multiplayer.mp.leave());

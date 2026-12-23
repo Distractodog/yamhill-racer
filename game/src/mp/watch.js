@@ -9,9 +9,9 @@ export function createWatch({ mp, camera, settings, remotes, roaming, onReturn }
   const focus = new Vector3(), behind = new Vector3();
   const targets = () => [...mp.players.values()].filter(p => p.id !== mp.me.id && !p.watching);
   function watch(id) {
-    if (!roaming()) return;
+    if (!roaming() || !mp.players.has(id)) return;
     settings.close();
-    if (!mp.watching) mp.send({ t:'watch', on:true });
+    if (!mp.watching && !mp.send({ t:'watch', on:true })) return;
     mp.watching = id; bar.hidden = false;
     bar.firstChild.textContent = 'Watching ' + mp.players.get(id).name;
     return true;
@@ -29,7 +29,9 @@ export function createWatch({ mp, camera, settings, remotes, roaming, onReturn }
   }
   next.onclick = cycle; stop.onclick = end;
   mp.on('disconnected', end);
+  mp.on('watch-refused', end);
   mp.on('roster', () => {
+    if (mp.watching && !mp.players.get(mp.me.id)?.watching) return end();
     if (mp.watching && !targets().some(p => p.id === mp.watching)) cycle();
   });
   function draw() {

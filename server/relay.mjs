@@ -28,6 +28,7 @@ export class Room {
     this.onChat = onChat;
     this.clients = new Map();
     this.passes = new Map();
+    this.removed = new Set();
     this.passRevision = 0;
     this.world = null;
     this.layout = null; this.layoutPending = null;
@@ -105,7 +106,7 @@ export class Room {
       if (!msg.host && msg.party === 1) session.party = true;
       session.pending = { name: msg.name, skin: msg.skin };
       if (msg.host) { session.created = this.now(); session.heartbeat = session.created; session.anyone = false; session.weapons = true; this.admit(client, true); }
-      else if (this.host.anyone && msg.invite == null) this.admit(client);
+      else if (this.host.anyone && msg.invite == null && !this.removed.has(session.id)) this.admit(client);
       else {
         session.expires = this.now() + 30000;
         this.send(client, { t: 'join-pending', name: this.host.player.name });
@@ -116,7 +117,9 @@ export class Room {
     const srvT = this.now();
     if (msg.t === 'watch' && typeof msg.on === 'boolean') {
       if (msg.on === !!session.player.watching) return;
-      if (msg.on && srvT - (session.lastWatch ?? -Infinity) < 500) return;
+      if (msg.on && srvT - (session.lastWatch ?? -Infinity) < 500) {
+        this.send(client, { t:'watch-refused' }); return;
+      }
       session.lastWatch = srvT; session.player.watching = msg.on;
       this.roster(); return;
     }
@@ -156,6 +159,8 @@ export class Room {
       const target = [...this.clients].find(([, s]) => s.id === msg.id && s.player && !s.player.host);
       if (!target) return;
       this.send(target[0], { t: 'kicked' });
+      // A kick invalidates the pass. Even in an open room only the host can readmit this ID.
+      this.removed.add(msg.id);
       this.leave(target[0]);
       this.close(target[0], 'kicked');
     } else if (msg.t === 'round' && session.player.host) {
@@ -233,6 +238,7 @@ export class Room {
     s.player = { id: s.id, ...s.pending, host };
     this.finishRequest(s);
     if (host) delete s.key; // Hosts never claim a Lobby request; their admission key is now unused.
+    if (this.removed.delete(s.id)) this.passRevision++;
     if (this.passes.get(s.id)?.until && !resumed) this.broadcast({t:'left', id:s.id});
     if (this.passes.delete(s.id)) this.passRevision++;
     if (s.party) {
@@ -281,7 +287,7 @@ export class Room {
     this.finishRequest(session);
     this.clients.delete(client);
     if (session.player?.host) {
-      this.passes.clear(); this.passRevision++;
+      this.removed.clear(); this.passes.clear(); this.passRevision++;
       this.world = null;
       this.layout = null; this.layoutPending = null;
       const remaining = [...this.clients.keys()];

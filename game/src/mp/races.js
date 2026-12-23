@@ -49,7 +49,7 @@ export function createRaces({ challenges, car }) {
     pick(race, i) { challenges.closeMenu(); picker(race, i); },
   };
   function picker(race, i) {
-    const others = [...mp.players.values()].filter(p => p.id !== mp.me.id);
+    const others = [...mp.players.values()].filter(p => p.id !== mp.me.id && !p.watching);
     outEl.innerHTML = `<h3>Invite to ${esc(race.name)}</h3>${others.length ? others.map(p => `<label><input type="checkbox" value="${esc(p.id)}" checked> ${esc(p.name)}</label>`).join('') : '<div>No other players yet.</div>'}
       <button data-a="invite"${others.length ? '' : ' disabled'}>Invite</button><button data-a="solo" class="alt">Race solo</button><button data-a="cancel" class="alt">Cancel</button>`;
     outEl.style.display = 'block'; outEl.dataset.race = race.id; outEl.dataset.i = i;
@@ -67,6 +67,6 @@ export function createRaces({ challenges, car }) {
 
   core = createRaceCore({ mp, challenges, ui, pos: () => ({ x: car.pos.x, z: car.pos.z }) });
   // canInvite: the race menu shows "Invite players" (→ hook.pick → the invite step above) in a game with other players
-  challenges.mpHook = { ...core.hook, canInvite: () => mp.inGame && [...mp.players.keys()].some(id => id !== mp.me.id) };
+  challenges.mpHook = { ...core.hook, canInvite: () => mp.inGame && !mp.watching && [...mp.players.values()].some(p => p.id !== mp.me.id && !p.watching) };
   return core;
 }
