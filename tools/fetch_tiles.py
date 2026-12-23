@@ -9,15 +9,19 @@ Per tile:  naip.jpg   satellite, 1 m/px (tile + margin)
            chm.npy    tree height (m), 1 m/px, same footprint as naip.jpg
 Whole region: data/raw/osm_region.json (roads, buildings, water, waterways)
 
-Usage: .venv/bin/python tools/fetch_tiles.py [--only tx,tz] [--osm-only]
-(delete data/raw/osm_region.json to re-download OSM after changing TILE_SET)
+Usage: python tools/fetch_tiles.py [--only tx,tz | --tile-list new.json] [--osm-only | --skip-osm]
+Use a fresh YR_RAW with naip_info.json for a new region. Existing OSM files are reused.
+--tile-list sets the OSM bounding box as well as selecting individual rasters.
 """
+import argparse, shutil, tempfile
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 import io, json, math, os, sys, time, urllib.parse, urllib.request
 import numpy as np
 from PIL import Image
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-RAW = os.path.join(ROOT, 'data', 'raw')
+RAW = os.environ.get('YR_RAW', os.path.join(ROOT, 'data', 'raw'))
 TILE, MARGIN = 2000, 64
 # Retain the original band as a regression check for the expanded round map.
 BASE = {(tx, tz) for tx in range(-2, 3) for tz in range(-1, 3)}
@@ -61,15 +65,38 @@ def world_to_lonlat(x, z):
     return math.degrees(mx / R), math.degrees(2 * math.atan(math.exp(my / R)) - math.pi / 2)
 
 
+def check_space():
+    if shutil.disk_usage(RAW).free < 25 * 1024**3:
+        raise SystemExit('Less than 25 GiB free')
+
+
+def save(path, write):
+    check_space()
+    with tempfile.TemporaryDirectory(dir=Path(path).parent) as temp:
+        staged = Path(temp) / 'download'
+        with staged.open('wb') as tmp:
+            write(tmp)
+        os.replace(staged, path)
+
+
+def save_osm(path, data):
+    result = json.loads(data)
+    if result.get('remark') or not result.get('elements'):
+        raise ValueError(result.get('remark') or 'empty OSM response')
+    save(path, lambda f: f.write(data))
+
+
 def get(url, tries=4):
     for k in range(tries):
+        check_space()
         try:
-            req = urllib.request.Request(url, headers={'User-Agent': 'yamhill-racer-tile-fetch'})
+            req = urllib.request.Request(url, headers={'User-Agent': 'GeospatialDataClient/1.0'})
             with urllib.request.urlopen(req, timeout=180) as r:
                 return r.read()
         except Exception as ex:
             if k == tries - 1: raise
-            time.sleep(3 + 5 * k)
+            delay = (getattr(ex, 'headers', None) or {}).get('Retry-After', '')
+            time.sleep(max(10 * 2**k, int(delay) if delay.isdigit() else 0))
 
 
 def fetch_tile(tx, tz):
@@ -83,7 +110,8 @@ def fetch_tile(tx, tz):
     if not os.path.exists(os.path.join(out, 'naip.jpg')):
         img = get('https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?' + q(dict(
             bbox=','.join(map(str, bb)), bboxSR=3857, imageSR=3857, size=f'{n_sat},{n_sat}', format='jpg', f='image')))
-        Image.open(io.BytesIO(img)).convert('RGB').save(os.path.join(out, 'naip.jpg'), quality=92)
+        image = Image.open(io.BytesIO(img)).convert('RGB')
+        save(os.path.join(out, 'naip.jpg'), lambda f: image.save(f, format='JPEG', quality=92))
     if not os.path.exists(os.path.join(out, 'dem.npy')):
         # vertex-aligned grid: pixel centres sit exactly on multiples of HSTEP
         n_h = int(round((x1 - x0) / HSTEP)) + 1
@@ -91,7 +119,8 @@ def fetch_tile(tx, tz):
         tif = get('https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?' + q(dict(
             bbox=','.join(map(str, hb)), bboxSR=3857, imageSR=3857, size=f'{n_h},{n_h}', format='tiff', pixelType='F32',
             interpolation='RSP_BilinearInterpolation', f='image')))
-        np.save(os.path.join(out, 'dem.npy'), np.array(Image.open(io.BytesIO(tif))).astype(np.float32))
+        dem = np.array(Image.open(io.BytesIO(tif)), dtype=np.float32)
+        save(os.path.join(out, 'dem.npy'), lambda f: np.save(f, dem))
     if not os.path.exists(os.path.join(out, 'chm.npy')):
         import rasterio
         from rasterio.warp import reproject, Resampling
@@ -103,7 +132,7 @@ def fetch_tile(tx, tz):
                 reproject(rasterio.band(src, 1), part, dst_transform=from_bounds(*bb, n_sat, n_sat), dst_crs='EPSG:3857',
                           resampling=Resampling.average)
             dst = np.maximum(dst, part)
-        np.save(os.path.join(out, 'chm.npy'), dst)
+        save(os.path.join(out, 'chm.npy'), lambda f: np.save(f, dst))
     return out
 
 
@@ -129,7 +158,7 @@ def fetch_osm():
     query = f'[out:json][timeout:180];(way["highway"]({bb});way["building"]({bb});way["natural"="water"]({bb});' \
             f'way["waterway"~"river|stream|canal"]({bb});relation["natural"="water"]({bb}););out tags geom;'
     data = get('https://overpass-api.de/api/interpreter?' + urllib.parse.urlencode({'data': query}))
-    open(path, 'wb').write(data)
+    save_osm(path, data)
 
 
 def fetch_landuse():
@@ -144,14 +173,54 @@ def fetch_landuse():
            'leisure"~"^(park|pitch|playground|garden|golf_course|sports_centre)$', 'amenity"="parking']
     parts = ''.join(f'way["{s}"]({bb});relation["{s}"]({bb});' for s in sel)
     data = get('https://overpass-api.de/api/interpreter?' + urllib.parse.urlencode({'data': f'[out:json][timeout:180];({parts});out tags geom;'}))
-    open(path, 'wb').write(data)
+    save_osm(path, data)
+
+
+def run_tile(tile):
+    check_space()
+    t = time.time()
+    try:
+        fetch_tile(*tile)
+    except Exception as ex:
+        print(f'{tile} failed: {ex}', flush=True)
+        return False
+    print(f'{tile} ok ({time.time() - t:.1f}s)', flush=True)
+    return True
 
 
 if __name__ == '__main__':
-    only = None
-    if '--only' in sys.argv: only = tuple(map(int, sys.argv[sys.argv.index('--only') + 1].split(',')))
-    fetch_osm(); fetch_landuse(); print('osm ok', flush=True)
-    if '--osm-only' in sys.argv: sys.exit()
-    for tx, tz in TILE_SET:
-        if only and (tx, tz) != only: continue
-        t = time.time(); fetch_tile(tx, tz); print(f'tile {tx},{tz} ok ({time.time() - t:.0f}s)', flush=True)
+    parser = argparse.ArgumentParser()
+    region = parser.add_mutually_exclusive_group()
+    region.add_argument('--tile-list', type=Path, help='JSON array of [tx,tz] pairs')
+    region.add_argument('--only', help='one tx,tz pair')
+    parser.add_argument('--workers', type=int, choices=(1, 2, 3), default=1)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--osm-only', action='store_true')
+    mode.add_argument('--skip-osm', action='store_true')
+    # argparse otherwise interprets a negative tx,tz as an option.
+    argv = sys.argv[1:]
+    if '--only' in argv and argv.index('--only') + 1 < len(argv):
+        i = argv.index('--only')
+        argv[i:i+2] = ['--only=' + argv[i+1]]
+    args = parser.parse_args(argv)
+    selected = TILE_SET
+    if args.tile_list:
+        pairs = json.loads(args.tile_list.read_text())
+        if not pairs or not all(isinstance(p, list) and len(p) == 2 and all(type(i) is int for i in p) for p in pairs):
+            parser.error('expected a nonempty array of integer pairs')
+        selected = sorted(set(map(tuple, pairs)))
+        TX, TZ = [range(min(a), max(a)+1) for a in zip(*selected)]
+    elif args.only:
+        tx, tz = map(int, args.only.split(','))
+        selected = [(tx, tz)]
+    check_space()
+    if not args.skip_osm:
+        fetch_osm()
+        fetch_landuse()
+    if not args.osm_only:
+        os.environ.update(GDAL_HTTP_USERAGENT='GeospatialDataClient/1.0', GDAL_HTTP_MAX_RETRY='3',
+                          GDAL_HTTP_RETRY_DELAY='10', GDAL_DISABLE_READDIR_ON_OPEN='EMPTY_DIR',
+                          GDAL_HTTP_MULTIPLEX='NO', GDAL_HTTP_MULTIRANGE='SERIAL')
+        with ThreadPoolExecutor(args.workers) as pool:
+            results = list(pool.map(run_tile, selected))
+        sys.exit(int(not all(results)))
