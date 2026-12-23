@@ -30,6 +30,10 @@ try {
   await page.screenshot({path:out+'/places.png'});
   await page.click('.pp-go button:nth-of-type(2)');
   await page.waitForFunction(()=>game.directions.active && !game.minimap.open,{timeout:10000});
+  await page.waitForFunction(()=> {
+    const badge=document.querySelector('#minimap .mm-route');
+    return !badge.hidden && getComputedStyle(badge).zIndex==='1' && game.minimap.earthCornerMap.view.metresAcross<2000;
+  });
   await page.screenshot({path:out+'/directions.png'});
   await page.keyboard.press('j');
   await page.waitForSelector('dialog[open]');

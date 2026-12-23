@@ -112,7 +112,7 @@ export async function createMinimap(base = './assets/', { lazyTabs = false } = {
     #minimap.space-view button { z-index:1; }
     #minimap .corner-earth { position:absolute; inset:0; pointer-events:none; }
     #minimap .corner-earth[hidden] { display:none; }
-    #minimap.earth-view button, #minimap.earth-view .mm-n { z-index:1; }
+    #minimap.earth-view .mm-route, #minimap.earth-view button, #minimap.earth-view .mm-n { z-index:1; }
     #fullmap { cursor: default; } #fullmap canvas { cursor: grab; touch-action: none; }
     #fullmap canvas.drag { cursor: grabbing; }
     #fullmap .fm-tabs { position:absolute; left:calc(3vw + 12px); top:calc(3vh + 12px); display:flex; gap:4px; z-index:2; }

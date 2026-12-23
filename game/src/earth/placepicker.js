@@ -31,7 +31,7 @@ export function createPlacePicker({ container, route = () => null, onPick = () =
 
   const resetSave = spotControls(root,bar,list,()=>pending,choose,note);
   function place(p, commit) {
-    resetSave();
+    list.hidden = true; resetSave();
     guide.hidden = !route();
     pending = commit ? null : p; bar.hidden = !pending; barLabel.textContent = pending ? p.name : '';
     map.setMarker(p.lat, p.lon, commit ? p.name : '');
