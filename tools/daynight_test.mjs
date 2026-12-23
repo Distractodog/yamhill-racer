@@ -130,7 +130,7 @@ for (const p of ATMOSPHERE_PRESETS) sameLook(fixedLook(p.id), p);
   guest.follow({ ...host.shared(), raining: false }); for (let i = 0; i < 40; i++) guest.update(1); assert.equal(guest.rain, 0);
   // an older host sends only a preset: that fixed look
   guest.follow({ preset: 'night' }); assert.equal(guest.settings.cycle, false); assert.equal(guest.settings.look, 'night');
-  guest.unfollow(); assert.deepEqual(guest.settings, { cycle: false, look: 'golden', weather: 'clear' }); assert(!guest.following);
+  guest.unfollow(); assert.deepEqual(guest.settings, { cycle: false, look: 'golden', weather: 'clear', season: 'summer' }); assert(!guest.following);
   // a jump on the host changes what it shares (sent at once)
   const before = JSON.stringify(host.shared()); host.jump('night'); assert.notEqual(JSON.stringify(host.shared()), before);
 }
@@ -138,12 +138,12 @@ for (const p of ATMOSPHERE_PRESETS) sameLook(fixedLook(p.id), p);
 // ---- atmosphere.js: saved settings, migration, fresh loads start at clear midday, the scene keeps the same objects
 {
   const store = init => { const m = new Map(Object.entries(init)); return { map: m, getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) }; };
-  assert.deepEqual(loadAtmosphereSettings(store({})), { cycle: true, look: 'midday', weather: 'random' });
-  assert.deepEqual(loadAtmosphereSettings(store({ 'yr-atmosphere-1': 'midday' })), { cycle: true, look: 'midday', weather: 'random' }, 'old default → cycle on');
-  assert.deepEqual(loadAtmosphereSettings(store({ 'yr-atmosphere-1': 'dusk' })), { cycle: false, look: 'dusk', weather: 'random' }, 'old pick → cycle off + that look');
-  assert.deepEqual(loadAtmosphereSettings(store({ 'yr-atmosphere-1': 'dusk', 'yr-atmo-2': '{"cycle":true,"look":"rain","weather":"clear"}' })), { cycle: true, look: 'rain', weather: 'clear' });
-  assert.deepEqual(loadAtmosphereSettings(store({ 'yr-atmo-2': '{bad json' })), { cycle: true, look: 'midday', weather: 'random' });
-  assert.deepEqual(loadAtmosphereSettings(store({ 'yr-atmo-2': '{"cycle":"yes","look":"mars","weather":7}' })), { cycle: true, look: 'midday', weather: 'random' });
+  assert.deepEqual(loadAtmosphereSettings(store({})), { cycle: true, look: 'midday', weather: 'random', season: 'summer' });
+  assert.deepEqual(loadAtmosphereSettings(store({ 'yr-atmosphere-1': 'midday' })), { cycle: true, look: 'midday', weather: 'random', season: 'summer' }, 'old default → cycle on');
+  assert.deepEqual(loadAtmosphereSettings(store({ 'yr-atmosphere-1': 'dusk' })), { cycle: false, look: 'dusk', weather: 'random', season: 'summer' }, 'old pick → cycle off + that look');
+  assert.deepEqual(loadAtmosphereSettings(store({ 'yr-atmosphere-1': 'dusk', 'yr-atmo-2': '{"cycle":true,"look":"rain","weather":"clear"}' })), { cycle: true, look: 'rain', weather: 'clear', season: 'summer' });
+  assert.deepEqual(loadAtmosphereSettings(store({ 'yr-atmo-2': '{bad json' })), { cycle: true, look: 'midday', weather: 'random', season: 'summer' });
+  assert.deepEqual(loadAtmosphereSettings(store({ 'yr-atmo-2': '{"cycle":"yes","look":"mars","weather":7}' })), { cycle: true, look: 'midday', weather: 'random', season: 'summer' });
 
   const scene = new THREE.Scene(); scene.background = new THREE.Color(); scene.fog = new THREE.Fog(0, 1, 2);
   scene.add(new THREE.HemisphereLight()); const sun = new THREE.DirectionalLight(); scene.add(sun);
@@ -178,7 +178,7 @@ for (const p of ATMOSPHERE_PRESETS) sameLook(fixedLook(p.id), p);
   a.set({ weather: 'rain' }); assert.equal(a.rain, 1); assert(scene.getObjectByName('nearby-rain').visible);
   for (let i = 0; i < 8 * 60; i++) a.update(1 / 60, camera);
   assert(near(wet, 1), 'road moisture rises gradually to fully wet');
-  assert.deepEqual(JSON.parse(storage.map.get('yr-atmo-2')), { cycle: true, look: 'midday', weather: 'rain' });
+  assert.deepEqual(JSON.parse(storage.map.get('yr-atmo-2')), { cycle: true, look: 'midday', weather: 'rain', season: 'summer' });
   a.jump('night'); a.update(0, camera); assert.equal(a.phase, 'night'); assert(scene.getObjectByName('night-stars').visible === false || a.rain === 1);
   a.set({ weather: 'clear' }); a.update(0, camera); assert(scene.getObjectByName('night-stars').visible); assert(scene.getObjectByName('sky-moon').visible);
   assert(!scene.getObjectByName('sky-sun').visible);

@@ -1,12 +1,18 @@
 // Day/night clock, look keyframes and random showers: pure numbers, no three.js or DOM (tools/daynight_test.mjs).
 // atmosphere.js applies the result to the scene. Times are seconds into the cycle; a new clock starts at clear midday (minute 9).
 export const ATMOSPHERE_PRESETS = [
-  { id: 'midday', name: 'Clear midday', sky: '#a9cbe3', fog: '#b4cfe0', near: 250, far: 1500, sun: '#fff1d6', power: 2.4, hemi: '#dfefff', ground: '#4a5a3a', ambient: 1.4, direction: [-0.45, .8, .35], night: 0 },
-  { id: 'golden', name: 'Golden hour', sky: '#e7b99b', fog: '#d9b59f', near: 320, far: 1800, sun: '#ffbd79', power: 2.5, hemi: '#e6c6af', ground: '#5d5143', ambient: 1.2, direction: [-.8, .32, .4], night: 0 },
-  { id: 'morning', name: 'Misty morning', sky: '#c6d4cd', fog: '#c6d4cd', near: 70, far: 850, sun: '#ffe8c4', power: 1.3, hemi: '#dae4e0', ground: '#657064', ambient: 1.5, direction: [.72, .4, -.4], night: 0 },
-  { id: 'dusk', name: 'Rose dusk', sky: '#887f9e', fog: '#9d8eaa', near: 220, far: 1300, sun: '#ffaf96', power: 1.1, hemi: '#b7bddc', ground: '#49495a', ambient: 1.25, direction: [-.9, .22, .3], night: .6 },
-  { id: 'rain', name: 'Valley rain', sky: '#889b9e', fog: '#9eafb0', near: 70, far: 950, sun: '#dae5e8', power: .8, hemi: '#d3e0df', ground: '#46534a', ambient: 1.5, direction: [-.4, .8, .4], night: 0, wetness: .8 },
-  { id: 'night', name: 'Moonlit night', sky: '#141e36', fog: '#253149', near: 180, far: 1050, sun: '#c4d7ff', power: .7, hemi: '#a4b9e3', ground: '#343b48', ambient: .95, direction: [.4, .7, -.5], night: 1 },
+  { id: 'midday', name: 'Clear midday', sky: '#94c2e6', fog: '#bdd6e5', zenith: '#3f82c4', glow: '#fff1cf', shine: .55, near: 250, far: 1500, sun: '#fff1d6', power: 2.4, hemi: '#dfefff', ground: '#4a5a3a', ambient: 1.4, direction: [-0.45, .8, .35], night: 0 },
+  { id: 'golden', name: 'Golden hour', sky: '#dcb9a6', fog: '#e8b690', zenith: '#6c8bb8', glow: '#ffc168', shine: .95, near: 320, far: 1800, sun: '#ffbd79', power: 2.9, hemi: '#e6c6af', ground: '#5d5143', ambient: 1.05, direction: [-.8, .32, .4], night: 0 },
+  { id: 'morning', name: 'Misty morning', sky: '#c6d4cd', fog: '#c6d4cd', zenith: '#a4bdca', glow: '#ffe6b8', shine: .5, near: 70, far: 850, sun: '#ffe8c4', power: 1.3, hemi: '#dae4e0', ground: '#657064', ambient: 1.5, direction: [.72, .4, -.4], night: 0 },
+  { id: 'dusk', name: 'Rose dusk', sky: '#8b7ca6', fog: '#cf9391', zenith: '#363e74', glow: '#ff8746', shine: 1, near: 220, far: 1300, sun: '#ffaf96', power: 1.1, hemi: '#b7bddc', ground: '#49495a', ambient: 1.25, direction: [-.9, .22, .3], night: .6 },
+  { id: 'rain', name: 'Valley rain', sky: '#889b9e', fog: '#9eafb0', zenith: '#73868b', glow: '#dfe8e8', shine: 0, near: 70, far: 950, sun: '#dae5e8', power: .8, hemi: '#d3e0df', ground: '#46534a', ambient: 1.5, direction: [-.4, .8, .4], night: 0, wetness: .8 },
+  { id: 'night', name: 'Moonlit night', sky: '#141e38', fog: '#26344f', zenith: '#070c1d', glow: '#8ba6de', shine: .3, near: 180, far: 1050, sun: '#c4d7ff', power: .7, hemi: '#a4b9e3', ground: '#343b48', ambient: .95, direction: [.4, .7, -.5], night: 1 },
+];
+
+// Rain's two harder brothers, laid over the time of day the same way
+const WEATHER_LOOKS = [
+  { id: 'snow', sky: '#b9c4cd', fog: '#ccd5db', zenith: '#a3b0bb', glow: '#ffffff', shine: 0, near: 60, far: 1100, sun: '#eef2f8', power: .9, hemi: '#e6edf5', ground: '#8a929a', ambient: 1.6, night: 0, wetness: 0 },
+  { id: 'storm', sky: '#5d6d76', fog: '#76878d', zenith: '#404e58', glow: '#dfe8e8', shine: 0, near: 70, far: 900, sun: '#cbd8de', power: .5, hemi: '#aebfc6', ground: '#39443e', ambient: 1.3, night: 0, wetness: .8 },
 ];
 
 // ---- every timing constant of the cycle (minutes of real time at speed 1)
@@ -37,7 +43,10 @@ export const MOON_LIGHT = [[30.5, 0], [33, 1], [46.5, 1], [49.5, 0]];
 export const LIGHT_MIN_Y = .22;            // the light never comes lower than this (long shadows stay readable)
 // Random showers (cycle-clock time): the next starts 30–60 min after the last ended and lasts 3–8 min
 export const WEATHER = { gap: [30, 60], length: [3, 8], fade: 30 };
-export const WEATHER_MODES = ['random', 'clear', 'rain'];
+export const WEATHER_MODES = ['random', 'clear', 'rain', 'snow', 'storm'];
+export const SEASON_IDS = ['spring', 'summer', 'autumn', 'winter'];
+// what a random shower brings: snow in winter, otherwise a thunderstorm every STORM_EVERY-th time, else rain
+export const STORM_EVERY = 3;
 // clouds.js: the low overcast builds over this many cycle-clock minutes before a random shower starts
 export const OVERCAST_LEAD = 4;
 
@@ -50,10 +59,10 @@ function linear(hex) {
   const n = parseInt(hex.slice(1), 16);
   return [n >> 16, (n >> 8) & 255, n & 255].map(c => { c /= 255; return c < 0.04045 ? c * 0.0773993808 : Math.pow(c * 0.9478672986 + 0.0521327014, 2.4); });
 }
-const COLORS = ['sky', 'fog', 'sun', 'hemi', 'ground'], NUMBERS = ['near', 'far', 'power', 'ambient', 'night', 'wetness'];
+const COLORS = ['sky', 'fog', 'sun', 'hemi', 'ground', 'zenith', 'glow'], NUMBERS = ['near', 'far', 'power', 'ambient', 'night', 'wetness', 'shine'];
 export function makeLook() { const o = {}; for (const k of COLORS) o[k] = [0, 0, 0]; for (const k of NUMBERS) o[k] = 0; return o; }
 const LOOKS = {};
-for (const p of ATMOSPHERE_PRESETS) { const o = makeLook(); for (const k of COLORS) o[k] = linear(p[k]); for (const k of NUMBERS) o[k] = p[k] || 0; LOOKS[p.id] = o; }
+for (const p of [...ATMOSPHERE_PRESETS, ...WEATHER_LOOKS]) { const o = makeLook(); for (const k of COLORS) o[k] = linear(p[k]); for (const k of NUMBERS) o[k] = p[k] || 0; LOOKS[p.id] = o; }
 const lum = c => c[0] * .2126 + c[1] * .7152 + c[2] * .0722;
 
 export function blendLook(a, b, f, out) {
@@ -62,6 +71,7 @@ export function blendLook(a, b, f, out) {
   return out;
 }
 export function fixedLook(id, out = makeLook()) { return blendLook(LOOKS[id] || LOOKS.midday, LOOKS[id] || LOOKS.midday, 0, out); }
+const isPreset = id => ATMOSPHERE_PRESETS.some(p => p.id === id);
 
 // piecewise smoothstep through [minute, value] keys that wrap around the cycle; returns [i, j, f]
 const seg = [0, 0, 0];
@@ -85,8 +95,8 @@ export function lookWeight(t, id) {
 }
 // Valley rain over whatever time it is: at full rain in daylight the look is the rain preset; at night its colours
 // and light are dimmed as much as the time's own are below midday's.
-export function rainOver(look, r, out = look) {
-  const rain = LOOKS.rain, day = LOOKS.midday;
+export function rainOver(look, r, out = look, kind = 'rain') {
+  const rain = LOOKS[kind] || LOOKS.rain, day = LOOKS.midday;
   for (const k of COLORS) {
     const s = Math.min(1, lum(look[k]) / lum(day[k])) * r, c = look[k], w = rain[k], o = out[k];
     o[0] = c[0] + (w[0] * s - c[0] * r); o[1] = c[1] + (w[1] * s - c[1] * r); o[2] = c[2] + (w[2] * s - c[2] * r);
@@ -94,7 +104,7 @@ export function rainOver(look, r, out = look) {
   out.near = look.near + (rain.near - look.near) * r; out.far = look.far + (rain.far - look.far) * r;
   out.power = look.power + (rain.power * Math.min(1, look.power / day.power) - look.power) * r;
   out.ambient = look.ambient + (rain.ambient * Math.min(1, look.ambient / day.ambient) - look.ambient) * r;
-  out.night = look.night; out.wetness = rain.wetness * r;
+  out.night = look.night; out.shine = look.shine * (1 - r); out.wetness = rain.wetness * r;
   return out;
 }
 
@@ -138,37 +148,44 @@ export function createRng(seed = 1) {
 // Shower scheduler on the cycle clock (seconds). level fades toward the target over WEATHER.fade seconds.
 export function createShowers({ seed = 1 } = {}) {
   const rng = createRng(seed), pick = ([a, b]) => (a + (b - a) * rng()) * MINUTE;
-  let elapsed = 0, start = pick(WEATHER.gap), end = start + pick(WEATHER.length);
+  let elapsed = 0, start = pick(WEATHER.gap), end = start + pick(WEATHER.length), count = 1;
   return {
     get raining() { return elapsed >= start && elapsed < end; },
     get next() { return { start, end }; },
     get elapsed() { return elapsed; },
+    get count() { return count; },            // 1 = the first shower (or the wait for it)
     update(dt) {
       elapsed += dt;
-      while (elapsed >= end) { start = end + pick(WEATHER.gap); end = start + pick(WEATHER.length); }
+      while (elapsed >= end) { start = end + pick(WEATHER.gap); end = start + pick(WEATHER.length); count++; }
     },
   };
 }
 
 // The whole state: player settings (cycle on/off, the fixed look, weather), the clock, showers, and while a guest
 // follows the multiplayer host, the host's settings and clock. update(dt) fills `out` for atmosphere.js.
-export const DEFAULT_SETTINGS = { cycle: true, look: 'midday', weather: 'random' };
+export const DEFAULT_SETTINGS = { cycle: true, look: 'midday', weather: 'random', season: 'summer' };
 export function cleanSettings(s, base = DEFAULT_SETTINGS) {
   return {
     cycle: typeof s?.cycle === 'boolean' ? s.cycle : base.cycle,
-    look: LOOKS[s?.look] ? s.look : base.look,
+    look: isPreset(s?.look) ? s.look : base.look,
     weather: WEATHER_MODES.includes(s?.weather) ? s.weather : base.weather,
+    season: SEASON_IDS.includes(s?.season) ? s.season : base.season || DEFAULT_SETTINGS.season,
   };
 }
 export function createDayCycle({ settings = DEFAULT_SETTINGS, seed = 1, speed = 1 } = {}) {
-  let own = cleanSettings(settings), host = null, time = JUMPS.day * MINUTE, level = 0, jumps = 0, correction = 0, hostRaining = false, ownSpeed = speed;
+  let own = cleanSettings(settings), host = null, time = JUMPS.day * MINUTE, level = 0, jumps = 0, correction = 0, hostRaining = false, hostKind = 'rain', kind = 'rain', ownSpeed = speed;
   const showers = createShowers({ seed });
   // mist: misty-morning share of the look; overcast: rain level, or more as a random shower approaches (clouds.js)
-  const out = { look: makeLook(), light: [0, 0, 0], sun: [0, 0, 0], moon: [0, 0, 0], sunUp: 0, moonUp: 0, stars: 0, rain: 0, mist: 0, overcast: 0, discs: false };
+  const out = { look: makeLook(), light: [0, 0, 0], sun: [0, 0, 0], moon: [0, 0, 0], sunUp: 0, moonUp: 0, stars: 0, rain: 0, kind: 'rain', mist: 0, overcast: 0, discs: false, glow: [0, 1, 0], glowUp: 1 };   // glow: where the sky glows (sun or moon) and how much
   const current = () => host || own;
-  const target = () => { const s = current(); return s.weather === 'rain' ? 1 : s.weather === 'clear' ? 0 : host ? (hostRaining ? 1 : 0) : (showers.raining ? 1 : 0); };
+  // what falls: chosen, or by season and count for a random shower; it keeps its kind until it has faded out
+  const kindNow = () => { const s = current(); return s.weather === 'snow' || s.weather === 'storm' ? s.weather : s.weather === 'rain' ? 'rain'
+    : host ? hostKind : s.season === 'winter' ? 'snow' : showers.count % STORM_EVERY === 0 ? 'storm' : 'rain'; };
+  const target = () => { const s = current(); return ['rain', 'snow', 'storm'].includes(s.weather) ? 1 : s.weather === 'clear' ? 0 : host ? (hostRaining ? 1 : 0) : (showers.raining ? 1 : 0); };
   function compute() {
     const s = current(), o = out;
+    if (target() > 0) kind = kindNow();
+    o.kind = s.cycle ? kind : 'rain';
     if (!s.cycle) {
       const p = ATMOSPHERE_PRESETS.find(q => q.id === s.look);
       fixedLook(s.look, o.look);
@@ -176,12 +193,15 @@ export function createDayCycle({ settings = DEFAULT_SETTINGS, seed = 1, speed = 
       o.light[0] = d[0] / l; o.light[1] = d[1] / l; o.light[2] = d[2] / l;
       o.sunUp = o.moonUp = 0; o.discs = false; o.stars = p.night >= .9 ? 1 : 0; o.rain = o.overcast = s.look === 'rain' ? 1 : 0;
       o.mist = s.look === 'morning' ? 1 : 0;
+      for (let k = 0; k < 3; k++) o.glow[k] = o.light[k]; o.glowUp = 1;
       return o;
     }
-    rainOver(lookAt(time, o.look), level);
+    rainOver(lookAt(time, o.look), level, o.look, kind);
     o.look.power *= handoffDim(time);
     lightDir(time, o.light); arcDir(time, SUN, o.sun); arcDir(time, MOON, o.moon);
-    const clear = 1 - level;
+    const clear = 1 - level, byMoon = moonWeight(time);
+    for (let k = 0; k < 3; k++) o.glow[k] = byMoon > .5 ? o.moon[k] : o.sun[k];
+    o.glowUp = Math.abs(1 - 2 * byMoon);            // gone while it moves over from the sun to the moon
     o.sunUp = clamp01((o.sun[1] + .04) / .1) * (1 - .9 * level);
     o.moonUp = clamp01((o.moon[1] + .04) / .1) * (.25 + .75 * clamp01(o.look.night / .6)) * (1 - .8 * level);
     o.stars = clamp01((o.look.night - .6) / .4) * clear; o.rain = level; o.discs = true;
@@ -198,6 +218,7 @@ export function createDayCycle({ settings = DEFAULT_SETTINGS, seed = 1, speed = 
     get phase() { return phaseAt(time); },
     get rain() { return level; },
     get raining() { return target() > 0; },
+    get season() { return current().season; },
     get settings() { return { ...current() }; },
     get own() { return { ...own }; },
     get following() { return !!host; },
@@ -205,7 +226,7 @@ export function createDayCycle({ settings = DEFAULT_SETTINGS, seed = 1, speed = 
     // player settings; a new weather choice shows at once, a shower from the scheduler fades
     set(next) {
       const weather = own.weather; own = cleanSettings(next, own);
-      if (!host && own.weather !== weather) level = target();
+      if (!host && own.weather !== weather) { level = target(); if (level) kind = kindNow(); }
       compute(); return api.settings;
     },
     // "Time now": a phase id from JUMPS, or seconds into the cycle (tests, tools/daynight_shots.mjs)
@@ -226,14 +247,16 @@ export function createDayCycle({ settings = DEFAULT_SETTINGS, seed = 1, speed = 
       return compute();
     },
     // multiplayer: what a host shares (changes trigger a send) and its clock (sent with it, and every so often)
-    shared() { const s = current(); return { preset: s.look, cycle: s.cycle, weather: s.weather, raining: target() > 0, jumps }; },
+    shared() { const s = current(); return { preset: s.look, cycle: s.cycle, weather: s.weather === 'snow' || s.weather === 'storm' ? 'rain' : s.weather, raining: target() > 0, jumps,
+      season: s.season, falls: kindNow() }; },         // older games know neither: they see rain, on roads just as slippery
     clock() { return { time: Math.round(time * 100) / 100, rain: Math.round(level * 1000) / 1000, speed }; },
     follow(state) {
       if (!state || typeof state !== 'object') return;
       const first = !host;
       if (first) ownSpeed = speed;
       // a host without the cycle (older build) sends just its preset: that fixed look
-      host = cleanSettings({ cycle: state.cycle ?? false, look: state.preset, weather: state.weather }, host || own);
+      host = cleanSettings({ cycle: state.cycle ?? false, look: state.preset, weather: state.weather === 'rain' && ['snow', 'storm'].includes(state.falls) ? state.falls : state.weather, season: state.season ?? 'summer' }, host || own);
+      hostKind = ['snow', 'storm'].includes(state.falls) ? state.falls : 'rain';
       hostRaining = state.raining === true;
       if (Number.isFinite(state.speed)) api.speed = state.speed;
       if (Number.isFinite(state.time)) {

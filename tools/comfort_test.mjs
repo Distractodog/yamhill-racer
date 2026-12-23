@@ -5,12 +5,12 @@ import { readFileSync } from 'node:fs';
 import { comfort, onComfort, readComfort, setComfort, signal } from '../game/src/comfort.js';
 import { MEDAL_ICON, MEDALS } from '../game/src/medals.js';
 const store = (v = {}) => ({ v, getItem: k => v[k] ?? null, setItem: (k, x) => { v[k] = x; }, removeItem: k => { delete v[k]; } });
-const usual = { clear: false, text: 1, shake: 1 }, KEY = 'yr-comfort-1';
+const usual = { clear: false, text: 1, shake: 1, calm: null }, KEY = 'yr-comfort-1';
 for (const bad of ['{', 'null', '7', '[]', '{"clear":"yes","text":9,"shake":"x"}', '{"text":-1,"shake":null}']) assert.deepEqual(readComfort(store({ [KEY]: bad })), usual, bad);
-assert.deepEqual(readComfort(store({ [KEY]: '{"clear":true,"text":1.3,"shake":-4}' })), { clear: true, text: 1.3, shake: 0 });
+assert.deepEqual(readComfort(store({ [KEY]: '{"clear":true,"text":1.3,"shake":-4}' })), { clear: true, text: 1.3, shake: 0, calm: null });
 assert.deepEqual(readComfort({ getItem() { throw Error('blocked'); } }), usual);
 const s = store(), seen = []; const stop = onComfort(c => seen.push({ ...c }));
-setComfort({ shake: .4 }, s); setComfort({ text: 1.5, clear: true }, s); assert.equal(s.v[KEY], '{"clear":true,"text":1.5,"shake":0.4}'); assert.deepEqual(seen.at(-1), { clear: true, text: 1.5, shake: .4 });
+setComfort({ shake: .4 }, s); setComfort({ text: 1.5, clear: true }, s); assert.equal(s.v[KEY], '{"clear":true,"text":1.5,"shake":0.4}'); assert.deepEqual(seen.at(-1), { clear: true, text: 1.5, shake: .4, calm: null });
 setComfort({ text: 77, shake: 9 }, s); assert.equal(comfort.text, 1); assert.equal(comfort.shake, 1);
 
 const lin = c => (c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4), f = t => (t > .008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);

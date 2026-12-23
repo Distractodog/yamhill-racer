@@ -23,7 +23,7 @@ export const LAYERS = [
   { id: 'cirrus', shape: 'streak', variants: 2, cell: 2600, radius: 16000, size: [800, 1500], height: [40, 90], alt: [7000, 8900], drift: 2.2,
     top: '#ffffff', under: '#d9e2ec', glow: .45, opacity: .7, cover: w => .5 * (1 - .8 * w.overcast) * (1 - .3 * w.night) },
   { id: 'cumulus', shape: 'puff', variants: 3, cell: 1100, radius: CLOUD_RADIUS, size: [150, 600], tall: [.5, .8], alt: [1200, 2500], drift: 1,
-    top: '#ffffff', under: '#a3acb9', glow: .3, cover: w => (.4 + .12 * w.overcast) * (1 - .45 * w.night) },
+    top: '#ffffff', under: '#b4bdca', glow: .4, cover: w => (.4 + .12 * w.overcast) * (1 - .45 * w.night) },
   { id: 'stratus', shape: 'deck', variants: 2, cell: 1400, radius: 9000, size: [800, 1250], height: [90, 200], alt: [500, 1000], drift: .7,
     top: '#e4e8ec', under: '#78838e', glow: .25, grow: w => .75 + .35 * w.overcast, cover: w => .95 * w.overcast },
   // mist: small soft patches lying on the terrain (lift: base above the lowest ground under it, m), only where that is
@@ -157,6 +157,8 @@ function cloudMaterial(layer) {
 }
 
 // ground(x, z): terrain height for the mist (optional; sea level without it)
+// high(x, z): the highest land around there (farterrain.js peaks); the solid clouds always float CLEAR m above it
+const CLEAR = 90;
 export function createClouds({ scene, wind = null, atmosphere = null, quality = () => 'high', seed = 1, ground = null } = {}) {
   const group = new THREE.Group(); group.name = 'clouds';
   const layers = LAYERS.map((def, li) => {
@@ -182,6 +184,7 @@ export function createClouds({ scene, wind = null, atmosphere = null, quality = 
   const counts = Object.fromEntries(LAYERS.map(l => [l.id, 0]));
   // the weather the clouds show, eased toward the atmosphere's
   const want = { rain: 0, overcast: 0, night: 0, mist: 0 }, eased = { ...want };
+  let high = null;
   let count = 0, windX = 0, windZ = 0, disposed = false, fresh = true;
   const groundAt = (x, z) => { const h = ground ? ground(x, z) : 0; return Number.isFinite(h) ? h : 0; };
   const wind3 = { x: 0, y: 0, z: 0, speed: 0 }, lit = new THREE.Color();
@@ -244,6 +247,7 @@ export function createClouds({ scene, wind = null, atmosphere = null, quality = 
         const sx = width / 2, sz = sx * (.75 + .25 * h3);
         const sy = (def.height ? def.height[0] + (def.height[1] - def.height[0]) * h3 : sx * (def.tall[0] + (def.tall[1] - def.tall[0]) * h3)) * grow;
         cy ??= def.alt[0] + (def.alt[1] - def.alt[0]) * hash(ix, iz, seed ^ 401);
+        if (high && !def.lift && cy < 1500) cy = Math.max(cy, high(cx, cz) + CLEAR + (cy - def.alt[0]) * .15);
         const turn = hash(ix, iz, seed ^ 503) * Math.PI * 2, cos = Math.cos(turn), sin = Math.sin(turn);
         const v = Math.min(def.variants - 1, Math.floor(hash(ix, iz, seed ^ 601) * def.variants));
         // far ones: same direction and angular size, pulled into the sky shell (big ones further, to stay in REACH)
@@ -298,7 +302,7 @@ export function createClouds({ scene, wind = null, atmosphere = null, quality = 
     group, meshes, centres, layerOf, capacity, radius: CLOUD_RADIUS, layers: LAYERS, counts, weather: eased,
     get count() { return count; }, get visible() { return group.visible; },
     get drift() { return { x: layers[1].driftX, z: layers[1].driftZ }; },
-    update,
+    update, set high(fn) { high = fn; },
     // jump straight to the current weather on the next update (screenshots, tests)
     settle() { fresh = true; },
     dispose() {

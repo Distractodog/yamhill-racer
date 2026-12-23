@@ -50,7 +50,7 @@ controller.dispose(); assert.equal(poll, null); assert.equal([...mp.listeners.va
   guestNet.emit('world', { ...sent, from: 'host' });
   assert(guestCycle.following); assert.equal(guestCycle.phase, 'night'); assert.equal(guestCycle.settings.cycle, true);
   guestNet.emit('world', { ...sent, from: 'host', mode: 'own' });
-  assert(!guestCycle.following); assert.deepEqual(guestCycle.settings, { cycle: false, look: 'golden', weather: 'clear' });
+  assert(!guestCycle.following); assert.deepEqual(guestCycle.settings, { cycle: false, look: 'golden', weather: 'clear', season: 'summer' });
   guestNet.emit('world', { ...sent, from: 'host' }); guestNet.emit('disconnected'); assert(!guestCycle.following);
   guestWorld.dispose();
 }
