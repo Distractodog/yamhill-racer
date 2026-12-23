@@ -410,6 +410,10 @@ settings.bindBuilder({
   show: () => builder.show(),
 });
 
+const loadBackup = lazy(async () => (await import('./backuppanel.js')).createBackupPanel({ settings, ranges: { 'yr-tuning-2': RANGES }, problem: () =>
+  challenges.state !== 'idle' ? 'Finish or leave the race first.' : mp.inGame ? 'Leave the multiplayer game first.' : null }));
+settings.bindBackup(loadBackup);
+
 settings.ready(clearKeys, () => {
   builder.close(false);
   garage.close(); vehicles.close(); challenges.closeMenu(); if (minimap.open) minimap.toggle(false);

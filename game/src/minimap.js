@@ -167,7 +167,7 @@ export async function createMinimap(base = './assets/', { lazyTabs = false } = {
   const closeListeners = [];
   const searchHost = full.querySelector('.fm-find');
   const goPin = searchHost.querySelector('[data-pin]');
-  searchHost.firstElementChild.addEventListener('click', () => searchBegin?.());
+  searchHost.querySelector('button').addEventListener('click', () => searchBegin?.());
   goPin.addEventListener('click', () => searchBegin?.(true));
   let open = false, viewM = 600, spawnPicker = null, spawnSpacePicker = null, spawnHint = null;
   // key names in the hint and the button titles
