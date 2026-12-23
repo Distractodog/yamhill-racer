@@ -11,7 +11,7 @@ export async function gunzip(buf) {
 function requireV3(packed) {
   if (packed !== 3) throw new Error('Unsupported tile format: expected packed v3');
 }
-export function groundFile(packed) { requireV3(packed); return 'ground.webp'; }
+export function groundFile(packed) { requireV3(packed); return 'ground.avif'; }
 
 // Preserve the makeTileData contract; only storage decoding changes.
 export async function readTileData(read, packed) {

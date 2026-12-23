@@ -708,7 +708,7 @@ for tx, tz in TILES:
     for c, rgb in SURF_COL.items(): col[s2 == c] = np.array(rgb, np.float32)
     tone = ndimage.gaussian_filter(rng.standard_normal((TEXN // 8, TEXN // 8)).astype(np.float32), 4)
     col *= 1 + ndimage.zoom(tone / (tone.std() + 1e-6), 8, order=1)[:TEXN, :TEXN, None] * 0.05
-    # Lossless intermediate: feather final colours before the optional WebP encode.
+    # Lossless intermediate: feather final colours before the optional AVIF encode.
     tilefmt.write_ground(out, Image.fromarray(np.clip(col, 0, 255).astype(np.uint8)), False)
 
     # ---- heights: core + margin from the global grid

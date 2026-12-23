@@ -51,7 +51,7 @@ for (const dir of overlays) {
     if (sources.has(tile)) { console.log(`  ${tile}: using earlier overlay ${sources.get(tile).dir}`); continue; }
     const plain = !manifest.packed;
     const names = plain ? ['height.bin','surface.bin','trees.bin','ponds.bin','tile.json','ground.png']
-      : ['height.bin.gz','surface.bin.gz','trees.bin.gz','ponds.bin.gz','tile.json.gz','ground.webp'];
+      : ['height.bin.gz','surface.bin.gz','trees.bin.gz','ponds.bin.gz','tile.json.gz','ground.avif'];
     for (const name of names) try { await fs.access(path.join(dir, 'tiles', tile, name)); }
       catch { throw Error(`${dir}: scratch tile ${tile} is missing ${name}`); }
     sources.set(tile, { dir, plain });
@@ -98,8 +98,8 @@ function serve() {
     const m = rel.split(path.sep);
     if (m[0] === 'assets' && m[1] === 'tiles' && m.length === 4 && sources.has(m[2])) {
       source = sources.get(m[2]);
-      // groundFile() still requests webp; createImageBitmap decodes the actual PNG bytes by their MIME type.
-      const name = source.plain && m[3] === 'ground.webp' ? 'ground.png' : m[3];
+      // groundFile() still requests AVIF; createImageBitmap decodes the actual PNG bytes by their MIME type.
+      const name = source.plain && m[3] === 'ground.avif' ? 'ground.png' : m[3];
       file = path.join(source.dir, 'tiles', m[2], name);
       if (!logged.has(m[2])) { logged.add(m[2]); console.log(`serving scratch tile ${m[2]} from ${source.dir} (${source.plain ? 'plain adapter' : 'packed v3'})`); }
     }
