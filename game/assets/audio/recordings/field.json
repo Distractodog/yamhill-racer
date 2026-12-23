@@ -1,0 +1,524 @@
+{
+ "sports": [
+  {
+   "loop": "sports_854.wav",
+   "source": "Maserati_GranTurismo_S_Exhaust.ogg",
+   "start": 4.0,
+   "end": 7.6,
+   "highpassHz": 30,
+   "shelf": [
+    800,
+    8
+   ],
+   "peak": 0.207,
+   "clipped": 0.0,
+   "line": 56.92,
+   "drift": [
+    55.6,
+    58.9
+   ],
+   "join": 0.813,
+   "joinLow": 0.9,
+   "startSec": 5.96,
+   "sha256": "7027c8744b18965a5a78aaa7249f00f92ebd438e56fd489388ca93f2ae6e2d88"
+  },
+  {
+   "loop": "sports_1594.wav",
+   "source": "Maserati_GranTurismo_S_Exhaust.ogg",
+   "start": 54.4,
+   "end": 55.4,
+   "highpassHz": 40,
+   "shelf": [
+    800,
+    8
+   ],
+   "peak": 0.4,
+   "clipped": 0.0,
+   "line": 106.3,
+   "drift": [
+    97.4,
+    115.2
+   ],
+   "join": 0.476,
+   "joinLow": 0.484,
+   "startSec": 54.46,
+   "sha256": "7027c8744b18965a5a78aaa7249f00f92ebd438e56fd489388ca93f2ae6e2d88"
+  },
+  {
+   "loop": "sports_2476.wav",
+   "source": "Maserati_GranTurismo_S_Exhaust.ogg",
+   "start": 31.3,
+   "end": 32.2,
+   "highpassHz": 50,
+   "shelf": [
+    800,
+    8
+   ],
+   "peak": 0.5,
+   "clipped": 0.0,
+   "line": 165.09,
+   "drift": [
+    160.2,
+    170.6
+   ],
+   "join": 0.424,
+   "joinLow": 0.444,
+   "startSec": 31.34,
+   "sha256": "7027c8744b18965a5a78aaa7249f00f92ebd438e56fd489388ca93f2ae6e2d88"
+  },
+  {
+   "loop": "sports_4054.wav",
+   "source": "Maserati_GranTurismo_S_Exhaust.ogg",
+   "start": 48.3,
+   "end": 49.35,
+   "highpassHz": 60,
+   "shelf": [
+    800,
+    8
+   ],
+   "peak": 0.542,
+   "clipped": 0.0,
+   "line": 270.27,
+   "drift": [
+    267.4,
+    272.3
+   ],
+   "join": 0.817,
+   "joinLow": 0.853,
+   "startSec": 48.34,
+   "sha256": "7027c8744b18965a5a78aaa7249f00f92ebd438e56fd489388ca93f2ae6e2d88"
+  }
+ ],
+ "dirt": [
+  {
+   "loop": "dirt_3430.wav",
+   "source": "WWS_MotorcycleTOMOSColibrispecialD-3.ogg",
+   "start": 36,
+   "end": 39,
+   "highpassHz": 45,
+   "shelf": [
+    3500,
+    -6
+   ],
+   "peak": 0.519,
+   "clipped": 0.0,
+   "line": 57.17,
+   "drift": [
+    54.5,
+    59.8
+   ],
+   "join": 0.089,
+   "joinLow": 0.439,
+   "startSec": 36.64,
+   "sha256": "33c818d6117ac99621344c704859c6baf1f76af39b4abed2e9b2db6245e73453"
+  },
+  {
+   "loop": "dirt_4854.wav",
+   "source": "WWS_MotorcycleTOMOSColibrispecialD-3.ogg",
+   "start": 4.7,
+   "end": 6.6,
+   "highpassHz": 60,
+   "shelf": [
+    3500,
+    -6
+   ],
+   "peak": 0.199,
+   "clipped": 0.0,
+   "line": 80.9,
+   "drift": [
+    79.9,
+    82.1
+   ],
+   "join": 0.715,
+   "joinLow": 0.791,
+   "startSec": 5.12,
+   "sha256": "33c818d6117ac99621344c704859c6baf1f76af39b4abed2e9b2db6245e73453"
+  },
+  {
+   "loop": "dirt_7697.wav",
+   "source": "WWS_MotorcycleTOMOSColibrispecialD-3.ogg",
+   "start": 64.8,
+   "end": 65.8,
+   "highpassHz": 80,
+   "shelf": [
+    3500,
+    -6
+   ],
+   "peak": 0.829,
+   "clipped": 0.0,
+   "line": 128.29,
+   "drift": [
+    121.4,
+    136.1
+   ],
+   "join": 0.054,
+   "joinLow": 0.198,
+   "startSec": 64.9,
+   "sha256": "33c818d6117ac99621344c704859c6baf1f76af39b4abed2e9b2db6245e73453"
+  },
+  {
+   "loop": "dirt_9131.wav",
+   "source": "WWS_MotorcycleTOMOSColibrispecialD-3.ogg",
+   "start": 33.3,
+   "end": 34.7,
+   "highpassHz": 90,
+   "shelf": [
+    3500,
+    -6
+   ],
+   "peak": 0.981,
+   "clipped": 0.0,
+   "line": 152.18,
+   "drift": [
+    145.9,
+    157.3
+   ],
+   "join": 0.101,
+   "joinLow": 0.212,
+   "startSec": 33.36,
+   "sha256": "33c818d6117ac99621344c704859c6baf1f76af39b4abed2e9b2db6245e73453"
+  }
+ ],
+ "sport": [
+  {
+   "loop": "sport_2647.wav",
+   "source": "WWS_Policemotorbike8211engine.ogg",
+   "start": 45.9,
+   "end": 47.3,
+   "highpassHz": 30,
+   "peak": 0.273,
+   "clipped": 0.0,
+   "line": 44.12,
+   "drift": [
+    43.3,
+    45.2
+   ],
+   "join": 0.797,
+   "joinLow": 0.939,
+   "startSec": 45.96,
+   "sha256": "d498650240a3384a56a3875cb561bb193374100a4d4b1d3afa3cd8c08202f03e"
+  },
+  {
+   "loop": "sport_3964.wav",
+   "source": "WWS_Policemotorbike8211engine.ogg",
+   "start": 27.5,
+   "end": 31.5,
+   "highpassHz": 40,
+   "peak": 0.442,
+   "clipped": 0.0,
+   "line": 66.06,
+   "drift": [
+    64.7,
+    68.2
+   ],
+   "join": 0.849,
+   "joinLow": 0.938,
+   "startSec": 29.9,
+   "sha256": "d498650240a3384a56a3875cb561bb193374100a4d4b1d3afa3cd8c08202f03e"
+  },
+  {
+   "loop": "sport_5269.wav",
+   "source": "WWS_Policemotorbike8211engine.ogg",
+   "start": 20.5,
+   "end": 21.4,
+   "highpassHz": 45,
+   "peak": 0.6,
+   "clipped": 0.0,
+   "line": 87.82,
+   "drift": [
+    85.3,
+    89.6
+   ],
+   "join": 0.285,
+   "joinLow": 0.35,
+   "startSec": 20.6,
+   "sha256": "d498650240a3384a56a3875cb561bb193374100a4d4b1d3afa3cd8c08202f03e"
+  }
+ ],
+ "truck": [
+  {
+   "loop": "truck_991.wav",
+   "source": "G14-25-Truck_Idling_and_Stop.flac",
+   "start": 36.0,
+   "end": 40.8,
+   "highpassHz": 38,
+   "hum": 1,
+   "shelf": [
+    500,
+    6
+   ],
+   "peak": 0.154,
+   "clipped": 0.0,
+   "line": 66.1,
+   "drift": [
+    65.3,
+    67.0
+   ],
+   "join": 0.209,
+   "joinLow": 0.963,
+   "startSec": 37.5,
+   "sha256": "61abb4791e585e2307e9c6e545684894dede61e294459bff1479ffe62033063e"
+  },
+  {
+   "loop": "truck_1167.wav",
+   "source": "G14-25-Truck_Idling_and_Stop.flac",
+   "start": 28.3,
+   "end": 30.4,
+   "highpassHz": 40,
+   "hum": 1,
+   "shelf": [
+    500,
+    6
+   ],
+   "peak": 0.175,
+   "clipped": 0.0,
+   "line": 77.82,
+   "drift": [
+    75.0,
+    81.7
+   ],
+   "join": 0.531,
+   "joinLow": 0.88,
+   "startSec": 28.66,
+   "sha256": "61abb4791e585e2307e9c6e545684894dede61e294459bff1479ffe62033063e"
+  },
+  {
+   "loop": "truck_1504.wav",
+   "source": "G14-25-Truck_Idling_and_Stop.flac",
+   "start": 11.8,
+   "end": 14.0,
+   "highpassHz": 45,
+   "hum": 1,
+   "shelf": [
+    500,
+    6
+   ],
+   "peak": 0.052,
+   "clipped": 0.0,
+   "line": 100.26,
+   "drift": [
+    97.7,
+    102.2
+   ],
+   "join": 0.724,
+   "joinLow": 0.819,
+   "startSec": 12.04,
+   "sha256": "61abb4791e585e2307e9c6e545684894dede61e294459bff1479ffe62033063e"
+  },
+  {
+   "loop": "truck_1671.wav",
+   "source": "G14-25-Truck_Idling_and_Stop.flac",
+   "start": 20,
+   "end": 23.0,
+   "highpassHz": 50,
+   "hum": 1,
+   "shelf": [
+    500,
+    6
+   ],
+   "peak": 0.113,
+   "clipped": 0.0,
+   "line": 111.4,
+   "drift": [
+    109.4,
+    112.5
+   ],
+   "join": 0.644,
+   "joinLow": 0.806,
+   "startSec": 20.56,
+   "sha256": "61abb4791e585e2307e9c6e545684894dede61e294459bff1479ffe62033063e"
+  }
+ ],
+ "stunt": [
+  {
+   "loop": "stunt_1133.wav",
+   "source": "G03-15-Proctor_Light_Plane_Idles_and_Taxis.flac",
+   "start": 3.2,
+   "end": 8.9,
+   "highpassHz": 38,
+   "hum": 1,
+   "shelf": [
+    600,
+    4
+   ],
+   "peak": 0.088,
+   "clipped": 0.0,
+   "line": 56.63,
+   "drift": [
+    54.7,
+    58.9
+   ],
+   "join": 0.789,
+   "joinLow": 0.937,
+   "startSec": 4.84,
+   "sha256": "fca36090ed53e30e065efe14eb37a99f1f4c280823cd85db202d15251b5ef4fa"
+  },
+  {
+   "loop": "stunt_1374.wav",
+   "source": "G03-15-Proctor_Light_Plane_Idles_and_Taxis.flac",
+   "start": 20.4,
+   "end": 23.4,
+   "highpassHz": 40,
+   "hum": 1,
+   "shelf": [
+    600,
+    4
+   ],
+   "peak": 0.098,
+   "clipped": 0.0,
+   "line": 68.71,
+   "drift": [
+    68.1,
+    69.4
+   ],
+   "join": 0.665,
+   "joinLow": 0.95,
+   "startSec": 21.84,
+   "sha256": "fca36090ed53e30e065efe14eb37a99f1f4c280823cd85db202d15251b5ef4fa"
+  },
+  {
+   "loop": "stunt_1763.wav",
+   "source": "G03-15-Proctor_Light_Plane_Idles_and_Taxis.flac",
+   "start": 15.6,
+   "end": 18.0,
+   "highpassHz": 45,
+   "hum": 1,
+   "shelf": [
+    600,
+    4
+   ],
+   "peak": 0.173,
+   "clipped": 0.0,
+   "line": 88.16,
+   "drift": [
+    86.8,
+    89.1
+   ],
+   "join": 0.705,
+   "joinLow": 0.956,
+   "startSec": 16.24,
+   "sha256": "fca36090ed53e30e065efe14eb37a99f1f4c280823cd85db202d15251b5ef4fa"
+  },
+  {
+   "loop": "stunt_2332.wav",
+   "source": "G03-12-Proctor_Light_Plane_Takes_Off.flac",
+   "start": 11,
+   "end": 14.6,
+   "highpassHz": 45,
+   "hum": 1,
+   "shelf": [
+    600,
+    4
+   ],
+   "closeLayer": [
+    "G03-15-Proctor_Light_Plane_Idles_and_Taxis.flac",
+    15.6,
+    18.0,
+    88,
+    89
+   ],
+   "peak": 0.189,
+   "clipped": 0.0,
+   "line": 116.6,
+   "drift": [
+    114.4,
+    118.2
+   ],
+   "join": 0.561,
+   "joinLow": 0.894,
+   "startSec": 11.38,
+   "sha256": "9e6013e0e8d2d991297eef467f543eed53dad0916bb9d750fea0b04af28cfbbb"
+  }
+ ],
+ "jet": [
+  {
+   "loop": "jet_idle.wav",
+   "source": "WWS_SaabJ35DDrakenstartengineandtaxiing.ogg",
+   "start": 66,
+   "end": 72,
+   "highpassHz": 35,
+   "peak": 0.201,
+   "clipped": 0.0,
+   "line": null,
+   "drift": null,
+   "join": -0.058,
+   "joinLow": 0.077,
+   "startSec": 67.92,
+   "sha256": "4162d7c726e51f507b953bcfd032e70d91e0aaee2f0ac593d9192d9442c084e4"
+  },
+  {
+   "loop": "jet_power.wav",
+   "source": "WWS_SaabJ35DDrakenstartengineandtaxiing.ogg",
+   "start": 105.4,
+   "end": 109.4,
+   "highpassHz": 35,
+   "peak": 0.364,
+   "clipped": 0.0,
+   "line": 2108.73,
+   "drift": [
+    2045.7,
+    2198.1
+   ],
+   "join": 0.125,
+   "joinLow": 0.332,
+   "startSec": 106.9,
+   "sha256": "4162d7c726e51f507b953bcfd032e70d91e0aaee2f0ac593d9192d9442c084e4"
+  },
+  {
+   "loop": "jet_burner.wav",
+   "source": "G10-02-Constant_Jet_Noise.flac",
+   "start": 20,
+   "end": 30,
+   "highpassHz": 30,
+   "lowpass": 2100,
+   "peak": 0.137,
+   "clipped": 0.0,
+   "line": null,
+   "drift": null,
+   "join": 0.202,
+   "joinLow": 0.221,
+   "startSec": 27.32,
+   "sha256": "72bea5c769557a7f74b89f73b848b40485f1dff25693eea5f0980b18b4d10e8a"
+  }
+ ],
+ "airliner": [
+  {
+   "loop": "airliner_idle.wav",
+   "source": "G10-01-Jet_Starts_then_Stops..flac",
+   "start": 10,
+   "end": 16,
+   "highpassHz": 35,
+   "shelf": [
+    1100,
+    -8
+   ],
+   "peak": 0.113,
+   "clipped": 0.0,
+   "line": null,
+   "drift": null,
+   "join": 0.078,
+   "joinLow": 0.174,
+   "startSec": 13.2,
+   "sha256": "52d2ccc02b1abdab51324359bb07372ee08f14ae9d0c98002eefb94d00b6c965"
+  },
+  {
+   "loop": "airliner_power.wav",
+   "source": "G10-01-Jet_Starts_then_Stops..flac",
+   "start": 62,
+   "end": 68,
+   "highpassHz": 35,
+   "shelf": [
+    1100,
+    -8
+   ],
+   "peak": 0.092,
+   "clipped": 0.0,
+   "line": null,
+   "drift": null,
+   "join": 0.031,
+   "joinLow": 0.115,
+   "startSec": 62.28,
+   "sha256": "52d2ccc02b1abdab51324359bb07372ee08f14ae9d0c98002eefb94d00b6c965"
+  }
+ ]
+}
