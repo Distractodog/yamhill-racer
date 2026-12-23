@@ -1,5 +1,5 @@
 // Engine sounds per vehicle type (audio.js plays one EngineVoice for your vehicle and one per nearby other player).
-// Cars and bikes: recorded loops where available (recordedengines.js), otherwise
+// Cars, bikes and jets: recorded loops where available (recordedengines.js, fieldengines.js), otherwise
 // engineloops.js (synthesis / original BMW set), loaded on first use and shared by every
 // voice; the two loops either side of the rpm play pitch-shifted and crossfaded. The rpm comes from the speed through
 // each type's gearbox (stepEngine), with shifts you hear (a short dip and a clunk), lift-off crackle (sports car,
@@ -8,6 +8,25 @@
 // blade-pass rate; the helicopter a rotor chop and blade slap over a turbine whine.
 import { ENGINE_LOOPS } from './engineloops.js';
 import { RECORDED_ENGINES } from './recordedengines.js';
+import { FIELD_ENGINES } from './fieldengines.js';
+
+// every recorded set by loop name; a set that fails to load falls back to ENGINE_LOOPS (jets: the made-in-code turbine)
+export const RECORDINGS = { ...RECORDED_ENGINES, ...FIELD_ENGINES };
+// Vehicles on the field recordings. pitch: game rpm -> recorded engine's rpm, so no loop is stretched past about 1.6x
+// (the originals keep their own tables). trim: output level with the recording. Jets: set, whine: idle -> power pitch
+// ratio of the two recordings, rate: this aircraft's pitch.
+export const FIELD = {
+  sports: { trim: .85, pitch: [[1000, 850], [9350, 6300]] },
+  truck: { trim: .69, pitch: [[650, 840], [4180, 2600]] },
+  tank: { trim: .72, pitch: [[550, 700], [3080, 1900]] },
+  dirt: { trim: 1.11, pitch: [[1600, 2600], [12100, 14000]] },
+  sport: { trim: .95, pitch: [[1300, 1750], [15400, 8200]] },
+  stunt: { trim: .82 },
+  fighter: { trim: 1.17, set: 'jet', whine: 1.283, rate: 1 },
+  stealth: { trim: 1.16, set: 'jet', whine: 1.283, rate: 1.12 },
+  blackbird: { trim: 1.22, set: 'jet', whine: 1.283, rate: .84 },
+  airliner: { trim: 1.38, set: 'airliner', whine: 1.115, rate: 1 },
+};
 
 // idle / redline rpm; gears: count, spread (top gear's speed / first gear's at the same rpm), gearTop (km/h at redline
 // in top gear, or the vehicle's top speed if lower); shift: seconds the drive is cut; dip: engine level during it;
@@ -88,8 +107,8 @@ export function stepEngine(st, p, s, dt) {
 
 // the rpm the loops are played at: the engine's own, or through the profile's pitch table (straight lines between its
 // points, proportional below the first and above the last)
-export function soundRpm(p, rpm) {
-  const P = p.pitch; if (!P) return rpm;
+export function soundRpm(p, rpm, P = p.pitch) {
+  if (!P) return rpm;
   if (rpm <= P[0][0]) return P[0][1] * rpm / P[0][0];
   for (let i = 1; i < P.length; i++) if (rpm <= P[i][0]) {
     const [r0, s0] = P[i - 1], [r1, s1] = P[i];
@@ -121,15 +140,15 @@ export function loadLoops(ctx, type, vehicle = type) {
       if (r.ok === false) throw new Error(`HTTP ${r.status}`);
       const data = await r.arrayBuffer(), bytes = data.byteLength, buf = await ctx.decodeAudioData(data);
       soundLog.push({ type: vehicle, sampleSet: type, file: l.file, bytes, seconds: buf.duration, rate: buf.sampleRate, ms: Math.round(performance.now() - t0) });
-      return { buf, rpm: l.rpm };
+      return { buf, rpm: l.rpm, field: !!FIELD_ENGINES[type]?.includes(l) };
     } catch (e) {
-      soundLog.push({ type: vehicle, sampleSet: type, file: l.file, error: String(e?.message || e), fallback: RECORDED_ENGINES[type]?.includes(l) ? 'original audio' : undefined }); throw e;
+      soundLog.push({ type: vehicle, sampleSet: type, file: l.file, error: String(e?.message || e), fallback: RECORDINGS[type]?.includes(l) ? 'original audio' : undefined }); throw e;
     }
   }));
   // Switch whole sets on failure: mixing recorded and synthetic firing pitches
   // mid-crossfade would beat. Keep the old files and their original rpm anchors.
-  if (!m.has(type)) m.set(type, RECORDED_ENGINES[type]
-    ? loadSet(RECORDED_ENGINES[type]).catch(() => loadSet(ENGINE_LOOPS[type] || []))
+  if (!m.has(type)) m.set(type, RECORDINGS[type]
+    ? loadSet(RECORDINGS[type]).catch(() => loadSet(ENGINE_LOOPS[type] || []))
     : loadSet(ENGINE_LOOPS[type] || []));
   return m.get(type);
 }
@@ -212,6 +231,7 @@ export class EngineVoice {
       part.layers = [];
       loadLoops(ctx, p.loops, key).then(loops => {
         if (this.part !== part) return;                  // switched away meanwhile
+        if (loops[0]?.field) this.useField(part, key);
         part.layers = loops.map(l => {
           const g = gain(); g.connect(part.filter);
           const s = ctx.createBufferSource(); s.buffer = l.buf; s.loop = true; s.connect(g); s.start(0, Math.random() * l.buf.duration);
@@ -237,15 +257,27 @@ export class EngineVoice {
       // jet: exhaust roar + hiss, compressor whine (two for the twin), afterburner rumble and tearing
       const n = noiseNode();
       // Low fan tone under the compressor, more prominent on the high-bypass airliner.
+      part.synth = gain(1); part.synth.connect(part.out);
       part.fan = src(ctx.createOscillator()); part.fan.type = 'triangle';
-      part.fanLevel = gain(); part.fan.connect(part.fanLevel).connect(part.out);
-      part.roarBand = filter('lowpass', 260, 0.7); part.roar = gain(); n.connect(part.roarBand).connect(part.roar).connect(part.out);
-      part.hiss = gain(); n.connect(filter('bandpass', 2400, 1.2)).connect(part.hiss).connect(part.out);
-      part.whineBand = filter('bandpass', 1200, 6); part.whine = gain(); part.whineBand.connect(part.whine).connect(part.out);
+      part.fanLevel = gain(); part.fan.connect(part.fanLevel).connect(part.synth);
+      part.roarBand = filter('lowpass', 260, 0.7); part.roar = gain(); n.connect(part.roarBand).connect(part.roar).connect(part.synth);
+      part.hiss = gain(); n.connect(filter('bandpass', 2400, 1.2)).connect(part.hiss).connect(part.synth);
+      part.whineBand = filter('bandpass', 1200, 6); part.whine = gain(); part.whineBand.connect(part.whine).connect(part.synth);
       part.whineOsc = [];
       for (let i = 0; i < p.turbine; i++) { const o = src(ctx.createOscillator()); o.type = 'sawtooth'; o.frequency.value = 400; o.connect(part.whineBand); part.whineOsc.push(o); }
-      part.abRumble = gain(); n.connect(filter('lowpass', 95, 1.2)).connect(part.abRumble).connect(part.out);
-      part.abTear = gain(); n.connect(filter('bandpass', 480, 0.6)).connect(part.abTear).connect(part.out);
+      part.abRumble = gain(); n.connect(filter('lowpass', 95, 1.2)).connect(part.abRumble).connect(part.synth);
+      part.abTear = gain(); n.connect(filter('bandpass', 480, 0.6)).connect(part.abTear).connect(part.synth);
+      // real jet: idle and power crossfaded with the spool, afterburner on top; replaces everything above once loaded
+      loadLoops(ctx, FIELD[key].set, key).then(loops => {
+        if (this.part !== part || !loops.length) return;
+        this.useField(part, key);
+        part.jetTone = filter('lowpass', 4000, .5); part.jetTone.connect(part.out);
+        part.jet = loops.map(l => {
+          const g = gain(), s = ctx.createBufferSource(); s.buffer = l.buf; s.loop = true;
+          s.connect(g).connect(part.jetTone); s.start(0, Math.random() * l.buf.duration); src(s, false); return { src: s, gain: g };
+        });
+        ease(part.synth.gain, 0, ctx.currentTime, .15);
+      }).catch(e => console.warn('engine sound', key, e));
     } else if (p.rotor) {
       // helicopter: low noise + a low tone gated by a pulse at the blade-pass rate (the chop), blade slap gated by the
       // same pulse, tail rotor buzz, turbine whine and hiss under it
@@ -273,6 +305,12 @@ export class EngineVoice {
       }).catch(e => console.warn('engine sound', key, e));
     }
     return part;
+  }
+
+  // the field recordings arrived: their pitch table and level
+  useField(part, key) {
+    part.field = FIELD[key]; part.pitch = part.field.pitch;
+    ease(part.out.gain, part.field.trim, this.ctx.currentTime, .05);
   }
 
   dropPart() {
@@ -304,7 +342,7 @@ export class EngineVoice {
     const ev = stepEngine(st, p, { kmh, throttle: th, grounded: v.grounded || (v.airTime || 0) < 0.2,
       slip: Math.max(v.slip || 0, v.wheelie ? 0.5 : 0), topKmh: v.t?.topSpeed }, dt);
     const frac = Math.max(0, Math.min(1.1, (st.rpm - p.idle) / (p.redline - p.idle)));
-    this.mix(part, soundRpm(p, st.rpm), t);
+    this.mix(part, soundRpm(p, st.rpm, part.pitch || p.pitch), t);
     // on throttle louder and brighter; off throttle muffled and quieter (engine braking); dipped while shifting
     const dip = st.shiftT > 0 ? p.dip : 1;
     if (ev) {
@@ -313,10 +351,10 @@ export class EngineVoice {
     }
     ease(part.level.gain, p.gain * (0.5 + 0.6 * th + 0.25 * Math.min(1, frac)) * dip, t, st.shiftT > 0 ? 0.012 : 0.05);
     ease(part.filter.frequency, Math.min(16000, p.bright * (1200 + th * 4200 + frac * 2600) * (dip < 1 ? 0.6 : 1)), t, 0.06);
-    // Load opens the intake. Gear mesh stays audible on overrun and drops through shifts.
+    // Load opens the intake (field recordings have their own). Gear mesh stays audible on overrun and drops through shifts.
     const drive = part.drive, revs = st.rpm / 60;
     ease(part.pulse.frequency, Math.max(26, revs * drive[0]), t, .024);
-    ease(part.intake.gain, drive[1] * th * (.45 + .55 * frac), t, .04);
+    ease(part.intake.gain, part.field ? 0 : drive[1] * th * (.45 + .55 * frac), t, .04);
     ease(part.gearTone.frequency, this.key === 'tank' ? 35 + kmh * drive[2] : revs * drive[2], t, .032);
     ease(part.gears.gain, drive[3] * dip * Math.min(1, kmh / 35) * (.6 + .4 * frac), t, .05);
     // lift-off at high revs: crackle and pops for a while (sports car most)
@@ -329,7 +367,7 @@ export class EngineVoice {
       const want = th * Math.min(1, frac * 1.3);
       if (st.boost > 0.45 && st.lastThrottle > 0.5 && th < 0.15) kick(part.bov.gain, 0.12 * st.boost * p.turbo, t, 0.12);   // blow-off
       st.boost += (want - st.boost) * Math.min(1, dt / (want > st.boost ? 0.7 : 0.25));
-      ease(part.whistle.gain, 0.022 * st.boost * p.turbo, t, 0.08);
+      ease(part.whistle.gain, (part.field ? .011 : .022) * st.boost * p.turbo, t, 0.08);
       ease(part.whistleOsc.frequency, 2400 + 4200 * st.boost, t, 0.1);
     }
     st.lastThrottle = th;
@@ -357,9 +395,10 @@ export class EngineVoice {
     ease(part.level.gain, run * p.gain * (0.5 + st.spool * 0.6), t, 0.08);
     const bp = Math.max(8, st.rpm / 60 * p.blades);     // blade passes per second
     ease(part.bladeOsc.frequency, bp, t, 0.08); ease(part.bladeBand.frequency, Math.max(60, bp * 3), t, 0.08);
-    ease(part.blade.gain, run * (0.02 + st.spool * 0.05), t, 0.1);
+    const beat = part.field ? .25 : 1;                   // the recording has its own propeller
+    ease(part.blade.gain, beat * run * (0.02 + st.spool * 0.05), t, 0.1);
     ease(part.chopLfo.frequency, bp, t, 0.08);
-    ease(part.chop.gain, run * (0.04 + st.spool * (p.blades === 3 ? .2 : .16)) * (plane.mode === 'air' ? 1 : 0.7), t, 0.1);
+    ease(part.chop.gain, beat * run * (0.04 + st.spool * (p.blades === 3 ? .2 : .16)) * (plane.mode === 'air' ? 1 : 0.7), t, 0.1);
   }
 
   // jets: the spool follows the lever with a lag; afterburner at full throttle (lights with a boom)
@@ -369,6 +408,15 @@ export class EngineVoice {
     const N = st.spool, ab = p.afterburner !== false && on && th > 0.97 && N > 0.85 ? 1 : 0;
     if (ab && st.ab < 0.2) this.oneShot(boomBuf(this.ctx), 0.56);
     st.ab += (ab - st.ab) * Math.min(1, dt / (ab ? 0.08 : 0.35));
+    if (part.jet) {
+      const { whine, rate } = part.field, [idle, power, burner] = part.jet, k = N * Math.PI / 2, level = on * (.42 + .58 * N);
+      ease(part.jetTone.frequency, 3200 + 11000 * N, t, .15);
+      ease(idle.gain.gain, level * Math.cos(k), t, .1); ease(power.gain.gain, level * Math.sin(k), t, .1);
+      ease(idle.src.playbackRate, rate * (1 + (whine - 1) * N), t, .1);      // both whines stay on one pitch
+      ease(power.src.playbackRate, rate * (1 + (whine - 1) * N) / whine, t, .1);
+      if (burner) { ease(burner.gain.gain, .95 * st.ab, t, .08); ease(burner.src.playbackRate, rate, t, .1); }
+      return;
+    }
     ease(part.fan.frequency, (80 + 240 * N) * p.whine, t, .24);
     ease(part.fanLevel.gain, on * (.008 + N * (p.turbine === 4 ? .06 : .027)), t, .15);
     ease(part.roar.gain, on * (0.1 + N * 0.5) + st.ab * 0.15, t, 0.15);

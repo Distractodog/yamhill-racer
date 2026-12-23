@@ -4,9 +4,9 @@
 // node tools/engine_sound_test.mjs        (no server, no browser; ~1 s)
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { ENGINES, engineKey, gearTops, newEngineState, stepEngine, loopMix, soundRpm, soundLog } from '../game/src/audio/engines.js';
+import { ENGINES, engineKey, gearTops, newEngineState, stepEngine, loopMix, soundRpm, soundLog, RECORDINGS, FIELD } from '../game/src/audio/engines.js';
 import { ENGINE_LOOPS } from '../game/src/audio/engineloops.js';
-import { RECORDED_ENGINES } from '../game/src/audio/recordedengines.js';
+import { FIELD_ENGINES } from '../game/src/audio/fieldengines.js';
 import { SOUND_KEY, SOUND_DEFAULTS, sanitizeSound, loadSound, saveSound, sliderGain, mixerFor } from '../game/src/audio/mixer.js';
 import { CarAudio } from '../game/src/audio.js';
 
@@ -142,13 +142,17 @@ await check('revs: on the spot, in the air, wheelspin, past the top gear', () =>
 });
 await check('loop crossfade: equal power, pitch = rpm / loop rpm, stays near the loops', () => {
   let worst = [9, 0];
-  for (const key of [...GROUND, 'prop', 'stunt']) {
-    const p = ENGINES[key], L = RECORDED_ENGINES[p.loops] || ENGINE_LOOPS[p.loops];
+  const plays = [...GROUND, 'prop', 'stunt'].flatMap(key => {
+    const p = ENGINES[key];                                // what plays, and the fallback of every field recording
+    return [[key, RECORDINGS[p.loops] || ENGINE_LOOPS[p.loops], FIELD[key]?.pitch || p.pitch], ...(FIELD[key] ? [[key, ENGINE_LOOPS[p.loops], p.pitch]] : [])];
+  });
+  for (const [key, L, table] of plays) {
+    const p = ENGINES[key];
     for (let gr = p.idle * 0.5; gr <= p.redline * 1.1; gr += 37) {
-      const r = soundRpm(p, gr), m = loopMix(L, r), pw = m.reduce((s, x) => s + x[1] ** 2, 0);
+      const r = soundRpm(p, gr, table), m = loopMix(L, r), pw = m.reduce((s, x) => s + x[1] ** 2, 0);
       assert(Math.abs(pw - 1) < 1e-9, `${key} ${r} power ${pw}`);
       for (const [i, , rate] of m) assert(Math.abs(rate - r / L[i].rpm) < 1e-9);
-      if (gr >= p.idle) assert(soundRpm(p, gr + 1) > r, `${key} pitch rises with rpm`);
+      if (gr >= p.idle) assert(soundRpm(p, gr + 1, table) > r, `${key} pitch rises with rpm`);
       const [, , rate] = m.reduce((a, b) => (b[1] > a[1] ? b : a));
       if (gr >= p.idle) worst = [Math.min(worst[0], rate), Math.max(worst[1], rate)];
     }
@@ -158,14 +162,14 @@ await check('loop crossfade: equal power, pitch = rpm / loop rpm, stays near the
 });
 
 // ---------------------------------------------------------------- the loop files
-await check('loop files: on disk, sizes as listed, mono 16-bit 44.1 kHz WAV, ≤ 150 KB, rpm ascending', () => {
+await check('loop files: on disk, sizes as listed, mono 16-bit 44.1 kHz WAV, ≤ 150 KB (jets 200), new recordings ≤ 3 MB, rpm ascending', () => {
   let total = 0; const per = [];
-  for (const [type, L] of [...Object.entries(ENGINE_LOOPS), ...Object.entries(RECORDED_ENGINES)]) {
+  for (const [type, L] of [...Object.entries(ENGINE_LOOPS), ...Object.entries(RECORDINGS)]) {
     let sum = 0;
     L.forEach((l, i) => {
       const b = fs.readFileSync(new URL(`../game/assets/audio/${l.file}`, import.meta.url));
       assert.equal(b.length, l.bytes, `${l.file} size`);
-      assert(b.length <= 150 * 1024, `${l.file} ${b.length} bytes`);
+      assert(b.length <= (/^(jet|airliner)$/.test(type) ? 200 : 150) * 1024, `${l.file} ${b.length} bytes`);
       assert.equal(b.toString('ascii', 0, 4), 'RIFF'); assert.equal(b.toString('ascii', 8, 12), 'WAVE');
       assert.equal(b.readUInt16LE(22), 1, 'mono'); assert.equal(b.readUInt32LE(24), 44100, '44.1 kHz'); assert.equal(b.readUInt16LE(34), 16, '16-bit');
       if (i) assert(l.rpm > L[i - 1].rpm, `${type} rpm ascending`);
@@ -173,6 +177,8 @@ await check('loop files: on disk, sizes as listed, mono 16-bit 44.1 kHz WAV, ≤
     });
     total += sum; per.push(`${type} ${(sum / 1024).toFixed(0)} KB`);
   }
+  const field = Object.values(FIELD_ENGINES).flat().reduce((n, l) => n + l.bytes, 0);
+  assert(field <= 3e6, `field recordings ${field} bytes`);
   for (const key of Object.keys(ENGINES)) if (ENGINES[key].loops) assert(ENGINE_LOOPS[ENGINES[key].loops], key);
   // crossfaded loops must sound at the same pitch: each loop listed at its true rpm (the recordings: firing Hz × 30)
   const rec = JSON.parse(fs.readFileSync(new URL('../game/assets/audio/engine.json', import.meta.url), 'utf8'));
@@ -189,17 +195,17 @@ await check('lazy per type, decoded once per audio context, buffers shared by yo
   me.update(ground('car', 'race'), { throttle: 0 }, 1 / 60); other.update(ground('car', 'race'), { throttle: 0 }, 1 / 60);
   await settle();
   assert.equal(fetches.length, ENGINE_LOOPS.race.length, `race loops fetched once: ${fetches.length}`);
-  assert(fetches.every(u => RECORDED_ENGINES.race.some(l => u.endsWith(l.file))), 'only the race car\'s recordings');
+  assert(fetches.every(u => RECORDINGS.race.some(l => u.endsWith(l.file))), 'only the race car\'s recordings');
   assert.equal(stats.decodes, ENGINE_LOOPS.race.length);
   const a = me.engine.part.layers.map(l => l.src.buffer), b = other.engine.part.layers.map(l => l.src.buffer);
   assert.equal(a.length, ENGINE_LOOPS.race.length); a.forEach((buf, i) => assert.equal(buf, b[i], 'same AudioBuffer'));
   other.update(ground('bike', 'sport'), { throttle: 0 }, 1 / 60); await settle();
-  assert.equal(fetches.length, ENGINE_LOOPS.race.length + ENGINE_LOOPS.sport.length, 'switching type loads that type');
+  assert.equal(fetches.length, ENGINE_LOOPS.race.length + RECORDINGS.sport.length, 'switching type loads that type');
   other.update(ground('car', 'race'), { throttle: 0 }, 1 / 60); await settle();
-  assert.equal(fetches.length, ENGINE_LOOPS.race.length + ENGINE_LOOPS.sport.length, 'back to a heard type: no new fetch');
+  assert.equal(fetches.length, ENGINE_LOOPS.race.length + RECORDINGS.sport.length, 'back to a heard type: no new fetch');
   for (const v of [air('fighter'), air('heli')]) me.update(v, { throttle: 0 }, 1 / 60);
   await settle();
-  assert.equal(fetches.length, ENGINE_LOOPS.race.length + ENGINE_LOOPS.sport.length + 1, 'jet is synthesised; helicopter loads one rotor recording');
+  assert.equal(fetches.length, ENGINE_LOOPS.race.length + RECORDINGS.sport.length + RECORDINGS.jet.length + 1, 'jet loads its set, helicopter one rotor recording');
   const second = fakeAudio(), v3 = new CarAudio({ ctx: second.ctx, out: second.ctx.createGain() }); v3.start();
   v3.update(ground('car', 'race'), { throttle: 0 }, 1 / 60); await settle();
   assert.equal(second.stats.decodes, ENGINE_LOOPS.race.length, 'another context decodes its own');
@@ -283,7 +289,35 @@ await check('lift-off crackle: sports car pops, SUV doesn\'t; truck turbo whistl
 });
 
 // ---------------------------------------------------------------- aircraft
-await check('jets: whine rises with throttle, afterburner rumbles at full with one boom; stealth and Blackbird have two whines', async () => {
+const offline = async fn => {                             // every download fails: the made-in-code sound must carry on
+  const online = globalThis.fetch, warn = console.warn; globalThis.fetch = async () => ({ ok: false, status: 404 }); console.warn = () => {};
+  try { return await fn(); } finally { globalThis.fetch = online; console.warn = warn; }
+};
+await check('field recordings: failed downloads keep the original sound, tables and level', () => offline(async () => {
+  for (const key of ['sports', 'truck', 'tank', 'dirt', 'sport']) {
+    const { a } = await voice(ground(/dirt|sport$/.test(key) ? 'bike' : 'car', key));
+    assert(!a.engine.part.field && !a.engine.part.layers.length, `${key}: no recording`);
+  }
+  for (const key of ['fighter', 'stealth', 'blackbird', 'airliner']) {
+    const { a } = await voice(air(key)); assert(!a.engine.part.jet && a.engine.part.synth.gain.last === 1, `${key}: synthesis stays on`);
+  }
+}));
+await check('jet recordings: idle → power crossfade on one pitch, afterburner only at full, silent after a crash', async () => {
+  for (const key of ['fighter', 'stealth', 'blackbird', 'airliner']) {
+    const v = air(key, { mode: 'air' }), { a, ctx } = await voice(v), part = a.engine.part, f = FIELD[key];
+    const at = th => { v.throttle = th; for (let i = 0; i < 600; i++) { ctx.currentTime += 1 / 60; a.update(v, {}, 1 / 60); } return part.jet.map(l => [l.gain.gain.last, l.src.playbackRate.last]); };
+    assert.equal(part.synth.gain.last, 0, 'synthesis off');
+    const lo = at(0), mid = at(.5), full = at(1);
+    assert(lo[0][0] > .3 && lo[1][0] < .01 && full[1][0] > .9 && full[0][0] < .02, `${key} crossfade`);
+    for (const s of [lo, mid, full]) {
+      assert(Math.abs(s[0][1] / s[1][1] - f.whine) < 2e-3, 'both recordings on one whine pitch');
+      for (const [gain, rate] of s) if (gain > .02) assert(rate > 1 / 1.6 && rate < 1.6, `${key} rate ${rate}`);
+    }
+    if (key === 'airliner') assert.equal(part.jet.length, 2); else assert(mid[2][0] < .01 && full[2][0] > .9, 'afterburner');
+    v.mode = 'crashed'; assert(at(0).every(l => l[0] < .01), 'silent after a crash');
+  }
+});
+await check('jets made in code (recordings missing): whine rises with throttle, afterburner rumbles at full with one boom; stealth and Blackbird have two whines', () => offline(async () => {
   const v = air('fighter', { mode: 'air' }), { a, ctx, stats } = await voice(v), part = () => a.engine.part;
   const at = th => { v.throttle = th; for (let i = 0; i < 300; i++) { ctx.currentTime += 1 / 60; a.update(v, {}, 1 / 60); } return { whine: part().whineOsc[0].frequency.last, roar: part().roar.gain.last, ab: part().abRumble.gain.last }; };
   const lo = at(0.1), mid = at(0.8), before = stats.list.length, full = at(1), booms = stats.shots(before, 0.7);
@@ -296,7 +330,7 @@ await check('jets: whine rises with throttle, afterburner rumbles at full with o
     assert.equal(w.a.engine.part.whineOsc.length, 2, `${type}: twin`);
   }
   return `whine ${lo.whine.toFixed(0)} → ${full.whine.toFixed(0)} Hz, afterburner rumble ${full.ab.toFixed(2)}`;
-});
+}));
 await check('airliner: four low turbofan whines, no afterburner', async () => {
   const v = air('airliner', { mode: 'air', throttle: 1 }), { a, ctx } = await voice(v);
   for (let i = 0; i < 300; i++) { ctx.currentTime += 1 / 60; a.update(v, {}, 1 / 60); }
