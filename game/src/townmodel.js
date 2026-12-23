@@ -1,10 +1,12 @@
 // Meshes for town buildings planned by townbuild.js. One merged mesh per 200 m block,
-// with a simpler copy from 300 m to 900 m. Walls, roofs, windows and doors come from the campus
-// mesh builder; colours are converted to linear there. Campus buildings are not handled here.
+// with a simpler copy from 300 m to 900 m. Walls and roofs come from the campus mesh builder;
+// colours are converted to linear there. Campus buildings are not handled here.
+import { BufferAttribute } from '../vendor/three/three.module.js';
 import { mergeGeometries } from '../vendor/three/addons/utils/BufferGeometryUtils.js';
 import { buildCampusGeometry } from './campusmodel.js';
 import { floorOf, planBuilding, roadContext } from './townbuild.js';
-export { roadContext };
+import { dressPart, dressPlan, streetGrid } from './towndetail.js';
+export { roadContext, streetGrid };
 
 const CELL = 200;
 
@@ -24,11 +26,6 @@ export function setTownStep(step) {
   townRange.step = step > 0 ? 1 : 0;
 }
 
-function forMesh(parts, detailed) {
-  return parts.map(p => detailed ? { ...p, porch: null }
-    : { ...p, porch: null, win: null, windows: null, doors: [], awnings: [], boxes: undefined });
-}
-
 export function blockOf(plan) {
   const pts = plan.parts[0]?.pts || [];
   let sx = 0, sz = 0;
@@ -41,19 +38,29 @@ export function blockOf(plan) {
   };
 }
 
-// Near mesh (windows and doors) and a far mesh (walls and roof only).
-export function footprintMeshes(plan, ground) {
+// Near mesh (windows, doors, porches: towndetail.js) and a far mesh (walls and roof only), in the same colours.
+export function footprintMeshes(plan, ground, street = streetGrid()) {
   const pts = plan.parts[0]?.pts || [];
   if (pts.length < 3) return null;
   try {
     const floor = floorOf(pts, ground);
-    const near = buildCampusGeometry({ floor, parts: forMesh(plan.parts, true) }, ground);
-    const far = buildCampusGeometry({ floor, parts: forMesh(plan.parts, false) }, ground);
+    const { look, parts } = dressPlan(plan, street), shell = parts.map(p => ({ ...p, win: null, windows: null, doors: [] }));
+    const near = buildCampusGeometry({ floor, parts: shell, dress: (...at) => dressPart(...at, look) }, ground);
+    const far = buildCampusGeometry({ floor, parts: shell.map(p => ({ ...p, boxes: undefined })) }, ground);
     if (!near.getAttribute('position')?.count) { near.dispose(); far.dispose(); return null; }
     return { near, far };
   } catch {
     return null;
   }
+}
+
+// colours and normals in fewer bytes: the detailed houses take little more memory than plain ones did
+function slim(g) {
+  const n = g.attributes.position.count, c = g.attributes.color.array, v = g.attributes.normal.array, colour = new Uint16Array(n * 4), normal = new Int8Array(n * 4);
+  for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) { colour[i * 4 + k] = Math.min(1, c[i * 3 + k]) * 65535; normal[i * 4 + k] = Math.round(v[i * 3 + k] * 127); }
+  for (let i = 3; i < colour.length; i += 4) colour[i] = 65535;
+  g.setAttribute('color', new BufferAttribute(colour, 4, true)); g.setAttribute('normal', new BufferAttribute(normal, 4, true));
+  return g;
 }
 
 export function mergeBlock(geos) {
@@ -62,7 +69,7 @@ export function mergeBlock(geos) {
   const merged = list.length === 1 ? list[0] : mergeGeometries(list);
   if (list.length > 1) list.forEach(g => g.dispose());
   merged.computeBoundingSphere();
-  return merged;
+  return slim(merged);
 }
 
 // One footprint → its plan. Used by the tile builder so a tile can yield between buildings.

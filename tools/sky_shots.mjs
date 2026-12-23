@@ -75,15 +75,16 @@ try {
       const g = game, j = g.vehicles.current, V = kmh / 3.6, z = -2000, x0 = -6000; let x = x0;
       j.placeInAir(x0, g.world.terrainAt(x0, z) || 300, z, Math.PI / 2, 300);
       while (!g.world.loadedAt(x0, z) || g.world.pendingTiles()) { j.pos.set(x0, 500, z); j.vel.set(0, 0, 0); j._lastLoaded = null; await new Promise(r => setTimeout(r, 100)); }
-      const dts = []; let missing = 0, last = performance.now(); const programs = g.renderer.info.programs.length;
+      const dts = []; let missing = 0, full = 0, last = performance.now(); const programs = g.renderer.info.programs.length;
       await new Promise(done => { const tick = now => {
         const dt = Math.min(.1, (now - last) / 1000); dts.push(now - last); last = now; x += V * dt;
         if (!g.world.loadedAt(x, z) && g.world.mapContains(x, z, 0)) missing++;
+        if (g.world.views.get(g.world.key(Math.round(x / 2000), Math.round(z / 2000)))?.simple === false) full++;
         const y = Math.max(...[0, 200, 500].map(d => g.world.loadedAt(x + d, z) ? g.world.terrainAt(x + d, z) : 0)) + 130;
         j.pos.set(x, y, z); j.vel.set(V, 0, 0); j.savePrev?.();
         if (x < 16000) requestAnimationFrame(tick); else done(); }; requestAnimationFrame(tick); });
       dts.shift(); dts.sort((a, b) => a - b);
-      return { kmh, frames: dts.length, missing, median: dts[dts.length >> 1].toFixed(1), p95: dts[Math.floor(dts.length * .95)].toFixed(1), worst: dts.at(-1).toFixed(0), over33: dts.filter(d => d > 33.4).length, over50: dts.filter(d => d > 50).length, newPrograms: g.renderer.info.programs.length - programs };
+      return { kmh, frames: dts.length, missing, fullTilePct: +(100 * full / dts.length).toFixed(1), median: dts[dts.length >> 1].toFixed(1), p95: dts[Math.floor(dts.length * .95)].toFixed(1), worst: dts.at(-1).toFixed(0), over33: dts.filter(d => d > 33.4).length, over50: dts.filter(d => d > 50).length, newPrograms: g.renderer.info.programs.length - programs };
     }, kmh);
     report[kmh] = r; console.log(JSON.stringify(r));
   } else for (const shot of SHOTS.concat('bolt-campus').sort((a, b) => a.split('-')[1].localeCompare(b.split('-')[1]))) {

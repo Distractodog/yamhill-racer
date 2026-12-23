@@ -17,19 +17,24 @@ export function campusRoad(x, z, kind) {
 }
 // Road drawing by OSM class (tile.json `cls`, tools/build_tiles.py). A tile without `cls` (older builds) draws
 // exactly as before. With `cls`:
-//  - yellow centre dashes only on two-way main roads (motorway / trunk / primary / secondary / tertiary / unclassified)
+//  - yellow centre dashes only on two-way main roads (tertiary / unclassified), two lines on secondary and up; white
+//    lane lines where the data counts four lanes, or two on a one-way road
 //  - white edge lines only on main roads out of town (no sidewalk tag) and on the campus drives
 //  - residential streets, alleys, driveways plain; flat paving (short driveways, parking aisles) drawn as concrete
 //  - `sidewalk` tag: a low kerb (KERB) and a concrete sidewalk (SIDEWALK wide) beside the road (drivable: data.js)
 //  - `stop`: a stop line + zebra crossing where a town street meets a bigger road
+//  - signs file: stop lines of country roads, crossings and turn arrows marked in the map data (roadPaint)
 // Each batch has a cheap far version (no markings, half the samples) used beyond FAR_AT m.
 const PAVE = 0x8f9196, WALK = 0xb9bab5, KERBC = 0xcfd0cb;
 export const KERB = 0.1, SIDEWALK = 1.8;
 const FAR_AT = 350;
+// loose edges: gravel and dirt fade to bare soil over the outer SOFT m, unevenly
+const SOIL = { gravel: 0x958a63, trail: 0x9a7c4b }, SOFT = 1.3;
+const BIG = /^(motorway|trunk|primary|secondary)$/;
 const MAIN = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'unclassified']);
 export const ROAD_COLOURS = { TOP, PAVE, WALK };
 const RGB = {};
-for (const hex of [...Object.values(TOP), ...Object.values(SIDE), LINE, DASH, PAVE, WALK, KERBC]) { const c = new THREE.Color(hex); RGB[hex] = [c.r, c.g, c.b]; }
+for (const hex of [...Object.values(TOP), ...Object.values(SIDE), LINE, DASH, PAVE, WALK, KERBC, ...Object.values(SOIL)]) { const c = new THREE.Color(hex); RGB[hex] = [c.r, c.g, c.b]; }
 
 // sidewalk widths [left, right] of a strip (left = left of the drawing direction)
 export function sidewalkSides(sw) {
@@ -96,8 +101,20 @@ function columns(r, school, far) {
   cols.push(...side(swL, 1));
   if (far) cols[cols.length - 1][2] = top;
   else if (edges) { cols.push([hw - 0.5, 0, 'line'], [hw - 0.85, 0, top]); }
-  if (!far && centre) cols.push([0.12, 0, 'dash'], [-0.12, 0, top]);
+  // between the edges: yellow in the middle (two lines on big roads, one or both unbroken), white between lanes
+  const inner = [];
+  if (!far && centre && BIG.test(base) && !r.widen) inner.push([0.3, 'yl'], [0.15, top], [-0.15, 'yr'], [-0.3, top]);
+  else if (!far && centre) inner.push([0.12, 'dash'], [-0.12, top]);
+  else if (!far && paint && !school && !r.widen && !(r.oneway && r.lanes > 1)) inner.push([0, top]);      // two halves, for the patches
+  if (!far && paint && !school && !r.widen && MAIN.has(base)) {
+    const width = hw - (edges ? 0.85 : 0.4), n = r.oneway ? r.lanes || 1 : r.lanes >= 4 ? 4 : 0;
+    for (let k = 1; k < n; k++) { const o = width * (1 - 2 * k / n); if (Math.abs(o) > 0.5 || r.oneway) inner.push([o + 0.08, 'lane'], [o - 0.08, top]); }
+  }
+  cols.push(...inner.sort((a, b) => b[0] - a[0]).map(([o, key]) => [o, 0, key]));
+  const soft = !far && !r.flat && !paint ? Math.min(SOFT, hw * 0.35) : 0;
+  if (soft) { cols[cols.length - 1][2] = 'soil>'; cols.push([hw - soft, 0, top, soft], [-(hw - soft), 0, '>soil', soft]); }
   if (!far && edges) cols.push([-(hw - 0.85), 0, 'line'], [-(hw - 0.5), 0, top]);
+  if (r.oneway && BIG.test(base)) for (const c of cols) if (c[2] === 'line' && c[0] > 0) c[2] = 'yellow';
   // right side, inside out: each column takes the colour of the quad beyond it (listed outside-in by side())
   const rs = side(swR, -1);
   for (let i = rs.length - 1; i >= 0; i--) {
@@ -107,16 +124,37 @@ function columns(r, school, far) {
   return cols;
 }
 
-function colourOf(key, style, dashOn) {
+function colourOf(key, style, i, solid) {
+  const top = RGB[TOP[style]], dash = Math.floor(i / 2) % 2 === 0;
   switch (key) {
     case 'side': return RGB[SIDE[style]];
     case 'line': return RGB[LINE];
-    case 'dash': return dashOn ? RGB[DASH] : RGB[TOP[style]];
+    case 'yellow': return RGB[DASH];
+    case 'dash': return dash ? RGB[DASH] : top;
+    // on straights one of the two lines is broken (you may pass from that side), changing over every 240 m
+    case 'yl': return solid || dash || Math.floor(i / 160) % 2 ? RGB[DASH] : top;
+    case 'yr': return solid || dash || Math.floor(i / 160) % 2 === 0 ? RGB[DASH] : top;
+    case 'lane': return Math.floor(i / 2) % 4 === 0 ? RGB[LINE] : top;
     case 'pave': return RGB[PAVE];
     case 'walk': return RGB[WALK];
     case 'kerb': return RGB[KERBC];
-    default: return RGB[TOP[style]];
+    default: return top;
   }
+}
+const noise = n => { const v = Math.sin(n * 12.9898) * 43758.5453; return v - Math.floor(v); };
+// Mended asphalt: a few metres of one half of the road darker or lighter, on about every third 60 m. The factor for
+// the quad from sample i whose middle lies `o` left of the centre line.
+function patch(r, i, o) {
+  const n = Math.floor(i / 40), seed = r.x[0] * 0.37 + r.z[0] * 0.71 + n * 7.13, q = noise(seed); if (q > 0.36) return 1;
+  const from = Math.floor(noise(seed + 1) * 32), long = 3 + Math.floor(noise(seed + 2) * 6), at = i - n * 40;
+  if (at < from || at >= from + long || (noise(seed + 3) < 0.5) !== (o > 0)) return 1;
+  return q < 0.24 ? 0.8 : 1.2;
+}
+// where the middle line may not be crossed: near junctions, in towns and in bends tighter than about 300 m
+function noPassing(r, i) {
+  if (r.hasSidewalk || r.lanes >= 4 || i < 40 || i > r.n - 41) return true;
+  const a = Math.max(0, i - 12), b = Math.min(r.n - 1, i + 12);
+  return r.lx[a] * r.lx[b] + r.lz[a] * r.lz[b] < 0.993;
 }
 
 // one batch → { pos, col } triangles (world coordinates)
@@ -140,7 +178,8 @@ function* stripTriangleSteps(D, batch, far) {
     const layout = school => columns(r, school, far).map(q =>
       special && (q[2] === 'line' || (q[2] === 'dash' && r.osm?.includes('_link'))) ? [q[0], q[1], 'top'] : q);
     let cols = layout(school0), K = cols.length;
-    const at = (i, k) => { let [o, dy] = cols[k];
+    const at = (i, k) => { let [o, dy, , uneven] = cols[k];
+      if (uneven) o -= Math.sign(o) * uneven * (noise(r.x[i] * 1.7 + r.z[i] + Math.sign(o)) - 0.5);
       if (r.widen && Math.abs(o) >= r.hw) o += Math.sign(o) * (roadHalfWidth(r,i,Math.sign(o))-r.hw);
       if (r.widen && Math.abs(o)<r.hw) return roadPoint(r,r.s,r.s[i],o,.02);
       const px=x[i]+lx[i]*o, pz=z[i]+lz[i]*o;
@@ -153,70 +192,87 @@ function* stripTriangleSteps(D, batch, far) {
         if (trackRadius(px,pz) <= TRACK.RO+.6 && Number.isFinite(TRACK.level)) py=Math.min(py,TRACK.level-.03+Math.min(0,dy));
       }
       return [px,py,pz]; };
+    let row = null, rowAt = -1;                  // the last sample's points serve the next piece too
     for (let i = a; i < b; i += r.widen ? 1 : step) {
       if (++work % STRIP_SLICE === 0) yield 'road-strips';
       const j = Math.min(b, i + (r.widen ? 1 : step));
       const school = campusRoad((x[i] + x[j]) / 2, (z[i] + z[j]) / 2, r.kind);
-      if (r.osm !== undefined && school !== school0) { cols = layout(school); K = cols.length; }
+      if (r.osm !== undefined && school !== school0) { const next = layout(school); if (next.length !== K || next.some((q, k) => q[0] !== cols[k][0])) rowAt = -1; cols = next; K = cols.length; }
       const approach = r.kind !== 'trail' && campusDrive((x[i] + x[j]) / 2, (z[i] + z[j]) / 2);
       const style = approach ? 'campus' : school ? 'asphalt' : r.kind;
-      const dashOn = !school && Math.floor(i / 2) % 2 === 0;
+      const from = rowAt === i ? row : cols.map((_, k) => at(i, k)), to = cols.map((_, k) => at(j, k)); row = to; rowAt = j;
+      const dashOn = !school && Math.floor(i / 2) % 2 === 0, solid = !far && r.kind === 'asphalt' && noPassing(r, i);
       for (let k = 0; k < K - 1; k++) {
         if (r.widen && cols[k][1] === 0 && cols[k+1][1] === 0 && (cols[k][2] !== 'dash' || !dashOn)) continue;
-        const rgb = colourOf(cols[k][2], style, dashOn);
-        const p0 = at(i, k), p1 = at(i, k + 1), q1 = at(j, k + 1), q0 = at(j, k);
+        const key = cols[k][2], tone = key === 'top' && !far && r.kind === 'asphalt' && !school ? patch(r, i, (cols[k][0] + cols[k + 1][0]) / 2) : 1;
+        let rgb = colourOf(key === 'dash' && !dashOn ? 'top' : key, style, i, solid), beyond = rgb;       // colours of its two long sides
+        if (tone !== 1) rgb = beyond = rgb.map(v => v * tone);
+        if (key === 'soil>') rgb = RGB[SOIL[style]] || rgb; else if (key === '>soil') beyond = RGB[SOIL[style]] || rgb;   // the campus drives keep clean edges
+        const p0 = from[k], p1 = from[k + 1], q1 = to[k + 1], q0 = to[k];
         if (r.kind === 'trail' && cols[k][1] === 0 && cols[k + 1][1] === 0) {
           // A 12 m ribbon can fold on a tighter traced bend. Keep its top faces visible
           // from above until the centreline is smoothed in the next map build.
-          const up = (a,b,c) => {
+          const up = (a,b,c,u,v,w) => {
             const ny=(b[2]-a[2])*(c[0]-a[0])-(b[0]-a[0])*(c[2]-a[2]);
-            if(ny<0) P.push(...a,...c,...b); else P.push(...a,...b,...c);
+            if(ny<0) { P.push(...a,...c,...b); C.push(...u,...w,...v); } else { P.push(...a,...b,...c); C.push(...u,...v,...w); }
           };
-          up(p0,p1,q1); up(p0,q1,q0);
-        } else P.push(...p0, ...p1, ...q1, ...p0, ...q1, ...q0);
-        for (let t = 0; t < 6; t++) C.push(...rgb);
+          up(p0,p1,q1,rgb,beyond,beyond); up(p0,q1,q0,rgb,beyond,rgb);
+        } else {
+          P.push(...p0, ...p1, ...q1, ...p0, ...q1, ...q0);
+          C.push(...rgb, ...beyond, ...beyond, ...rgb, ...beyond, ...rgb);
+        }
       }
     }
     if (r.widen) laneWedges(r, a, b, far, P, C, RGB[TOP[r.kind]], RGB[SIDE[r.kind]]);
     if (!far && special && r.kind === 'asphalt' && !r.flat) rampStripMarks(D, r, a, b, P, C, RGB[LINE], (x,z) => {
       return edgeLines(r, campusRoad(x,z,r.kind));
     });
-    if (!far && r.stop) stopMarks(r, a, b, P, C);
+    if (!far && (r.stop || r.line || r.cross || r.arrows)) roadPaint(r, a, b, P, C);
     yield 'road-strips';
   }
   return { P, C };
 }
 
-// stop line (approaching half) + zebra crossing, painted 2 cm above the road at a junction end of a town street
-function stopMarks(r, a, b, P, C) {
-  const { x, z, y, c, lx, lz, hw } = r, white = RGB[LINE], lift = 0.02;
-  // point + left normal at arc length s from sample a (dir +1) or from sample b (dir -1)
-  const cum = [0];
-  for (let i = a + 1; i <= b; i++) cum.push(cum[cum.length - 1] + Math.hypot(x[i] - x[i - 1], z[i] - z[i - 1]));
-  const L = cum[cum.length - 1];
-  const pt = s => {
-    s = Math.min(L, Math.max(0, s)); let k = 1; while (k < cum.length - 1 && cum[k] < s) k++;
-    const t = (s - cum[k - 1]) / Math.max(1e-6, cum[k] - cum[k - 1]), i = a + k - 1;
-    const m = (A, i2) => A[i2] + (A[i2 + 1] - A[i2]) * t;
-    return { x: m(x, i), z: m(z, i), y: m(y, i), c: m(c, i), lx: m(lx, i), lz: m(lz, i) };
-  };
-  const quad = (s0, s1, o0, o1) => {             // rectangle between arc lengths s0..s1 and offsets o0..o1
-    const A = pt(s0), B = pt(s1);
-    const v = (Q, o) => [Q.x + Q.lx * o, Q.y + Q.c * o + lift, Q.z + Q.lz * o];
-    const p0 = v(A, o0), p1 = v(A, o1), q1 = v(B, o1), q0 = v(B, o0);
-    P.push(...p0, ...q0, ...q1, ...p0, ...q1, ...p1);
-    for (let t = 0; t < 6; t++) C.push(...white);
-  };
+// Stop lines, crossings and turn arrows, painted 2 cm above the road. r.stop: ends of town streets (tile.json), with a
+// crossing; r.line, r.cross, r.arrows: from the signs file (signs.js tagPaint). Driveways and alleys get none.
+function roadPaint(r, a, b, P, C) {
+  const { x, z, y, c, lx, lz, hw, s: S } = r, white = RGB[LINE], lift = 0.02, L = S[r.n - 1];
   if (L < 14) return;
-  const edge = hw - 0.3;
-  for (const [flag, from, sgn] of [[r.stop[0], 0, 1], [r.stop[1], L, -1]]) {
-    if (!flag) continue;
-    const s = d => from + sgn * d;                  // d metres in from that end
-    // zebra: bars along the road, 0.5 m wide every 1 m, between 1.0 and 4.0 m from the end
-    for (let o = -edge + 0.25; o < edge - 0.25; o += 1.0) quad(Math.min(s(1.0), s(4.0)), Math.max(s(1.0), s(4.0)), o, o + 0.5);
-    // stop line 0.4 m wide at 5 m, across the lane heading into the junction (its right-hand half)
-    const half = sgn > 0 ? [0, edge] : [-edge, 0];
-    quad(Math.min(s(5.0), s(5.4)), Math.max(s(5.0), s(5.4)), half[0], half[1]);
+  let k = a;
+  const v = (s, o) => {                          // the road's surface s metres along, o left of the centre
+    s = Math.min(S[b], Math.max(S[a], s));
+    while (k < b - 1 && S[k + 1] < s) k++;
+    while (k > a && S[k] > s) k--;
+    const t = (s - S[k]) / Math.max(1e-6, S[k + 1] - S[k]), m = A => A[k] + (A[k + 1] - A[k]) * t;
+    return [m(x) + m(lx) * o, m(y) + m(c) * o + lift, m(z) + m(lz) * o];
+  };
+  const tri = (p, q, w) => {
+    const up = (q[2] - p[2]) * (w[0] - p[0]) - (q[0] - p[0]) * (w[2] - p[2]);
+    P.push(...p, ...(up < 0 ? w : q), ...(up < 0 ? q : w)); C.push(...white, ...white, ...white);
+  };
+  const quad = (s0, s1, o0, o1) => { const p = v(s0, o0), q = v(s1, o1); tri(p, v(s1, o0), q); tri(p, q, v(s0, o1)); };
+  const here = s => s >= S[a] && s < S[b] + (b === r.n - 1 ? 1 : 0);        // in this slice of a long strip
+  const edge = hw - 0.3, street = !r.osm?.startsWith('service');
+  const zebra = s => { for (let o = -edge + 0.25; o < edge - 0.25; o += 1.0) quad(s - 1.5, s + 1.5, o, o + 0.5); };
+  for (const end of [0, 1]) {
+    const s = d => end ? L - d : d, half = end ? [-edge, -0.1] : [0.1, edge], bar = d => quad(s(d), s(d + 0.45), r.oneway ? -edge : half[0], r.oneway ? edge : half[1]);
+    if (street && r.stop?.[end] && here(s(3))) { zebra(s(2.5)); bar(5); }
+    else if (r.line?.[end] && here(s(2))) bar(1.6);
+  }
+  for (const s of r.cross || []) if (here(s)) zebra(s);
+  for (const [end, lanes] of r.arrows || []) {
+    const at = end ? L - 17 : 17, f = end ? 1 : -1; if (L < 45 || !here(at)) continue;
+    // lanes from the driver's left to right over the half (or, one way, all) of the road that leads to this end
+    const left = r.oneway ? edge : -0.3 * f, wide = (r.oneway ? 2 * edge : edge - 0.6) / lanes.length;
+    lanes.forEach((turns, n) => {
+      const mid = r.oneway ? left - wide * (n + 0.5) : f * -(0.3 + wide * (n + 0.5)), p = (u, w) => v(at + f * u, mid - f * w);   // u ahead, w to the right
+      const shape = (...q) => { for (let i = 1; i < q.length - 1; i++) tri(p(...q[0]), p(...q[i]), p(...q[i + 1])); };
+      const ways = turns.split(';'), straight = ways.includes('through') || !ways.some(t => /left|right/.test(t)) && ways[0] !== 'none' && ways[0] !== '';
+      if (!straight && !/left|right/.test(turns)) return;
+      shape([-2, -0.12], [-2, 0.12], [1, 0.12], [1, -0.12]);
+      if (straight) shape([1, -0.45], [2.6, 0], [1, 0.45]);
+      for (const [name, d] of [['left', -1], ['right', 1]]) if (ways.some(t => t.endsWith(name))) { shape([0.76, 0], [1, 0], [1, d * 0.5], [0.76, d * 0.5]); shape([0.3, d * 0.5], [1.46, d * 0.5], [0.88, d * 1.15]); }
+    });
   }
 }
 
@@ -230,11 +286,11 @@ export function* buildRoadsSteps(D, groundMat, batch, far = false) {
   yield 'road-mesh';
   return roadMesh(tris, groundMat);
 }
+// no normals: the road material is flat shaded, which takes them from the faces
 function roadMesh({ P, C }, groundMat) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3));
   g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(C), 3));
-  g.computeVertexNormals();
   const strips = new THREE.Mesh(g, groundMat);
   strips.receiveShadow = true;
   return strips;
@@ -305,7 +361,6 @@ export function buildJunctions(list, groundMat, far) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(Cc, 3));
-  g.computeVertexNormals();
   const m = new THREE.Mesh(g, groundMat); m.receiveShadow = true;
   return m;
 }
