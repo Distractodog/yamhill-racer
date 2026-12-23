@@ -80,6 +80,14 @@ try {
       await click(host,'#mp-round-controls button:nth-of-type(2)');
       await guest.waitForFunction(()=>document.querySelector('#mp-round strong').textContent.includes('Results'),{timeout:30000,polling:150});
       await shot(guest,'results-'+mode+n);
+      if (mode==='hill') {
+        await host.waitForSelector('#mp-round button:first-of-type',{visible:true});
+        await wait(300);
+        await click(host,'#mp-round button:first-of-type');
+        await guest.waitForFunction(()=>!document.querySelector('#mp-round strong').textContent.includes('Results'));
+        await menu(host); await click(host,'#mp-round-controls button:nth-of-type(2)');
+        await guest.waitForFunction(()=>document.querySelector('#mp-round strong').textContent.includes('Results'));
+      }
       for (const page of pages) await click(page,'#mp-round button:last-child');
     }
     console.log('PASS',n,'players, approval, quick chat, watch, resume, four games');
@@ -126,6 +134,11 @@ try {
   await pages[1].waitForSelector('#mp-round',{visible:true});
   await host.evaluate(()=>game.multiplayer.mp.leave());
   for (const p of pages.slice(1)) await p.waitForFunction(()=>!game.multiplayer.mp.inGame && document.querySelector('#mp-round').hidden);
+  await wait(300);
+  await racer.evaluate(hash=>game.multiplayer.menu.invite(hash),hash);
+  await racer.waitForFunction(()=>document.getElementById('mp-status').textContent.includes('expired'));
+  await shot(racer,'expired-link');
+  console.log('PASS rematch, host exit, expired link');
   assert.deepEqual(errors,[]);
 } catch (error) {
   for (const [i,p] of pages.entries()) await shot(p,'failure'+i).catch(()=>{});
