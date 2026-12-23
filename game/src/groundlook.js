@@ -21,7 +21,10 @@ export const lookUniforms = {
   snowCover: { value: 0 },
 };
 // x: strength (0 = none); map and matrix of the finished picture (farshadows.js)
-export const shadeUniforms = { farShade: { value: 0 }, farShadeMap: { value: null }, farShadeMatrix: { value: new THREE.Matrix4() } };
+// Stands in while there is no picture: a shadow sampler without a depth texture makes the browser drop the whole draw.
+export const NO_SHADE = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType);
+NO_SHADE.compareFunction = THREE.LessEqualCompare; NO_SHADE.needsUpdate = true;
+export const shadeUniforms = { farShade: { value: 0 }, farShadeMap: { value: NO_SHADE }, farShadeMatrix: { value: new THREE.Matrix4() } };
 
 export function setSeason(id) {
   const t = TINT[id], u = lookUniforms;

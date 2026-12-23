@@ -29,7 +29,7 @@ const SHOTS = ['noon', 'golden', 'sunset', 'night', 'overcast', 'rain', 'snow', 
 try {
   const page = await browser.newPage(); await page.setViewport({ width: 1280, height: 800, deviceScaleFactor: v.bench ? 1.5 : 1 });
   watchErrors(page, 'sky', errors);
-  page.on('console', m => { if (m.type() === 'error' && !/404|cloudflare|ERR_FAILED/.test(m.text()) && errors.length < 6) errors.push(m.text().slice(0, 700)); });
+  page.on('console', m => { if ((m.type() === 'error' || /GL_INVALID/.test(m.text())) && !/404|cloudflare|ERR_FAILED/.test(m.text()) && errors.length < 6) errors.push(m.text().slice(0, 700)); });
   await startGame(page, { url: GAME_URL, storage: { 'yr-graphics-2': JSON.stringify({ mode: v.level || 'high', auto: null, autoResolution: false }) } });
   await page.waitForFunction(() => game.warmup.done, { timeout: 120000 });
   await page.evaluate(() => { game.atmosphere.speed = 0; });

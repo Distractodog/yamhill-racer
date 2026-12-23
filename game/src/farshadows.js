@@ -3,7 +3,7 @@
 // has turned, a few meshes per frame into a spare picture that is swapped in when complete: no long frame, and between
 // two pictures nothing moves, so nothing shimmers. The world's materials read it (groundlook.js). Off on Low.
 import * as THREE from 'three';
-import { shadeUniforms } from './groundlook.js';
+import { NO_SHADE, shadeUniforms } from './groundlook.js';
 
 const DEPTH = 4000;                         // m each way along the light: hills far outside the picture still reach into it
 const TURN = Math.cos(.35 * Math.PI / 180); // a new picture once the light has turned this far
@@ -21,7 +21,7 @@ export function createFarShadows({ renderer, world }) {
   const made = { x: Infinity, z: Infinity, light: new THREE.Vector3() }, next = { x: 0, z: 0, light: new THREE.Vector3(), matrix: new THREE.Matrix4() };
   const stats = { pictures: 0, frames: 0, meshes: 0 };
 
-  function release() { for (const t of targets) { t.depthTexture.dispose(); t.dispose(); } targets = []; front = -1; queue = null; shadeUniforms.farShadeMap.value = null; shadeUniforms.farShade.value = strength = 0; }
+  function release() { for (const t of targets) { t.depthTexture.dispose(); t.dispose(); } targets = []; front = -1; queue = null; shadeUniforms.farShadeMap.value = NO_SHADE; shadeUniforms.farShade.value = strength = 0; }
   function resize(px, r) {
     if (px === size && r === radius) return;
     release(); size = px; radius = r;
