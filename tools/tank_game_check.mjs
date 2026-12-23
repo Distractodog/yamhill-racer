@@ -32,8 +32,7 @@ async function review() {
   try {
     await until(() => window.game?.sessionSpawn && document.querySelector('#fullmap.open canvas'), 'spawn map');
     const g = window.game, canvas = document.querySelector('#fullmap canvas');
-    const map = await fetch('assets/minimap.json').then(r => r.json()), picture = new Image();
-    picture.src = 'assets/minimap.jpg'; await picture.decode();
+    const map = await fetch('assets/minimap.json').then(r => r.json()), picture = { width: map.size[0], height: map.size[1] };
     const rect = canvas.getBoundingClientRect(), scale = Math.min(rect.width / picture.width, rect.height / picture.height);
     const clientX = rect.left + rect.width / 2 + ((-542 - map.extent[0]) / map.mpp - picture.width / 2) * scale;
     const clientY = rect.top + rect.height / 2 + ((440 - map.extent[1]) / map.mpp - picture.height / 2) * scale;

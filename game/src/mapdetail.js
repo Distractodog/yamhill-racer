@@ -63,13 +63,15 @@ export function createMapDetail(base='./assets/', { fetcher=globalThis.fetch, no
     }
     pump();
   }
-  function draw(ctx,{bounds,ppm,d,map}){
+  // water(ctx): draws the ponds and rivers over the land layer (minimapdetail.js drawWater)
+  function draw(ctx,{bounds,ppm,d,map,water=null}){
     const level=mapDetailLevel(ppm/d);if(!level||!manifest)return;
     const tileSize=manifest.tile||2000,visible=mapVisibleTiles(bounds,tileSize,available),entries=visible.map(t=>cache.get(t.key)).filter(Boolean);
     ctx.save();
     // A calm vector land layer replaces the blurry raster only where detail has arrived.
     const alpha=Math.min(1,Math.max(0,(ppm/d-.28)/.25));
     for(const tile of entries){const [x,y]=map(tile.tx*tileSize-tileSize/2,tile.tz*tileSize-tileSize/2);ctx.fillStyle=`rgba(215,226,207,${alpha*.97})`;ctx.fillRect(x,y,tileSize*ppm+.5,tileSize*ppm+.5);}
+    if(alpha>0&&water){ctx.globalAlpha=alpha;water(ctx);ctx.globalAlpha=1;}
     // World coordinates retain a single exact transform shared by pins and the raster.
     const [ox,oy]=map(0,0);ctx.translate(ox,oy);ctx.scale(ppm,ppm);ctx.lineJoin=ctx.lineCap='round';
     const roads=entries.flatMap(t=>t.roads).filter(r=>intersects(r.bounds,bounds)&&(level>1||r.kind!=='trail'));

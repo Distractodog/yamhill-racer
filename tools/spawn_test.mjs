@@ -12,7 +12,7 @@ try {
  await page.screenshot({path:'/tmp/spawn-picker.png'});
  // Convert world coordinates using the same image fit as the whole-map view.
  async function clickWorld(x,z) {
- const p=await page.evaluate(async(x,z)=>{const m=await fetch('./assets/minimap.json').then(r=>r.json());const im=new Image();im.src='./assets/minimap.jpg';await im.decode();const r=document.querySelector('#fullmap canvas').getBoundingClientRect();const s=Math.min(r.width/im.width,r.height/im.height);return [r.left+r.width/2+((x-m.extent[0])/m.mpp-im.width/2)*s,r.top+r.height/2+((z-m.extent[1])/m.mpp-im.height/2)*s];},x,z);await page.mouse.click(...p);
+ const p=await page.evaluate(async(x,z)=>{const m=await fetch('./assets/minimap.json').then(r=>r.json());const im={width:m.size[0],height:m.size[1]};const r=document.querySelector('#fullmap canvas').getBoundingClientRect();const s=Math.min(r.width/im.width,r.height/im.height);return [r.left+r.width/2+((x-m.extent[0])/m.mpp-im.width/2)*s,r.top+r.height/2+((z-m.extent[1])/m.mpp-im.height/2)*s];},x,z);await page.mouse.click(...p);
  }
  await clickWorld(3800,1400);
  await page.waitForFunction(()=>!game.sessionSpawn.blocked,{timeout:60000});

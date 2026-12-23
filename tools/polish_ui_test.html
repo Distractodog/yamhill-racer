@@ -16,7 +16,7 @@ async function load(){frame.src=new URL('../game/?ui-test='+Date.now(),location.
 function point(w,canvas,type,x,y,id=1){canvas.dispatchEvent(new w.PointerEvent(type,{clientX:x,clientY:y,pointerId:id,pointerType:id===1?'mouse':'touch',button:0,buttons:type==='pointerup'?0:1,bubbles:true,cancelable:true,isPrimary:id===1}));}
 function captureStub(canvas){canvas.setPointerCapture=()=>{};canvas.releasePointerCapture=()=>{};}
 function click(w,canvas,x,y){point(w,canvas,'pointerdown',x,y);point(w,canvas,'pointerup',x,y);}
-async function overviewPoint(w,x,z){const meta=await w.fetch('./assets/minimap.json').then(r=>r.json()),image=new w.Image();image.src='./assets/minimap.jpg';await image.decode();const canvas=w.document.querySelector('#fullmap canvas'),r=canvas.getBoundingClientRect();
+async function overviewPoint(w,x,z){const meta=await w.fetch('./assets/minimap.json').then(r=>r.json()),image={width:meta.size[0],height:meta.size[1]};const canvas=w.document.querySelector('#fullmap canvas'),r=canvas.getBoundingClientRect();
  // The game fits the image in its rounded backing store, then maps pointer CSS pixels
  // independently on each axis. Fitting CSS bounds directly can be several metres off
  // at county overview when devicePixelRatio gives fractional CSS canvas dimensions.

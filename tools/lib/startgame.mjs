@@ -28,8 +28,7 @@ export async function startGame(page, { url = GAME_URL, relay = null, storage = 
   if (await page.evaluate(() => game.sessionSpawn.blocked)) {      // "Where do you want to start?": click the spawn point
     await page.waitForSelector('#fullmap.open canvas', { visible: true, timeout: 30000 });
     const at = await page.evaluate(async (x, z) => {               // world → screen on the full map (it opens at zoom 1)
-      const m = await fetch('./assets/minimap.json').then(r => r.json()), im = new Image();
-      im.src = './assets/minimap.jpg'; await im.decode();
+      const m = await fetch('./assets/minimap.json').then(r => r.json()), im = { width: m.size[0], height: m.size[1] };
       const r = document.querySelector('#fullmap canvas').getBoundingClientRect(), s = Math.min(r.width / im.width, r.height / im.height);
       return [r.left + r.width / 2 + ((x - m.extent[0]) / m.mpp - im.width / 2) * s, r.top + r.height / 2 + ((z - m.extent[1]) / m.mpp - im.height / 2) * s];
     }, spawn.x, spawn.z);

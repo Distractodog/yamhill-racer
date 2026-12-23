@@ -3,7 +3,7 @@
      argus browse (headless Chrome, no server needed besides argus's own). Results go to the console as warnings.
        argus browse 'tools/map_lag_bench.html?phases=zoom in,zoom out&scale=.5' --wait-ms 10000
        argus browse 'tools/map_lag_bench.html?shot=40' --wait-ms 6000      (a still view: fit = 1, 'car' = 40, more = +)
-     ?src=<dir> loads minimap.js from another copy of game/src (default ../game/src/). The car sits in Sheridan.
+     ?src=<dir> loads minimap.js from another copy of game/src (default ../game/src/). The car sits in Sheridan, or at ?x=…&z=….
      ?dpr=2 makes the page report a Retina pixel ratio (the map canvas gets 4× the pixels, as on a Retina Mac). -->
 <meta charset="utf-8">
 <title>map lag bench</title>
@@ -17,6 +17,9 @@
   #fullmap.open { display: block; }
   #fullmap .fm-hint { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); color: #fff; font-size: 12px; }
 </style>
+<script type="importmap">
+{ "imports": { "three": "../node_modules/three/build/three.module.js", "three/addons/": "../node_modules/three/examples/jsm/" } }
+</script>
 <script type="module">
   const q = new URLSearchParams(location.search);
   if (q.has('dpr')) Object.defineProperty(window, 'devicePixelRatio', { get: () => Number(q.get('dpr')), configurable: true });
@@ -26,7 +29,7 @@
   const t0 = performance.now();
   const minimap = await createMinimap('../game/assets/');
   window.__mapBench = { minimap };
-  const car = { x: 3800, z: 1400 };
+  const car = { x: Number(q.get('x') ?? 3800), z: Number(q.get('z') ?? 1400) };
   let last = performance.now();
   const loop = now => { requestAnimationFrame(loop); minimap.update(car.x, car.z, .6, 0, Math.min(.1, (now - last) / 1000)); last = now; };
   requestAnimationFrame(loop);
