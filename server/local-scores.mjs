@@ -5,11 +5,12 @@ export function memoryBoard() {
   const storage = new Map();
   storage.put = storage.set;
   let pending = Promise.resolve();
-  return new Scores({ storage, blockConcurrencyWhile(fn) {
-    const result = pending.then(fn);
+  storage.transaction = fn => {
+    const result = pending.then(() => fn(storage));
     pending = result.catch(() => {});
     return result;
-  } });
+  };
+  return new Scores({ storage });
 }
 
 const boards = new Map();

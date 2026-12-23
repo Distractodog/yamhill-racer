@@ -297,10 +297,10 @@ test('session start, heartbeat, end, duplicate/out-of-order reports, resume and 
     await sessionRequest(f, 'start', 1);
     assert.equal(f.data.get(dayKey()).visits, 1);
     now += 60000;
-    await sessionRequest(f, 'heartbeat', 2, { activeMs: 60000, vehicles: ['bike:dirt'], builder: true, graphics: 'high',
+    await sessionRequest(f, 'heartbeat', 2, { activeMs: 60000, vehicles: ['bike:dirt'], builder: true, graphics: 'ultra',
       mp: { id: 'test-game', code: 'ABCDE', nickname: '<Ada>', maxPlayers: 4 }, races: { started: 2, finished: 1, medals: { gold: 1 } } });
     let s = sessions(f)[0];
-    assert.equal(s.activeMs, 60000); assert.equal(s.end, null); assert.equal(s.builder, true);
+    assert.equal(s.activeMs, 60000); assert.equal(s.end, null); assert.equal(s.builder, true); assert.equal(s.graphics, 'ultra');
     assert.deepEqual(s.vehicles, ['car:race', 'bike:dirt']); assert.equal(s.races.medals.gold, 1);
     assert.equal(s.mpGames[0].maxPlayers, 4); assert.equal(s.nickname, '<Ada>');
     now += 10000; await sessionRequest(f, 'end', 3, { activeMs: 70000 });

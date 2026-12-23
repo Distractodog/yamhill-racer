@@ -52,3 +52,18 @@ test('floods per key and across keys', async () => {
     assert.equal(res.status,i===6 || i===60 ? 429 : 200);
   }
 });
+
+test('ranking is sorted, capped, and evicts the displaced ghost', async () => {
+  const call = client(memoryBoard());
+  let first;
+  for (let i=0; i<=20; i++) {
+    const b = entry(.08-i*.001);
+    b.key = i.toString(16).padStart(32,'0');
+    assert.equal(await (await call(b)).json(),'saved');
+    if (!i) first = (await (await call()).json())[0];
+  }
+  const rows = await (await call()).json();
+  assert.equal(rows.length,20);
+  assert(rows.every((r,i) => !i || rows[i-1].time < r.time));
+  assert.equal((await call(null,'&ghost='+first.id)).status,404);
+});

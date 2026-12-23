@@ -14,25 +14,31 @@ export function plausible(c, run, splits) {
   if (!validGhost(run, ghostCourse(c)) || run.kind !== c.vehicle ||
       !Array.isArray(splits) || splits.length !== c.gates.length - 2 ||
       splits.some((t,i) => !Number.isFinite(t) || t <= (splits[i-1] ?? 0) || t >= run.time)) return false;
-  const speed = { jet: 570, car: 310, bike: 310 }[c.vehicle];
+  // Allow the Blackbird, race car and sport bike a margin for descents.
+  const speed = { jet: 1100, car: 330, bike: 175 }[c.vehicle];
   let prev = point(run.samples[0]), at = 0, next = 1;
-  if (Math.hypot(prev.x-c.start.x, prev.z-c.start.z) > 6 || run.time < c.length / speed * .9) return false;
+  if (prev.y < -50 || prev.y > 1500 || Math.hypot(prev.x-c.start.x, prev.z-c.start.z) > 6 || run.time < c.length / speed * .9) return false;
   const track = c.track && makeTrack(raceTrack(c.track, c.gates.at(-1)));
   for (let i = 1; i < run.samples.length; i++) {
     const sample = run.samples[i], p = point(sample), dt = sample[0]-at;
     const distance = Math.hypot(p.x-prev.x,p.y-prev.y,p.z-prev.z);
     if (dt > .26 || distance > speed*dt+.15 || p.y < -50 || p.y > 6000) return false;
-    if (track) {
-      // Check the line the ghost draws, including between the recorded poses.
-      for (let k = Math.ceil(distance/5); k >= 1; k--) {
-        const x = p.x+(prev.x-p.x)*(k-1)/Math.max(1,Math.ceil(distance/5));
-        const z = p.z+(prev.z-p.z)*(k-1)/Math.max(1,Math.ceil(distance/5));
-        track.update(x,z);
-        if (track.outside({ pos: { x,z } })) return false;
-      }
-    }
+    // The renderer interpolates between poses. A fast plane can cover more
+    // than the gate detector's teleport cutoff in a compressed sample.
     const last = next === c.gates.length-1;
-    if (crossedRaceGate(c.gates[next],prev,p,last ? track : null)) {
+    const steps = Math.max(1, Math.ceil(distance / (track ? 5 : 35)));
+    let from = prev, crossed = false;
+    for (let k = 1; k <= steps; k++) {
+      const f = k / steps;
+      const to = k === steps ? p : { x:prev.x+(p.x-prev.x)*f, y:prev.y+(p.y-prev.y)*f, z:prev.z+(p.z-prev.z)*f };
+      if (track) {
+        track.update(to.x,to.z);
+        if (track.outside({ pos:to })) return false;
+      }
+      crossed ||= crossedRaceGate(c.gates[next],from,to,last ? track : null);
+      from = to;
+    }
+    if (crossed) {
       if (last) return i === run.samples.length-1;
       if (Math.abs(splits[next-1]-sample[0]) > .001) return false;
       next++;
@@ -86,19 +92,19 @@ export class Scores {
     const { name, run, splits, remove } = body;
     if (!remove && (typeof name !== 'string' || name !== name.trim() || !/^[a-zA-Z0-9 _.-]{2,16}$/.test(name) ||
         !plausible(c,run,splits))) return reply(null,422);
-    return this.ctx.blockConcurrencyWhile(async () => {
-      const top = await db.get('top') || [], old = top.find(r => r.owner === owner);
+    return db.transaction(async tx => {
+      const top = await tx.get('top') || [], old = top.find(r => r.owner === owner);
       if (!remove && run.time >= (old?.time ?? (top.length >= 20 ? top.at(-1).time : Infinity))) return reply('slower');
       const rows = top.filter(r => r !== old);
-      if (old) await db.delete('run:'+old.id);
+      if (old) await tx.delete('run:'+old.id);
       if (!remove) {
         const id = crypto.randomUUID();
         rows.push({ id, name, owner, time: run.time, date: new Date().toISOString().slice(0,10) });
         rows.sort((a,b) => a.time-b.time);
-        if (rows.length > 20) await db.delete('run:'+rows.pop().id);
-        await db.put('run:'+id,{ course, kind:c.vehicle, time:run.time, samples:run.samples });
+        if (rows.length > 20) await tx.delete('run:'+rows.pop().id);
+        await tx.put('run:'+id,{ course, kind:c.vehicle, time:run.time, samples:run.samples });
       }
-      await db.put('top',rows);
+      await tx.put('top',rows);
       return reply(remove ? 'removed' : 'saved');
     });
   }
