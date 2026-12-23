@@ -1,7 +1,7 @@
-// How to play: one tab per subject, every key name filled in from keys.js.
-import { fillKeys } from './keys.js';
+// How to play: one tab per subject, every key name filled in from keys.js. createTabs is the Controls page's too.
+import { fillKeys, onKeys } from './keys.js';
 
-export function createHelp(root) {
+export function createTabs(root) {
   const tabs = [...root.querySelectorAll('[role="tab"]')];
   const select = (tab, focus = false) => {
     for (const t of tabs) {
@@ -19,6 +19,10 @@ export function createHelp(root) {
       e.preventDefault(); select(tabs[to % tabs.length], true);
     });
   });
-  fillKeys(root);
   return { select: id => select(tabs.find(t => t.id === id)) };
+}
+
+export function createHelp(root) {
+  fillKeys(root); onKeys(() => fillKeys(root));
+  return createTabs(root);
 }

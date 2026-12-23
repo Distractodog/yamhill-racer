@@ -74,7 +74,9 @@ sends `Cache-Control: no-store` so edits always load.
 | `node tools/racemenu_shots.mjs --out <dir>` | yes | J race menu cards / filters / keys / mouse, finish screen with a medal, start ring in free roam opening its card; review PNGs. |
 | `node tools/start_test.mjs <dir> [new slow offline boot continue keys help]` | yes | Start screen in a browser: new player to driving in one click (timed), first drive finished / skipped / not repeated, loading bar on a slow line, dropped connection and Try again, Continue for car, bike and plane, unsafe and damaged saved places, keyboard only, help tabs; pictures. |
 | `node tools/spawn_unit_test.mjs`, `lastplace_test.mjs`, `loadprogress_test.mjs`, `firstdrive_test.mjs` | no | Start choices and retry; what Continue may save and accept; bytes / pieces and dropped connections; first-drive steps. |
-| `node tools/keys_test.mjs` | no | Every key in `keys.js` is one the code listens for, and every key named in help comes from that table. |
+| `node tools/keys_test.mjs` | no | Every key the code listens for goes through `keys.js`; help; changing keys, clashes, reset, damaged data, AZERTY / Dvorak. |
+| `node tools/gamepad_test.mjs`, `replay_test.mjs`, `comfort_test.mjs` | no | Controller buttons, menus and rumble with a simulated pad; the replay's fixed memory, exact return, crash / jump detection; colours, text size and shake settings. |
+| `YR_URL=… node tools/controls_test.mjs <dir> [part …]` | yes | The above in the game, with pictures: `keys pad photo replaycar replaybike replayjet replayrace text colours`. Run parts side by side. |
 | `node tools/shot.mjs out.png [x z surfaceClass cam]` | yes | One headless screenshot at a spot (also prints fps). Use it to **look** at your work. |
 | `node tools/lights_test.mjs` / `node tools/lights_shots.mjs <dir>` | screenshots only | Vehicle light logic/anchors, every type's lit lenses on its drawn lamps (ray-cast), the low-beam shape (`lights.js` patches three's spot cone: road even ~5–25 m, gone by 60 m, cut-off above the lamps); director night views and McMinnville night A/B/A benchmark (use heavy gate). |
 | `node tools/headlight_shots.mjs --out <dir> [--only race,dirt] [--no-bench]` | yes | Night, every car / bike type and the landing-light aircraft parked on a McMinnville road: from behind, front 3/4 of the lamps, low side view of the beam; no new shader programs over type switches; A/B/A beam cost (≤ 1 ms). Heavy gate; review the PNGs. |
@@ -133,7 +135,12 @@ x∈[tx·2000−1000, tx·2000+1000], z likewise.
 | `lastplace.js` | The last safe place for Continue (`yr-last-place-1`): saved every 3 s and on leaving, only on open ground in free roam; checked again once its ground is loaded. |
 | `loadprogress.js` | Bytes and map pieces for the start's bar, counted around `fetch` (world.js is unchanged); notices a dropped connection. Before main.js runs, the bar and message are the inline script in `index.html` (`yrBoot`). |
 | `firstdrive.js` | Six prompts for a new player (`yr-first-drive-1`), skippable, replayed from How to play. |
-| `keys.js`, `help.js` | One table of actions → default key, label, group; help and prompts name keys only with `data-key="<action>"`. Add new keys there. How to play's tabs. |
+| `keys.js`, `help.js` | One table of actions → default key, label, group, and the player's changes (`yr-keys-1`). Listen with `isKey` / `keyDown` / `shortcut`, never with a key code; help and prompts name keys only with `data-key="<action>"` or `keyText`. A new action also needs a line in help. How to play's tabs. |
+| `controlspage.js` | Menu → Controls: change keys, controller buttons, mouse look. Loaded when first opened. |
+| `gamepad.js` | Controller: `PAD_ACTIONS`, the player's buttons and rumble (`yr-pad-1`). A press becomes a key event with `e.action`; only pads that were touched and have the standard layout. |
+| `mouselook.js` | Looking around with the mouse or right stick (`yr-look-1`); turns the finished camera only. |
+| `photomode.js`, `replay.js`, `replaybuffer.js` | One `stage` at a time (main.js `openStage`): the game stands still, all keys go to the stage, the HUD is hidden. Loaded when first used; `replaybuffer.js` always records (4 MB, fixed). Not in multiplayer races. |
+| `comfort.js` | Color-blind friendly colours (`signal(name)`), text size (`.big-text`, `--text` in presentation.css: list new panels there) and camera shake (`yr-comfort-1`). |
 | `settings.js` | `createSettings`: Settings / How to play panels, keyboard focus + UI input filtering (game keys are blocked while a panel is open: `settings.open`). |
 | `index.html` | HUD markup, start screen (`#start-screen`), panels, credits line (`#credits`), all page CSS. |
 
@@ -214,7 +221,7 @@ loaded return nothing; the vehicles hold the last loaded ground.
   also match by the letter printed on the key (AZERTY/Dvorak) via `e.key`.
 - **localStorage keys:** `yr-tuning-2` (car), `yr-tuning-bike-1`, `yr-tuning-jet-1` (only known keys with real
   numbers are loaded, clamped to the menu range), `yr-best-1` (race best times + splits), `yr-medals-1` (best race medal per race), `yr-pin-1`,
-  `yr-last-place-1`, `yr-first-drive-1`, `yr-welcome-hidden-1` (only read: marks an older player), `yr-sound-1` (Master / Engines / Effects volumes, 0–1), `yr-atmo-2` (day/night cycle on/off, fixed look, weather; replaces `yr-atmosphere-1`), `yr-graphics-2` (Graphics mode + Auto's measured pick). Bump the suffix if you change a stored format.
+  `yr-last-place-1`, `yr-keys-1`, `yr-pad-1`, `yr-look-1`, `yr-comfort-1` (only changes from the usual), `yr-first-drive-1`, `yr-welcome-hidden-1` (only read: marks an older player), `yr-sound-1` (Master / Engines / Effects volumes, 0–1), `yr-atmo-2` (day/night cycle on/off, fixed look, weather; replaces `yr-atmosphere-1`), `yr-graphics-2` (Graphics mode + Auto's measured pick). Bump the suffix if you change a stored format.
 - **Surfaces / widths:** trails are drawn 3× real width (~7–12 m) so they're drivable at speed; trees are cleared
   from trails and roads; roads are 12–17 m wide; no kerbs.
 - **Fixed jump ramps** are listed in `assets/ramps.json` (`{name,x,z,yaw,w}`); they survive tile rebuilds as plain

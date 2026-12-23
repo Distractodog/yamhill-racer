@@ -36,7 +36,7 @@
   #settings-panel .lil-gui.root > .title { display: none; }
   #settings-help { margin-top: 16px; }
   .units-row { display: flex; align-items: center; gap: 12px; margin-top: 16px; }
-  #units-select, #switch-placement { font: inherit; color: #fff; background: #1d2c20; border: 1px solid #ffffff35; border-radius: 6px; padding: 5px 8px; }
+  #units-select, #switch-placement, #comfort-text { font: inherit; color: #fff; background: #1d2c20; border: 1px solid #ffffff35; border-radius: 6px; padding: 5px 8px; }
   .switch-placement { display: grid; gap: 8px; margin-top: 16px; }
   #switch-placement { width: 100%; min-width: 0; }
   .sound-row { display: grid; grid-template-columns: 70px 1fr 42px; align-items: center; gap: 10px; margin: 6px 0; }
@@ -107,6 +107,7 @@
     setInterval(() => { if (Date.now() - moved > 60000) fail('The game is taking a long time to load. Check your internet connection.'); }, 5000);
   })();
 </script>
+<button id="replay-offer" type="button" hidden><span></span> <kbd></kbd></button>
 <div id="hud"><div id="speed"><span id="speed-num">0</span><span id="speed-unit">km/h</span></div><div id="info"></div></div>
 <nav id="menu-bar" aria-label="Game options">
   <button id="menu-button" class="menu-button" type="button" aria-controls="menu-panel" aria-expanded="false" disabled><svg class="menu-icon" aria-hidden="true" focusable="false" width="14" height="10" viewBox="0 0 14 10"><rect width="14" height="2"/><rect y="4" width="14" height="2"/><rect y="8" width="14" height="2"/></svg><span class="menu-label">Menu</span></button>
@@ -115,7 +116,10 @@
   <button id="vehicles-button" class="menu-button" aria-controls="veh-menu" aria-haspopup="dialog" disabled>Vehicles</button>
   <button id="races-button" class="menu-button" aria-controls="ch-menu" aria-haspopup="dialog" disabled>Races</button>
   <button id="garage-button" class="menu-button" disabled>Garage</button>
+  <button id="photo-button" class="menu-button" disabled>Photo mode</button>
+  <button id="replay-button" class="menu-button" disabled>Replay</button>
   <button id="settings-button" class="menu-button" aria-controls="settings-panel" aria-expanded="false" disabled>Settings</button>
+  <button id="controls-button" class="menu-button" aria-controls="settings-panel" aria-expanded="false" disabled>Controls</button>
   <button id="help-button" class="menu-button" aria-controls="settings-panel" aria-expanded="false" disabled>How to play?</button>
   <a id="suggest-button" class="menu-button" href="https://docs.google.com/forms/d/e/1FAIpQLSdNfUHyjovfvr1_L-qWph_n1hvebvup8OjT9eWLDVinekBuJw/viewform"
     target="_blank" rel="noopener" title="Opens a short form in a new tab">Want something added?</a>
@@ -185,15 +189,19 @@
       <p class="graphics-status">Draws the 3D view a little less sharp when the game runs slowly, and sharp again when there is room. Text and maps stay sharp.</p>
       <dl id="graphics-about"></dl>
     </section>
+    <section id="comfort-content" aria-labelledby="comfort-heading"></section>
     <h3>Vehicle tuning</h3>
     <p>Make each vehicle feel right for you. Changes are saved automatically.</p>
     <div id="tuning-controls"></div>
+    <button id="settings-controls" class="menu-button">Change the controls</button>
     <button id="settings-help" class="menu-button">How to play?</button>
   </div>
+  <div id="controls-content" hidden></div>
   <div id="help-content" hidden>
     <div class="help-tabs" role="tablist" aria-label="How to play"><button id="help-tab-driving" type="button" role="tab" aria-controls="help-driving" aria-selected="true">Driving</button><button id="help-tab-flying" type="button" role="tab" aria-controls="help-flying" aria-selected="false" tabindex="-1">Flying</button><button id="help-tab-races" type="button" role="tab" aria-controls="help-races" aria-selected="false" tabindex="-1">Races</button><button id="help-tab-multiplayer" type="button" role="tab" aria-controls="help-multiplayer" aria-selected="false" tabindex="-1">Multiplayer</button><button id="help-tab-building" type="button" role="tab" aria-controls="help-building" aria-selected="false" tabindex="-1">Building</button></div>
     <div id="help-driving" role="tabpanel" aria-labelledby="help-tab-driving">
       <button id="help-first-drive" class="menu-button" type="button">Play the first drive again</button>
+      <button id="help-controls" class="menu-button" type="button">Change the controls</button>
       <h3>Car and dirt bike</h3>
       <dl><dt><kbd data-key="throttle"></kbd></dt><dd>Accelerate</dd>
       <dt><kbd data-key="brake"></kbd></dt><dd>Brake, then reverse</dd>
@@ -211,6 +219,16 @@
       <dt><kbd data-key="units"></kbd></dt><dd>km/h and metres, or mph and feet</dd>
       <dt><kbd data-key="settings"></kbd></dt><dd>Settings: time, weather, sound, graphics, tuning</dd>
       <dt><kbd data-key="close"></kbd></dt><dd>Close a menu or the map</dd></dl>
+      <h3>Looking around, photos and replay</h3>
+      <dl><dt>Right mouse button</dt><dd>Hold it and move the mouse to look around; the middle button in vehicles whose right button fires. <strong>Menu → Controls</strong> has a mode without holding</dd>
+      <dt><kbd data-key="photo"></kbd></dt><dd>Photo mode: the game stops and you fly the camera</dd>
+      <dt><kbd data-key="flyForward flyLeft flyBack flyRight"></kbd></dt><dd>Move the photo camera; drag to look</dd>
+      <dt><kbd data-key="flyUp flyDown"></kbd></dt><dd>Photo camera up or down</dd>
+      <dt><kbd data-key="photoTake"></kbd></dt><dd>Save the photo</dd>
+      <dt><kbd data-key="replay"></kbd></dt><dd>Replay of the last 20 seconds, from four sides. A small button also offers it after a crash or a jump</dd></dl>
+      <p>Photo mode and the replay are not open in multiplayer races.</p>
+      <h3>Controller</h3>
+      <p>The left stick steers and the triggers drive. <strong>Menu → Controls</strong> shows every button and lets you change them.</p>
       <h3>Glider (car or dirt bike)</h3>
       <dl><dt><kbd data-key="glider"></kbd></dt><dd>Open or fold it. From the ground you need <span data-kmh="90">90 km/h</span>, or <span data-kmh="70">70 km/h</span> on a bike</dd>
       <dt><kbd data-key="throttle"></kbd></dt><dd>Nose down</dd>
@@ -220,7 +238,7 @@
       <dl><dt><kbd data-key="turretLeft turretRight"></kbd></dt><dd>Turn the turret</dd>
       <dt><kbd data-key="gunUp gunDown"></kbd></dt><dd>Raise or lower the gun</dd>
       <dt><kbd data-key="cannon"></kbd></dt><dd>Fire (free roam)</dd></dl>
-      <p>The tank drives with <kbd data-key="flyForward flyLeft flyBack flyRight"></kbd> only.</p>
+      <p>The tank drives with <kbd data-key="throttle steerLeft brake steerRight" data-tank></kbd> only.</p>
       <h3>Map</h3>
       <dl><dt><kbd data-key="map"></kbd></dt><dd>Open or close the full map</dd>
       <dt><kbd data-key="zoomIn zoomOut"></kbd></dt><dd>Zoom; scrolling or pinching works too</dd>
@@ -255,8 +273,8 @@
       <p>Let go and it levels itself and hovers. To land, hold <kbd data-key="powerDown"></kbd> over flat ground. A hard or fast landing, a steep slope, or the rotor touching the ground crashes it.</p>
       <h3>Weapons</h3>
       <p>Fighter, stealth fighter and helicopter, in free roam only.</p>
-      <dl><dt><kbd data-key="cannon"></kbd></dt><dd>Cannon (hold); also left mouse or gamepad LB</dd>
-      <dt><kbd data-key="missile"></kbd></dt><dd>Missile, or rocket from the helicopter; also right mouse or gamepad RB</dd>
+      <dl><dt><kbd data-key="cannon"></kbd></dt><dd>Cannon (hold); also the left mouse button</dd>
+      <dt><kbd data-key="missile"></kbd></dt><dd>Missile, or rocket from the helicopter; also the right mouse button</dd>
       <dt><kbd data-key="flares"></kbd></dt><dd>Flares, from the two fighters while flying</dd></dl>
     </div>
     <div id="help-races" role="tabpanel" aria-labelledby="help-tab-races" hidden>
@@ -280,7 +298,8 @@
       <h3>Playing together</h3>
       <p>Open <strong>Menu → Play multiplayer</strong> and choose a name. Host a game, or pick one from the open games.</p>
       <p>The host accepts each player who asks to join, or lets anyone in. The host also decides on weapons, bumping, and whether everyone uses the host's world settings.</p>
-      <dl><dt><kbd data-key="chat"></kbd></dt><dd>Write a message, and send it</dd>
+      <dl><dt><kbd data-key="chat"></kbd></dt><dd>Write a message</dd>
+      <dt><kbd data-key="chatSend"></kbd></dt><dd>Send it</dd>
       <dt><kbd data-key="chatClose"></kbd></dt><dd>Close the message box</dd></dl>
       <p>To race together, open the race list, pick a race and choose <strong>Invite players</strong>. The game keeps running while your menus are open. <strong>Leave game</strong> is in the same menu.</p>
     </div>

@@ -4,6 +4,7 @@ import { PIECES, BY_ID, CATEGORIES, snapPlacement } from './pieces.js';
 import { createLayouts, createHistory, emptyLayout, encodeLayout, decodeLayout, MAX_PIECES } from './layouts.js';
 import { createPlacedLayer, createPlacedMeshes } from './placed.js';
 import { layoutChunks, acceptChunk } from './wire.js';
+import { isKey, keyDown, keyText, onKeys } from '../keys.js';
 
 
 export function createBuilder({scene,camera,renderer,world,vehicle,mp,canOpen=()=>true,beforeOpen=()=>{},onDrive=()=>{},clearKeys=()=>{}}) {
@@ -19,13 +20,13 @@ export function createBuilder({scene,camera,renderer,world,vehicle,mp,canOpen=()
     <label>Piece category<select id="builder-category"></select></label><div id="builder-palette"></div>
     <div class="builder-row"><button id="builder-move">Move</button><button id="builder-duplicate">Duplicate</button><button id="builder-delete">Delete</button></div>
     <div class="builder-row"><button id="builder-undo">Undo</button><button id="builder-redo">Redo</button><button id="builder-snap" aria-pressed="true">Snap: on</button></div>
-    <p id="builder-status" role="status"></p><small>WASD fly · drag to look · Shift fast<br>Wheel up/down · Q/E rotate (Shift fine)<br>R/F raise/lower · [ ] scale · G snap<br>Click place/select · Del remove<br>Ctrl/⌘ D duplicate · Z undo · Y redo<br>Esc cancels placement · B drives</small>
+    <p id="builder-status" role="status"></p><small></small>
     <h3>Layouts</h3><input id="builder-name" aria-label="Layout name" placeholder="Name this layout" maxlength="80"><div class="builder-row"><button id="builder-save">Save</button><button id="builder-new">New</button></div>
     <select id="builder-layouts" aria-label="Saved layouts"></select><div class="builder-row"><button id="builder-load">Load</button><button id="builder-remove">Delete saved</button></div>
     <h3>Share</h3><div class="builder-row"><button id="builder-export">Export JSON</button><button id="builder-code">Show code</button><button id="builder-file">Import file</button></div>
     <textarea id="builder-text" aria-label="Layout code" placeholder="Paste a layout code here"></textarea><div class="builder-row"><button id="builder-copy">Copy code</button><button id="builder-import">Import code</button></div><input id="builder-file-input" type="file" accept=".json,application/json" hidden>`;
   document.body.append(panel);
-  const button=document.createElement('button');button.id='builder-open';button.textContent='Builder · B';document.body.append(button);
+  const button=document.createElement('button');button.id='builder-open';button.textContent=keyText('Builder · {build}');document.body.append(button);
   const el=id=>panel.querySelector(`#builder-${id}`), status=text=>{el('status').textContent=text;};
   const readOnly=()=>!!mp?.roomCode && !mp.isHost;
   const listeners=new Set();
@@ -93,10 +94,13 @@ export function createBuilder({scene,camera,renderer,world,vehicle,mp,canOpen=()
       if(moving){selected=p.id;mode=null;moving=false;removeGhost();highlight();status('Piece moved.');}else dirty=true;
     }else if(!mode){ray.setFromCamera(pointer,camera);meshes.group.updateMatrixWorld(true);const hit=ray.intersectObject(meshes.group,true)[0];selected=hit?.object.userData.pieces?.[hit.instanceId]?.id ?? null;const p=selectedPiece();highlight();status(p?`${BY_ID.get(p.type).name} selected · Move, rotate, scale or Delete`:'Click a placed piece.');}
   }
-  function rotateOrRaise(code,fine){
+  const KEYS='{flyForward} {flyLeft} {flyBack} {flyRight} fly · drag to look · {flyFast} fast<br>Wheel up/down · {turnLeft}/{turnRight} rotate (Shift fine)<br>{raise}/{lower} raise/lower · {smaller} {bigger} scale · {snap} snap<br>Click place/select · {remove} remove<br>Ctrl/⌘ D duplicate · Z undo · Y redo<br>Esc cancels placement · {build} drives';
+  const showKeys=()=>{panel.querySelector('small').innerHTML=keyText(KEYS);button.textContent=keyText('Builder · {build}');held.clear();};showKeys();onKeys(showKeys);
+  const down=id=>keyDown(id,held);
+  function rotateOrRaise(id,fine){
     fineRotation=fine;
     const angle=(fine?1:15)*Math.PI/180,delta=fine?.1:1;
-    const change=p=>{if(code==='KeyQ')p.yaw-=angle;if(code==='KeyE')p.yaw+=angle;if(code==='KeyR')p.y+=delta;if(code==='KeyF')p.y-=delta;if(code==='BracketLeft')p.scale=Math.max(.25,p.scale-.25);if(code==='BracketRight')p.scale=Math.min(8,p.scale+.25);};
+    const change=p=>{if(id==='turnLeft')p.yaw-=angle;if(id==='turnRight')p.yaw+=angle;if(id==='raise')p.y+=delta;if(id==='lower')p.y-=delta;if(id==='smaller')p.scale=Math.max(.25,p.scale-.25);if(id==='bigger')p.scale=Math.min(8,p.scale+.25);};
     if(!mode && selected)editSelected(change);
     else {const p={yaw,y:lift,scale};change(p);yaw=p.yaw;lift=p.y;scale=p.scale;dirty=true;}
   }
@@ -105,13 +109,13 @@ export function createBuilder({scene,camera,renderer,world,vehicle,mp,canOpen=()
   const keyboardHandler=e=>{
     const typing=e.target instanceof Element && e.target.matches('input,textarea,select,[contenteditable=true]');
     if(opened){if(typing || e.code==='Tab' || (panel.contains(e.target) && ['Enter','Space'].includes(e.code))){e.gameUI=true;return;}e.preventDefault();e.stopImmediatePropagation();if(!e.ctrlKey&&!e.metaKey)held.add(e.code);
-      if(e.code==='KeyB' && !e.repeat)close();
+      if(isKey(e,'build') && !e.repeat)close();
       else if(e.code==='Escape'){selectMode();}
       else if((e.ctrlKey||e.metaKey) && !e.repeat){if(e.code==='KeyD')duplicate();if(e.code==='KeyZ')undo(e.shiftKey);if(e.code==='KeyY')undo(true);}
-      else if(e.code==='Delete'||e.code==='Backspace')remove();
-      else if(e.code==='KeyG'&&!e.repeat)toggleSnap();
-      else if(['KeyQ','KeyE','KeyR','KeyF','BracketLeft','BracketRight'].includes(e.code))rotateOrRaise(e.code,e.shiftKey);
-    }else if(e.code==='KeyB'&&!typing&&!e.repeat&&enabled&&!readOnly()&&canOpen()){e.preventDefault();e.stopImmediatePropagation();open();}
+      else if(isKey(e,'remove'))remove();
+      else if(isKey(e,'snap')&&!e.repeat)toggleSnap();
+      else {const id=['turnLeft','turnRight','raise','lower','smaller','bigger'].find(id=>isKey(e,id));if(id)rotateOrRaise(id,e.shiftKey);}
+    }else if(isKey(e,'build')&&!typing&&!e.repeat&&enabled&&!readOnly()&&canOpen()){e.preventDefault();e.stopImmediatePropagation();open();}
   };
   // Native button activation uses Space key-up; game key-up handlers only release held input.
   addEventListener('keyup',e=>held.delete(e.code),true);
@@ -157,7 +161,7 @@ export function createBuilder({scene,camera,renderer,world,vehicle,mp,canOpen=()
     subscribe(fn){listeners.add(fn);fn();return()=>listeners.delete(fn);},
     replace(layout){if(readOnly())throw new Error('Only the host can edit this layout.');selectMode();commit(layout);},
     exportCode:()=>encodeLayout(remote??history.value),
-    update(dt){if(!opened)return;const speed=(held.has('ShiftLeft')||held.has('ShiftRight')?100:25)*dt;const x=(held.has('KeyD')?1:0)-(held.has('KeyA')?1:0),z=(held.has('KeyS')?1:0)-(held.has('KeyW')?1:0);if(x||z){camera.position.x+=(Math.cos(lookYaw)*x+Math.sin(lookYaw)*z)*speed;camera.position.z+=(-Math.sin(lookYaw)*x+Math.cos(lookYaw)*z)*speed;dirty=true;}if(dirty || (ghost && !draft)){updatePreview();dirty=false;}thumbnail();},
+    update(dt){if(!opened)return;const speed=(down('flyFast')?100:25)*dt;const x=(down('flyRight')?1:0)-(down('flyLeft')?1:0),z=(down('flyBack')?1:0)-(down('flyForward')?1:0);if(x||z){camera.position.x+=(Math.cos(lookYaw)*x+Math.sin(lookYaw)*z)*speed;camera.position.z+=(-Math.sin(lookYaw)*x+Math.cos(lookYaw)*z)*speed;dirty=true;}if(dirty || (ghost && !draft)){updatePreview();dirty=false;}thumbnail();},
     step(v){if(enabled||remote)layer.applyBoost(v);},
   };
 }

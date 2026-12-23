@@ -2,9 +2,11 @@
 // (`medals`, made by tools/challenge_routes.py from the race bot's time). A run at or under a target earns that medal;
 // the best medal per race is saved per browser (localStorage yr-medals-1: { raceId: 'gold' | 'silver' | 'bronze' }).
 // Used by challenges.js (finish screen) and racemenu.js (cards); tested by tools/medals_test.mjs.
+import { comfort } from './comfort.js';
 export const MEDAL_KEY = 'yr-medals-1';
 export const MEDALS = ['gold', 'silver', 'bronze'];                // best first
-export const MEDAL_ICON = { gold: '🥇', silver: '🥈', bronze: '🥉' };
+// letters instead with the color-blind friendly colours (Settings)
+export const MEDAL_ICON = { get gold() { return comfort.clear ? 'Ⓖ' : '🥇'; }, get silver() { return comfort.clear ? 'Ⓢ' : '🥈'; }, get bronze() { return comfort.clear ? 'Ⓑ' : '🥉'; } };
 export const MEDAL_NAME = { gold: 'Gold', silver: 'Silver', bronze: 'Bronze' };
 
 // 0 gold, 1 silver, 2 bronze, 3 none: lower is better
