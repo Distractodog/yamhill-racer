@@ -1,5 +1,7 @@
 # AGENTS.md — Yamhill Racer
 
+**Work only in T3 Code** (owner, 2026-12-23): helper agents are T3 agents. The per-tool briefs in `docs/agents/` and `docs/HANDOFF.md` are history.
+
 Read this file first. It is written so you can work without reading the whole codebase. Your tool has its own brief in
 `docs/agents/` (`CURSOR.md`, `CLAUDE.md`, `CHATGPT.md`, `GROK.md`; index: `docs/HANDOFF.md`) with your pieces, the exact
 files to open, git rules and a report template; the owner points you at it and a piece ID.
