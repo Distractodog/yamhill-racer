@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { trunkRadius } from './data.js';
+import { weathered } from './groundlook.js';
 
 // Only the affected chunk uploads. Original matrices stay intact for regrowth and falling tops.
 export function createTreeBreakFX(world, group, geometries, views, invalidateShadows) {
@@ -7,7 +8,7 @@ export function createTreeBreakFX(world, group, geometries, views, invalidateSha
   const color = new THREE.Color(), stumpGeo = new THREE.CylinderGeometry(.8, 1, 1, 7);
   const stumpMat = new THREE.MeshLambertMaterial({ color: 0x785137, flatShading: true });
   const tops = Array.from({ length: 12 }, () => {
-    const material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, transparent: true });
+    const material = weathered(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, transparent: true }), 'tree');
     const pivot = new THREE.Group(), mesh = new THREE.Mesh(geometries[0], material);
     pivot.add(mesh); group.add(pivot); pivot.visible = false;
     return { pivot, mesh, axis: new THREE.Vector3(), age: 11, angle: 0 };

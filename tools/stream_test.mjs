@@ -6,7 +6,7 @@ const browser = await puppeteer.launch({ executablePath: '/Applications/Google C
 const page = await browser.newPage();
 await page.setViewport({ width: 1280, height: 760 });
 page.on('pageerror', e => console.log('PAGE ERROR', e.message));
-await page.goto('http://127.0.0.1:8173/', { waitUntil: 'load' });
+await page.goto(process.env.YR_URL || 'http://127.0.0.1:8173/', { waitUntil: 'load' });
 await page.waitForFunction(() => window.game && game.world.pendingTiles() === 0, { timeout: 90000 });
 // carry the car west → east across the whole map at 1000 km/h (278 m/s), z = 1500, and watch the streaming keep up
 const KMH = +(process.argv[2] || 1000);
