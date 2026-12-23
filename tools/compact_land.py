@@ -4,7 +4,9 @@ Start with a fresh copy of the unrounded packed assets in a staging directory.
 Set YR_ASSETS to that copy and YR_COMPACT=1 when running build_tiles.py.
 The compact path reuses geometry, rasters, tree membership and ground images.
 A change to their inputs needs an ordinary build first. Refresh derived maps,
-routes and signs after the compact pass. Check the result with
+routes and signs after the compact pass. For challenge_routes.py, set
+YR_UNROUNDED_ASSETS to the original assets to protect aircraft clearance.
+Check the result with
 node tools/compact_land_test.mjs <original-assets> <staged-assets>.
 """
 from pathlib import Path

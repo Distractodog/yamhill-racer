@@ -331,12 +331,19 @@ for c in CHALLENGES:
 # fly through without hitting a hill. Rings face along the course (from the previous ring to the next one).
 WJ = json.load(open(os.path.join(ROOT, 'game', 'assets', 'world.json')))
 HN = WJ['hn'] + 2 * WJ['hm']; HS = WJ['hstep']; TT = WJ['tile']
+# With a compact bake, retain the higher terrain envelope from both grids.
+# A rounded-down ridge must not lower an existing ring's clearance.
+reference_assets = os.environ.get('YR_UNROUNDED_ASSETS')
 _h = {}
 def tile_h(tx, tz):
     k = (tx, tz)
     if k not in _h:
         f = os.path.join(ROOT, 'game', 'assets', 'tiles', f'{tx}_{tz}')
         _h[k] = np.frombuffer(tilefmt.read_bytes(f, 'height.bin'), np.float32).reshape(HN, HN) if os.path.isdir(f) else None
+        if reference_assets and _h[k] is not None:
+            original = os.path.join(reference_assets, 'tiles', f'{tx}_{tz}')
+            before = np.frombuffer(tilefmt.read_bytes(original, 'height.bin'), '<f4').reshape(HN, HN)
+            _h[k] = np.maximum(_h[k], before)
     return _h[k]
 def ground(x, z):
     tx, tz = math.floor((x + TT / 2) / TT), math.floor((z + TT / 2) / TT)
