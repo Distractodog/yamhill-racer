@@ -1,4 +1,4 @@
-// Settings → Graphics: Auto / Low / Medium / High buttons, a status line, what each level does, "Measure again"
+// Settings → Graphics: Auto / Low / Medium / High / Ultra buttons, a status line, what each level does, "Measure again"
 // and the automatic resolution switch (graphicsapply.js).
 import { LEVEL_NAMES, MODES } from './graphics.js';
 
@@ -7,6 +7,7 @@ const ABOUT = {
   low: 'Shorter view, no shadows, fewer far trees and street objects, still water. For slow computers.',
   medium: 'A little shorter view, softer shadows and a slightly less sharp picture than High.',
   high: 'Full view distance, shadows and detail.',
+  ultra: 'Sharper picture and shadows, and trees, buildings and street objects stay detailed further away. For strong computers. Auto never picks it.',
 };
 
 export function bindGraphicsSettings(graphics, doc = globalThis.document) {

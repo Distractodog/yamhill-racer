@@ -2,13 +2,13 @@
 //   node tools/graphics_test.mjs --out /tmp/yr-graphics [--seconds 15] [--dpr 2] [--only campus] [--no-auto]
 // Settings → Graphics in the real game (graphics.js, graphicsapply.js). The same drive (car held to a straight line
 // from a fixed start at ≤ 60 km/h, `--seconds` long) on the campus Main Building drive and McMinnville NE 3rd St at
-// Low, Medium and High, switched in the running game (no reload): per run median / p95 frame ms, % over 20 ms,
+// Low, Medium, High and Ultra, switched in the running game (no reload): per run median / p95 frame ms, % over 20 ms,
 // triangles, draw calls, metres driven, the frames right after the switch (worst ms, shader programs compiled) and
 // what the level set (pixel ratio, shadows, camera far, fog far, world detail); a screenshot at the start and at the
 // end of each drive. Then the Settings → Graphics section (screenshot; a click on Low applies it), and Auto on a fresh
 // browser profile: the guess, ~5 s of driving measured, the pick saved to yr-graphics-2. Fails on page errors, a
 // level not applied, or Auto not picking. Prints WARN when a lower level draws more triangles than a higher one.
-// --dpr sets the screen's devicePixelRatio (2 = Retina: Low then renders at 1, Medium at 1.25, High at 1.5). Review the PNGs.
+// --dpr sets the screen's devicePixelRatio (2 = Retina: Low then renders at 1, Medium at 1.25, High at 1.5, Ultra at 2). Review the PNGs.
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
@@ -21,7 +21,7 @@ const SPOTS = [
   { name: 'campus', label: 'Campus Main Building drive', x: -542, z: 440, yaw: 1.8 },
   { name: 'mcminnville', label: 'McMinnville NE 3rd St', x: 19451, z: -11032, yaw: -1.573 },
 ].filter(s => !values.only || values.only.split(',').some(w => s.name.includes(w)));
-const LEVELS = ['low', 'medium', 'high'];
+const LEVELS = ['low', 'medium', 'high', 'ultra'], PIXELS = { medium: 1.25, high: 1.5, ultra: 2 }, SHADOW = { medium: 1024, high: 2048, ultra: 4096 };
 await mkdir(out, { recursive: true });
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true,
   args: ['--enable-gpu', '--ignore-gpu-blocklist', '--use-angle=metal'] });
@@ -72,16 +72,16 @@ try {
   const page = await browser.newPage();
   await page.setViewport({ width: 1280, height: 800, deviceScaleFactor: dpr });
   watchErrors(page, 'graphics', errors);
-  await startGame(page, { storage: { 'yr-graphics-2': JSON.stringify({ mode: 'high', auto: null }) } });
+  await startGame(page, { storage: { 'yr-graphics-2': JSON.stringify({ mode: 'high', auto: null, autoResolution: false }) } });   // the level's own resolution in every run
   await page.waitForFunction(() => game.warmup.done, { timeout: 120000 });
   await page.evaluate(() => { game.atmosphere.speed = 0; game.atmosphere.setPreset('midday', false); });   // the same light in every shot
 
   for (const spot of SPOTS) for (const level of LEVELS) {
     const sw = await switchTo(page, level);
     assert.equal(sw.level, level); assert.equal(sw.mode, level); assert.equal(sw.saved?.mode, level, 'saved per browser');
-    assert.equal(sw.pixelRatio, level === 'low' ? 1 : Math.min(dpr, level === 'medium' ? 1.25 : 1.5), `${level}: pixel ratio`);
+    assert.equal(sw.pixelRatio, level === 'low' ? 1 : Math.min(dpr, PIXELS[level]), `${level}: pixel ratio`);
     assert.equal(sw.shadows, level !== 'low', `${level}: shadows`);
-    if (level !== 'low') assert.equal(sw.shadowMap, level === 'high' ? 2048 : 1024);
+    if (level !== 'low') assert.equal(sw.shadowMap, SHADOW[level]);
     await holdCar(page, { x: spot.x, z: spot.z, yaw: spot.yaw, kind: 'car' });
     await page.waitForFunction(() => game.world.pendingTiles() === 0, { timeout: 120000 });
     await wait(2000);
@@ -109,7 +109,7 @@ try {
   await page.click('#settings-button'); await page.waitForSelector('#graphics-content', { visible: true });
   await page.evaluate(() => document.getElementById('graphics-content').scrollIntoView());
   const buttons = await page.$$eval('#graphics-modes button', bs => bs.map(b => [b.dataset.graphics, b.getAttribute('aria-pressed')]));
-  assert.deepEqual(buttons, [['auto', 'false'], ['low', 'false'], ['medium', 'false'], ['high', 'true']], 'four buttons, High pressed');
+  assert.deepEqual(buttons, [['auto', 'false'], ['low', 'false'], ['medium', 'false'], ['high', 'true'], ['ultra', 'false']], 'five buttons, High pressed');
   await page.screenshot({ path: `${out}/settings-high.png` });
   await page.click('[data-graphics="low"]');
   const clicked = await page.evaluate(() => ({ level: game.graphics.level, status: document.getElementById('graphics-status').textContent, pressed: document.querySelector('[data-graphics="low"]').getAttribute('aria-pressed') }));

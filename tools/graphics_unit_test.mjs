@@ -31,7 +31,13 @@ ok(M.treeNear < H.treeNear, 'Medium: far tree level closer');
 eq([L.view, L.shadow, L.water, L.treeFar], [0.6, 0, false, 600], 'Low: view ×0.6, no shadows, still water, no trees past 600 m');
 ok(L.load < 1 && L.props < 1 && L.scenery < 1 && L.campusItems < 1 && L.particles < H.particles, 'Low: smaller load radius, near-only props, fewer particles');
 eq(graphicsFor('nonsense').level, 'high', 'unknown level → High');
-
+const U = GRAPHICS.ultra;
+eq([1, 1.25, 1.5, 2, 3].map(dpr => graphicsFor('ultra', { dpr }).pixelRatio), [1, 1.25, 1.5, 2, 2], 'Ultra: the screen\'s own resolution, 2 at most');
+eq(graphicsFor('ultra', { dpr: 2, width: 1440, height: 900 }).pixelRatio, 2, 'Ultra: a laptop window is under the pixel limit');
+eq(graphicsFor('ultra', { dpr: 2, width: 2560, height: 1440 }).pixelRatio, 1.5, 'Ultra: a 5K screen is held to 4K');
+eq(graphicsFor('ultra', { dpr: 2, width: 5120, height: 2880 }).pixelRatio, 1.5, 'Ultra: never under High');
+for (const k of ['treeNear', 'props', 'scenery', 'campusItems', 'townNear', 'townFar', 'campusNear', 'shadow']) ok(U[k] > H[k], `Ultra ${k} > High`);
+eq([U.load, U.terrain, U.effectCaps], [1, 1, H.effectCaps], 'Ultra loads the same tiles (look-ahead + load radius must stay inside the drop radius)');
 
 // ---- Auto: hardware guess, then the measured pick
 eq(hardwareGuess({ cores: 2 }), 'low'); eq(hardwareGuess({ cores: 4 }), 'medium'); eq(hardwareGuess({ cores: 8 }), 'high');
@@ -48,6 +54,8 @@ eq(pick('medium', 60, { mobile: true }), { level: 'medium', weak: false }, 'a ph
 eq(pick('low', 60), { level: 'medium', weak: false });
 eq(pick('low', 35, { cores: 2 }), { level: 'low', weak: true }, 'two cores on Low: weak');
 eq(pick('low', 120), { level: 'medium', weak: false }, 'one step up at a time');
+eq(pick('high', 240), { level: 'high', weak: false }, 'Auto never picks Ultra');
+eq(pick('ultra', 60, { cores: 8 }).level, 'high', 'nor from Ultra');
 eq(pick(undefined, NaN, { cores: 4 }), { level: 'medium', weak: false }, 'nothing measured: the guess');
 
 // ---- fps meter: only real play frames, gaps left out, median
@@ -64,8 +72,9 @@ eq(pick(undefined, NaN, { cores: 4 }), { level: 'medium', weak: false }, 'nothin
 // ---- saved settings
 const memory = (init = {}) => { const s = new Map(Object.entries(init)); return { getItem: k => s.has(k) ? s.get(k) : null, setItem: (k, v) => s.set(k, String(v)), map: s }; };
 eq(cleanGraphics(null), { mode: 'auto', auto: null, autoResolution: true }, 'default Auto');
-eq(cleanGraphics({ mode: 'low', autoResolution: false }), { mode: 'low', auto: null, autoResolution: false });
-for (const mode of ['auto', 'low', 'medium', 'high']) eq(cleanGraphics({ mode, auto: { level: 'medium', weak: false, fps: 44 } }), { mode, auto: { level: 'medium', weak: false, fps: 44 }, autoResolution: true }, `settings saved before it existed: ${mode}`);
+eq(cleanGraphics({ mode: 'ultra', autoResolution: false }), { mode: 'ultra', auto: null, autoResolution: false });
+eq(cleanGraphics({ mode: 'auto', auto: { level: 'ultra' } }).auto, null, 'a saved Auto pick is never Ultra');
+for (const mode of ['auto', 'low', 'medium', 'high']) eq(cleanGraphics({ mode, auto: { level: 'medium', weak: false, fps: 44 } }), { mode, auto: { level: 'medium', weak: false, fps: 44 }, autoResolution: true }, `settings saved before Ultra: ${mode}`);
 eq(cleanGraphics({ mode: 'extreme', auto: { level: 'epic' } }), { mode: 'auto', auto: null, autoResolution: true }, 'unknown values dropped');
 eq(cleanGraphics({ mode: 'low', auto: { level: 'medium', weak: 'yes', fps: 41.6 } }), { mode: 'low', auto: { level: 'medium', weak: false, fps: 42 }, autoResolution: true });
 eq(loadGraphics(memory({ [GRAPHICS_KEY]: '{bad json' })), { mode: 'auto', auto: null, autoResolution: true }, 'broken JSON → default');
@@ -119,9 +128,19 @@ function rig(storage = memory(), env = { dpr: 2, cores: 8, mobile: false }) {
   ok(!r.g.set('extreme'), 'unknown mode refused'); eq(r.g.mode, 'high');
 }
 
-// ---- automatic resolution on the renderer (its rules: tools/autoresolution_test.mjs)
+// ---- Ultra, and automatic resolution on the renderer (its rules: tools/autoresolution_test.mjs)
 {
   const r = rig(memory({ [GRAPHICS_KEY]: JSON.stringify({ mode: 'high', auto: null }) }));
+  const map = new THREE.Texture(), plain = new THREE.Texture(); map.anisotropy = 8;
+  r.scene.add(new THREE.Mesh(new THREE.BufferGeometry(), [new THREE.MeshBasicMaterial({ map }), new THREE.MeshBasicMaterial({ map: plain })]));
+  r.g.set('ultra');
+  eq([r.g.level, r.renderer.ratio, r.sun.shadow.mapSize.x, r.world.calls.at(-1).treeNear, map.anisotropy, plain.anisotropy], ['ultra', 2, 4096, 700, 16, 1], 'Ultra applied');
+  const late = new THREE.Texture(); late.anisotropy = 8; r.scene.add(new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ map: late })));
+  r.g.frame(1 / 60); eq(late.anisotropy, 16, 'ground that arrives later too');
+  r.g.set('high'); eq([map.anisotropy, late.anisotropy, r.renderer.ratio], [8, 8, 1.5], 'back to High: as built');
+
+  r.g.set('ultra'); r.g.set('low'); eq([r.sun.shadow.mapSize.x, r.sun.shadow.map], [2048, null], 'Low does not keep the big shadow map');
+  r.g.set('high'); eq([r.sun.shadow.mapSize.x, r.renderer.shadowMap.enabled], [2048, true]);
   const drive = (ms, seconds) => { for (let t = 0; t < seconds * 1000; t += ms) r.g.frame(ms / 1000, true); };
   let told = 0; r.g.onChange(() => told++);
   drive(25, 9); eq([r.g.resolutionScale, r.renderer.ratio, told], [0.9, 1.5 * 0.9, 1], 'slow frames: one step');
@@ -202,7 +221,7 @@ function rig(storage = memory(), env = { dpr: 2, cores: 8, mobile: false }) {
   lods[0].x = Infinity; showProps(lods, { x: 0, z: 0 }, PROP_R * GRAPHICS.low.props); eq(mesh.count, 1, 'Low radius drops the far one');
 }
 
-// ---- Settings → Graphics section (graphicsui.js) on a stand-in DOM: four buttons, pressed state, status, Measure again
+// ---- Settings → Graphics section (graphicsui.js) on a stand-in DOM: five buttons, pressed state, status, Measure again
 {
   const el = (tag = 'div') => ({ tag, children: [], dataset: {}, attrs: {}, listeners: {}, hidden: false, textContent: '',
     replaceChildren(...c) { this.children = c; }, append(...c) { this.children.push(...c); },
@@ -213,8 +232,8 @@ function rig(storage = memory(), env = { dpr: 2, cores: 8, mobile: false }) {
   const r = rig(memory({ [GRAPHICS_KEY]: JSON.stringify({ mode: 'auto', auto: { level: 'medium', weak: false, fps: 44 } }) }));
   const ui = bindGraphicsSettings(r.g, doc);
   const buttons = nodes['graphics-modes'].children, pressed = () => buttons.filter(b => b.attrs['aria-pressed'] === 'true').map(b => b.dataset.graphics);
-  eq(buttons.map(b => [b.dataset.graphics, b.textContent, b.type]), [['auto', 'Auto', 'button'], ['low', 'Low', 'button'], ['medium', 'Medium', 'button'], ['high', 'High', 'button']]);
-  eq(nodes['graphics-about'].children.length, 8, 'every level explained'); ok(nodes['graphics-about'].children.every(n => n.textContent.length > 2));
+  eq(buttons.map(b => [b.dataset.graphics, b.textContent, b.type]), [['auto', 'Auto', 'button'], ['low', 'Low', 'button'], ['medium', 'Medium', 'button'], ['high', 'High', 'button'], ['ultra', 'Ultra', 'button']]);
+  eq(nodes['graphics-about'].children.length, 10, 'every level explained'); ok(nodes['graphics-about'].children.every(n => n.textContent.length > 2));
   ok(nodes['graphics-resolution'].checked, 'automatic resolution on by default');
   eq(pressed(), ['auto']); ok(/Auto picked Medium \(44 fps measured\)/.test(nodes['graphics-status'].textContent), nodes['graphics-status'].textContent);
   buttons[1].click(); eq([r.g.level, pressed()], ['low', ['low']], 'a click applies at once'); ok(/^Low is on/.test(nodes['graphics-status'].textContent));

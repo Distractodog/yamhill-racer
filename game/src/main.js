@@ -799,7 +799,7 @@ requestAnimationFrame(frame);
 
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
-  renderer.setSize(innerWidth, innerHeight); drawn3D = false;    // resizing cleared it: draw one behind an open map
+  renderer.setSize(innerWidth, innerHeight); graphics.resize(); drawn3D = false;    // resizing cleared it: draw one behind an open map
 });
 // for debugging / automated test drives
 window.game = { scene, sun, effects, setCam: m => { camMode = m; }, teleport: (x, z, cls = 2) => { car.reset(...world.placeOn(x, z, cls)); car.safe = []; }, car, world, input, keys, tuning, camera, renderer, minimap, challenges, pinGuide, directions, autoland };

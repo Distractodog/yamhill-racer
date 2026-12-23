@@ -1,17 +1,23 @@
-// Settings → Graphics: Auto (default), Low, Medium, High. Pure data and rules, no three.js or DOM (Node tests import
+// Settings → Graphics: Auto (default), Low, Medium, High, Ultra. Pure data and rules, no three.js or DOM (Node tests import
 // it: tools/graphics_unit_test.mjs). graphicsapply.js puts a level on the renderer, sun, fog, camera, world and effects.
-// High is the game as it was before this setting existed.
+// High is the game as it was before this setting existed; Ultra is only ever chosen by the player.
 export const GRAPHICS_KEY = 'yr-graphics-2';
-export const LEVELS = ['low', 'medium', 'high'];
+export const LEVELS = ['low', 'medium', 'high', 'ultra'];
+export const AUTO_LEVELS = ['low', 'medium', 'high'];      // what Auto may pick
 export const MODES = ['auto', ...LEVELS];
-export const LEVEL_NAMES = { auto: 'Auto', low: 'Low', medium: 'Medium', high: 'High' };
+export const LEVEL_NAMES = { auto: 'Auto', low: 'Low', medium: 'Medium', high: 'High', ultra: 'Ultra' };
 
 // view: fog near/far and camera far; load: tile load radius; terrain: terrain detail-level distances;
 // treeNear: full trees inside (m), treeFar: no trees past (m); props / scenery / campusItems: radius factors;
 // townNear / townFar: town building ranges; campusNear: detailed campus buildings inside (m);
 // shadow: sun shadow map size (0 = no shadows); water: animated ripples; particles: smoke / dust / spray pool size; effectCaps: GPU pools and skid ribbon;
+// maxPixels: the drawing buffer's size limit (never under High's ratio); anisotropy: texture filtering of ground and roads
+// at a flat angle (0 = as built, graphicsapply.js); load stays 1 on Ultra: look-ahead + load radius must fit world.js DROP_R;
+// terrain stays 1 too: only the coarser ground levels are lowered under roads, finer ones far away show through them
 // headlights: beam reach and strength factors (the light itself always stays: removing it recompiles every material)
 export const GRAPHICS = {
+  ultra: { pixelCap: 2, maxPixels: 3840 * 2160, view: 1, load: 1, terrain: 1, treeNear: 700, treeFar: Infinity, props: 2, scenery: 1.6, campusItems: 2,
+    townNear: 1.8, townFar: 1.4, campusNear: 500, shadow: 4096, anisotropy: 16, water: true, particles: 900, effectCaps: { puffs: 900, chips: 420, marks: 12000, discs: 64 }, headlights: { range: 1, power: 1 } },
   high: { pixelCap: 1.5, view: 1, load: 1, terrain: 1, treeNear: 420, treeFar: Infinity, props: 1, scenery: 1, campusItems: 1,
     townNear: 1, townFar: 1, campusNear: 250, shadow: 2048, water: true, particles: 900, effectCaps: { puffs: 900, chips: 420, marks: 12000, discs: 64 }, headlights: { range: 1, power: 1 } },
   medium: { pixelCap: 1.25, view: 0.8, load: 1, terrain: 1, treeNear: 300, treeFar: Infinity, props: 1, scenery: 1, campusItems: 1,
@@ -23,10 +29,12 @@ export const WEAK_PIXEL_RATIO = 0.85;     // Low on a very weak device
 export const MIN_CAMERA_FAR = 1600;       // the sun / moon discs sit 1500 m out (atmosphere.js)
 
 // one level's numbers for this screen: pixelRatio from the device's devicePixelRatio
-export function graphicsFor(level, { dpr = 1, weak = false } = {}) {
+// (and the window's CSS size, for maxPixels)
+export function graphicsFor(level, { dpr = 1, weak = false, width = 0, height = 0 } = {}) {
   const p = GRAPHICS[LEVELS.includes(level) ? level : 'high'];
   const ratio = Number.isFinite(dpr) && dpr > 0 ? dpr : 1;
-  const pixelRatio = level === 'low' ? (weak ? WEAK_PIXEL_RATIO : 1) : Math.min(ratio, p.pixelCap);
+  let pixelRatio = level === 'low' ? (weak ? WEAK_PIXEL_RATIO : 1) : Math.min(ratio, p.pixelCap);
+  if (p.maxPixels && width * height > 0) pixelRatio = Math.max(Math.min(pixelRatio, GRAPHICS.high.pixelCap), Math.min(pixelRatio, Math.sqrt(p.maxPixels / (width * height))));
   return { level: LEVELS.includes(level) ? level : 'high', ...p, pixelRatio };
 }
 
@@ -38,17 +46,17 @@ export function hardwareGuess({ cores = 0, mobile = false } = {}) {
 }
 
 // Auto's pick after ~5 s of play at `level` (fps = 1000 / median frame ms): far too slow → Low; slow → one level
-// down; smooth with the display's full rate → one level up; else stay. weak = Low at a pixel ratio under 1.
+// down; smooth with the display's full rate → one level up (High at most); else stay. weak = Low at a pixel ratio under 1.
 export const AUTO_FPS = { low: 30, down: 48, up: 57, weak: 24 };
 export function autoPick({ level, fps, cores = 0, mobile = false } = {}) {
-  const start = LEVELS.includes(level) ? level : hardwareGuess({ cores, mobile });
+  const start = AUTO_LEVELS.includes(level) ? level : hardwareGuess({ cores, mobile });
   if (!(fps > 0) || !Number.isFinite(fps)) return { level: start, weak: false };
-  let i = LEVELS.indexOf(start);
+  let i = AUTO_LEVELS.indexOf(start);
   if (fps < AUTO_FPS.low) i = 0;
   else if (fps < AUTO_FPS.down) i = Math.max(0, i - 1);
-  else if (fps >= AUTO_FPS.up && i < LEVELS.length - 1 && !mobile) i++;
+  else if (fps >= AUTO_FPS.up && i < AUTO_LEVELS.length - 1 && !mobile) i++;
   const weak = i === 0 && (fps < AUTO_FPS.weak || (cores > 0 && cores <= 2));
-  return { level: LEVELS[i], weak };
+  return { level: AUTO_LEVELS[i], weak };
 }
 
 // Frame intervals while playing; done after `seconds` of them. Gaps over maxGap (a held frame, a hidden tab) and
@@ -77,7 +85,7 @@ export function createFpsMeter({ seconds = 5, maxGap = 250 } = {}) {
 export function cleanGraphics(raw) {
   const mode = MODES.includes(raw?.mode) ? raw.mode : 'auto';
   const a = raw?.auto;
-  const auto = a && LEVELS.includes(a.level) ? { level: a.level, weak: a.weak === true, fps: Number.isFinite(a.fps) ? Math.round(a.fps) : 0 } : null;
+  const auto = a && AUTO_LEVELS.includes(a.level) ? { level: a.level, weak: a.weak === true, fps: Number.isFinite(a.fps) ? Math.round(a.fps) : 0 } : null;
   return { mode, auto, autoResolution: raw?.autoResolution !== false };
 }
 export function loadGraphics(storage) {

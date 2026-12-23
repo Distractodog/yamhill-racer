@@ -12,6 +12,7 @@ function browserEnv() {
   const nav = globalThis.navigator || {};
   return {
     dpr: globalThis.devicePixelRatio || 1,
+    size: () => [globalThis.innerWidth || 0, globalThis.innerHeight || 0],
     cores: nav.hardwareConcurrency || 0,
     mobile: nav.userAgentData?.mobile ?? /Android|iPhone|iPad|Mobile/i.test(nav.userAgent || ''),
   };
@@ -29,18 +30,31 @@ export function createGraphics({ renderer, scene, camera, sun, storage = browser
   const level = () => state.mode === 'auto' ? autoLevel() : state.mode;
   const weak = () => state.mode === 'auto' && state.auto?.weak === true;
 
-  const resolution = createAutoResolution();
+  const resolution = createAutoResolution(), filter = createTextureFilter(renderer);
+  let filtered = 0, scanned = 0;                        // the filtering the scene's textures have, and for which tiles
   const notify = () => listeners.forEach(fn => { try { fn(); } catch (e) { console.warn('graphics:', e); } });
+  function levelNow() {
+    const [width, height] = env.size?.() || [0, 0];
+    return graphicsFor(level(), { dpr: env.dpr, weak: weak(), width, height });
+  }
   // only the 3D view: the page around it (HUD, menus, maps) keeps the screen's own resolution
   function applyPixelRatio() {
     const ratio = current.pixelRatio * resolution.scale;
     if (renderer && renderer.getPixelRatio?.() !== ratio) renderer.setPixelRatio(ratio);
   }
+  // On Ultra, tiles that arrive later (and the distant land) need their textures filtered too: look again when the
+  // number of tiles or scene objects has changed. The other levels do this once, when leaving Ultra.
+  function filterTextures() {
+    const want = current.anisotropy || 0, key = want ? 1 + (world?.loadedTiles?.() || 0) * 10000 + (scene?.children?.length || 0) : 0;
+    if (filtered === want && scanned === key) return;
+    filtered = want; scanned = key;
+    scene?.traverse?.(o => { for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (m?.map) filter(m.map, want); });
+  }
 
   function apply() {
-    const p = graphicsFor(level(), { dpr: env.dpr, weak: weak() });
+    const p = levelNow();
     const prev = current; current = p;
-    resolution.reset(); applyPixelRatio();
+    resolution.reset(); applyPixelRatio(); filterTextures();
     const shadows = p.shadow > 0;
     if (renderer?.shadowMap) renderer.shadowMap.enabled = shadows;
     if (sun) {
@@ -48,6 +62,8 @@ export function createGraphics({ renderer, scene, camera, sun, storage = browser
       if (shadows && sun.shadow && sun.shadow.mapSize.x !== p.shadow) {
         sun.shadow.mapSize.set(p.shadow, p.shadow);
         sun.shadow.map?.dispose(); sun.shadow.map = null;        // made again at the new size on the next shadow pass
+      } else if (!shadows && sun.shadow?.mapSize.x > 2048) {     // Ultra's map is 128 MB of graphics memory: not kept without shadows
+        sun.shadow.mapSize.set(2048, 2048); sun.shadow.map?.dispose(); sun.shadow.map = null;
       }
     }
     if (camera) { camera.far = Math.max(MIN_CAMERA_FAR, baseFar * p.view); camera.updateProjectionMatrix?.(); }
@@ -76,11 +92,14 @@ export function createGraphics({ renderer, scene, camera, sun, storage = browser
     state = { ...state, autoResolution: on === true }; saveGraphics(storage, state);
     resolution.reset(); applyPixelRatio(); notify();
   }
+  // the window has a new size: Ultra's pixel limit may give another ratio
+  function resize() { current = levelNow(); applyPixelRatio(); }
   if (state.mode === 'auto' && !state.auto) meter = createFpsMeter();
 
   // every frame after the atmosphere has set the fog: scale it by the view distance; playing = the player is driving
   // (no spawn map, menu, pause or shader warm-up), the only frames Auto and automatic resolution measure; loading = map tiles are being built
   function frame(dt, playing = true, loading = false) {
+    if (filtered) filterTextures();
     const fog = scene?.fog;
     if (fog) {
       if (fog.far !== setFar) { fogNear = fog.near; fogFar = fog.far; }
@@ -103,7 +122,7 @@ export function createGraphics({ renderer, scene, camera, sun, storage = browser
     // world.js loadWorld: the first tiles are loaded with the level's radius
     get worldDetail() { return worldDetail(); },
     attach(parts) { if (parts.world) world = parts.world; if (parts.effects) effects = parts.effects; if (parts.lights) lights = parts.lights; apply(); },
-    set, remeasure, frame, setAutoResolution,
+    set, remeasure, frame, setAutoResolution, resize,
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     get mode() { return state.mode; },
     get level() { return current.level; },
@@ -113,5 +132,23 @@ export function createGraphics({ renderer, scene, camera, sun, storage = browser
     get settings() { return current; },
     get autoResolution() { return state.autoResolution; },
     get resolutionScale() { return resolution.scale; },       // 1 = the level's own resolution
+  };
+}
+
+// Anisotropic filtering of textures already on the graphics card, without uploading them again (three.js would: the
+// ground pictures of every loaded tile at once). want 0 = back to what the texture was built with.
+function createTextureFilter(renderer) {
+  const built = new WeakMap();
+  return (texture, want) => {
+    if (!(texture.anisotropy > 1)) return;
+    if (!built.has(texture)) built.set(texture, texture.anisotropy);
+    const value = Math.max(built.get(texture), want);
+    if (texture.anisotropy === value) return;
+    texture.anisotropy = value;
+    const uploaded = renderer?.properties?.get(texture).__webglTexture, ext = uploaded && renderer.extensions.get('EXT_texture_filter_anisotropic');
+    if (!ext) return;                                          // not uploaded yet: three.js sets it with the upload
+    const gl = renderer.getContext();
+    renderer.state.bindTexture(gl.TEXTURE_2D, uploaded);
+    gl.texParameterf(gl.TEXTURE_2D, ext.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(value, renderer.capabilities.getMaxAnisotropy()));
   };
 }
