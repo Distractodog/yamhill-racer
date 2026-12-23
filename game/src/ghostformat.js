@@ -1,4 +1,6 @@
 export const GHOST_LIMITS = { samples: 12001, seconds: 600, races: 8, bytes: 1500000 };
+// The longest bike course has a bronze target just under 15 minutes.
+export const durationLimit = kind => kind === 'bike' ? 960 : GHOST_LIMITS.seconds;
 export const kinds = new Set(['car', 'bike', 'jet']);
 export function ghostCourse(ch) {
   const text = JSON.stringify([ch.id, ch.vehicle || 'car', ch.start, ch.gates, ch.route, ch.track, ch.ramps]);
@@ -7,7 +9,7 @@ export function ghostCourse(ch) {
   return `${ch.vehicle || 'car'}:${text.length}:${hash >>> 0}`;
 }
 export function validGhost(run, course) {
-  if (!run || run.course !== course || !kinds.has(run.kind) || !Number.isFinite(run.time) || run.time <= 0 || run.time > GHOST_LIMITS.seconds ||
+  if (!run || run.course !== course || !kinds.has(run.kind) || !Number.isFinite(run.time) || run.time <= 0 || run.time > durationLimit(run.kind) ||
       !Array.isArray(run.samples) || run.samples.length < 2 || run.samples.length > GHOST_LIMITS.samples) return false;
   let last = -1;
   for (const s of run.samples) {

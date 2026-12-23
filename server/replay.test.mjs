@@ -40,3 +40,14 @@ for (const c of races) test('round trip '+c.id, () => {
     assert(!plausible(c,run,splits),'missing the rings');
   }
 });
+
+test('a 15 minute bike run fits the public replay budget', async () => {
+  const {createGhostRecorder} = await import('../game/src/ghost.js');
+  const c = races.find(r=>r.id==='bike-north-scramble');
+  const v = {pos:{toArray:()=>[-625.179,220.671,254.337]},quat:{toArray:()=>[.7071,0,.7071,0]}};
+  const recorder = createGhostRecorder(ghostCourse(c),'bike',v,.1);
+  for (let i=1;i<=9000;i++) recorder.sample(i/10,v);
+  const run = compact(recorder.finish(900,v),[]);
+  assert.equal(run.time,900);
+  assert(JSON.stringify(run).length < MAX_BYTES);
+});

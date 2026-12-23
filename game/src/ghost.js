@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 export const GHOST_KEY = 'yr-ghost-1';
-import { GHOST_LIMITS, ghostCourse, validGhost, kinds } from './ghostformat.js';
+import { GHOST_LIMITS, ghostCourse, validGhost, kinds, durationLimit } from './ghostformat.js';
 export { GHOST_LIMITS, ghostCourse, validGhost };
 const pose = (time, vehicle) => [time, ...vehicle.pos.toArray(), ...vehicle.quat.toArray()];
 function readStore(storage) {
@@ -24,15 +24,15 @@ export function saveGhost(storage, run) {
   if (text.length > GHOST_LIMITS.bytes) return false;
   try { storage?.setItem(GHOST_KEY, text); return !!storage; } catch { return false; }
 }
-export function createGhostRecorder(course, kind, vehicle) {
+export function createGhostRecorder(course, kind, vehicle, interval = .05) {
   const samples = [pose(0, vehicle)]; let invalid = false;
   return {
     sample(t, v, force = false) {
       if (invalid || !Number.isFinite(t) || t < samples.at(-1)[0]) { invalid = true; return; }
-      if (t > GHOST_LIMITS.seconds) { invalid = true; return; }
+      if (t > durationLimit(kind)) { invalid = true; return; }
       const last = samples.at(-1);
       if (t === last[0]) return;
-      if (force || t - last[0] >= .05 - 1e-9) {
+      if (force || t - last[0] >= interval - 1e-9) {
         if (samples.length >= GHOST_LIMITS.samples) { invalid = true; return; }
         samples.push(pose(t, v));
       }
@@ -73,7 +73,9 @@ export function createGhost({ scene, storage } = {}) {
     start(ch, vehicle, opponent) {
       this.stop(); kind = ch.vehicle || 'car'; const course = ghostCourse(ch);
       if (!kinds.has(kind) || vehicle.kind !== kind) return;
-      recorder = createGhostRecorder(course, kind, vehicle); replay = opponent || loadGhost(storage, course, kind);
+      // Keep long races inside the same sample and storage budgets.
+      recorder = createGhostRecorder(course, kind, vehicle, ch.medals?.bronze > GHOST_LIMITS.seconds ? .1 : .05);
+      replay = opponent || loadGhost(storage, course, kind);
       if (replay && scene) { mesh = silhouette(kind); scene.add(mesh); }
     },
     update(time, vehicle) {
