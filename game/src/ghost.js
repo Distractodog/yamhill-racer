@@ -70,10 +70,10 @@ export function createGhost({ scene, storage } = {}) {
   let recorder = null, replay = null, mesh = null, kind = null;
   const position = new THREE.Vector3(), quaternion = new THREE.Quaternion();
   return {
-    start(ch, vehicle) {
+    start(ch, vehicle, opponent) {
       this.stop(); kind = ch.vehicle || 'car'; const course = ghostCourse(ch);
       if (!kinds.has(kind) || vehicle.kind !== kind) return;
-      recorder = createGhostRecorder(course, kind, vehicle); replay = loadGhost(storage, course, kind);
+      recorder = createGhostRecorder(course, kind, vehicle); replay = opponent || loadGhost(storage, course, kind);
       if (replay && scene) { mesh = silhouette(kind); scene.add(mesh); }
     },
     update(time, vehicle) {
@@ -84,8 +84,9 @@ export function createGhost({ scene, storage } = {}) {
         if (mesh.visible) { mesh.position.copy(position); mesh.quaternion.copy(quaternion); }
       }
     },
+    gate(time, vehicle) { recorder?.sample(time, vehicle, true); },
     finish(time, vehicle, isBest) {
-      const run = recorder?.finish(time, vehicle); if (isBest && run) saveGhost(storage, run); this.stop();
+      const run = recorder?.finish(time, vehicle); if (isBest && run) saveGhost(storage, run); this.stop(); return run;
     },
     stop() {
       recorder = replay = null; kind = null;

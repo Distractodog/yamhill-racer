@@ -103,7 +103,7 @@ export function createRaceMenu({ list, best, medals, rewards = null, fmtTime, ba
         <span class="rm-name">${esc(c.name)}</span><span class="rm-facts"></span><span class="rm-best"></span>
       </button>`).join('')}<p class="rm-empty" hidden>No races here yet.</p></div>
     <div class="rm-foot"><div class="rm-detail" id="rm-detail" aria-live="polite"></div>
-      <div class="rm-actions"><button type="button" class="rm-start">Start</button><button type="button" class="rm-invite mp-invite-btn" hidden>Invite players</button></div></div>
+      <div class="rm-actions"><button type="button" class="rm-start">Start</button><button type="button" class="rm-times">Fastest times</button><button type="button" class="rm-invite mp-invite-btn" hidden>Invite players</button></div></div>
     <p class="rm-hint"></p>
   </div>`;
   document.body.append(root);
@@ -225,6 +225,13 @@ export function createRaceMenu({ list, best, medals, rewards = null, fmtTime, ba
   root.addEventListener('click', e => { if (e.target === root) dismiss(); });
   root.querySelector('.rm-close').addEventListener('click', dismiss);
   root.querySelector('.rm-start').addEventListener('click', startSel);
+  root.querySelector('.rm-times').addEventListener('click', async e => {
+    const i = sel, button = e.currentTarget;
+    try {
+      const { board } = await import('./scores.js');
+      if (open && sel === i) board(list[i], run => onStart(i,run), fmtTime);
+    } catch { button.textContent = 'Times unavailable'; }
+  });
   inviteBtn.addEventListener('click', () => { if (!onInvite(sel)) refresh(); });       // (nobody to invite any more: hide it)
   tabs.forEach(t => t.addEventListener('click', () => setFilter(t.dataset.f)));
   // (pressing a card focuses it, which selects it, so a click looks at the selection from before the press)

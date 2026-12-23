@@ -174,6 +174,7 @@ export async function createChallenges({ scene, world, car, minimap, vehicles = 
   canOpenMenu = () => true, onMenuOpen = () => {}, canAutoOpen = () => true, compileRace = () => null }) {
   const list = await fetch(base + 'challenges.json').then(r => r.json());
   const ghost = createGhost({ scene });
+  let opponent = null;
   const rewards = createRewards();
   // the map's fixed ramps (always there, not part of any challenge)
   const fixedList = await fetch(base + 'ramps.json').then(r => r.ok ? r.json() : []).catch(() => []);
@@ -209,7 +210,7 @@ export async function createChallenges({ scene, world, car, minimap, vehicles = 
   let raceMenu = null, loading = null, loadStatus = null, departure = null;
   const loadingView = createRaceLoadingView({ fmtTime, base, onCancel: () => quit() });
   const menuUI = () => raceMenu ||= createRaceMenu({ list, best: () => best, medals, rewards, fmtTime, base, racing: () => state !== 'idle',
-    onStart: i => start(i), onInvite: i => mpHook?.pick?.(i), canInvite: () => !!mpHook?.canInvite?.(), onClose: () => menuClosed() });
+    onStart: (i, opponent) => start(i, { opponent }), onInvite: i => mpHook?.pick?.(i), canInvite: () => !!mpHook?.canInvite?.(), onClose: () => menuClosed() });
 
   const group = new THREE.Group(); group.name = 'challenge-markers'; scene.add(group);
   const beam = new THREE.Mesh(BEAM, MAT.beam); beam.visible = false; beam.renderOrder = 5; beam.frustumCulled = false;
@@ -301,7 +302,7 @@ export async function createChallenges({ scene, world, car, minimap, vehicles = 
   async function start(i, opts = {}) {
     if (!opts.mp) mpHook?.onLocalStart?.();
     loading?.cancel(); loadingView.hide(); world.setRaceLoadPoints?.([]);
-    sync = opts.sync || null;
+    sync = opts.sync || null; opponent = opts.opponent;
     // Preserve the original departure across a replacement start, before switching vehicles or teleporting.
     departure ||= { kind: car.kind, pos: car.pos.clone(), quat: car.quat.clone(), yaw: car.heading(),
       vel: car.vel.clone(), air: car.mode === 'air', safe: car.safe.slice() };
@@ -438,7 +439,7 @@ export async function createChallenges({ scene, world, car, minimap, vehicles = 
     state = 'finished'; clearBarriers();
     const prev = best[ch.id];
     const isBest = !prev || t < prev.time;
-    ghost.finish(t, car, isBest);
+    const recording = ghost.finish(t, car, isBest);
     if (isBest) { best[ch.id] = { time: t, splits: splits.slice(), date: new Date().toLocaleDateString('en-CA') }; saveBest(); }
     const won = medals.record(ch, t);
     recordPlayEvent('race-finish', won.medal);
@@ -456,8 +457,15 @@ export async function createChallenges({ scene, world, car, minimap, vehicles = 
       ${splitsHtml(prev?.splits, prev?.time, t)}
       ${unlocked.map(r => `<div class="ch-reward"><span>NEW LIVERY UNLOCKED</span><strong>${r.name}</strong><small>Available in your Garage</small></div>`).join('')}
       <div id="ch-mp-results"></div>
+      ${sync ? '' : '<div class="score-tools"></div>'}
       ${ACTIONS}`;
     wireActions();
+    if (!sync && typeof window !== 'undefined') {
+      const root = done.querySelector('.score-tools'), course = ch, index = sel, times = splits.slice();
+      import('./scores.js').then(m => {
+        if (root?.isConnected) m.finishTools(root, course, recording, times, opponent => start(index,{ opponent }), fmtTime);
+      }).catch(() => { if (root) root.textContent = 'The times list is not available.'; });
+    }
     done.style.display = 'block';
     mpHook?.onFinish?.(t);
   }
@@ -488,7 +496,7 @@ export async function createChallenges({ scene, world, car, minimap, vehicles = 
   function passGate() {
     const isFinish = next === ch.gates.length - 1;
     if (!isFinish) {
-      splits.push(t);
+      ghost.gate(t, car); splits.push(t);
       const b = best[ch.id]?.splits?.[splits.length - 1];
       split.innerHTML = `${fmtTime(t)}${b != null ? ` <span class="${t <= b ? 'ahead' : 'behind'}">${fmtDelta(t - b)}</span>` : ''}`;
       split.style.opacity = 1; splitT = 2.5;
@@ -530,6 +538,7 @@ export async function createChallenges({ scene, world, car, minimap, vehicles = 
   // capture phase: runs before the map's own Esc handler, so Esc with the full map open only closes the map
   addEventListener('keydown', e => {
     if (e.gameUI) return;
+    if (e.target?.closest?.('#scores, .score-tools input')) { e.gameUI = true; return; }
     if (state === 'placing' && e.code === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); quit(); return; }
     if (state === 'placing' && e.code !== 'Escape' && !isKey(e, 'home')) { e.preventDefault(); e.stopImmediatePropagation(); return; }
     // Let the focused finish action receive its native Enter/Space click instead of
@@ -594,7 +603,7 @@ export async function createChallenges({ scene, world, car, minimap, vehicles = 
       }
       if (state === 'countdown') {
         const before = Math.ceil(cd); if (sync) cd = (sync.at - sync.now()) / 1000; else cd -= dt; const now = Math.ceil(cd);
-        if (cd <= 0) { state = 'running'; recordPlayEvent('race-start'); t = sync ? -cd : 0; ghost.start(ch, car); count.textContent = 'GO!'; blip(880, 0.35); setTimeout(() => { if (count.textContent === 'GO!') count.style.display = 'none'; }, 700); }
+        if (cd <= 0) { state = 'running'; recordPlayEvent('race-start'); t = sync ? -cd : 0; ghost.start(ch, car, opponent); opponent = null; count.textContent = 'GO!'; blip(880, 0.35); setTimeout(() => { if (count.textContent === 'GO!') count.style.display = 'none'; }, 700); }
         else if (now !== before) { count.textContent = String(now); blip(440, 0.15); }
       } else if (state === 'running') {
         if (sync) t = Math.max(0, (sync.now() - sync.at) / 1000); else t += dt;

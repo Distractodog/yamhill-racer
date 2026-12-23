@@ -57,7 +57,10 @@ export function createSettings() {
     if (current === view) { close(); return; }
     if (view === 'controls' && !controlsPage) { loadControls().then(() => show(view, trigger)).catch(ignoreLoadError); return; }
     if (current === 'controls') controlsPage.leave();
-    if (view === 'tuning') closeTuning();
+    if (view === 'tuning') {
+      closeTuning();
+      import('./sharing.js').then(m => m.preferences(tuning)).catch(ignoreLoadError);
+    }
     menu.close(); beforeOpen(); returnFocus = trigger?.closest('#menu-panel') ? document.getElementById('menu-button') : trigger; current = view;
     title.textContent = { tuning: 'Settings', controls: 'Controls', help: 'How to play' }[view];
     tuning.hidden = view !== 'tuning'; help.hidden = view !== 'help'; controls.hidden = view !== 'controls'; panel.classList.toggle('help', view !== 'tuning'); panel.hidden = false;
@@ -128,7 +131,7 @@ export function createSettings() {
     // Settings → Backup; load(): the part that does it (backuppanel.js), fetched when it is first used
     bindBackup(load) {
       const section = document.createElement('section'); section.id = 'backup-content';
-      section.innerHTML = `<h3>Backup</h3><p>Your garage, best times, medals, layouts and settings are saved in this browser only. Keep a copy in a file, or move them to another computer.</p>
+      section.innerHTML = `<h3>Backup</h3><p>Your garage, best times, medals, layouts and settings are saved in this browser. Keep a copy in a file, or move them to another computer.</p>
         <div class="atmo-seg"><button type="button" class="atmo-option" id="backup-save">Save a backup</button><button type="button" class="atmo-option" id="backup-load">Load a backup</button></div>
         <input type="file" id="backup-file" accept=".json,application/json" aria-label="Backup file" hidden><p role="status"></p>`;
       tuning.append(section);
