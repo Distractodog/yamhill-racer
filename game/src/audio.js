@@ -1,4 +1,3 @@
-import { WeaponAudio } from './audio/weapons.js';
 // Vehicle sounds. Engines: audio/engines.js (a voice per vehicle type: loops pitch-shifted by rpm through each type's
 // gears, jet turbines, propellers, the helicopter's rotor), through the Engines volume. Tyre squeal, gravel, grass, rain,
 // splash, wind and impacts: audio/effects.js, through the Effects volume. Volumes: audio/mixer.js (Settings → Sound).
@@ -44,7 +43,7 @@ export class CarAudio {
 
   weapon(kind, level) {
     if (!this.ctx) return;
-    this.weapons ||= new WeaponAudio(this.ctx, this.master);
+    this.weapons ||= new this.WeaponAudio(this.ctx, this.master);
     this.weapons.shot(kind, level);
   }
 

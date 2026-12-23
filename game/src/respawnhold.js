@@ -49,7 +49,8 @@ export function createRespawnHold({ world, vehicles, current = () => null, timeo
     else v.reset(spot.x, spot.z, spot.yaw);
     v._lastLoaded = null; v.say?.('', 0);
   }
-  for (const v of vehicles) {
+  for (const v of vehicles) register(v);
+  function register(v) {
     const original = v.resetToSafe;
     v.resetToSafe = function (...args) {
       const before = [this.pos.x, this.pos.z, this.heading()];
@@ -58,6 +59,7 @@ export function createRespawnHold({ world, vehicles, current = () => null, timeo
     };
   }
   return {
+    register,
     request(v) { check(v, null, null); },
     setWorld(w) { world = w; },          // Earth mode (earth/earthmode.js) holds on the generated area's ground
     get blocked() { return !!hold; },

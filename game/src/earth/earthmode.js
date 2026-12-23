@@ -137,8 +137,8 @@ export function createEarthMode({ scene, world, vehicles, respawnHold = null, sp
   // a new aircraft (Garage type with its own vehicle) joins the earth world; a planet visit keeps its own world
   vehicles.onTypeChange?.(() => { if (earth && !space?.planet) useEarthWorld(vehicles, earth); });
   // the ship's re-entry from space lands in Yamhill (Stage 1), so does dying out there
-  const ship = space?.ship;
-  if (ship) {
+  if (space?.ship) registerShip(space.ship);
+  function registerShip(ship) {
     const handler = ship.onEvent;
     ship.onEvent = (type, info) => {
       if (earth && (type === 'reentry' || (ship.inSpace && (type === 'burned' || type === 'crushed' || type === 'crashed')))) leave();
@@ -171,7 +171,7 @@ export function createEarthMode({ scene, world, vehicles, respawnHold = null, sp
   }
 
   return {
-    go, leave, update, useEarthWorld,
+    go, leave, update, useEarthWorld, registerShip,
     get active() { return !!earth; },
     get world() { return earth; },
     get loading() { return loading; },

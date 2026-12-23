@@ -9,7 +9,7 @@ import { makeTrack } from './track.js';
 import { raceTrack, crossedRaceGate } from './racecourse.js';
 import { makeRaceBarriers, raceBounds } from './racebarriers.js';
 import { buildRaceBarrierModel } from './racebarriermodel.js';
-import { gridTrack } from './mp/collide.js';
+import { gridTrack } from './gridtrack.js';
 import { createGhost } from './ghost.js';
 import { createRewards } from './rewards.js';
 import { checkpointStart, drivingWrongWay } from './raceguidance.js';

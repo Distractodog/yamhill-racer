@@ -8,7 +8,11 @@ import { Car } from './car.js';
 import { Bike, BIKE } from './bike.js';
 import { Jet, JET } from './jet.js';
 import { Heli } from './heli.js';
-import { Ship } from './ship.js';
+// Standalone simulations use the complete fleet. A saved selection must be ready
+// before the type selector restores it. In ordinary play high flight installs it.
+let needsShip = typeof window === 'undefined';
+try { needsShip ||= localStorage.getItem('yr-space') === '1'; } catch {}
+const Ship = needsShip ? (await import('./ship.js')).Ship : null;
 import { typeInfo } from './vehicletypes.js';
 import { activeProxy } from './vehicle.js';
 import { createVehicleTypeSelector } from './vehicletypeselector.js';
@@ -26,7 +30,13 @@ export function createVehicles({ scene, world, tuning, bikeTuning = { ...BIKE },
   // Obsolete saved selections no longer choose a vehicle on startup.
   try { globalThis.localStorage?.removeItem('yr-vehicle-1'); } catch {}
   // a jet type with its own flight model (vehicletypes.js physics.flight) flies its own vehicle in the jet's slot
-  const heli = new Heli(world), ship = new Ship(world), flights = { heli, ship };
+  const heli = new Heli(world), flights = { heli };
+  const aircraft = [jet, heli];
+  function installShip(Type) {
+    if (!flights.ship) aircraft.push(flights.ship = new Type(world));
+    return flights.ship;
+  }
+  if (Ship) installShip(Ship);
   const jetFor = id => flights[typeInfo('jet', id)?.physics?.flight] || jet;
   const types = createVehicleTypeSelector(all, { canSwitch, vehicleFor: (kind, id) => kind === 'jet' ? jetFor(id) : all[kind], onSelect: kind => switchVehicle(kind) });
   all.jet = jetFor(types.getType('jet'));
@@ -128,7 +138,7 @@ export function createVehicles({ scene, world, tuning, bikeTuning = { ...BIKE },
   const api = {
     setRoadHold(fn) { roadHold = fn; },
     setSwitchPlacement(fn) { placeSwitch = fn; },
-    player, all, car, bike, get jet() { return all.jet; }, heli, ship, aircraft: [jet, heli, ship], switchTo, choose, ...types,
+    player, all, car, bike, get jet() { return all.jet; }, heli, get ship() { return flights.ship; }, installShip, aircraft, switchTo, choose, ...types,
     vehicleFor: (kind, id) => kind === 'jet' ? jetFor(id) : all[kind],     // the vehicle that drives a type
     get current() { return cur; },
     onSwitch(f) { listeners.push(f); },

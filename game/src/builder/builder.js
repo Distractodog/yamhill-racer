@@ -5,9 +5,6 @@ import { createLayouts, createHistory, emptyLayout, encodeLayout, decodeLayout, 
 import { createPlacedLayer, createPlacedMeshes } from './placed.js';
 import { layoutChunks, acceptChunk } from './wire.js';
 
-// Register before main constructs the vehicle picker and Settings capture handlers.
-let keyboardHandler = null;
-if (typeof addEventListener === 'function') addEventListener('keydown', e => keyboardHandler?.(e), true);
 
 export function createBuilder({scene,camera,renderer,world,vehicle,mp,canOpen=()=>true,beforeOpen=()=>{},onDrive=()=>{},clearKeys=()=>{}}) {
   let storage;try{storage=localStorage;}catch{}
@@ -105,7 +102,7 @@ export function createBuilder({scene,camera,renderer,world,vehicle,mp,canOpen=()
   }
   function toggleSnap(){snap=!snap;el('snap').textContent=`Snap: ${snap?'on':'off'}`;el('snap').setAttribute('aria-pressed',String(snap));dirty=true;}
   // Capture on window before game/menu handlers so builder keys never reset or drive a vehicle.
-  keyboardHandler=e=>{
+  const keyboardHandler=e=>{
     const typing=e.target instanceof Element && e.target.matches('input,textarea,select,[contenteditable=true]');
     if(opened){if(typing || e.code==='Tab' || (panel.contains(e.target) && ['Enter','Space'].includes(e.code))){e.gameUI=true;return;}e.preventDefault();e.stopImmediatePropagation();if(!e.ctrlKey&&!e.metaKey)held.add(e.code);
       if(e.code==='KeyB' && !e.repeat)close();
@@ -156,7 +153,7 @@ export function createBuilder({scene,camera,renderer,world,vehicle,mp,canOpen=()
   apply(false);
   return {
     get open(){return opened;},get enabled(){return enabled;},get readOnly(){return readOnly();},get layout(){return remote??history.value;},layer,
-    setEnabled,show:open,close,choose,select:selectMode,
+    keyboardHandler,setEnabled,show:open,close,choose,select:selectMode,
     subscribe(fn){listeners.add(fn);fn();return()=>listeners.delete(fn);},
     replace(layout){if(readOnly())throw new Error('Only the host can edit this layout.');selectMode();commit(layout);},
     exportCode:()=>encodeLayout(remote??history.value),

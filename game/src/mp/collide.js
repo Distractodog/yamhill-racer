@@ -98,17 +98,20 @@ export function createCollisions({ mp, player, vehicles = [], predictedState, en
   const hooks = [];
   const ghost = v => { if (mp.inGame) v.ghostUntil = Math.max(v.ghostUntil || 0, mp.now() + GHOST_MS); };
   // Cover R, checkpoint resets, home, garage switches and automatic jet crash respawns without physics edits.
-  for (const v of vehicles) for (const key of ['reset', 'resetToSafe', 'placeInAir', 'flipUpright']) {
-    if (typeof v[key] !== 'function') continue;
-    const original = v[key];
-    const wrapped = function (...args) { ghost(this); return original.apply(this, args); };
-    v[key] = wrapped; hooks.push(() => { if (v[key] === wrapped) v[key] = original; });
+  for (const v of vehicles) register(v);
+  function register(v) {
+    for (const key of ['reset', 'resetToSafe', 'placeInAir', 'flipUpright']) {
+      if (typeof v[key] !== 'function') continue;
+      const original = v[key];
+      const wrapped = function (...args) { ghost(this); return original.apply(this, args); };
+      v[key] = wrapped; hooks.push(() => { if (v[key] === wrapped) v[key] = original; });
+    }
   }
   const joined = () => ghost(player());
   mp.on('connected', joined);
   const stats = { hits: 0 };
   return {
-    stats,
+    register, stats,
     step(dt) {
       if (!mp.inGame || !enabled()) return;
       const v = player(), now = mp.now();
@@ -128,11 +131,4 @@ export function gridPosition(start, index, kind = 'car') {
     z: start.z - Math.cos(start.yaw) * back - Math.sin(start.yaw) * side, yaw: start.yaw };
 }
 
-// Extend the race corridor behind the grid: the ordinary rounded start cap would squash rows together.
-export function gridTrack(points, start, count, kind) {
-  if (!points?.length || !Number.isFinite(count) || count < 1) return points;
-  const back = 16 + Math.ceil(count / 2) * (kind === 'jet' ? 16 : 8);
-  const width = Math.max(kind === 'jet' ? 10 : 6, points[0][2]);
-  return [[start.x - Math.sin(start.yaw) * back, start.z - Math.cos(start.yaw) * back, width],
-    [points[0][0], points[0][1], width], ...points.slice(1)];
-}
+export { gridTrack } from '../gridtrack.js';

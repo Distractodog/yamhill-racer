@@ -1,6 +1,13 @@
-import { createPlacePicker } from './earth/placepicker.js';
-import { createEarthMap, zoomForSpan } from './earth/earthmap.js';
-import { createSpaceMap } from './space/spacemap.js';
+import { lazy, ignoreLoadError } from './lazy.js';
+let createPlacePicker, createEarthMap, zoomForSpan, createSpaceMap;
+export const loadEarth = lazy(async () => {
+  const api = await import('./earth/entry.js');
+  ({ createPlacePicker, createEarthMap, zoomForSpan } = api);
+  return api;
+});
+export const loadSpaceMap = async () => {
+  ({ createSpaceMap } = await import('./space/spacemap.js'));
+};
 import { drawMapImage, prepareMapImage, mapImageRevision, mapImageReady, warmMapImage } from './mapimage.js';
 import { createMapDetail, mapDetailLevel } from './mapdetail.js';
 import { createMapDetail as createMapImagery } from './minimapdetail.js';
@@ -45,7 +52,8 @@ export function preloadMinimap(base = './assets/') {
 }
 const LEVELS_WAIT_MS = 10000;      // a worker that never answers does not hold the game up longer than this
 
-export async function createMinimap(base = './assets/') {
+export async function createMinimap(base = './assets/', { lazyTabs = false } = {}) {
+  if (!lazyTabs) await Promise.all([loadEarth(), loadSpaceMap()]);
   const { meta, img } = await preloadMinimap(base);
   await Promise.race([mapImageReady(img), new Promise(r => setTimeout(r, LEVELS_WAIT_MS))]);
   const imagery = createMapImagery(meta, base);
@@ -172,7 +180,13 @@ export async function createMinimap(base = './assets/') {
     full.append(spaceTabs);
   }
   function selectSpace(value) { selectView(value ? 'Solar system' : 'Yamhill'); }
+  let requested;
   function selectView(name) {
+    requested = name;
+    if (name === 'Earth' && !createPlacePicker) {
+      loadEarth().then(() => { if (open && requested === name) selectView(name); }).catch(ignoreLoadError);
+      return;
+    }
     spaceView = name === 'Solar system' && !!spaceMap;
     earthView = name === 'Earth';
     if (earthView && !earthPanel) {
@@ -197,7 +211,7 @@ export async function createMinimap(base = './assets/') {
   function refreshSpace() {
     let unlocked = false;
     try { unlocked = localStorage.getItem('yr-space') === '1'; } catch {}
-    if (unlocked && !spaceMap) {
+    if (unlocked && createSpaceMap && !spaceMap) {
       spacePanel = document.createElement('div'); spacePanel.className = 'fm-space'; spacePanel.hidden = true;
       full.append(spacePanel);
       cornerSpaceMap = createSpaceMap({ container: corner, compact: true });

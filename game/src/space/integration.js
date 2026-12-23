@@ -7,8 +7,8 @@ import { createSpaceUnlock } from '../spaceunlock.js';
 import { applyVehicleType } from '../vehicletypes.js';
 import { formatETA } from './autopilot.js';
 
-export function createSpaceIntegration({ renderer, scene, world, vehicles, home, respawnHold }) {
-  const ship = vehicles.ship, view = createSpaceView({ renderer }), unlock = createSpaceUnlock();
+export function createSpaceIntegration({ renderer, scene, world, vehicles, home, respawnHold, unlock = createSpaceUnlock() }) {
+  const ship = vehicles.ship, view = createSpaceView({ renderer });
   const date = new Date(), positions = bodyPositions(date);
   const bodies = BODIES.map(b => ({ ...b, pos: positions.get(b.id), velocity: new THREE.Vector3(), previousPos: new THREE.Vector3() }));
   const byId = new Map(bodies.map(b => [b.id, b])), planets = new Map();

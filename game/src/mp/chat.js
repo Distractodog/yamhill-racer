@@ -1,8 +1,7 @@
 import { chatText } from './chatwire.js';
 
-export const editingInput = target => !!target?.matches?.('input, textarea, select, [contenteditable="true"]');
-// Register before other capture listeners: they all honor gameUI. Native editing still works.
-export function protectChatKeys(e) { if (e.target?.id === 'mp-chat-input') e.gameUI = true; }
+import { editingInput } from '../chatkeys.js';
+export { editingInput, protectChatKeys } from '../chatkeys.js';
 
 export function createChat({ mp, clearKeys, canOpen = () => true, doc = document, events = window,
   now = () => performance.now(), timers = globalThis }) {

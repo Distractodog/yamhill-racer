@@ -1,6 +1,8 @@
+import { lazy, ignoreLoadError } from './lazy.js';
+import { loadEarth, loadSpaceMap } from './minimap.js';
+import { editingInput, protectChatKeys } from './chatkeys.js';
+import { createSpaceUnlock } from './spaceunlock.js';
 import { isTank, tankDriveKey, tankGunRay } from './tankgun.js';
-import { createCombat } from './combat.js';
-import { createWeapons } from './weapons.js';
 import { createCockpitView } from './models/cockpit.js';
 import { ensureGroundInterior } from './models/interiors.js';
 import { createWind } from './wind.js';
@@ -27,10 +29,7 @@ import { createPinGuide } from './pin.js';
 import { createAutolandUI } from './autolandui.js';
 import { Glider, BIKE_GLIDER } from './glider.js';
 import { createGliderColors } from './glidercolors.js';
-import { mp } from './mp/net.js';
 import { createVehicles } from './vehicles.js';
-import { createSpaceIntegration } from './space/integration.js';
-import { createEarthMode } from './earth/earthmode.js';
 import { createVehiclePicker } from './vehiclepicker.js';
 import { createVehicleThumbs } from './vehiclethumbs.js';
 import { BIKE } from './bike.js';
@@ -39,18 +38,32 @@ import { createSpawn } from './spawn.js';
 import { createRespawnHold } from './respawnhold.js';
 import { createWarmup } from './warmup.js';
 import { createSettings } from './settings.js';
-import { createBuilder } from './builder/builder.js';
-import { createMPMenu } from './mp/menu.js';
-import { createChat, editingInput, protectChatKeys } from './mp/chat.js';
 import { makeRim } from './rim.js';
-import { createCollisions } from './mp/collide.js';
-import { createRemotes } from './mp/remotes.js';
 import { toggleUnits, onUnits, speedUnit, speedValue, aircraftSpeed, fmtKmh } from './units.js';
 import { createGraphics } from './graphicsapply.js';
 import { bindGraphicsSettings } from './graphicsui.js';
 
 addEventListener('keydown', protectChatKeys, true);
-let space, earth = null;
+let space, earth = null, builder, mpCollisions, chat, mpMenu;
+addEventListener('keydown', e => builder?.keyboardHandler?.(e), true);
+// Solo features can subscribe before a relay client exists.
+let net, remotes = { update() {}, forEachCombat() {} };
+const subscriptions = new Set();
+const mp = {
+  get inGame() { return net?.inGame ?? false; },
+  get roomCode() { return net?.roomCode; },
+  get isHost() { return net?.isHost; },
+  get players() { return net?.players; },
+  get me() { return net?.me; },
+  get weaponsEnabled() { return net?.weaponsEnabled; },
+  send(message) { net?.send(message); },
+  on(type, fn) {
+    if (net) return net.on(type, fn);
+    const sub = { type, fn };
+    subscriptions.add(sub);
+    return () => { subscriptions.delete(sub); sub.off?.(); };
+  },
+};
 // Own navigation keys before other capture listeners during secret space navigation.
 addEventListener('keydown', e => {
   if (!['KeyT', 'KeyN'].includes(e.code) || !space?.unlock.unlocked || vehicles.current !== space.ship ||
@@ -119,7 +132,7 @@ const BIKE_RANGES = { accel: [5, 40, 0.5], topSpeed: [80, 500, 5], cornerGrip: [
 const JET_RANGES = { thrust: [6, 40, 0.5], liftK: [0.001, 0.005, 0.0001], rollRate: [0.5, 5, 0.1], maxG: [3, 12, 0.5], gravity: [9.8, 30, 0.2] };
 loadSaved('yr-tuning-bike-1', bikeTuning, BIKE, BIKE_RANGES);
 loadSaved('yr-tuning-jet-1', jetTuning, JET, JET_RANGES);
-let combat;
+let combat = { state: {}, update() {}, draw() {} };
 const vehicles = createVehicles({ scene, world, tuning, bikeTuning, jetTuning, roadPlacementAllowed: () => !space?.away && challenges.state === 'idle', canSwitch: (kind, id) => {
   if (space && !space.canSwitch(kind, id)) return false;
   if (combat?.state.wrecked && mp.inGame) return false;
@@ -144,7 +157,7 @@ graphics.attach({ world, effects, lights: vehicleLights }); bindGraphicsSettings
 const audio = new CarAudio();
 connectTreeBreaks(world, mp, audio);
 settings.bindSound(audio);              // Settings → Sound: master / engines / effects volumes
-const minimap = await createMinimap();
+const minimap = await createMinimap('./assets/', { lazyTabs: true });
 const directions = createDirections({ minimap, car, world });
 // a race placing the car (start, J, Backspace restart, multiplayer start, checkpoint R) drops a waiting respawn hold
 const challenges = await createChallenges({ scene, world, car, minimap, vehicles, audio, compileRace: () => renderer.compileAsync ? renderer.compileAsync(scene, camera) : renderer.compile(scene, camera), onPlace: () => {
@@ -157,7 +170,6 @@ const challenges = await createChallenges({ scene, world, car, minimap, vehicles
   canOpenMenu: () => !space?.away && !earth?.active && !sessionSpawn.blocked && !garage.open && !builder.open,
   canAutoOpen: () => !space?.away && !earth?.active && !settings.open,
   onMenuOpen: () => { settings.closeWelcome(); settings.close(); garage.close(); vehicles.close(); if (minimap.open) minimap.toggle(false); clearKeys(); } });
-import('./mp/races.js').then(m => m.createRaces({ challenges, car })).catch(() => {});   // multiplayer races (optional)
 const wind = createWind({ seed: crypto.getRandomValues(new Uint32Array(1))[0], world,
   sunny: () => atmosphere.phase === 'day' && atmosphere.rain === 0 && !atmosphere.raining && (atmosphere.settings.cycle || atmosphere.preset === 'midday'),
   racing: () => challenges.state !== 'idle' });
@@ -165,7 +177,7 @@ for (const v of [vehicles.car, vehicles.bike, ...vehicles.aircraft]) v.wind = wi
 const windView = createWindView({ scene, wind, current: () => vehicles.current });
 const clouds = createClouds({ scene, wind, atmosphere, quality: () => graphics.level, ground: (x, z) => (earth?.world || world).terrainAt(x, z) });
 const pinGuide = createPinGuide({ scene, world, car, minimap, challenges });
-const remotes = await createRemotes({ scene, camera, minimap, world, audio, night: () => atmosphere.night });   // other players' vehicles, tags and map dots (multiplayer)
+
 await world.treeFX.warmup(renderer, camera, scene);
 document.getElementById('loading').remove();
 const cosmetics = createCosmetics(vehicles, { isUnlocked: id => challenges.rewards.has(id) });
@@ -175,11 +187,45 @@ const warmup = createWarmup({ renderer, scene, camera, vehicles, cosmetics, ligh
 // R / crash respawns onto ground that hasn't streamed in wait there until it has (respawnhold.js)
 const respawnHold = createRespawnHold({ world, vehicles: [vehicles.car, vehicles.bike, ...vehicles.aircraft], current: () => vehicles.current });
 vehicles.setRoadHold(v => respawnHold.request(v));
-space = createSpaceIntegration({ renderer, scene, world, vehicles, home: () => sessionSpawn.point, respawnHold });
+space = {
+  unlock: createSpaceUnlock(), away: false, canSwitch: (kind, id) => id !== 'ship',
+  restoreWorld() {}, prepare() {}, updateCamera() {}, render(camera) { renderer.render(scene, camera); },
+  update(dt) {
+    this.unlock.update(vehicles.current, dt);
+    // Load before the sky starts fading, including for ordinary high-flying aircraft.
+    if (car.pos.y >= 12000 && !highFlightPending) {
+      highFlightPending = true;
+      loadSpace().catch(() => { highFlightPending = false; });
+    }
+  },
+};
+let highFlightPending = false;
+const loadSpace = lazy(async () => {
+  const [{ createSpaceIntegration }, { Ship }] = await Promise.all([
+    import('./space/integration.js'), import('./ship.js'), loadSpaceMap(),
+  ]);
+  if (!vehicles.ship) {
+    const ship = vehicles.installShip(Ship);
+    ship.wind = wind;
+    respawnHold.register(ship);
+    mpCollisions?.register(ship);
+    combat.register?.(ship);
+  }
+  const active = createSpaceIntegration({ renderer, scene, world, vehicles, home: () => sessionSpawn.point, respawnHold, unlock: space.unlock });
+  // Preserve references held by spawn and Earth while forwarding live getters.
+  Object.defineProperties(space, Object.getOwnPropertyDescriptors(active));
+  earth?.registerShip?.(space.ship);
+});
+if (space.unlock.unlocked) await loadSpace();
 minimap.onSpaceTarget?.(bodyId => space.setTarget(bodyId));
 // Earth tab (full map / spawn map): build that place from free worldwide data and go there; H comes back
-earth = createEarthMode({ scene, world, vehicles, respawnHold, space, minimap });
-function goEarth({ lat, lon, name }) {
+earth = { mode: 'yamhill', active: false, update() {}, leave() {} };
+let earthRequest = 0;
+async function goEarth({ lat, lon, name }) {
+  const request = ++earthRequest;
+  const { createEarthMode } = await loadEarth();
+  if (request !== earthRequest) return false;
+  if (!earth.go) earth = createEarthMode({ scene, world, vehicles, respawnHold, space, minimap });
   if (sessionSpawn.blocked && !sessionSpawn.chooseEarth()) return Promise.resolve(false);
   challenges.quit(); respawnHold.cancel();
   if (minimap.open) minimap.toggle(false);
@@ -189,8 +235,6 @@ minimap.onEarthPick?.(goEarth);
 document.body.classList.toggle('space-map-ready', typeof minimap.setSpaceAway === 'function');
 const spaceMapState = { shipPos: new THREE.Vector3(), targetId: null };
 let spaceMapElapsed = .25;
-mp.setVehicleSource(() => space.away || earth.active ? null : ({ vehicle: car, kind: vehicles.current.kind,
-  colors: cosmetics.get(vehicles.current.kind), glider: gliderColors.get(vehicles.current.kind) || {} }));
 const garage = createGarage({ cosmetics, vehicles, gliderColors, rewards: challenges.rewards,
   canOpen: () => !sessionSpawn.blocked && challenges.state === 'idle',
   onOpen: () => { settings.closeWelcome(); settings.close(); vehicles.close(); challenges.closeMenu(); minimap.toggle(false); clearKeys(); },
@@ -234,7 +278,7 @@ gui.open();
 settings.bindTuning(gui);
 
 // H returns to the point chosen for this session.
-function goHome() { space.restoreWorld(); earth.leave(); respawnHold.cancel(); sessionSpawn.goHome(); }
+function goHome() { earthRequest++; space.restoreWorld(); earth.leave(); respawnHold.cancel(); sessionSpawn.goHome(); }
 
 // F: put the car back on its wheels right where it is, facing the way it was pointing (keeps the clock running)
 function flipUpright() {
@@ -249,25 +293,93 @@ const keys = new Set();                 // physical keys held (e.code)
 // The letter each held key prints on this keyboard layout, so the key *labelled* W is throttle on AZERTY / Dvorak too
 // (there it sends code KeyZ / Comma). Physical WASD keeps working as well.
 const letters = new Map();              // e.code → 'KeyW' etc. from e.key
-let weapons;
+let weapons = { update() {}, clearInput() {}, shakeCamera() {} };
 const clearKeys = () => { keys.clear(); letters.clear(); weapons?.clearInput(); };
-const builder = createBuilder({ scene, camera, renderer, world, vehicle: car, mp, clearKeys,
-  canOpen: () => !sessionSpawn.blocked && !respawnHold.blocked && !earth?.active && challenges.state === 'idle' && !settings.open,
-  beforeOpen: () => { settings.closeWelcome(); settings.close(); garage.close(); vehicles.close(); challenges.closeMenu(); minimap.toggle(false); },
-  onDrive: (hit, yaw) => { respawnHold.cancel(); car.reset(hit.x, hit.z, yaw); car.pos.y = Math.max(car.pos.y, hit.y + (car.wheelReach?.() || 1)); car.savePrev(); },
+const builderListeners = new Set();
+let wantBuilder = false;
+const loadBuilder = lazy(async () => {
+  const { createBuilder } = await import('./builder/builder.js');
+  builder = createBuilder({ scene, camera, renderer, world, vehicle: car, mp, clearKeys,
+    canOpen: () => !sessionSpawn.blocked && !respawnHold.blocked && !earth?.active && challenges.state === 'idle' && !settings.open,
+    beforeOpen: () => { settings.closeWelcome(); settings.close(); garage.close(); vehicles.close(); challenges.closeMenu(); minimap.toggle(false); },
+    onDrive: (hit, yaw) => { respawnHold.cancel(); car.reset(hit.x, hit.z, yaw); car.pos.y = Math.max(car.pos.y, hit.y + (car.wheelReach?.() || 1)); car.savePrev(); },
+  });
+  if (wantBuilder) builder.setEnabled(true);
+  for (const fn of builderListeners) builder.subscribe(fn);
+  builderListeners.clear();
+  if (window.game) window.game.builder = builder;
 });
-settings.bindBuilder(builder);
+builder = {
+  enabled: false, open: false, close() {}, step() {},
+  subscribe(fn) { builderListeners.add(fn); fn(); },
+  setEnabled(value) {
+    wantBuilder = value;
+    loadBuilder().catch(ignoreLoadError);
+  },
+};
+try { wantBuilder = JSON.parse(localStorage.getItem('yr-builder-1'))?.enabled === true; } catch {}
+if (wantBuilder) await loadBuilder();
+settings.bindBuilder({
+  get enabled() { return builder.enabled; },
+  get readOnly() { return builder.readOnly; },
+  subscribe: fn => builder.subscribe(fn),
+  setEnabled: value => builder.setEnabled(value),
+  show: () => builder.show(),
+});
 
 settings.ready(clearKeys, () => {
   builder.close(false);
   garage.close(); vehicles.close(); challenges.closeMenu(); if (minimap.open) minimap.toggle(false);
 });
-const mpMenu = createMPMenu({ mp, settings, tuning: { car: tuning, bike: bikeTuning, jet: jetTuning }, atmosphere, wind, gui, beforeOpen: () => garage.close() });
-const chat = createChat({ mp, clearKeys, canOpen: () => !settings.open && !garage.open && !vehicles.open &&
-  !challenges.menuOpen && challenges.state !== 'finished' && !builder.open && !minimap.open && !sessionSpawn.blocked });
-const mpCollisions = createCollisions({ mp, player: () => vehicles.current, vehicles: [vehicles.car, vehicles.bike, ...vehicles.aircraft],
-  predictedState: remotes.predictedState, enabled: () => mpMenu.world.bump });
-combat = createCombat({ mp, vehicles, remotes, racing: () => challenges.state !== 'idle' });
+
+const loadWeapons = lazy(async () => {
+  const { createCombat, createWeapons, WeaponAudio } = await import('./arsenal.js');
+  audio.WeaponAudio = WeaponAudio;
+  combat = createCombat({ mp, vehicles, remotes: { forEachCombat: fn => remotes.forEachCombat(fn) }, racing: () => challenges.state !== 'idle' });
+  weapons = createWeapons({ combat, scene, world, effects, audio, mp, camera, canvas: renderer.domElement,
+    vehicle: () => vehicles.current,
+    // Practice drones: single player, free roam, on Earth.
+    practice: () => !mp.inGame && challenges.state === 'idle' && !space.away,
+    blocked: () => combat.blocked || challenges.state !== 'idle' || sessionSpawn.blocked || respawnHold.blocked || challenges.blocked ||
+      settings.open || garage.open || vehicles.open || challenges.menuOpen || builder.open || minimap.open || document.hidden || editingInput(document.activeElement),
+  });
+  Object.assign(window.game, { weapons, combat });
+});
+function checkArmament() {
+  const v = vehicles.current;
+  if (isTank(v) || (v.kind === 'jet' && ['fighter', 'stealth', 'heli'].includes(v.type))) loadWeapons().catch(ignoreLoadError);
+}
+vehicles.onSwitch(checkArmament);
+vehicles.onTypeChange(checkArmament);
+
+const mpButton = document.getElementById('mp-button');
+const loadMultiplayer = lazy(async () => {
+  // Hosts and joining guests must have layout and combat handlers before connecting.
+  const [{ mp: client, createMPMenu, createChat, createCollisions, createRemotes, createRaces }] =
+    await Promise.all([import('./mp/entry.js'), loadBuilder(), loadWeapons()]);
+  net = client;
+  for (const sub of subscriptions) sub.off = net.on(sub.type, sub.fn);
+  subscriptions.clear();
+  net.setVehicleSource(() => space.away || earth.active ? null : ({ vehicle: car, kind: vehicles.current.kind,
+    colors: cosmetics.get(vehicles.current.kind), glider: gliderColors.get(vehicles.current.kind) || {} }));
+  remotes = await createRemotes({ scene, camera, minimap, world, audio, night: () => atmosphere.night });
+  mpMenu = createMPMenu({ mp: net, settings, tuning: { car: tuning, bike: bikeTuning, jet: jetTuning }, atmosphere, wind, gui, beforeOpen: () => garage.close() });
+  chat = createChat({ mp: net, clearKeys, canOpen: () => !settings.open && !garage.open && !vehicles.open &&
+    !challenges.menuOpen && challenges.state !== 'finished' && !builder.open && !minimap.open && !sessionSpawn.blocked });
+  mpCollisions = createCollisions({ mp: net, player: () => vehicles.current, vehicles: [vehicles.car, vehicles.bike, ...vehicles.aircraft],
+    predictedState: remotes.predictedState, enabled: () => mpMenu.world.bump });
+  createRaces({ challenges, car });
+  mpButton.removeEventListener('click', openMultiplayer);
+  Object.assign(window.game.multiplayer, { mp: net, chat, menu: mpMenu, collisions: mpCollisions });
+  window.game.remotes = remotes;
+});
+function openMultiplayer() {
+  mpButton.disabled = true;
+  loadMultiplayer().then(() => mpMenu.open()).catch(ignoreLoadError).finally(() => { mpButton.disabled = false; });
+}
+mpButton.disabled = false;
+mpButton.addEventListener('click', openMultiplayer);
+
 // K / the HUD's LAND button: automatic landing for the planes (autolandui.js); free roam and open multiplayer only
 const autoland = createAutolandUI({ scene, world, hud: document.getElementById('hud'), current: () => vehicles.current,
   allowed: () => challenges.state === 'idle' && !space.away && !earth?.active && !builder.open });
@@ -350,14 +462,6 @@ function readInput() {
     if (Math.abs(ax) > 0.12) J.yaw = ax;
   }
 }
-
-weapons = createWeapons({ combat, scene, world, effects, audio, mp, camera, canvas: renderer.domElement,
-  vehicle: () => vehicles.current,
-  // Practice drones: single player, free roam, on Earth.
-  practice: () => !mp.inGame && challenges.state === 'idle' && !space.away,
-  blocked: () => combat.blocked || challenges.state !== 'idle' || sessionSpawn.blocked || respawnHold.blocked || challenges.blocked ||
-    settings.open || garage.open || vehicles.open || challenges.menuOpen || builder.open || minimap.open || document.hidden || editingInput(document.activeElement),
-});
 
 // ---------------------------------------------------------------- camera
 // Chase cam that follows the car's heading with a little lag, so drifts show the car sideways.
@@ -603,7 +707,7 @@ function frame(now) {
   const picking = (vehicles.open || challenges.menuOpen) && !mp.inGame, frozen = garage.open || picking || builder.open;
   if (challenges.blocked) acc = 0;
   acc += sessionSpawn.blocked || frozen || respawnHold.blocked || challenges.blocked || earth.blocked ? 0 : dt;
-  while (acc >= STEP && !challenges.blocked && !respawnHold.blocked && !earth.blocked && !builder.open) { car.savePrev(); if (!combat.stopped) { autoland.step(STEP, input); car.step(STEP, input); if (home) { builder.step(vehicles.current); mpCollisions.step(STEP); challenges.constrain(); rim?.constrain(car); } } acc -= STEP; }
+  while (acc >= STEP && !challenges.blocked && !respawnHold.blocked && !earth.blocked && !builder.open) { car.savePrev(); if (!combat.stopped) { autoland.step(STEP, input); car.step(STEP, input); if (home) { builder.step(vehicles.current); mpCollisions?.step(STEP); challenges.constrain(); rim?.constrain(car); } } acc -= STEP; }
   if (home) challenges.update(picking || builder.open ? 0 : dt);
   car.interpolate(acc / STEP);          // draw the car between physics steps so motion is smooth
   car.input = input;
@@ -667,7 +771,7 @@ function frame(now) {
   spaceMapElapsed += dt;
   if (spaceMapElapsed >= .25) {
     spaceMapElapsed = 0;
-    if (space.ship.inSpace) spaceMapState.shipPos.copy(space.ship.spacePos); else spaceMapState.shipPos.set(0, 0, 0);
+    if (space.ship?.inSpace) spaceMapState.shipPos.copy(space.ship.spacePos); else spaceMapState.shipPos.set(0, 0, 0);
     spaceMapState.targetId = space.targetId;
     minimap.setSpaceState?.(spaceMapState);
   }
@@ -717,5 +821,8 @@ sessionSpawn.start({ world, car, minimap, challenges, settings, clearKeys, rim, 
 window.game.sessionSpawn = sessionSpawn;
 
 Object.assign(window.game, { weapons, combat, graphics, builder, wind, windView, clouds, garage, cosmetics, atmosphere, drivingFX, vehicleLights, respawnHold, warmup, vehicleThumbs });
-Object.assign(window.game, { multiplayer: { mp, chat, menu: mpMenu, collisions: mpCollisions, tuning: { car: tuning, bike: bikeTuning, jet: jetTuning } } });
+Object.assign(window.game, { multiplayer: { mp, chat, menu: { open: openMultiplayer }, collisions: mpCollisions, tuning: { car: tuning, bike: bikeTuning, jet: jetTuning } } });
 window.game.remotes = remotes;
+
+// Relay overrides are also used by existing multiplayer deep links and test clients.
+if (window.YR_MP_RELAY || new URLSearchParams(location.search).has('relay')) loadMultiplayer().catch(ignoreLoadError);

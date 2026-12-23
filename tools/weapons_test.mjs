@@ -130,7 +130,7 @@ for (const fps of [30, 60, 120]) {
   const input = { jet: {} }, context = { input, isTank, tankDriveKey, editingInput, document: { activeElement: null }, vehicles: { current: tank },
     builder: {}, settings: {}, garage: {}, held: c => keys.has(c), activePad: () => null };
   const source = readFileSync(new URL('../game/src/main.js', import.meta.url), 'utf8');
-  runInNewContext(source.slice(source.indexOf('function readInput()'), source.indexOf('\nweapons = createWeapons')), context);
+  runInNewContext(source.slice(source.indexOf('function readInput()'), source.indexOf('\n// ---', source.indexOf('function readInput()'))), context);
   for (const type of ['tank', 'sports', 'race', 'suv']) {
     tank.type = type;
     for (const [key, field, expected] of [['ArrowUp', 'throttle', 1], ['ArrowDown', 'brake', 1], ['ArrowLeft', 'steer', -1], ['ArrowRight', 'steer', 1]]) {

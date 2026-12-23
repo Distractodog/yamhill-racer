@@ -23,7 +23,8 @@ export function createCombat({ mp, vehicles, remotes, racing }) {
     },
   });
   // Observe resets without changing vehicle physics; aircraft placement also calls afterReset.
-  for (const v of [vehicles.car, vehicles.bike, ...vehicles.aircraft]) {
+  for (const v of [vehicles.car, vehicles.bike, ...vehicles.aircraft]) register(v);
+  function register(v) {
     const reset = v.reset;
     v.reset = function (...args) {
       if (this.combatWreck) return;
@@ -69,6 +70,7 @@ export function createCombat({ mp, vehicles, remotes, racing }) {
   function splashOne(id, p) { if (id !== direct) sendHit(id, Math.hypot(p.x - impactPoint.x, p.y - impactPoint.y, p.z - impactPoint.z)); }
   let blinkTime = 0, blinkMesh = null;
   return {
+    register,
     state,
     get stopped() { return mp.inGame && state.wrecked && vehicles.current.kind !== 'jet'; },
     get blocked() { return mp.inGame && (mp.weaponsEnabled === false || state.wrecked); },
