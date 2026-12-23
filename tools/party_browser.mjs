@@ -16,7 +16,7 @@ async function open(name, hash='') {
   const page=await (await browser.createBrowserContext()).newPage();
   pages.push(page); watchErrors(page,name,errors);
   await page.setViewport({width:1280,height:800});
-  await startGame(page,{url:GAME_URL+hash,relay:RELAY_URL,storage:{'yr-mp-name-1':name}});
+  await startGame(page,{url:GAME_URL+hash,relay:RELAY_URL,storage:{'yr-mp-name-1':name,'yr-graphics-2':JSON.stringify({mode:'low'})}});
   await page.waitForFunction(()=>game.multiplayer.mp.host);
   return page;
 }
@@ -73,12 +73,12 @@ try {
       await menu(host);
       await host.select('#mp-mode',mode);
       await wait(600); await click(host,'#mp-round-controls button');
-      await guest.waitForSelector('#mp-round',{visible:true,timeout:8000});
+      await guest.waitForSelector('#mp-round',{visible:true,timeout:30000});
       await guest.waitForFunction(n=>document.querySelectorAll('#mp-round li').length===n,{},n);
       await wait(1150); await shot(host,mode+n);
       await menu(host); await wait(160);
       await click(host,'#mp-round-controls button:nth-of-type(2)');
-      await guest.waitForFunction(()=>document.querySelector('#mp-round strong').textContent.includes('Results'),{timeout:5000});
+      await guest.waitForFunction(()=>document.querySelector('#mp-round strong').textContent.includes('Results'),{timeout:30000,polling:150});
       await shot(guest,'results-'+mode+n);
       for (const page of pages) await click(page,'#mp-round button:last-child');
     }

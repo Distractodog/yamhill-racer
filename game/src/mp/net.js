@@ -179,6 +179,7 @@ export class Net {
     if (msg.t === 'join-declined') {
       this._emit(msg.t, msg); this._end('declined'); return;
     }
+    if (msg.t === 'closed' && msg.reason === 'duplicate-id' && this._until) return this._drop(msg.reason);
     if (msg.t === 'closed' || msg.t === 'kicked') {
       this._emit(msg.t, msg);
       this._end(msg.reason || msg.t);

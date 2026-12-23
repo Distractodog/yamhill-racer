@@ -43,11 +43,16 @@ export class Room {
     if (this.host) deadlines.push((this.host.heartbeat ?? this.host.created ?? 0) + HOST_GRACE);
     return deadlines.length ? Math.min(...deadlines) : Infinity;
   }
+  fullFor(id) {
+    let taken = this.players.length;
+    for (const [guest,pass] of this.passes) if (pass.until && guest !== id) taken++;
+    return taken >= MAX_PLAYERS;
+  }
   connect(id, client) {
     this.expire();
     if (!ID.test(id)) return this.reject(client, 'invalid-id');
     if ([...this.clients.values()].some(s => s.id === id)) return this.reject(client, 'duplicate-id');
-    if (this.players.length >= MAX_PLAYERS || this.clients.size >= 64) return this.reject(client, 'full');
+    if (this.fullFor(id) || this.clients.size >= 64) return this.reject(client, 'full');
     this.clients.set(client, { id, player: null, lastState: null, key: crypto.randomUUID() });
     return true;
   }
@@ -99,6 +104,8 @@ export class Room {
       if (!msg.host && !this.host) return this.removeRejected(client, 'no-host');
       if (!msg.host && msg.invite != null && msg.invite !== this.host.created) return this.removeRejected(client, 'no-host');
       if (!msg.host && msg.t !== 'join-request') return this.removeRejected(client, 'approval-required');
+      if (!msg.host && msg.party === 1 && (msg.name.trim().length < 2 || msg.name.length > 16))
+        return this.removeRejected(client,'invalid-hello');
       if (!msg.host) {
         const reason = this.admission.claim(session.id, session.key);
         if (reason) return this.removeRejected(client, reason);
@@ -223,7 +230,7 @@ export class Room {
         trees: msg.trees.map(({ id, remainingMs }) => ({ id, remainingMs })) });
     } else if (RACES.has(msg.t)) {
       // Replay only terminal events missed during the short outage.
-      if (['race-finish','race-cancel'].includes(msg.t) && typeof msg.inviteId === 'string' && msg.inviteId.length <= 96) {
+      if (['race-finish','race-cancel'].includes(msg.t) && typeof msg.inviteId === 'string' && /^[a-zA-Z0-9_-]{1,64}$/.test(msg.inviteId)) {
         for (const pass of this.passes.values()) if (pass.until && pass.missed.length < 16) {
           pass.missed.push({ t:msg.t, inviteId:msg.inviteId, time:typeof msg.time === 'number' ? msg.time : 0, from:session.id, srvT });
           this.passRevision++;
@@ -234,7 +241,7 @@ export class Room {
   }
   admit(client, host = false, resumed = null) {
     const s = this.session(client); if (!s?.pending) return;
-    if (this.players.length >= MAX_PLAYERS) return this.removeRejected(client, 'full');
+    if (this.fullFor(s.id)) return this.removeRejected(client, 'full');
     s.player = { id: s.id, ...s.pending, host };
     this.finishRequest(s);
     if (host) delete s.key; // Hosts never claim a Lobby request; their admission key is now unused.
@@ -296,7 +303,7 @@ export class Room {
       for (const peer of remaining) this.reject(peer, 'host-left');
     } else if (session.player) {
       const pass = this.passes.get(session.id);
-      const resume = pass && dropped && this.passes.size <= 32;
+      const resume = pass && dropped;
       if (resume) Object.assign(pass, { until:this.now()+15000, name:session.player.name, skin:session.player.skin, missed:[] });
       else this.passes.delete(session.id);
       this.passRevision++;

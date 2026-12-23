@@ -199,3 +199,20 @@ test('combat policy and sender hit bucket survive Durable Object hibernation', a
   assert.equal(last(guest, 'weapons-policy').enabled, true);
   await wake.webSocketMessage(host, JSON.stringify(hit)); assert.equal(guest.messages.filter(m => m.t === 'hit').length, 2);
 });
+
+test('guest pass survives a room wake, rotates on use and is erased on removal', async () => {
+  const { relay, host, env, ctx } = await adapterFixture();
+  const guest = socket(); relay.room.connect(id(2), guest);
+  await relay.webSocketMessage(guest, JSON.stringify({...hello(), party:1}));
+  await relay.webSocketMessage(host, JSON.stringify({t:'join-accept', id:id(2)}));
+  const token = last(guest,'pass').token;
+  assert.ok(!JSON.stringify(host.messages).includes(token));
+  await relay.webSocketClose(guest);
+  const next = context([host], ctx.data), wake = new RelayRoom(next, env); await next.ready;
+  const back = socket(); wake.room.connect(id(2),back);
+  await wake.webSocketMessage(back, JSON.stringify({t:'resume',token}));
+  assert.notEqual(last(back,'pass').token, token);
+  assert.equal(wake.room.players.length,2);
+  await wake.webSocketMessage(host,JSON.stringify({t:'kick',id:id(2)}));
+  assert.equal(ctx.data.get('passes').entries.length,0);
+});

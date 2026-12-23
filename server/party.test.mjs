@@ -77,3 +77,13 @@ for (const mode of ['tag','cops','convoy','hill']) test(mode+' accepts only vali
   advance(250); host.send(msg); assert.equal(late.last('round').from,host.id);
   host.send({t:'leave'}); assert.equal(late.last('closed').reason,'host-left');
 });
+
+test('a dropped guest has a reserved place in a full room',()=>{
+  const {client,room}=setup();
+  const guests=Array.from({length:15},(_,i)=>client(i+1));
+  for (const guest of guests) guest.join({party:1});
+  room.leave(guests[0].ws,true);
+  assert.equal(client(17).last('closed').reason,'full');
+  const back=client(1); back.send({t:'resume',token:guests[0].last('pass').token});
+  assert.equal(room.players.length,16);
+});

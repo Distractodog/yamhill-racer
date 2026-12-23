@@ -248,3 +248,27 @@ The decoder checks the build ID. Source maps stay in memory and never ship. The 
 Reports carry no visitor ID or session ID. The Stats object allows 60 per minute
 and keeps at most 200 for up to 60 days with daily cleanup. Existing visit and
 multiplayer reporting has separate data and controls.
+
+## Party features
+
+Publish the relay before the game. No new bindings or migrations are needed.
+A roster with `party: 1` advertises support. Its `created` timestamp identifies
+one hosting session. Invite links carry the room and timestamp in the fragment.
+The normal join request includes the timestamp as `invite`. This always asks
+the host, including when Open games allows immediate entry. Quick chat uses the
+existing chat limits and works with older relays.
+
+A guest requesting party support receives a private `pass` frame. The token
+lives in memory in that tab. A dropped socket reserves its place for 15 seconds.
+Only the same player ID and token can `resume`. The relay rotates the token
+and replays missed race finishes and cancellations. A deliberate Leave or
+Remove invalidates it. A removed player needs fresh approval even in an open
+room. Host departure ends the room immediately. The 30-second heartbeat
+deadline still covers a silent host.
+
+A `watch` request removes the spectator from driving, combat and race traffic
+until they stop watching. Rapid toggles can receive `watch-refused`.
+The host scores group games from received vehicle states and broadcasts a
+`round` snapshot four times a second. Late drivers join on the next update.
+Cars and bikes score in free roam. Aircraft and gliders can watch. Scores are
+for friendly games and rely on the host and reported positions.

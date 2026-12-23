@@ -200,7 +200,7 @@ const challenges = await createChallenges({ scene, world, car, minimap, vehicles
   onMenuOpen: () => { settings.close(); garage.close(); vehicles.close(); if (minimap.open) minimap.toggle(false); clearKeys(); } });
 const wind = createWind({ seed: crypto.getRandomValues(new Uint32Array(1))[0], world,
   sunny: () => atmosphere.phase === 'day' && atmosphere.rain === 0 && !atmosphere.raining && (atmosphere.settings.cycle || atmosphere.preset === 'midday'),
-  racing: () => !!net?.watching || challenges.state !== 'idle' });
+  racing: () => challenges.state !== 'idle' });
 for (const v of [vehicles.car, vehicles.bike, ...vehicles.aircraft]) v.wind = wind;
 const windView = createWindView({ scene, wind, current: () => vehicles.current });
 const clouds = createClouds({ scene, wind, atmosphere, quality: () => graphics.level, ground: (x, z) => (earth?.world || world).terrainAt(x, z) });
@@ -426,7 +426,7 @@ settings.ready(clearKeys, () => {
 const loadWeapons = lazy(async () => {
   const { createCombat, createWeapons, WeaponAudio } = await import('./arsenal.js');
   audio.WeaponAudio = WeaponAudio;
-  combat = createCombat({ mp, vehicles, remotes: { forEachCombat: fn => remotes.forEachCombat(fn) }, racing: () => challenges.state !== 'idle' });
+  combat = createCombat({ mp, vehicles, remotes: { forEachCombat: fn => remotes.forEachCombat(fn) }, racing: () => !!net?.watching || challenges.state !== 'idle' });
   weapons = createWeapons({ combat, scene, world, effects, audio, mp, camera, canvas: renderer.domElement,
     vehicle: () => vehicles.current,
     // Practice drones: single player, free roam, on Earth.
