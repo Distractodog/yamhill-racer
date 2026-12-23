@@ -1,18 +1,18 @@
 import { cellOf } from './geo.js';
 
 // Cell clips and vector tile boundaries can split a strip. Join matching vertices, including bridge approaches.
-export function roadNetwork(world, pos) {
+export function roadNetwork(world, pos, runways = false) {
   const [cx, cz] = cellOf(pos.x, pos.z);
   const nodes = [], edges = [], ids = new Map(), links = [];
   for (let i = cx-1; i <= cx+1; i++) for (let j = cz-1; j <= cz+1; j++) {
     for (const road of world.cellRoads(i,j)) {
-      if (road.cls === 2 || road.runway) continue;
+      if (road.cls === 2 || !!road.runway !== runways) continue;
       let a;
       for (const [x,z,y] of road.pts) {
         const key = Math.round(x*2) + ',' + Math.round(z*2);
         let b = ids.get(key);
         if (b == null) {
-          b = nodes.length; ids.set(key,b); nodes.push([x,z,y]); links.push(new Map());
+          b = nodes.length; ids.set(key,b); nodes.push([x,z,runways ? world.heightAt(x,z) : y]); links.push(new Map());
         }
         if (a != null && a !== b && !links[a].has(b)) {
           edges.push([a,b,road.w]); links[a].set(b,road.w); links[b].set(a,road.w);

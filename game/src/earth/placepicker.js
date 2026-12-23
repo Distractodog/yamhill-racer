@@ -7,7 +7,7 @@ const SEARCH = 'https://nominatim.openstreetmap.org/search?format=json&limit=5&q
 const CREDITS = `Map: ${MAP_CREDITS} · Search: Nominatim`;
 const LABEL_PX = 30;
 
-export function createPlacePicker({ container, onPick = () => {}, fetchImpl = globalThis.fetch?.bind(globalThis), mapOptions = {} }) {
+export function createPlacePicker({ container, route = () => null, onPick = () => {}, fetchImpl = globalThis.fetch?.bind(globalThis), mapOptions = {} }) {
   const root = document.createElement('div'); root.className = 'place-picker'; root.hidden = true;
   const input = document.createElement('input');
   input.type = 'search'; input.placeholder = 'Search for a place, then press Enter'; input.className = 'pp-search';
@@ -17,12 +17,17 @@ export function createPlacePicker({ container, onPick = () => {}, fetchImpl = gl
   const bar = document.createElement('div'); bar.className = 'pp-go'; bar.hidden = true;
   const barLabel = document.createElement('span'), go = document.createElement('button');
   go.type = 'button'; go.textContent = 'Go here'; bar.append(barLabel, go);
+  const guide = document.createElement('button');
+  guide.textContent = 'Directions'; guide.type = 'button';
+  guide.addEventListener('click', () => { if (pending) route()?.(pending); });
+  bar.append(guide);
   root.append(input, list, canvas, bar, credits); container.append(root);
   const map = createEarthMap({ canvas, ...mapOptions });
   map.setView(30, 0, 0);                                    // the whole world (the lowest zoom that fills the width)
   let pending = null, nextSearch = 0, searching = false, isOpen = false;
 
   function place(p, commit) {
+    guide.hidden = !route();
     pending = commit ? null : p; bar.hidden = !pending; barLabel.textContent = pending ? p.name : '';
     map.setMarker(p.lat, p.lon, commit ? p.name : '');
     if (commit) onPick({ lat: p.lat, lon: p.lon, name: p.name });
@@ -44,7 +49,7 @@ export function createPlacePicker({ container, onPick = () => {}, fetchImpl = gl
     list.innerHTML = ''; list.hidden = !items.length;
     for (const item of items) {
       const b = document.createElement('button'); b.type = 'button'; b.className = 'pp-result';
-      b.textContent = item.name; b.addEventListener('click', () => choose(item, true)); list.append(b);
+      b.textContent = item.name; b.addEventListener('click', () => choose(item, !route())); list.append(b);
     }
   }
   // Nominatim boundingbox: [south, north, west, east] as strings → [south, west, north, east]
@@ -66,10 +71,10 @@ export function createPlacePicker({ container, onPick = () => {}, fetchImpl = gl
     searching = false;
   }
   input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault?.(); search(); } e.stopPropagation?.(); });
-  root.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target !== input) goHere(); });
+  root.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target !== input && e.target.tagName !== 'BUTTON') goHere(); });
 
   return {
-    open() { isOpen = true; root.hidden = false; map.redraw(); },
+    open() { guide.hidden = !route(); isOpen = true; root.hidden = false; map.redraw(); },
     close() { isOpen = false; root.hidden = true; },
     get isOpen() { return isOpen; },
     zoomBy(f) { map.zoomBy(Math.log2(f)); },

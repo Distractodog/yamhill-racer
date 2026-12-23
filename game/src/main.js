@@ -300,9 +300,9 @@ async function goEarth({ lat, lon, name }, joining = false) {
   const request = ++earthRequest;
   const { createEarthMode } = await loadEarth();
   if (request !== earthRequest) return false;
-  if (!earth.go) earth = createEarthMode({ scene, world, vehicles, challenges, multiplayer: mp, respawnHold, space, minimap });
+  if (!earth.go) earth = createEarthMode({ scene, world, vehicles, challenges, multiplayer: mp, directions, respawnHold, space, minimap });
   if (sessionSpawn.blocked && !sessionSpawn.chooseEarth()) return Promise.resolve(false);
-  challenges.quit(); respawnHold.cancel();
+  autoland.off(); challenges.quit(); respawnHold.cancel();
   if (minimap.open) minimap.toggle(false);
   return earth.go(lat, lon, name);
 }
@@ -481,7 +481,7 @@ mpButton.addEventListener('click', openMultiplayer);
 
 // K / the HUD's LAND button: automatic landing for the planes (autolandui.js); free roam and open multiplayer only
 const autoland = createAutolandUI({ scene, world, hud: document.getElementById('hud'), current: () => vehicles.current,
-  allowed: () => challenges.state === 'idle' && !space.away && !earth?.active && !builder.open });
+  area: () => earth.world, allowed: () => challenges.state === 'idle' && !space.away && !earth?.blocked && !builder.open });
 addEventListener('keydown', e => {
   if (e.gameUI || builder.open || editingInput(e.target) || editingInput(document.activeElement)) return;
   // Repeat continues an owned press; it must not resurrect one after key-up or focus/UI clearing.
@@ -935,7 +935,8 @@ function frame(now) {
   grass.update(dt, now / 1000, camera.position, car.renderPos, vehicles.current.kind === 'bike' ? .5 : 1.9, stage ? 0 : car.vel.length(), graphics.settings.grass, inValley);
   sun.position.copy(focus).addScaledVector(SUN_DIR, 160);   // shadow camera spans 60..260 m from the sun
   sun.target.position.copy(focus);
-  if (home) { pinGuide.update(dt); directions.update(dt); rimRing?.update(car.renderPos); }
+  if (!space.away) directions.update(dt);
+  if (home) { pinGuide.update(dt); rimRing?.update(car.renderPos); }
   remotes.update(dt);
   // vehicle shader warm-up / pictures: not while the full map is open (a shader compile is a long frame), except while
   // the chosen start point loads. Race loading owns scene compilation; defer unrelated vehicle warm-up.

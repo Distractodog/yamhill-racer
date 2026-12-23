@@ -14,7 +14,7 @@ export const HOLD_MAX = 20;             // s: place the vehicle on whatever grou
 export const AROUND_MAX = 3;
 const HIDE = ['race-markers', 'challenge-markers', 'pin-ribbon', 'pin-beacon', 'map-rim-ring'];
 // the corner map stays: minimap.js draws the Earth map there (setEarthAway / setEarthFrame)
-const CSS = 'body.earth-mode #pin-hud, body.earth-mode .mm-route { display:none !important; }' +
+const CSS = 'body.earth-mode #pin-hud { display:none !important; }' +
   '#earth-credits { position:fixed; left:8px; bottom:4px; max-width:min(62vw, 720px); font:10px/1.3 system-ui, sans-serif; ' +
   'color:#fffc; text-shadow:0 1px 2px #000c; pointer-events:none; z-index:4; }' +
   '@media (max-width: 600px) { #earth-label { top:162px !important; } }' +
@@ -45,7 +45,7 @@ export function useEarthWorld(vehicles, earthWorld) {
   }
 }
 
-export function createEarthMode({ scene, world, vehicles, challenges, multiplayer, respawnHold = null, space = null, minimap = null,
+export function createEarthMode({ scene, world, vehicles, challenges, multiplayer, directions, respawnHold = null, space = null, minimap = null,
   createWorld = createEarthWorld, doc = globalThis.document, log = console.warn }) {
   let earth = null, loading = null, loads = 0, hold = null, statusTimer = 0;
   const holdPos = { x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; } };
@@ -83,6 +83,7 @@ export function createEarthMode({ scene, world, vehicles, challenges, multiplaye
     respawnHold?.cancel();
     const old = earth;
     if (old) { scene.remove(old.group); old.dispose(); } else overlays(true);
+    directions?.setArea(next);
     challenges?.setCourseWorld(next, (...args) => {
       if (!multiplayer?.inGame) return racePicker(...args);
       say('Earth races are for single players only.', 4);
@@ -128,6 +129,7 @@ export function createEarthMode({ scene, world, vehicles, challenges, multiplaye
     const wasLoading = !!loading; loading = null;
     if (!earth) { if (wasLoading) say(''); return false; }
     const w = earth; earth = null; hold = null;
+    directions?.setArea(null);
     challenges?.setCourseWorld(null);
     useEarthWorld(vehicles, null);
     respawnHold?.setWorld?.(world); respawnHold?.cancel();

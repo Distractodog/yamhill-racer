@@ -4,7 +4,7 @@ import { tileXToLon, tileYToLat } from './geo.js';
 import { parseColour, seedOf } from './buildings.js';
 
 export const VECTOR_Z = 14;
-export const LAYERS = new Set(['transportation', 'building', 'water', 'landcover', 'landuse', 'poi']);
+export const LAYERS = new Set(['aeroway', 'transportation', 'building', 'water', 'landcover', 'landuse', 'poi']);
 // OpenMapTiles poi classes that put a shopfront on the building they stand in
 const SHOP_POI = new Set(['shop', 'grocery', 'fast_food', 'clothing_store', 'bar', 'restaurant', 'cafe', 'bakery', 'beer',
   'alcohol_shop', 'bank', 'pharmacy', 'hairdresser', 'jewelry', 'books', 'mobile_phone', 'optician', 'florist', 'furniture',
@@ -190,6 +190,14 @@ export function processVectorTile(layers, tx, ty, frame, sample) {
         }
       }
     });
+  }
+  const A = layers.aeroway;
+  if (A) for (const f of A.features) {
+    if (f.type !== 2 || f.props.class !== 'runway') continue;
+    for (const line of f.rings) for (const piece of clipLine(line,A.extent)) {
+      const {pts} = resample(piece.map(toLocal(A.extent)));
+      if (pts.length > 1) out.roads.push({ runway:true, cls:ASPHALT, w:36, pts, y:roadProfile(pts,sample), key:'runway/'+f.id });
+    }
   }
   const B = layers.building;
   if (B) {

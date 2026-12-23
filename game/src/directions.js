@@ -3,13 +3,15 @@ import { fmtDist } from './units.js';
 
 const fmt = m => fmtDist(m, { round: 10 });
 export function createDirections({ minimap, car, world }) {
-  let graph=null, loading=null, active=null, selecting=false, timer=0, request=0;
+  const home = world;
+  let local, graph=null, loading=null, active=null, selecting=false, timer=0, request=0;
   const message=text=>minimap.setDirectionsStatus(text);
   function clear() { request++; active=null; selecting=false; minimap.setDirections(null); minimap.setDirectionMode(false); message(null); }
   minimap.onPin(clear);
   async function load() {
+    if(local) return graph=createRoadGraph(local.network(car.pos));
     if(graph) return graph;
-    if(!loading) loading=fetch('./assets/navigation.json').then(r=>{if(!r.ok) throw Error('Road data unavailable'); return r.json();}).then(data=>graph=createRoadGraph(data)).catch(e=>{loading=null; throw e;});
+    if(!loading) loading=fetch('./assets/navigation.json').then(r=>{if(!r.ok) throw Error('Road data unavailable'); return r.json();}).then(data=>createRoadGraph(data)).catch(e=>{loading=null; throw e;});
     return loading;
   }
   function onRoad() {
@@ -19,7 +21,7 @@ export function createDirections({ minimap, car, world }) {
     if(selecting || active) { clear(); return; }
     if(!onRoad()) { message('Start on a road'); return; }
     const token=++request; message('Loading roads…');
-    try { await load(); } catch { if(token===request) message('Roads unavailable · try again'); return; }
+    try { const g=await load(); if(token===request) graph=g; } catch { if(token===request) message('Roads unavailable · try again'); return; }
     if(token!==request) return;
     if(!onRoad() || !graph.snap(car.pos.x,car.pos.z,0,car.pos.y)) { message('Start on a mapped road'); return; }
     selecting=true; minimap.setDirectionMode(true); message('Click a road destination');
@@ -27,12 +29,12 @@ export function createDirections({ minimap, car, world }) {
   function choose(x,z,tolerance) {
     if(!selecting) return;
     if(!onRoad()) { message('Start on a road'); return; }
-    const start=graph.snap(car.pos.x,car.pos.z,0,car.pos.y), end=graph.snap(x,z,Math.min(15,tolerance));
+    const start=graph.snap(car.pos.x,car.pos.z,0,car.pos.y), end=graph.snap(x,z,local ? 90 : Math.min(15,tolerance));
     if(!start) { message('Start on a mapped road'); return; }
     if(!end) { message('Choose a road · zoom in if needed'); return; }
     const route=graph.route(start,end);
     if(!route) { message('No connected route · choose another road'); return; }
-    minimap.setPin(null); // clear the straight-line pin guide before activating road directions
+    if (!local) minimap.setPin(null); // clear the straight-line pin guide before activating road directions
     active={...route,end}; selecting=false; minimap.setDirectionMode(false); minimap.setDirections(route.points);
     message(`${fmt(route.distance)} to destination`); timer=0;
   }
@@ -52,5 +54,13 @@ export function createDirections({ minimap, car, world }) {
     }
     message(`${fmt(p.remaining)} to destination`);
   }
-  return { begin, choose, clear, update, get active() { return active; } };
+  function setArea(area) {
+    clear(); local=area; world=area || home; graph=null;
+    minimap.setEarthRoute?.(area && (async p => {
+      clear(); await begin();
+      if (selecting && local===area) choose(...area.frame.toLocal(p.lat,p.lon),90);
+      minimap.toggle(false);
+    }));
+  }
+  return { setArea, begin, choose, clear, update, get active() { return active; } };
 }

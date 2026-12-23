@@ -304,7 +304,7 @@ export function buildCell({ ci, cj, sample, tiles, imagery = null, sharp = null,
       for (const piece of clipLine(P.map(([x, z], i) => [x - x0, z - z0, r.y[i]]), CELL)) {
         inCell.push({ cls: r.cls, w: r.w, bridge: true, pts: piece.map(([x, z]) => [x + x0, z + z0]), y: piece.map(p => p[2]) });
       }
-    } else for (const piece of clipLine(P.map(([x, z]) => [x - x0, z - z0]), CELL)) inCell.push({ cls: r.cls, w: r.w, pts: piece.map(([x, z]) => [x + x0, z + z0]) });
+    } else for (const piece of clipLine(P.map(([x, z]) => [x - x0, z - z0]), CELL)) inCell.push({ cls: r.cls, w: r.w, runway:r.runway, pts: piece.map(([x, z]) => [x + x0, z + z0]) });
   }
 
   // 6. trees (canopy.js): satellite canopy where there is imagery, weighed by OSM landcover (parks and woods raise

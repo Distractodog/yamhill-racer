@@ -88,7 +88,7 @@ export function createEarthMap(options) {
   const caf = globalThis.cancelAnimationFrame?.bind(globalThis) || clearTimeout;
   let mx = .5, my = .5, zoom = 2, W = 1, H = 1, d = 1;
   let tpl = typeof tiles === 'string' ? tiles : null, tplFailed = false;
-  let marker = null, player = null, destroyed = false, frame = 0, last = 0, goal = null, flight = null;
+  let route, marker = null, player = null, destroyed = false, frame = 0, last = 0, goal = null, flight = null;
   const pending = new Map(), failed = new Map(), wantSet = new Set(), want = [], wantPool = [];
   const clickFns = [], placed = [], cand = [], drawn = [], fallbacks = new Map(), offs = [];
   let nPlaced = 0, nWant = 0;
@@ -307,6 +307,12 @@ export function createEarthMap(options) {
       ctx.font = '600 13px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fffc';
       ctx.fillText(tplFailed ? 'Map unavailable (no connection?)' : 'Loading map…', W / 2, H / 2);
     }
+    if (route?.length) {
+      ctx.save(); ctx.beginPath();
+      for (const [lat,lon] of route) ctx.lineTo(...project(lat,lon));
+      ctx.lineJoin='round'; ctx.lineCap='round'; ctx.lineWidth=7; ctx.strokeStyle='#172445'; ctx.stroke();
+      ctx.lineWidth=4; ctx.strokeStyle='#6affec'; ctx.stroke(); ctx.restore();
+    }
     if (marker) {
       const [x, y] = project(marker.lat, marker.lon);
       pin(x, y, 11);
@@ -405,6 +411,7 @@ export function createEarthMap(options) {
       return { lat, lon: mxToLon(mx), zoom, width: W, height: H, metresAcross: metresPerPx(lat, zoom) * W };
     },
     onClick(fn) { clickFns.push(fn); },
+    setRoute(line) { route=line; changed(); },
     setMarker(lat, lon, name = '') { marker = lat == null ? null : { lat, lon, name }; changed(); },
     setPlayer(lat, lon, heading = 0) { player = lat == null ? null : { lat, lon, heading }; changed(); },
     zoomBy(dz) { measure(); goal = { z: clampZ((goal?.z ?? zoom) + dz), x: W / 2, y: H / 2 }; schedule(); },

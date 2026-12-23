@@ -181,6 +181,7 @@ export async function createMinimap(base = './assets/', { lazyTabs = false } = {
   nameKeys(); onKeys(nameKeys);
   let cornerSpaceMap = null;
   let spaceMap = null, spacePanel = null, spaceTabs = null, spaceView = false, spaceAway = false, spaceState = {}, earthAway = false;
+  let earthRoute;
   let earthPanel = null, earthPicker = null, earthView = false;
   let cornerEarth = null, cornerEarthCanvas = null, earthFrame = null, earthAt = null, earthT = 0;   // earthAt: player { lat, lon, heading }
   function syncCornerEarth() {
@@ -213,7 +214,7 @@ export async function createMinimap(base = './assets/', { lazyTabs = false } = {
     if (earthView && !earthPanel) {
       earthPanel = document.createElement('div'); earthPanel.className = 'fm-earth';
       full.append(earthPanel);
-      earthPicker = createPlacePicker({ container: earthPanel, onPick: place => { for (const fn of earthListeners) fn(place); } });
+      earthPicker = createPlacePicker({ container: earthPanel, route: () => earthRoute, onPick: place => { for (const fn of earthListeners) fn(place); } });
     }
     const hint = spaceView ? 'Click a planet or moon to start in space' : earthView ? 'Search for a place, or zoom in and click a city on the map, then Go here' : spawnHint;
     full.querySelector(".fm-hint").textContent = spawnPicker || earthView ? hint : normalHint;
@@ -610,7 +611,12 @@ export async function createMinimap(base = './assets/', { lazyTabs = false } = {
         badge.querySelector('span').textContent=text || '';
       }
     },
-    setDirections(points) { directions=points; },
+    setEarthRoute(fn) { earthRoute=fn; },
+    setDirections(points) {
+      directions=points;
+      const line = earthFrame && points?.map(([x,z]) => earthFrame.toLatLon(x,z));
+      cornerEarth?.setRoute(line); earthPicker?.map.setRoute(line);
+    },
     searchHost, setSearchHandler(begin) { searchBegin = begin; }, onClose(fn) { closeListeners.push(fn); },
     // ring a place and bring it to the middle, `across` metres of map around it; null: no ring
     showPlace(place, across = 1600) {

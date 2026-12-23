@@ -12,6 +12,7 @@
 // vertex formats (cellbuild.js); gpuBytes() / gpuBands() estimate the GPU memory. Yamhill's world is untouched.
 import * as THREE from 'three';
 import { trunkRadius, BRIDGE_CLIMB } from '../data.js';
+import { roadNetwork } from './courses.js';
 import { CELL, REACH, makeFrame, cellOf } from './geo.js';
 import { createEarthSource, CREDITS, URLS, areaCredits, cellRegion, USGS_Z, QUICK_Z } from './earthsource.js';
 import { buildCell, gridHeight, deckHeight, NR, SR, NB, BUCKET, linear } from './cellbuild.js';
@@ -226,7 +227,7 @@ export async function createEarthWorld(options) {
 
   // ---------------------------------------------------------------- building (worker pool, else this thread)
   function inline() {
-    source ??= createEarthSource({ frame, fetchImpl, decodeImage, imagery, region, log, bstyle });
+    source ??= createEarthSource({ frame, fetchImpl, decodeImage, imagery, region, log, bstyle, concurrency:options.concurrency });
     return source;
   }
   // a job goes to the least busy worker (each keeps its own tile caches); a fine rebuild to the worker holding the
@@ -587,7 +588,7 @@ export async function createEarthWorld(options) {
   let barriers;
   const world = {
     name, lat, lon, frame, group, credits: areaCredits(frame, region), isEarth: true,
-    update, spawnPoint, placeOn,
+    update, spawnPoint, placeOn, network: (pos, runways) => roadNetwork(world,pos,runways),
     heightAt, terrainAt, groundAt: heightAt, baseHeightAt: terrainAt,
     normalAt, surfaceAt,
     // the bare ground's slope (steepterrain.js); none on a bridge deck, like Yamhill's road overlays

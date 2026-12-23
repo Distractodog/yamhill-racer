@@ -9,9 +9,9 @@ import { PIN_COLOR } from './minimap.js';
 import { fmtDist } from './units.js';
 import { keyText, onKeys } from './keys.js';
 
-export function createAutolandUI({ scene, world, hud, current, allowed }) {
+export function createAutolandUI({ scene, world, hud, current, allowed, area = () => null }) {
   // the chosen runway's ground loads at once (the races' tile pinning; autoland never runs in a race)
-  const pilot = new Autoland(world, null, points => { if (allowed()) world.setRaceLoadPoints?.(points); });
+  const pilot = new Autoland(world, null, points => { if (allowed()) pilot.world.setRaceLoadPoints?.(points); });
   const btn = Object.assign(document.createElement('button'), { id: 'autoland-btn', type: 'button', textContent: 'LAND', title: keyText('Autoland ({autoland})') });
   btn.style.cssText = 'display:none;pointer-events:auto;margin:0 0 6px;padding:4px 10px;border:1px solid #f8efdc80;border-radius:8px;' +
     'background:#0008;color:#fff;font:700 12px system-ui,sans-serif;letter-spacing:.04em;cursor:pointer;font-variant-numeric:tabular-nums;';
@@ -39,9 +39,9 @@ export function createAutolandUI({ scene, world, hud, current, allowed }) {
     beacon.updateMatrixWorld(); strip.updateMatrixWorld();
   }
 
-  let loading = null;
+  let loading = null, homeNav;
   const loadRoads = () => loading ??= fetch('./assets/navigation.json').then(r => r.ok ? r.json() : null)
-    .then(d => { if (d) pilot.nav = navRoads(d); }).catch(() => {});
+    .then(d => { if (d) homeNav = navRoads(d); }).catch(() => {});
 
   async function toggle() {
     if (pilot.active) { pilot.stop('Autoland off'); return; }
@@ -49,11 +49,15 @@ export function createAutolandUI({ scene, world, hud, current, allowed }) {
     if (!isPlane(v)) { pilot.say(v, 'Autoland is for planes'); return; }
     if (!allowed()) { pilot.say(v, 'No autoland in races'); return; }
     if (v.mode !== 'air') { pilot.say(v, 'Autoland works in the air'); return; }
-    if (!pilot.nav) {
+    const earth = area();
+    if (!earth && !homeNav) {
       v.say?.('Finding a runway…', 10);
       await loadRoads();
       if (current() !== v || v.mode !== 'air' || !allowed() || pilot.active) return;
     }
+    if (earth !== area()) return;
+    pilot.world = earth || world;
+    pilot.nav = earth ? navRoads(earth.network(v.pos,true)) : homeNav;
     pilot.start(v);
   }
 
