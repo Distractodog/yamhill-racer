@@ -7,6 +7,10 @@ export function raceLoadPoints(race, start = race.start) {
   // Include the camera's ground and the neighbouring tiles even at a tile corner.
   for (const dx of [-250, 0, 250]) for (const dz of [-250, 0, 250]) points.push([start.x + dx, start.z + dz]);
   const route = race.route?.length > 1 ? race.route : race.gates.map(g => [g.x, g.z]);
+  // Short sprints can reach a neighbouring finish tile before streaming catches
+  // up. Prepare the arch and its approach with the start, even on winding routes.
+  const finish = race.gates?.at(-1);
+  if (finish && race.vehicle !== 'jet' && race.length <= 3000) points.push([finish.x, finish.z]);
   let left = 1000;
   for (let i = 1; i < route.length && left > 0; i++) {
     const [x, z] = route[i - 1], dx = route[i][0] - x, dz = route[i][1] - z, length = Math.hypot(dx, dz);
