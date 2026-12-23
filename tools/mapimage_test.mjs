@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { drawMapImage, prepareMapImage, mapImageRevision } from '../game/src/mapimage.js';
+import { cutMapImage, upgradeMapImage, drawMapImage, prepareMapImage, mapImageRevision } from '../game/src/mapimage.js';
 let creates=0,copies=[];
 globalThis.document={createElement(){creates++;return{width:0,height:0,getContext(){return{drawImage(...a){copies.push(a);}};}};}};
 const image={naturalWidth:9600,naturalHeight:9600};
@@ -46,5 +46,18 @@ const saved=creates;for(const scale of [0,-1,NaN,Infinity])drawMapImage(ctx,imag
   assert(creates>n0&&draws.length>0,'after the failure the patch is cut on the main thread and drawn at once');assert.equal(pending.length,0,'no more off-thread requests after a failure');
   const minimapSrc=(await import('node:fs')).readFileSync(new URL('../game/src/minimap.js',import.meta.url),'utf8');
   assert(/baseKey=\[[^\]]*mapImageRevision\(img\)/.test(minimapSrc),'minimap.js keys its cached full map by mapImageRevision (a failure redraws it)');
+  delete globalThis.createImageBitmap; }
+// the race cards' squares (cutMapImage): nothing while only the preview is here, then all in one job, beside the patch cache
+{ globalThis.createImageBitmap=async(b,sx,sy,sw,sh)=>({width:sw,height:sh});
+  const posted=[],worker={postMessage:m=>posted.push(m)},pic={width:2400,height:2400},rects=[{sx:1,sy:2,sw:3,sh:4},{sx:5,sy:6,sw:7,sh:8}];
+  prepareMapImage(pic,{},{worker,size:[9600,9600],full:'full.webp'});for(const width of [2400,1200])worker.onmessage({data:{level:{width,height:width,tiles:[]}}});
+  assert.equal(await cutMapImage(pic,rects),null);assert.equal(posted.length,1,'no job for a preview');
+  const oldFetch=globalThis.fetch;globalThis.fetch=async()=>({ok:true,blob:async()=>({full:1})});
+  upgradeMapImage(pic);await new Promise(r=>setTimeout(r,0));globalThis.fetch=oldFetch;
+  assert.deepEqual(posted[1].factors,[.5],'the full picture adds the ½ level');
+  const rev=mapImageRevision(pic),cut=cutMapImage(pic,rects);assert.deepEqual(posted[2].rects,rects);
+  worker.onmessage({data:{id:posted[2].id,patches:[{bitmap:'a'},{bitmap:'b'}]}});assert.deepEqual(await cut,['a','b']);assert.equal(mapImageRevision(pic),rev);
+  const bad=cutMapImage(pic,rects);worker.onmessage({data:{id:posted[3].id,error:'x'}});await assert.rejects(bad);
+  const plain={width:9600,height:9600};prepareMapImage(plain,{},{worker:null});assert.deepEqual((await cutMapImage(plain,rects)).map(b=>b.width),[3,7],'no worker');
   delete globalThis.createImageBitmap; }
 console.log('PASS: original-resolution patches, repeat-frame reuse, 16-entry eviction, padded bounds, fractional pixel mapping, overview fallback; async patches one at a time; evicted patches released (closed / 0×0); revision strictly increasing, a failed off-thread cut falls back to drawing on the main thread at once');

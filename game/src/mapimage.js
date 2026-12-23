@@ -144,6 +144,21 @@ function request(src, cache, missing) {
   createImageBitmap(src.blob, sx, sy, sw, sh).then(canvas => { release(cache.get(key)); cache.set(key, { canvas, sx, sy }); keep(cache); src.revision++; },
     failed).finally(done);
 }
+// Cut rectangles [{ sx, sy, sw, sh }] (full-picture px) for a picture drawn once (the race cards), from one decode and
+// apart from the patch cache, so they evict nothing. Resolves to their ImageBitmaps (the caller closes them), or null
+// while only the preview is here; rejects if cutting fails.
+export async function cutMapImage(image, rects) {
+  const src = sources.get(image);
+  if (!src || src.size && src.full) return null;
+  if (!src.worker) {
+    const out = [];
+    for (const r of rects) out.push(await createImageBitmap(src.blob, r.sx, r.sy, r.sw, r.sh));
+    return out;
+  }
+  const id = ++src.next, data = await new Promise(done => { src.jobs.set(id, done); src.worker.postMessage({ type: 'patches', id, rects }); });
+  if (data.error) throw Error(data.error);
+  return data.patches.map(p => p.bitmap);
+}
 // options.load = false: draw only what is already there and has been drawn before (no new patches cut, no first
 // upload of a patch that arrived meanwhile: the level under it instead, nor the 9600² original while the levels are
 // still being made): minimap.js while the full map moves

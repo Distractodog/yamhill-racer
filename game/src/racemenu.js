@@ -32,25 +32,39 @@ export function mapPicture(base) {
     if (typeof Image === 'undefined') return null;
     const [mm, mi] = await Promise.all([import('./minimap.js'), import('./mapimage.js')]);
     const { meta, img } = await mm.preloadMinimap(base);
-    return { meta, img, revision: () => mi.mapImageRevision(img), sharpen: () => mi.upgradeMapImage(img),
+    return { meta, img, revision: () => mi.mapImageRevision(img), sharpen: () => mi.upgradeMapImage(img), cut: rects => mi.cutMapImage(img, rects),
       draw: (...args) => mi.drawMapImage(...args, { upgrade: false, patches: false }) };
   })().catch(() => null);
   return picture;
 }
 
-// one card's picture: the route fitted in the canvas (at least ~800 m across) over the map, start and finish marked
-export function drawRoutePreview(canvas, c, pic) {
-  const ctx = canvas.getContext('2d'), W = canvas.width, H = canvas.height;
+// where one card's picture sits: the route fitted in the canvas, at least ~800 m across
+function routeView(W, H, c) {
   const pts = c.route?.length > 1 ? c.route : c.gates.map(g => [g.x, g.z]);
   let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
   for (const [x, z] of pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
   const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
   const mpc = Math.max((x1 - x0) / (W * 0.82), (z1 - z0) / (H * 0.76), 800 / W);          // metres per canvas px
+  return { pts, cx, cz, mpc };
+}
+// the part of the full map picture under a card, or null for a long route: the picture's ½ level is sharp enough there
+export function routeCut(c, meta, W = PREVIEW_W, H = PREVIEW_H) {
+  const { cx, cz, mpc } = routeView(W, H, c), px = mpc / meta.mpp, u = (cx - meta.extent[0]) / meta.mpp, v = (cz - meta.extent[1]) / meta.mpp;
+  if (px > 2) return null;
+  const sx = Math.floor(u - W / 2 * px) - 2, sy = Math.floor(v - H / 2 * px) - 2;         // 2 px around for filtering at the edge
+  return { sx, sy, sw: Math.ceil(u + W / 2 * px) + 2 - sx, sh: Math.ceil(v + H / 2 * px) + 2 - sy };
+}
+
+// one card's picture: the route over the map, start and finish marked. cut: { image, sx, sy } from routeCut, if ready
+export function drawRoutePreview(canvas, c, pic, cut = null) {
+  const ctx = canvas.getContext('2d'), W = canvas.width, H = canvas.height, { pts, cx, cz, mpc } = routeView(W, H, c);
   const at = (x, z) => [W / 2 + (x - cx) / mpc, H / 2 + (z - cz) / mpc];
   ctx.fillStyle = '#21402f'; ctx.fillRect(0, 0, W, H);
   if (pic) {
     const [ex0, ez0] = pic.meta.extent;
-    try { pic.draw(ctx, pic.img, W / 2 - (cx - ex0) / mpc, H / 2 - (cz - ez0) / mpc, pic.meta.mpp / mpc); } catch {}
+    const ox = W / 2 - (cx - ex0) / mpc, oy = H / 2 - (cz - ez0) / mpc, s = pic.meta.mpp / mpc;
+    if (cut) ctx.drawImage(cut.image, ox + cut.sx * s, oy + cut.sy * s, cut.image.width * s, cut.image.height * s);
+    else try { pic.draw(ctx, pic.img, ox, oy, s); } catch {}
     ctx.fillStyle = '#08120e40'; ctx.fillRect(0, 0, W, H);                                 // a little darker: the line stands out
   }
   ctx.lineJoin = ctx.lineCap = 'round';
@@ -131,16 +145,32 @@ export function createRaceMenu({ list, best, medals, rewards = null, fmtTime, ba
       (racing() ? ' · Backspace restarts your run' : '');
   }
 
-  let repaint = 0;
+  // Short routes are closer than the ½ level is sharp: once the full picture is here their squares are cut from it, all
+  // in one go, and each card is painted for the last time (sharp).
+  let repaint = 0, cutting = false, cutTries = 3;
+  const sharp = new Set();
+  async function sharpenCards(pic) {
+    if (cutting || cutTries <= 0 || sharp.size) return;
+    const wanted = list.map((c, i) => ({ i, ...routeCut(c, pic.meta) })).filter(r => r.sw);
+    if (!wanted.length) return;
+    cutting = true;
+    try {
+      const images = await pic.cut(wanted.map(({ sx, sy, sw, sh }) => ({ sx, sy, sw, sh })));
+      images?.forEach((image, k) => {
+        const { i, sx, sy } = wanted[k];
+        drawRoutePreview(cards[i].querySelector('canvas'), list[i], pic, { image, sx, sy }); image.close(); sharp.add(i);
+      });
+    } catch { cutTries--; } finally { cutting = false; }
+  }
   async function paintPreviews() {
     const pic = await mapPicture(base);
     if (!open) return;
     const rev = pic ? pic.revision() : 0;
     if (rev !== drawnRev) {
       drawnRev = rev;
-      cards.forEach((card, i) => { try { drawRoutePreview(card.querySelector('canvas'), list[i], pic); } catch {} });
+      cards.forEach((card, i) => { if (!sharp.has(i)) try { drawRoutePreview(card.querySelector('canvas'), list[i], pic); } catch {} });
     }
-    pic?.sharpen?.();                                                // the full picture, for short routes' close views
+    if (pic) { pic.sharpen(); sharpenCards(pic); }                   // the full picture, for short routes' close views
     clearTimeout(repaint); repaint = setTimeout(() => { if (open) paintPreviews(); }, 900);    // redraw when it is there
   }
 
