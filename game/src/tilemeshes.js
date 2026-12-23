@@ -4,7 +4,8 @@ import { terrainGeometry, TERRAIN_CHUNK, TERRAIN_STEPS } from './terrainmesh.js'
 import { roadLODSteps, roadBatches, buildJunctions } from './roads.js';
 import { mergeRoadBatches, placeRoadBlockSteps } from './meshmerge.js';
 import { placeProps } from './props.js';
-import { blockOf, footprintMeshes, mergeBlock, planFootprint, roadContext } from './townmodel.js';
+import { dropProps, signBlocks, stopSigns, tagPaint } from './signs.js';
+import { blockOf, footprintMeshes, mergeBlock, planFootprint, roadContext, streetGrid } from './townmodel.js';
 
 // Plain records keep the transfer list independent of Three's object graph.
 function packGeometry(g) {
@@ -99,6 +100,10 @@ export function* tileMeshes(td, W) {
     return h;
   };
   yield* terrainChunks(out, td, W, heightFor, false);
+  // lane counts and the signs file's stop lines, crossings and arrows, for the paint
+  const strips = (td.sourcePaths || []).filter(p => p.pts.length > 1);
+  if (strips.length === td.renderRoads.length) strips.forEach((p, i) => { td.renderRoads[i].lanes = p.lanes || 0; });
+  tagPaint(td.renderRoads, td.signs?.paint, td.signs?.texts);
   const material = new THREE.MeshBasicMaterial();
   for (const batch of mergeRoadBatches(roadBatches(td.renderRoads))) {
     out.roads.push(packRoad(yield* placeRoadBlockSteps(td, material, batch, roadLODSteps)));
@@ -136,13 +141,13 @@ export function* tileMeshes(td, W) {
     yield 'trees';
   }
   out.treeMats = treeMats;
-  const cells = new Map(), roads = roadContext(td.renderRoads);
+  const cells = new Map(), roads = roadContext(td.renderRoads), street = streetGrid(td.renderRoads);
   let planned = 0;
   for (const b of td.buildings) {
     if (b.campusPart || b.landmarkPart) continue;
     if (!b.pts || b.pts.length < 3) continue;
     const plan = planFootprint(b, roads);
-    const meshes = footprintMeshes(plan, td.terrainAt);
+    const meshes = footprintMeshes(plan, td.terrainAt, street);
     if (meshes) {
       const block = blockOf(plan);
       let cell = cells.get(block.key);
@@ -157,7 +162,10 @@ export function* tileMeshes(td, W) {
     out.buildingLods.push({ near: packGeometry(nearG), far: packGeometry(farG), cx: cell.cx, cz: cell.cz });
     yield 'buildings';
   }
-  out.props = placeProps({ paths: td.sourcePaths, junctions: td.renderJunctions, buildings: td.buildings });
+  out.props = dropProps(placeProps({ paths: td.sourcePaths, junctions: td.renderJunctions, buildings: td.buildings }), td.signs?.paint.off);
+  out.props.stops.push(...stopSigns(td.signs?.paint.s));
+  yield 'props';
+  out.signs = signBlocks(td.signs?.paint.s, td.signs?.texts, td.terrainAt).map(b => ({ ...b, geometry: packGeometry(b.geometry) }));
   yield 'props';
   return out;
 }

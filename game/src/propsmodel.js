@@ -30,6 +30,15 @@ const pole = (r0, r1, h, hex) => {
   const g = new THREE.CylinderGeometry(r0, r1, h, 6); g.translate(0, h / 2, 0); return paint(g, hex);
 };
 
+// S T O P as white bars: [letter, x, y, width, height] in quarters of a letter
+function stopLetters(y, z) {
+  const bars = [[0, 0, 0, 4, 1], [0, 0, 3, 4, 1], [0, 0, 6, 4, 1], [0, 3, 1, 1, 2], [0, 0, 4, 1, 2], [1, 0, 6, 4, 1], [1, 1.5, 0, 1, 6],
+    [2, 0, 0, 4, 1], [2, 0, 6, 4, 1], [2, 0, 1, 1, 5], [2, 3, 1, 1, 5], [3, 0, 0, 1, 7], [3, 1, 6, 3, 1], [3, 1, 3, 3, 1], [3, 3, 4, 1, 2]], k = 0.034;
+  return paint(mergeGeometries(bars.map(([n, x, u, w, h]) => {
+    const g = new THREE.PlaneGeometry(w * k, h * k); g.translate((n * 5.1 - 9.65 + x + w / 2) * k, y + (u - 3.5 + h / 2) * k, z); return g;
+  })), 0xf4f4f0);
+}
+
 export function propGeometries() {
   const light = mergeGeometries([
     pole(0.05, 0.07, 7.4, 0x3c3f46),
@@ -48,9 +57,8 @@ export function propGeometries() {
     bits.push(paint(g, 0x241f1c));
   }
   const line = mergeGeometries(bits);
-  const sign = new THREE.CylinderGeometry(0.4, 0.4, 0.05, 8); sign.rotateX(Math.PI / 2); sign.translate(0, 2.45, 0);
-  const stripe = new THREE.BoxGeometry(0.46, 0.1, 0.02); stripe.translate(0, 2.45, 0.04);
-  const stop = mergeGeometries([pole(0.035, 0.045, 2.45, 0x2e3136), paint(sign, 0xc0392b), paint(stripe, 0xf4f4f0)]);
+  const plate = (r, z, hex, turn = 0) => { const g = new THREE.CircleGeometry(r, 8, Math.PI / 8); g.rotateY(turn); g.translate(0, 2.4, z); return paint(g, hex); };
+  const stop = mergeGeometries([pole(0.035, 0.045, 2.4, 0x7d8488), plate(0.46, 0.05, 0xf4f4f0), plate(0.42, 0.065, 0xb8261f), plate(0.46, 0.045, 0x9aa1a5, Math.PI), stopLetters(2.4, 0.08)]);
   const mail = mergeGeometries([
     pole(0.035, 0.04, 1.05, 0x4a4e52),
     box(0.56, 0.32, 0.28, 1.16, 0, 0x2c4a7a),

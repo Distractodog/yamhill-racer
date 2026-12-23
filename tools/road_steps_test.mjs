@@ -13,7 +13,7 @@ const A = 'game/assets/', WJ = JSON.parse(fs.readFileSync(A + 'world.json')), W 
 const ab = f => { const b = fs.readFileSync(f); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
 const names = process.argv.slice(2).length ? process.argv.slice(2) : ['9_-6', '10_-6', '10_-5', '10_-7', '2_0', '1_0', '0_0'];
 const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
-const arrays = lod => lod.levels.map(l => [l.object.geometry.attributes.position.array, l.object.geometry.attributes.color.array, l.object.geometry.attributes.normal.array]);
+const arrays = lod => lod.levels.map(l => [l.object.geometry.attributes.position.array, l.object.geometry.attributes.color.array, l.object.geometry.index?.array].filter(Boolean));
 let blocks = 0, worstBlock = { ms: 0 }, worstStep = { ms: 0 }; const all = [], wholes = [];
 for (const name of names) {
   const [tx, tz] = name.split('_').map(Number), d = `${A}tiles/${name}/`;

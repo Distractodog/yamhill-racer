@@ -22,7 +22,7 @@ function build(td, i0, j0, st) {
 }
 function edge(geo, axis, coord) {
   const pos = geo.attributes.position, normals = geo.attributes.edgeNormal, result = new Map();
-  for (let k = 0; k < pos.count; k++) if (pos.array[k * 3 + axis] === coord && normals.getY(k) === 1) {
+  for (let k = 0; k < pos.count; k++) if (pos.array[k * 3 + axis] === coord) {
     const along = pos.array[k * 3 + (axis === 0 ? 2 : 0)];
     result.set(along, [pos.getY(k), normals.getX(k), normals.getY(k), normals.getZ(k)]);
   }
@@ -45,7 +45,7 @@ function checkMesh(g, td, i0, j0, st) {
     if (i > i0 && i < i0+125 && j > j0 && j < j0+125 && (i-i0)%st===0 && (j-j0)%st===0) {
       const expected = Math.fround(td.H[(i+W.hm)*NN+j+W.hm] - (st===1?0:st*.7));
       assert.equal(p.getY(k),expected,'interior road clearance unchanged');
-      assert.equal(n.getY(k),0,'interior retains flat shading');
+      assert.equal(n.getY(k),1,'interior carries the smooth slope for the headlights');
     }
   }
 }
