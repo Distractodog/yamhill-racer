@@ -1,6 +1,6 @@
 // Earth mode (Stage 1): a place picked on the map's Earth tab (or the spawn picker) is built in the browser
 // (earthworld.js) and every vehicle moves onto it. Meanwhile Yamhill's world is hidden and does not stream, its races,
-// challenges, ramps, pins and directions are off, and nothing is sent to multiplayer (main.js asks earth.active).
+// challenges, ramps, pins and directions are off, and room positions use the shared origin.
 // H goes home: the vehicles get their Yamhill world back exactly and the earth world is disposed. The ship flying up
 // past the atmosphere goes to space as usual; its re-entry (or dying in space) returns to Yamhill.
 //   const earth = createEarthMode({ scene, world, vehicles, respawnHold, space, minimap });
@@ -12,7 +12,7 @@ export const HOLD_MAX = 20;             // s: place the vehicle on whatever grou
 // s: once the ground under the spot is built, the cells around it may take this much longer (they stream in after,
 // quick first: earthworld.js), so a slow neighbour never keeps the player waiting
 export const AROUND_MAX = 3;
-const HIDE = ['race-markers', 'challenge-markers', 'pin-ribbon', 'pin-beacon', 'map-rim-ring', 'mp-remotes'];
+const HIDE = ['race-markers', 'challenge-markers', 'pin-ribbon', 'pin-beacon', 'map-rim-ring'];
 // the corner map stays: minimap.js draws the Earth map there (setEarthAway / setEarthFrame)
 const CSS = 'body.earth-mode #pin-hud, body.earth-mode .mm-route { display:none !important; }' +
   '#earth-credits { position:fixed; left:8px; bottom:4px; max-width:min(62vw, 720px); font:10px/1.3 system-ui, sans-serif; ' +

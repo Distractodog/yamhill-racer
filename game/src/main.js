@@ -295,7 +295,8 @@ minimap.onSpaceTarget?.(bodyId => space.setTarget(bodyId));
 // Earth tab (full map / spawn map): build that place from free worldwide data and go there; H comes back
 earth = { mode: 'yamhill', active: false, update() {}, leave() {} };
 let earthRequest = 0;
-async function goEarth({ lat, lon, name }) {
+async function goEarth({ lat, lon, name }, joining = false) {
+  if (mp.roomCode && !joining) { car.say?.('Leave multiplayer before changing places.', 4); return false; }
   const request = ++earthRequest;
   const { createEarthMode } = await loadEarth();
   if (request !== earthRequest) return false;
@@ -365,7 +366,9 @@ addEventListener('pagehide', lastPlace.save);
 addEventListener('visibilitychange', () => { if (document.hidden) lastPlace.save(); });
 
 // H returns to the point chosen for this session.
-function goHome() { earthRequest++; space.restoreWorld(); earth.leave(); respawnHold.cancel(); sessionSpawn.goHome(); }
+function goHome(joining = false) {
+  if (mp.roomCode && (earth.active || earth.loading) && joining !== true) { car.say?.('Leave multiplayer before going home.', 4); return; }
+  earthRequest++; space.restoreWorld(); earth.leave(); respawnHold.cancel(); sessionSpawn.goHome(); }
 
 // F: put the car back on its wheels right where it is, facing the way it was pointing (keeps the clock running)
 function flipUpright() {
@@ -447,14 +450,15 @@ const mpButton = document.getElementById('mp-button');
 let party;
 const loadMultiplayer = lazy(async () => {
   // Hosts and joining guests must have layout and combat handlers before connecting.
-  const [{ mp: client, createParty, createMPMenu, createChat, createCollisions, createRemotes, createRaces }] =
+  const [{ mp: client, shareEarth, createParty, createMPMenu, createChat, createCollisions, createRemotes, createRaces }] =
     await Promise.all([import('./mp/entry.js'), loadBuilder(), loadWeapons()]);
   net = client;
   for (const sub of subscriptions) sub.off = net.on(sub.type, sub.fn);
   subscriptions.clear();
-  net.setVehicleSource(() => space.away || earth.active ? null : ({ vehicle: car, kind: vehicles.current.kind, busy: !roaming(),
+  shareEarth(net, () => earth, goEarth, () => goHome(true), text => car.say?.(text, 5));
+  net.setVehicleSource(() => space.away || earth.blocked || !!net.earthRoom !== earth.active ? null : ({ vehicle: car, kind: vehicles.current.kind, busy: !roaming(),
     colors: cosmetics.get(vehicles.current.kind), glider: gliderColors.get(vehicles.current.kind) || {} }));
-  remotes = await createRemotes({ scene, camera, minimap, world, audio, night: () => atmosphere.night });
+  remotes = await createRemotes({ scene, camera, minimap, world: car.world, audio, night: () => atmosphere.night });
   mpMenu = createMPMenu({ mp: net, settings, tuning: { car: tuning, bike: bikeTuning, jet: jetTuning }, atmosphere, wind, gui, beforeOpen: () => garage.close() });
   const canOpen = () => !settings.open && !garage.open && !vehicles.open &&
     !challenges.menuOpen && challenges.state !== 'finished' && !builder.open && !minimap.open && !sessionSpawn.blocked && !stage;

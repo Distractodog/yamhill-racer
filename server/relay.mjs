@@ -73,7 +73,7 @@ export class Room {
       if (session.player && client !== except && (!hostOnly || session.player.host)) this.send(client, msg);
     }
   }
-  roster() { this.broadcast({ t: 'roster', party: 1, created: this.host?.created, players: this.players, weapons: this.host?.weapons !== false }); }
+  roster() { this.broadcast({ t: 'roster', party: 1, ...(this.host?.earth && { earth: this.host.earth }), created: this.host?.created, players: this.players, weapons: this.host?.weapons !== false }); }
   receive(client, text) {
     this.expire(); // A late heartbeat cannot revive an expired host.
     const session = this.clients.get(client);
@@ -101,6 +101,14 @@ export class Room {
       if (typeof msg.name !== 'string' || msg.name.length > 128 || !CODE.test(msg.code || '') ||
           typeof msg.host !== 'boolean' || !skinOK(msg.skin)) return this.removeRejected(client, 'invalid-hello');
       if (msg.host && (msg.t !== 'hello' || this.host || msg.code !== this.code)) return this.removeRejected(client, 'host-conflict');
+      if (msg.host && msg.earth) {
+        const { lat, lon } = msg.earth;
+        if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 85 || Math.abs(lon) > 180)
+          return this.removeRejected(client, 'invalid-hello');
+        session.earth = { lat, lon };
+      }
+      if (!msg.host && this.host?.earth && msg.earthVersion !== 1)
+        return this.removeRejected(client, 'Update the game to join this Earth place.');
       if (!msg.host && !this.host) return this.removeRejected(client, 'no-host');
       if (!msg.host && msg.invite != null && msg.invite !== this.host.created) return this.removeRejected(client, 'no-host');
       if (!msg.host && msg.t !== 'join-request') return this.removeRejected(client, 'approval-required');

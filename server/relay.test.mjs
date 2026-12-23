@@ -411,3 +411,19 @@ test('chat validates, strips controls, echoes authoritative identity, limits per
   const pending = socket(); room.connect(id(3), pending); send(pending, hello()); send(pending, { t: 'chat', text: 'not admitted' });
   assert.equal(logs.length, 5); assert.equal(ofType(pending, 'chat').length, 0);
 });
+
+test('Earth rooms share only the origin and keep positions in the same metre frame', () => {
+  const room = new Room(code), host = socket(), guest = socket(), old = socket();
+  const send = (s,m) => room.receive(s,JSON.stringify(m));
+  const origin = {lat:48.8584,lon:2.2945};
+  room.connect(id(1),host); send(host,{...hello(true),earth:{...origin,name:'Private label'}});
+  room.connect(id(2),old); send(old,hello());
+  assert.match(old.messages.at(-1).reason,/Update the game/);
+  room.connect(id(3),guest); send(guest,{...hello(),earthVersion:1});
+  send(host,{t:'join-accept',id:id(3)});
+  for (const [src,dst,p] of [[host,guest,[1.25,36,-75.125]],[guest,host,[10,36.5,-69]]]) {
+    assert.deepEqual(ofType(dst,'roster').at(-1).earth,origin);
+    send(src,{t:'state',v:'car',p,q:[0,0,0,1],vel:[0,0,0]});
+    assert.deepEqual(ofType(dst,'state').at(-1).p,p);
+  }
+});

@@ -1,3 +1,4 @@
+export { shareEarth } from './earth.js';
 export { createParty } from './party.js';
 export { mp } from './net.js';
 export { createMPMenu } from './menu.js';

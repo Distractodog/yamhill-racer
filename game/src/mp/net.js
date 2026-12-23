@@ -159,7 +159,8 @@ export class Net {
       const skin = this._skin();
       this._skinSignature = JSON.stringify(skin);
       if (this._pass) { this._write({ t:'resume', token:this._pass }); return; }
-      this._write({ ...(!this.isHost && {party:1}), t: this.isHost ? 'hello' : 'join-request', name: this.me.name, code: this.me.code, host: this.isHost, skin, invite: this.invite });
+      this.earthRoom = this.isHost ? this.earthOrigin?.() : null;
+      this._write({ ...(!this.isHost && {party:1, earthVersion:1}), ...(this.earthRoom && { earth:this.earthRoom }), t: this.isHost ? 'hello' : 'join-request', name: this.me.name, code: this.me.code, host: this.isHost, skin, invite: this.invite });
     };
     socket.onmessage = event => {
       if (socket !== this._socket) return;
@@ -187,6 +188,9 @@ export class Net {
     }
     if (msg.t === 'weapons-policy' && typeof msg.enabled === 'boolean') this.weaponsEnabled = msg.enabled;
     if (msg.t === 'roster' && Array.isArray(msg.players)) {
+      if (!this.inGame && this.isHost && this.earthRoom && !msg.earth)
+        return this._end('This server does not support Earth places yet.');
+      if (!this.inGame) this.earthRoom = msg.earth;
       this.party = msg.party === 1; this.created = msg.created;
       this.weaponsEnabled = msg.weapons !== false;
       this.players.clear();
