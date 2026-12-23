@@ -27,6 +27,7 @@ const PAVE = 0x8f9196, WALK = 0xb9bab5, KERBC = 0xcfd0cb;
 export const KERB = 0.1, SIDEWALK = 1.8;
 const FAR_AT = 350;
 const MAIN = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'unclassified']);
+export const ROAD_COLOURS = { TOP, PAVE, WALK };
 const RGB = {};
 for (const hex of [...Object.values(TOP), ...Object.values(SIDE), LINE, DASH, PAVE, WALK, KERBC]) { const c = new THREE.Color(hex); RGB[hex] = [c.r, c.g, c.b]; }
 

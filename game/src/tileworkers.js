@@ -1,53 +1,65 @@
-// One pool per world. Keep inputs usable for a sliced local retry if a worker
-// cannot start (e.g. a content security policy) or fails during a build.
+// Two workers per world. The first only decodes tiles and paints their aerial picture, so the simple version of the
+// tile ahead never waits for full meshes, which the second one builds. The second also decodes while it is idle, and
+// the first helps with meshes only for tiles loaded straight to full (`job.previous` unset: ground vehicles, races).
+// Requests wait here, not in the workers, so one whose job was cancelled meanwhile is never sent.
+// Inputs stay usable for a sliced local retry if a worker cannot start (e.g. a content security policy) or fails.
 export function createTileWorkers() {
-  const pool = [];
+  const lanes = [{}, {}], decodes = [], meshes = [];
   let disabled = typeof Worker === 'undefined', serial = 0;
   function disable(error) {
     if (disabled) return;
     disabled = true;
     console.warn('Tile worker unavailable, using local builder', error);
-    for (const slot of pool) {
-      slot.worker.terminate();
-      for (const resolve of slot.pending.values()) resolve(null);
-      slot.pending.clear();
+    for (const lane of lanes) {
+      lane.worker?.terminate();
+      lane.request?.resolve(null);
+      lane.request = null;
     }
+    for (const r of [...decodes.splice(0), ...meshes.splice(0)]) r.resolve(null);
   }
-  function start() {
-    const worker = new Worker(new URL('./tileworker.js', import.meta.url), { type: 'module' });
-    const pending = new Map();
+  function start(lane) {
+    const worker = lane.worker = new Worker(new URL('./tileworker.js', import.meta.url), { type: 'module' });
     worker.onmessage = ({ data: { id, value, error } }) => {
       if (error) return disable(error);
-      pending.get(id)?.(value);
-      pending.delete(id);
+      const r = lane.request;
+      if (r?.id !== id) return;
+      lane.request = null;
+      r.resolve(value);
+      pump();
     };
     worker.onerror = e => { e.preventDefault(); disable(e.message); };
     worker.onmessageerror = disable;
-    const slot = { worker, pending };
-    pool.push(slot);
-    return slot;
   }
-  function request(message) {
-    if (disabled) return null;
-    return new Promise(resolve => {
+  function take(list, ok = () => true) {
+    for (let i = 0; i < list.length;) {
+      if (list[i].job?.cancelled) { list.splice(i, 1)[0].resolve(null); continue; }
+      if (ok(list[i])) return list.splice(i, 1)[0];
+      i++;
+    }
+    return null;
+  }
+  function pump() {
+    for (const [i, lane] of lanes.entries()) {
+      if (disabled) return;
+      if (lane.request) continue;
+      const r = take(decodes) || take(meshes, i ? undefined : r => !r.job?.previous);
+      if (!r) continue;
+      lane.request = r; r.id = ++serial;
       try {
-        let slot = pool[0];
-        if (!slot || (slot.pending.size && pool.length === 1)) slot = start();
-        else if (pool[1]?.pending.size < slot.pending.size) slot = pool[1];
-        const id = ++serial;
-        slot.pending.set(id, resolve);
-        slot.worker.postMessage({ id, ...message });
-      } catch (e) { disable(e); resolve(null); }
-    });
+        if (!lane.worker) start(lane);
+        lane.worker.postMessage({ id: r.id, ...r.message() });
+      } catch (e) { disable(e); }
+    }
   }
+  const request = (list, job, message) => disabled ? null : new Promise(resolve => { list.push({ job, message, resolve }); pump(); });
   return {
-    decode: (raw, view, W) => request({ raw, view, W }),
-    meshes(td, W) {
-      if (disabled) return null;
+    // view: { tx, tz, simple, ground }, the tile, whether to build the simple terrain, and its ground image (a Blob)
+    decode: (raw, view, W, job) => request(decodes, job, () => ({ raw, view, W })),
+    meshes: (td, W, job) => request(meshes, job, () => {
       const { tx, tz, x0, z0, gx0, gz0, hs, H, NN, trees, treeCount, renderRoads, renderJunctions } = td;
       const roads = td.roads.map(({ hw, n, x, z }) => ({ hw, n, x, z }));
       const buildings = td.buildings.filter(b => !b.campusPart && !b.landmarkPart);
-      return request({ W, td: { tx, tz, x0, z0, gx0, gz0, hs, H, NN, trees, treeCount, renderRoads, renderJunctions, roads, buildings } });
-    },
+      return { W, td: { tx, tz, x0, z0, gx0, gz0, hs, H, NN, trees, treeCount, renderRoads, renderJunctions, roads, buildings } };
+    }),
   };
 }

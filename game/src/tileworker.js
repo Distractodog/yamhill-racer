@@ -1,5 +1,5 @@
 // Module workers have their own module graph. No scene, renderer or physics state lives here.
-import { aerialRoads } from './aerialroads.js';
+import { aerialPaint, AERIAL_PX } from './aerialpaint.js';
 import { decodeTileSteps } from './tilepack.js';
 import { tileMeshes, simpleChunks } from './tilemeshes.js';
 
@@ -26,14 +26,16 @@ function buffers(value, out) {
   else if (value && typeof value === 'object') for (const k in value) buffers(value[k], out);
 }
 
-self.onmessage = ({ data: { id, raw, td, W, view } }) => {
+self.onmessage = async ({ data: { id, raw, td, W, view } }) => {
   try {
     if (raw) {
       const value = drain(decodeTileSteps(raw));
       const transfer = new Set([value.hbuf, value.tbuf, value.sbuf, value.pbuf]);
       if (view) {
-        value.roadBitmap = aerialRoads(value.tile, view.tx, view.tz, W.tile);
-        if (value.roadBitmap) transfer.add(value.roadBitmap);
+        const ground = await createImageBitmap(view.ground, { resizeWidth: AERIAL_PX, resizeHeight: AERIAL_PX, resizeQuality: 'medium' });
+        value.aerial = drain(aerialPaint(W, view.tx, view.tz, value, [ground]));
+        ground.close();
+        if (value.aerial) transfer.add(value.aerial.buffer);
       }
       if (view?.simple) {
         value.simple = drain(simpleChunks(W, view.tx, view.tz, value.hbuf));

@@ -6,7 +6,7 @@ import { makeTileData } from '../game/src/data.js';
 import { readTileRaw, decodeTileSteps } from '../game/src/tilepack.js';
 import { tileMeshes } from '../game/src/tilemeshes.js';
 import { createTileWorkers } from '../game/src/tileworkers.js';
-import { createTileQueue } from '../game/src/tilequeue.js';
+import { createTileQueue, HOLD } from '../game/src/tilequeue.js';
 
 const drain = steps => {
   let r;
@@ -53,4 +53,61 @@ for (const name of process.argv.length > 2 ? process.argv.slice(2) : ['0_0', '10
   const actual = await workers.meshes(td, W);
   assert.deepEqual(actual, drain(tileMeshes(td, W)));
   console.log('PASS', name, actual.chunks.length, 'chunks', actual.roads.length, 'road batches', actual.buildingLods.length, 'town blocks');
+}
+
+// Cancelling: a tile nobody wants any more frees its slot at once, in every phase, without counting as a failure.
+{
+  const freed = [], done = [], warned = [];
+  let arrive, reply;
+  const c = createTileQueue({
+    fetch: job => job.k === 'download' ? new Promise(resolve => { arrive = resolve; }) : { data: null, img: [] },
+    *build(job) {
+      job.partial = job.k;
+      if (job.k === 'worker') yield new Promise(resolve => { reply = resolve; });
+      if (job.k === 'held') yield HOLD;
+      yield 'step'; return job.k;
+    },
+    finish: job => done.push(job.k), free: job => freed.push(job.partial ?? job.img), warn: (...a) => warned.push(a),
+  });
+  const download = c.start('download');
+  await c.start('worker'); await c.start('held'); await c.start('kept');
+  const jobs = [...c.active.values()];
+  c.update(100, job => ['worker', 'held', 'kept'].indexOf(job.k));
+  for (const k of ['download', 'worker', 'held']) { const job = c.active.get(k); c.cancel(job); c.cancel(job); assert(job.abort.signal.aborted); }
+  assert.equal(c.pending(), 0);
+  arrive({ data: null, img: 'late bitmaps' }); reply('late'); await download; await Promise.resolve();
+  for (let i = 0; i < 5; i++) c.update(100);
+  assert.deepEqual(done, ['kept']);
+  assert.deepEqual(freed, [undefined, 'worker', 'held', 'late bitmaps']);
+  assert(c.pending() === 0 && !warned.length && jobs.every(job => !job.failed) && c.canStart('download'), 'cancelled tiles may load again at once');
+  console.log('PASS cancelled tiles: slot free, bitmaps closed, late replies ignored, no retry delay');
+}
+// HOLD ends a job's turn for this frame; the others go on.
+{
+  const order = [];
+  const h = createTileQueue({ fetch: () => null, *build(job) { order.push(job.k + 1); if (job.k === 'a') yield HOLD; order.push(job.k + 2); return true; }, finish: () => {} });
+  await h.start('a'); await h.start('b');
+  h.update(100, job => job.k === 'a' ? 0 : 1); assert.deepEqual(order, ['a1', 'b1', 'b2']);
+  h.update(100); assert.deepEqual(order, ['a1', 'b1', 'b2', 'a2']);
+}
+// Worker lanes: upgrades only use the second worker, so the tile ahead is decoded at once; cancelled requests are never sent.
+{
+  const sent = [];
+  globalThis.Worker = class { constructor() { sent.push(this.log = []); } postMessage(m) { this.log.push([m.id, m.raw || 'mesh ' + m.td.tx]); this.last = m.id; } };
+  const w = createTileWorkers(), td = tx => ({ tx, roads: [], buildings: [] }), previous = {};
+  const gone = { previous };
+  w.meshes(td(1), W, { previous }); const dropped = w.meshes(td(2), W, gone); w.meshes(td(3), W, { previous });
+  assert.deepEqual(sent.map(l => l.map(m => m[1])), [['mesh 1']]);
+  w.decode('ahead', null, W, {}); w.decode('next', null, W, {});
+  assert.deepEqual(sent.map(l => l.map(m => m[1])), [['mesh 1'], ['ahead']]);
+  gone.cancelled = true;
+  const finish = i => workersOf[i].onmessage({ data: { id: workersOf[i].last, value: 1 } });
+  const workersOf = [];
+  globalThis.Worker = class extends Worker { constructor() { super(); workersOf.push(this); } };
+  const v = createTileWorkers();
+  v.meshes(td(1), W, { previous }); const skip = v.meshes(td(2), W, gone); v.meshes(td(3), W, { previous }); v.decode('ahead', null, W, {});
+  finish(0); assert.equal(await skip, null); assert.deepEqual(workersOf[0].log.map(m => m[1]), ['mesh 1', 'mesh 3']);
+  finish(1); v.meshes(td(4), W, {}); assert.deepEqual(workersOf[1].log.map(m => m[1]), ['ahead', 'mesh 4'], 'tiles loaded straight to full use both workers');
+  void dropped;
+  console.log('PASS worker lanes: decode first, one worker for upgrades, cancelled work never sent');
 }
