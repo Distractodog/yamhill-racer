@@ -15,6 +15,7 @@ import { createRewards } from './rewards.js';
 import { checkpointStart, drivingWrongWay } from './raceguidance.js';
 import { fmtDist, fmtHeight } from './units.js';
 import { isKey, shortcut, actionKeys } from './keys.js';
+import { comfort, onComfort, signal } from './comfort.js';
 import { createMedals, nextMedal, MEDALS, MEDAL_ICON, MEDAL_NAME } from './medals.js';
 import { createRaceMenu } from './racemenu.js';
 import { createRaceMarkers } from './racemarkers.js';
@@ -79,6 +80,12 @@ function checkerTexture() {
   const g = c.getContext('2d');
   for (let i = 0; i < 16; i++) for (let j = 0; j < 2; j++) { g.fillStyle = (i + j) % 2 ? '#111' : '#fff'; g.fillRect(i * 4, j * 4, 4, 4); }
   const t = new THREE.CanvasTexture(c); t.magFilter = THREE.NearestFilter; t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function nextTexture() {             // clear colours: white arrowheads on the next gate, so it is known by shape too
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d'); g.fillStyle = signal('next'); g.fillRect(0, 0, 64, 64);
+  g.fillStyle = '#fff'; g.beginPath(); g.moveTo(10, 12); g.lineTo(54, 12); g.lineTo(32, 54); g.fill();
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(10, 1); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 const MAT = {
   next: new THREE.MeshBasicMaterial({ color: 0x35e0ff }),
@@ -176,6 +183,14 @@ export async function createChallenges({ scene, world, car, minimap, vehicles = 
   MAT.ringFinish = new THREE.MeshBasicMaterial({ color: 0xffd23f });
   RAMP_MAT = new THREE.MeshLambertMaterial({ map: chevronTexture() });
   MAT.finish.map.repeat.set(4, 1); MAT.finish.map.wrapS = THREE.RepeatWrapping;
+  let arrows = null, checks = null;
+  const paintGates = () => {
+    for (const k of ['later', 'start']) MAT[k].color.set(signal(k));
+    if (comfort.clear && !arrows) { arrows = nextTexture(); checks = checkerTexture(); checks.wrapS = checks.wrapT = THREE.RepeatWrapping; checks.repeat.set(2, 6); }
+    MAT.next.color.set(comfort.clear ? '#ffffff' : signal('next')); MAT.ringFinish.color.set(signal('finish'));
+    MAT.next.map = comfort.clear ? arrows : null; MAT.ringFinish.map = comfort.clear ? checks : null; MAT.next.needsUpdate = MAT.ringFinish.needsUpdate = true;
+  };
+  paintGates(); onComfort(() => { paintGates(); if (ch) styleArches(); });
 
   const style = document.createElement('style'); style.textContent = CSS; document.head.append(style);
   const hud = el('div', 'ch-hud'), split = el('div', 'ch-split'), count = el('div', 'ch-count');
@@ -250,7 +265,7 @@ export async function createChallenges({ scene, world, car, minimap, vehicles = 
     });
     const g = ch.gates[next];
     beam.visible = !!g && (state === 'running' || state === 'countdown');
-    if (g) { beam.position.set(g.x, arches[next].grp.position.y, g.z); MAT.beam.color.set(next === ch.gates.length - 1 ? 0xffd23f : 0x35e0ff); }
+    if (g) { beam.position.set(g.x, arches[next].grp.position.y, g.z); MAT.beam.color.set(signal(next === ch.gates.length - 1 ? 'finish' : 'next')); }
     minimap.setOverlay?.(ch && state !== 'idle' ? { route: ch.route, gates: ch.gates, next } : null);
   }
 

@@ -129,7 +129,7 @@ for (const fps of [30, 60, 120]) {
   const THREE = await import('three');
   const keys = new Set(), tank = { kind: 'car', type: 'tank', mesh: buildVehicleTypeModel('car', 'tank') };
   const input = { jet: {} }, context = { input, isTank, keyDown, keys, letters: new Map(), editingInput, document: { activeElement: null }, vehicles: { current: tank },
-    builder: {}, settings: {}, garage: {}, pad: { step: () => null }, padValue, padDown };
+    stage: null, builder: {}, settings: {}, garage: {}, pad: { step: () => null }, padValue, padDown };
   const source = readFileSync(new URL('../game/src/main.js', import.meta.url), 'utf8');
   runInNewContext(source.slice(source.indexOf('function readInput('), source.indexOf('\n// ---', source.indexOf('function readInput('))), context);
   for (const type of ['tank', 'sports', 'race', 'suv']) {

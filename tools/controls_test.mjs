@@ -1,5 +1,5 @@
 // The player's own controls in a real browser: changed keys, controller, photo mode, replay, options.
-//   node tools/controls_test.mjs <picture directory> [part ...]     parts: keys pad photo replaycar replaybike replayjet replayrace (default: all); server: YR_URL
+//   node tools/controls_test.mjs <picture directory> [part ...]     parts: keys pad photo replaycar replaybike replayjet replayrace text colours (default: all); server: YR_URL
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import puppeteer from 'puppeteer-core';
@@ -9,14 +9,16 @@ await mkdir(out, { recursive: true });
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   headless: true, protocolTimeout: 300000, args: ['--enable-gpu', '--ignore-gpu-blocklist', '--use-angle=metal'] });
 const errors = [], wait = ms => new Promise(r => setTimeout(r, ms)), SLOW = 180000;
-async function open(name, storage = {}, before = null) {
+const failed = [];
+async function open(name, storage = {}, before = null, start = null) {
   const page = await (await browser.createBrowserContext()).newPage();
   await page.setViewport({ width: 1440, height: 900 }); page.setDefaultTimeout(SLOW); watchErrors(page, name, errors);
   await page.evaluateOnNewDocument(s => { if (sessionStorage.seeded) return; sessionStorage.seeded = 1; for (const k in s) localStorage.setItem(k, s[k]); }, { 'yr-welcome-hidden-1': '1', ...storage });
   if (before) await page.evaluateOnNewDocument(before);
   page.shot = file => page.screenshot({ path: `${out}/${file}.png` });
-  await page.goto(GAME_URL + '?nostats', { timeout: SLOW }); await drive(page);
-  return page;
+  await page.goto(GAME_URL + '?nostats', { timeout: SLOW });
+  if (start) { await page.waitForFunction(() => window.game?.sessionSpawn && !document.getElementById('start-screen').hidden); await start(page); }
+  await drive(page); return page;
 }
 async function drive(page) {
   await page.waitForFunction(() => window.game?.sessionSpawn && !document.getElementById('start-screen').hidden);
@@ -158,6 +160,51 @@ const parts = {
       await new Promise(r => setTimeout(r, 2500)); const moved = state() !== one; game.closeStage(true); done([one, state(), moved]);
     }), `(() => { const v = game.vehicles.current, parts = []; v.mesh.traverse(o => parts.push(o.uuid, o.position.toArray(), o.quaternion.toArray(), o.rotation.toArray(), o.scale.toArray(), o.visible)); return JSON.stringify([v.pos, v.quat, v.vel, v.ang, v.prevPos, v.prevQuat, v.renderPos, v.renderQuat, v.steer, v.airTime, v.hit, v.landing, v.msgT, v.damage?.sites, v.wheels?.map(w => [w.comp, w.spin, w.contact]), game.atmosphere.time, game.challenges.time, game.challenges.state, parts]); })`);
     assert(clock, 'the model did move in the replay'); assert.equal(two, one, 'bit for bit as before'); assert(JSON.parse(one)[16] > 0, 'the race clock was running: ' + JSON.parse(one)[16]); console.log('  race clock', JSON.parse(one)[16], 'the same after');
+  },
+  // the largest text on every panel: nothing outside the window, nothing cut off
+  async text() {
+    const page = await open('text', { 'yr-comfort-1': '{"text":1.5}', 'yr-builder-1': '{"enabled":true}' }, null, async page => { await wait(500); await check(page, 'start'); });
+    async function check(page, name) {
+      await wait(350); const bad = await page.evaluate(() => {
+        const out = [], seen = e => { const r = e.getBoundingClientRect(), s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && +s.opacity > 0; };
+        const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        for (let n; (n = walk.nextNode());) {
+          const e = n.parentElement; if (!n.data.trim() || /SCRIPT|STYLE|OPTION/.test(e.tagName) || !seen(e) || e.closest('#debug-readout, .sr-only')) continue;
+          const range = document.createRange(); range.selectNodeContents(n); const r = range.getBoundingClientRect(); if (r.width < 2) continue;
+          let scrollY = false;                      // inside a part that scrolls, being further down is fine
+          for (let p = e; p && p !== document.body; p = p.parentElement) { const s = getComputedStyle(p), b = p.getBoundingClientRect();
+            const sx = /auto|scroll/.test(s.overflowX) && p.scrollWidth > p.clientWidth + 1, sy = /auto|scroll/.test(s.overflowY) && p.scrollHeight > p.clientHeight + 1;
+            if (s.overflowX !== 'visible' && !sx && r.right > b.right + 2) { out.push(['cut right', n.data.trim().slice(0, 40), p.id || p.className]); break; }
+            if (s.overflowY !== 'visible' && !sy && !scrollY && r.bottom > b.bottom + 2) { out.push(['cut below', n.data.trim().slice(0, 40), p.id || p.className]); break; } if (sx) out.push(['scrolls sideways', n.data.trim().slice(0, 40), p.id || p.className]); scrollY ||= sy; }
+          if (r.left < -1 || r.right > innerWidth + 1 || (!scrollY && (r.top < -1 || r.bottom > innerHeight + 1))) out.push(['outside', n.data.trim().slice(0, 40), e.id || e.className]);
+        } return out.slice(0, 8);
+      });
+      await page.shot('text-' + name); console.log(`  ${name}: ${bad.length ? JSON.stringify(bad) : 'ok'}`); if (bad.length) failed.push(name);
+    }
+    const esc = () => page.keyboard.press('Escape'); await wait(700); await check(page, 'driving');
+    await openMenu(page); await check(page, 'menu'); await page.click('#settings-button'); await check(page, 'settings'); await page.evaluate(() => document.getElementById('comfort-content').scrollIntoView({ block: 'center' })); await check(page, 'settings-options'); await esc();
+    for (const [tab, button] of [['controls', '#controls-button'], ['help', '#help-button']]) { await openMenu(page); await page.click(button); await wait(400); const n = await page.$$eval(`#${tab}-content [role=tab]`, l => l.length); for (let i = 0; i < n; i++) { await page.evaluate((tab, i) => document.querySelectorAll(`#${tab}-content [role=tab]`)[i].click(), tab, i); await check(page, `${tab}-${i}`); } await esc(); }
+    await page.keyboard.press('KeyV'); await wait(600); await check(page, 'vehicles'); await esc(); await openMenu(page); await page.click('#garage-button'); await until(page, () => game.garage.open, 'the garage'); await check(page, 'garage'); await esc();
+    await openMenu(page); await page.click('#mp-button'); await wait(800); await check(page, 'multiplayer'); await esc();
+    await page.keyboard.press('KeyM'); await wait(500); await check(page, 'map'); await page.keyboard.press('KeyM'); await page.keyboard.press('KeyO'); await until(page, () => game.stage, 'photo mode'); await check(page, 'photo'); await esc(); await wait(1200); await page.keyboard.press('KeyI'); await until(page, () => game.stage, 'the replay'); await check(page, 'replay'); await esc();
+    await page.evaluate(() => { game.vehicles.switchTo('jet'); }); await wait(900); await check(page, 'plane'); await openMenu(page); await page.click('#help-button'); await page.click('#help-tab-driving'); await page.click('#help-first-drive'); await wait(300); await check(page, 'first-drive'); await esc();
+    await page.keyboard.press('KeyB'); await until(page, () => game.builder.open, 'the builder'); await wait(500); await check(page, 'builder'); await page.keyboard.press('KeyB'); await until(page, () => !game.builder.open, 'the builder closes');
+    await page.evaluate(() => { game.vehicles.switchTo('car'); game.challenges.openMenu(); }); await wait(700); await check(page, 'races'); await page.evaluate(() => game.challenges.closeMenu());
+    await page.evaluate(() => { game.challenges.start(0); }); await wait(60); await check(page, 'race-loading'); await until(page, () => game.challenges.state === 'running', 'a race', 60000); await check(page, 'race');
+    await page.evaluate(() => { const c = game.challenges, v = game.car, r = c.runInfo(); window.pass = setInterval(() => { if (c.state !== 'running') return clearInterval(window.pass); const g = r.gates[c.next], s = Math.sin(g.yaw), k = Math.cos(g.yaw), y = game.world.heightAt(g.x, g.z) + .8; v.pos.set(g.x - s * 3, y, g.z - k * 3); v.savePrev(); v.vel.set(s * 40, 0, k * 40); }, 200); });
+    await until(page, () => game.challenges.state === 'finished', 'the finish', 45000); await wait(500); await check(page, 'finish'); assert.deepEqual(failed, []);
+  },
+  // the clear colours, and the usual ones, as color-blind eyes see them
+  async colours() {
+    for (const clear of [false, true]) {
+      const medals = { 'yr-medals-1': '{"long-walk":"gold","sheridan":"silver","willamina":"bronze"}' }, page = await open('colours', clear ? { 'yr-comfort-1': '{"clear":true}', ...medals } : medals), cdp = await page.createCDPSession(), tag = clear ? 'clear' : 'usual';
+      const go = id => page.evaluate(id => game.challenges.start(game.challenges.list.findIndex(c => c.id === id)), id).then(() => until(page, () => game.challenges.state === 'running', 'a race', 60000));
+      await go('jet-hwy18-sortie'); await wait(1500); await page.shot(`colours-${tag}-rings`); await page.evaluate(() => game.challenges.quit()); await wait(300);
+      await go('mcminnville-downtown'); await page.evaluate(() => { const r = game.challenges.runInfo(), v = game.car, g = r.gates[1], s = Math.sin(g.yaw), k = Math.cos(g.yaw), x = g.x - s * 38, z = g.z - k * 38; v.pos.set(x, game.world.heightAt(x, z) + .8, z); v.savePrev(); }); await wait(2000); assert.equal(await page.evaluate(() => game.challenges.state), 'running');
+      for (const type of ['none', 'deuteranopia', 'protanopia', 'tritanopia']) { await cdp.send('Emulation.setEmulatedVisionDeficiency', { type }); await wait(150); await page.shot(`colours-${tag}-${type}`); }
+      await cdp.send('Emulation.setEmulatedVisionDeficiency', { type: 'deuteranopia' }); await page.keyboard.press('KeyM'); await wait(500); for (let i = 0; i < 7; i++) { await page.click('#fullmap .fm-zoom button'); await wait(120); } await wait(900); await page.shot(`colours-${tag}-map`); await page.keyboard.press('KeyM');
+      await page.evaluate(() => { game.challenges.quit(); game.challenges.openMenu(); }); await wait(900); await page.shot(`colours-${tag}-medals`); await page.close();
+    }
   },
 };
 try {

@@ -8,6 +8,7 @@ export const loadEarth = lazy(async () => {
 export const loadSpaceMap = async () => {
   ({ createSpaceMap } = await import('./space/spacemap.js'));
 };
+import { comfort, signal } from './comfort.js';
 import { drawMapImage, prepareMapImage, mapImageRevision, mapImageReady, warmMapImage } from './mapimage.js';
 import { createMapDetail, mapDetailLevel } from './mapdetail.js';
 import { createMapDetail as createMapImagery } from './minimapdetail.js';
@@ -383,7 +384,7 @@ export async function createMinimap(base = './assets/', { lazyTabs = false } = {
     ctx.beginPath();
     ctx.moveTo(0, -size); ctx.lineTo(size * 0.72, size * 0.8); ctx.lineTo(0, size * 0.38); ctx.lineTo(-size * 0.72, size * 0.8);
     ctx.closePath();
-    ctx.fillStyle = '#ff3b30'; ctx.strokeStyle = '#fff'; ctx.lineWidth = size * 0.28; ctx.lineJoin = 'round';
+    ctx.fillStyle = signal('you'); ctx.strokeStyle = '#fff'; ctx.lineWidth = size * 0.28; ctx.lineJoin = 'round';
     ctx.stroke(); ctx.fill();
     ctx.restore();
   }
@@ -424,11 +425,14 @@ export async function createMinimap(base = './assets/', { lazyTabs = false } = {
     ctx.save(); ctx.lineJoin = ctx.lineCap = 'round';
     ctx.beginPath(); route.forEach(([x, z], i) => { const [a, b] = map(x, z); i ? ctx.lineTo(a, b) : ctx.moveTo(a, b); });
     ctx.strokeStyle = '#0008'; ctx.lineWidth = 6 * d; ctx.stroke();
-    ctx.strokeStyle = '#35e0ff'; ctx.lineWidth = 3 * d; ctx.stroke();
+    ctx.strokeStyle = signal('next'); ctx.lineWidth = 3 * d; ctx.stroke();
     for (let i = gates.length - 1; i >= next; i--) {
       const [a, b] = map(gates[i].x, gates[i].z), fin = i === gates.length - 1, cur = i === next;
-      ctx.beginPath(); ctx.arc(a, b, (cur || fin ? 6 : 3.5) * d, 0, Math.PI * 2);
-      ctx.fillStyle = fin ? '#ffd23f' : cur ? '#35e0ff' : '#ff9a2e'; ctx.fill();
+      ctx.beginPath();
+      // clear colours: the next one is a square, the finish a chequered square, the others dots
+      if (comfort.clear && (cur || fin)) ctx.rect(a - 6 * d, b - 6 * d, 12 * d, 12 * d); else ctx.arc(a, b, (cur || fin ? 6 : 3.5) * d, 0, Math.PI * 2);
+      ctx.fillStyle = signal(fin ? 'finish' : cur ? 'next' : 'later'); ctx.fill();
+      if (comfort.clear && fin) { ctx.fillStyle = '#111'; ctx.fillRect(a - 6 * d, b - 6 * d, 6 * d, 6 * d); ctx.fillRect(a, b, 6 * d, 6 * d); }
       ctx.strokeStyle = '#fff'; ctx.lineWidth = (cur || fin ? 2 : 1.2) * d; ctx.stroke();
     }
     ctx.restore();
@@ -439,9 +443,9 @@ export async function createMinimap(base = './assets/', { lazyTabs = false } = {
     ctx.save(); ctx.lineJoin = ctx.lineCap = 'round'; ctx.beginPath();
     directions.forEach(([x,z],i) => { const p=map(x,z); i ? ctx.lineTo(...p) : ctx.moveTo(...p); });
     ctx.strokeStyle='#10251f'; ctx.lineWidth=7*d; ctx.stroke();
-    ctx.strokeStyle='#83ff78'; ctx.lineWidth=4*d; ctx.stroke();
+    ctx.strokeStyle=signal('way'); ctx.lineWidth=4*d; ctx.stroke();
     const end=map(...directions[directions.length-1]);
-    ctx.beginPath(); ctx.arc(...end,7*d,0,Math.PI*2); ctx.fillStyle='#83ff78'; ctx.fill();
+    ctx.beginPath(); ctx.arc(...end,7*d,0,Math.PI*2); ctx.fillStyle=signal('way'); ctx.fill();
     ctx.strokeStyle='#fff'; ctx.lineWidth=2*d; ctx.stroke(); ctx.restore();
   }
 

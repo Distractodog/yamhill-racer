@@ -107,7 +107,7 @@ export function createGarage({ cosmetics, vehicles, gliderColors = null, onOpen 
   function close() { if(!open)return;open=false;dialog.hidden=true;button.setAttribute('aria-expanded','false');onClose();previousFocus?.focus?.(); }
   function update() {
     if(!open||!renderer||!model)return;
-    const r=canvasHost.getBoundingClientRect();if(r.width<1||r.height<1)return;
+    const r={width:canvasHost.clientWidth,height:canvasHost.clientHeight};if(r.width<1||r.height<1)return;
     const width=Math.round(r.width),height=Math.round(r.height);const current=renderer.getSize(new THREE.Vector2());
     if(current.x!==width||current.y!==height){renderer.setSize(width,height);camera.aspect=width/height;camera.updateProjectionMatrix();}
     renderer.render(scene,camera);

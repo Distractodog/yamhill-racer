@@ -356,8 +356,8 @@ export function createWeapons({ scene, world, effects, audio, mp, camera, canvas
         }
       }
     },
-    shakeCamera(dt) {
-      if (shake > 0) { camera.position.x += Math.sin(clock * 127) * shake; camera.position.y += Math.cos(clock * 103) * shake; shake = Math.max(0, shake - dt); }
+    shakeCamera(dt, amount = 1) {
+      if (shake > 0) { camera.position.x += Math.sin(clock * 127) * shake * amount; camera.position.y += Math.cos(clock * 103) * shake * amount; shake = Math.max(0, shake - dt); }
       // main.js calls this after updating either camera, so projection uses this frame's actual view.
       camera.updateMatrixWorld();
       if (hudVisible && isTank(vehicle())) {

@@ -36,7 +36,7 @@
   #settings-panel .lil-gui.root > .title { display: none; }
   #settings-help { margin-top: 16px; }
   .units-row { display: flex; align-items: center; gap: 12px; margin-top: 16px; }
-  #units-select, #switch-placement { font: inherit; color: #fff; background: #1d2c20; border: 1px solid #ffffff35; border-radius: 6px; padding: 5px 8px; }
+  #units-select, #switch-placement, #comfort-text { font: inherit; color: #fff; background: #1d2c20; border: 1px solid #ffffff35; border-radius: 6px; padding: 5px 8px; }
   .switch-placement { display: grid; gap: 8px; margin-top: 16px; }
   #switch-placement { width: 100%; min-width: 0; }
   .sound-row { display: grid; grid-template-columns: 70px 1fr 42px; align-items: center; gap: 10px; margin: 6px 0; }
@@ -189,6 +189,7 @@
       <p class="graphics-status">Draws the 3D view a little less sharp when the game runs slowly, and sharp again when there is room. Text and maps stay sharp.</p>
       <dl id="graphics-about"></dl>
     </section>
+    <section id="comfort-content" aria-labelledby="comfort-heading"></section>
     <h3>Vehicle tuning</h3>
     <p>Make each vehicle feel right for you. Changes are saved automatically.</p>
     <div id="tuning-controls"></div>

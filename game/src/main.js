@@ -1,6 +1,7 @@
 import { lazy, ignoreLoadError } from './lazy.js';
 import { loadEarth, loadSpaceMap } from './minimap.js';
 import { editingInput, protectChatKeys } from './chatkeys.js';
+import { createComfortSettings, onComfort } from './comfort.js';
 import { createMouseLook } from './mouselook.js';
 import { createPad, padValue, padDown } from './gamepad.js';
 import { createMoments, createReplayBuffer } from './replaybuffer.js';
@@ -517,9 +518,6 @@ function readInput(dt = 0) {
 
 // ---------------------------------------------------------------- camera
 // Chase cam that follows the car's heading with a little lag, so drifts show the car sideways.
-const cockpitView = createCockpitView(camera);
-let camMode = 0;
-let earthWorld = null;                  // the generated area while in Earth mode (earth/earthmode.js), for camera ground
 // Looking around with the mouse or the right stick (mouselook.js): turns the finished view of a frame
 const look = createMouseLook({ canvas: renderer.domElement, storage, blocked: () => !!stage || builder.open || settings.open || garage.open || vehicles.open || challenges.menuOpen || minimap.open || sessionSpawn.blocked || space.away,
   fires: () => vehicles.current.kind === 'jet' && ['fighter', 'stealth', 'heli'].includes(vehicles.current.type) });
@@ -529,6 +527,10 @@ const lookAround = dt => {
   const v = vehicles.current, stick = weaponPad && v.kind !== 'jet' && !isTank(v) && challenges.state !== 'finished' && !look.blocked();
   look.apply(camera, v.renderPos, camMode === 2, groundAt, dt, v.vel.length(), stick ? weaponPad.axes[2] : 0, stick ? weaponPad.axes[3] : 0);
 };
+const cockpitView = createCockpitView(camera);
+let camMode = 0;
+let shakeScale = 1;                     // Settings: camera shake
+let earthWorld = null;                  // the generated area while in Earth mode (earth/earthmode.js), for camera ground
 const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), tmp = new THREE.Vector3(), fw = new THREE.Vector3();
 let glideCam = 0;                       // 0 = driving camera, 1 = gliding camera (pulled back, follows the flight path)
 let camYaw = null, camPitch = 0, camY = null, shakeT = 0, shake = 0;
@@ -604,7 +606,7 @@ function updateJetCamera(dt) {
       clampAboveRoof(rp, 1.2);
     } else clampChaseCamera(rp, 1.2);
     camera.position.copy(camPos);
-    camera.position.x += Math.sin(shakeT * 1.3) * shake; camera.position.y += Math.sin(shakeT * 1.7 + 1) * shake;
+    camera.position.x += Math.sin(shakeT * 1.3) * shake * shakeScale; camera.position.y += Math.sin(shakeT * 1.7 + 1) * shake * shakeScale;
     camLook.copy(rp).addScaledVector(jDir, 25).addScaledVector(upB, 2);
     camera.up.copy(upB);
   }
@@ -660,7 +662,7 @@ function updateCamera(dt) {
   // shake: only impacts and hard landings
   shake = Math.max(shake * Math.exp(-dt * 6), car.hit * 0.025, car.landing * 0.35);
   car.landing *= Math.exp(-dt * 8);
-  const amp = shake;
+  const amp = shake * shakeScale;
   shakeT += dt * 31;
   if (camMode === 2) {          // nose cam
     camCeiling = Infinity;
@@ -691,6 +693,7 @@ function updateCamera(dt) {
 }
 
 // ---------------------------------------------------------------- loop
+onComfort(c => { shakeScale = c.shake; }, true); createComfortSettings(document.getElementById('comfort-content'));
 const STEP = 1 / 120;
 let acc = 0, last = performance.now(), fps = 60, frames = 0, fpsT = 0, drawn3D = false, last3D = -Infinity;
 const speedEl = document.getElementById('speed'), infoEl = document.getElementById('info');
@@ -849,7 +852,7 @@ function frame(now) {
   cockpitView(vehicles.current.mesh, camMode === 2 && !builder.open && !stage && !isTank(vehicles.current), vehicles.current);
   if (stage) { stage.frame(dt, weaponPad); camera.updateMatrixWorld(); }
   else if (builder.open) builder.update(dt); else if (!space.updateCamera(camera, camMode, dt)) { updateCamera(dt); lookAround(dt); }
-  if (!stage) weapons.shakeCamera(dt);
+  if (!stage) weapons.shakeCamera(dt, shakeScale);
   combat.draw();
   space.prepare(camera);
   earth.update(dt, camera); earthWorld = earth.world;
