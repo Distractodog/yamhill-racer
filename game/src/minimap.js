@@ -12,6 +12,7 @@ import { drawMapImage, prepareMapImage, mapImageRevision, mapImageReady, warmMap
 import { createMapDetail, mapDetailLevel } from './mapdetail.js';
 import { createMapDetail as createMapImagery } from './minimapdetail.js';
 import { createSettle, snapshotPlace, createQuiet, easeZoom, wheelEases, drawRatio } from './mapview.js';
+import { isKey, keyText, onKeys } from './keys.js';
 // Map: a small north-up corner map that follows the car, and a full map of the whole area (M, or click it).
 // The full map zooms (scroll / pinch / + −, around the pointer) and pans (drag). A click drops a pin
 // (click it again, 📍 or P to clear); pin.js guides you to it.
@@ -87,14 +88,14 @@ export async function createMinimap(base = './assets/', { lazyTabs = false } = {
 
   const corner = document.createElement('div');
   corner.id = 'minimap';
-  corner.title = 'Full map (M)';
+  corner.title = 'Full map ({map})';
   corner.innerHTML = '<canvas></canvas><button aria-label="Open full map">⤢</button><span class="mm-n">N</span>';
   const full = document.createElement('div');
   full.id = 'fullmap';
-  full.innerHTML = '<canvas></canvas><div class="fm-hint">↱ for road directions · click to drop a pin · scroll or + − to zoom · drag to move · M or Esc to close</div>' +
-    '<div class="fm-status" aria-live="polite"></div><div class="fm-scale"></div><div class="fm-zoom"><button data-z="in" title="Zoom in (+)">+</button><button data-z="out" title="Zoom out (−)">−</button>' +
-    '<button data-z="fit" title="Whole map (0)">⤢</button><button data-z="car" title="Centre on car">◎</button>' +
-    '<button data-z="directions" title="Road directions" aria-label="Road directions">↱</button><button data-z="unpin" title="Remove the pin (P)">📍</button><button data-z="close" title="Close (M)">✕</button></div>';
+  full.innerHTML = '<canvas></canvas><div class="fm-hint">↱ for road directions · click to drop a pin · scroll or + − to zoom · drag to move · {map} or Esc to close</div>' +
+    '<div class="fm-status" aria-live="polite"></div><div class="fm-scale"></div><div class="fm-zoom"><button data-z="in" title="Zoom in ({zoomIn})">+</button><button data-z="out" title="Zoom out ({zoomOut})">−</button>' +
+    '<button data-z="fit" title="Whole map ({zoomFit})">⤢</button><button data-z="car" title="Centre on car">◎</button>' +
+    '<button data-z="directions" title="Road directions" aria-label="Road directions">↱</button><button data-z="unpin" title="Remove the pin ({removePin})">📍</button><button data-z="close" title="Close ({map})">✕</button></div>';
   const routeBadge = '<div class="mm-route" hidden><span></span><button type="button" aria-label="Clear directions" title="Clear directions">✕</button></div>';
   corner.insertAdjacentHTML('beforeend', routeBadge);
   full.insertAdjacentHTML('beforeend', routeBadge);
@@ -157,7 +158,15 @@ export async function createMinimap(base = './assets/', { lazyTabs = false } = {
 
   let directionMode = false, directionBegin = null, directionChoose = null, directionClear = null, directions = null;
   let open = false, viewM = 600, spawnPicker = null, spawnSpacePicker = null, spawnHint = null;
-  const normalHint = full.querySelector(".fm-hint").textContent;
+  // key names in the hint and the button titles
+  const named = [corner, ...full.querySelectorAll('[title*="{"]')].map(el => [el, el.title]), hintText = full.querySelector('.fm-hint').textContent;
+  let normalHint = '';
+  function nameKeys() {
+    for (const [el, title] of named) el.title = keyText(title);
+    const hint = full.querySelector('.fm-hint'), plain = hint.textContent === normalHint || !normalHint;
+    normalHint = keyText(hintText); if (plain) hint.textContent = normalHint;
+  }
+  nameKeys(); onKeys(nameKeys);
   let cornerSpaceMap = null;
   let spaceMap = null, spacePanel = null, spaceTabs = null, spaceView = false, spaceAway = false, spaceState = {}, earthAway = false;
   let earthPanel = null, earthPicker = null, earthView = false;
@@ -553,13 +562,13 @@ export async function createMinimap(base = './assets/', { lazyTabs = false } = {
 
   addEventListener('keydown', e => {
     if (e.gameUI) return;
-    if (e.code === 'KeyM') toggle();
+    if (isKey(e, 'map')) toggle();
     if (e.code === 'Escape' && open) toggle(false);
-    if (e.code === 'KeyP' && pin && !spawnPicker && !spaceView) setPin(null);
+    if (isKey(e, 'removePin') && pin && !spawnPicker && !spaceView) setPin(null);
     if (!open) return;
-    if (e.code === 'Equal' || e.code === 'NumpadAdd') zoomCmd('in');
-    if (e.code === 'Minus' || e.code === 'NumpadSubtract') zoomCmd('out');
-    if (e.code === 'Digit0' || e.code === 'Numpad0') zoomCmd('fit');
+    if (isKey(e, 'zoomIn')) zoomCmd('in');
+    if (isKey(e, 'zoomOut')) zoomCmd('out');
+    if (isKey(e, 'zoomFit')) zoomCmd('fit');
   });
   // moving: the full map is open and its view changed in the last 150 ms (main.js leaves the 3D view behind it alone)
   // busy: moving, or input in the last QUIET_MS (main.js holds world building, warm-up and the 3D view meanwhile)

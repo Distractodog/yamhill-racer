@@ -1,7 +1,9 @@
 import { realism } from './realism.js';
 import { getSwitchPlacement, setSwitchPlacement } from './switchplacement.js';
 import { createGameMenu } from './gamemenu.js';
+import { lazy, ignoreLoadError } from './lazy.js';
 import { createHelp } from './help.js';
+import { isKey, shortcut, fillKeys, onKeys } from './keys.js';
 import { getUnits, setUnits, onUnits } from './units.js';
 
 // Small, keyboard-accessible panels. Register before game input so UI keys never drive the vehicle.
@@ -19,6 +21,10 @@ export function createSettings() {
   realismToggle.checked = realism.on;
   realismToggle.addEventListener('change', () => realism.set(realismToggle.checked));
   createHelp(help);
+  // Menu → Controls (controlspage.js), loaded when it is first opened
+  const controls = document.getElementById('controls-content'), controlsButton = document.getElementById('controls-button');
+  let capture = null, controlsPage = null;             // capture: the page is waiting for a key, and gets every one
+  const loadControls = lazy(async () => { controlsPage = (await import('./controlspage.js')).createControlsPage(controls, { capture: fn => { capture = fn; } }); });
   const closeButton = document.getElementById('settings-close');
   const unitsSelect = document.getElementById('units-select');
   let current = null, ready = false, changed = () => {}, beforeOpen = () => {}, returnFocus = null;
@@ -40,20 +46,24 @@ export function createSettings() {
   function closeExternal() { if (external) { const previous = external; external = null; previous.close(); changed(); } }
   function close() {
     if (!current) return;
+    if (current === 'controls') controlsPage?.leave();
     current = null; panel.hidden = true;
-    settingsButton.setAttribute('aria-expanded', 'false'); helpButton.setAttribute('aria-expanded', 'false');
+    controlsButton.setAttribute('aria-expanded', 'false'); settingsButton.setAttribute('aria-expanded', 'false'); helpButton.setAttribute('aria-expanded', 'false');
     changed(); returnFocus?.focus({ preventScroll: true });
   }
-  function show(view, trigger = view === 'tuning' ? settingsButton : helpButton) {
+  function show(view, trigger = { tuning: settingsButton, controls: controlsButton, help: helpButton }[view]) {
     if (!ready) return;
     closeExternal();
     if (current === view) { close(); return; }
+    if (view === 'controls' && !controlsPage) { loadControls().then(() => show(view, trigger)).catch(ignoreLoadError); return; }
+    if (current === 'controls') controlsPage.leave();
     if (view === 'tuning') closeTuning();
     menu.close(); beforeOpen(); returnFocus = trigger?.closest('#menu-panel') ? document.getElementById('menu-button') : trigger; current = view;
-    title.textContent = view === 'tuning' ? 'Settings' : 'How to play';
-    tuning.hidden = view !== 'tuning'; help.hidden = view !== 'help'; panel.classList.toggle('help', view === 'help'); panel.hidden = false;
+    title.textContent = { tuning: 'Settings', controls: 'Controls', help: 'How to play' }[view];
+    tuning.hidden = view !== 'tuning'; help.hidden = view !== 'help'; controls.hidden = view !== 'controls'; panel.classList.toggle('help', view !== 'tuning'); panel.hidden = false;
     settingsButton.setAttribute('aria-expanded', String(view === 'tuning'));
     helpButton.setAttribute('aria-expanded', String(view === 'help'));
+    controlsButton.setAttribute('aria-expanded', String(view === 'controls'));
     realismToggle.checked = realism.on;
     refreshAtmosphere(); refreshHelp();
     changed(); closeButton.focus({ preventScroll: true });
@@ -61,9 +71,12 @@ export function createSettings() {
   settingsButton.addEventListener('click', () => show('tuning'));
   helpButton.addEventListener('click', () => show('help'));
   document.getElementById('settings-help').addEventListener('click', () => show('help'));
+  controlsButton.addEventListener('click', () => show('controls'));
+  for (const id of ['settings-controls', 'help-controls']) document.getElementById(id).addEventListener('click', () => show('controls'));
   closeButton.addEventListener('click', close);
   addEventListener('keydown', e => {
     if (e.gameUI || !ready) return;
+    if (capture) { e.gameUI = true; e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) capture(e); return; }
     if (external) {
       e.gameUI = true;
       if (e.code === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); closeExternal(); return; }
@@ -76,13 +89,13 @@ export function createSettings() {
       return;
     }
     const editing = e.target instanceof Element && e.target.matches('input, textarea, select, [contenteditable="true"]');
-    if (e.code === 'KeyT' && !editing) {
+    if (isKey(e, 'settings') && !editing && !(current && !shortcut(e, 'settings'))) {
       e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) show('tuning'); return;
     }
     if (!current) return;
     if (e.code === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); close(); return; }
     // Existing game shortcuts still work: dismiss the panel and hand the key to the game.
-    if (!editing && /^(KeyV|KeyJ|KeyM|KeyP|KeyR|KeyF|KeyH|KeyC|KeyG)$/.test(e.code)) { close(); return; }
+    if (!editing && shortcut(e, 'vehicles races map removePin reset upright home camera glider')) { close(); return; }
     e.gameUI = true; // Let controls receive the event; game listeners ignore it.
     if (e.code === 'Tab') {
       const items = [...panel.querySelectorAll('button, input, select, textarea, a[href], [tabindex="0"]')].filter(el => el.getClientRects().length && !el.disabled);
@@ -102,8 +115,8 @@ export function createSettings() {
     },
     bindBuilder(builder) {
       const section = document.createElement('section');
-      section.innerHTML = '<h3>Builder</h3><label><input type="checkbox" id="builder-enabled"> Builder mode</label><p>Place your own ramps, roads and scenery. Press B to build or drive.</p><button type="button">Open builder</button><p class="builder-host-note" hidden>The host controls the shared layout.</p>';
-      tuning.append(section);
+      section.innerHTML = '<h3>Builder</h3><label><input type="checkbox" id="builder-enabled"> Builder mode</label><p>Place your own ramps, roads and scenery. Press <kbd data-key="build"></kbd> to build or drive.</p><button type="button">Open builder</button><p class="builder-host-note" hidden>The host controls the shared layout.</p>';
+      tuning.append(section); fillKeys(section); onKeys(() => fillKeys(section));
       const toggle = section.querySelector('input'), open = section.querySelector('button'), note = section.querySelector('p.builder-host-note');
       toggle.addEventListener('change', () => builder.setEnabled(toggle.checked));
       open.addEventListener('click', () => { close(); builder.show(); });
@@ -162,6 +175,6 @@ export function createSettings() {
         input.addEventListener('input', () => { show(); audio.start(); audio.setVolumes({ [channel]: input.value / 100 }); });
       }
     },
-    ready(onChange, onOpen) { changed = onChange; beforeOpen = onOpen; ready = true; menu.ready(); settingsButton.disabled = false; helpButton.disabled = false; },
+    ready(onChange, onOpen) { changed = onChange; beforeOpen = onOpen; ready = true; menu.ready(); settingsButton.disabled = false; helpButton.disabled = false; controlsButton.disabled = false; },
   };
 }

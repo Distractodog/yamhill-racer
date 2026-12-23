@@ -1,8 +1,9 @@
 import { lazy, ignoreLoadError } from './lazy.js';
 import { loadEarth, loadSpaceMap } from './minimap.js';
 import { editingInput, protectChatKeys } from './chatkeys.js';
+import { isKey, keyDown, onKeys, ownKey, promptText } from './keys.js';
 import { createSpaceUnlock } from './spaceunlock.js';
-import { isTank, tankDriveKey, tankGunRay } from './tankgun.js';
+import { isTank, tankGunRay } from './tankgun.js';
 import { createCockpitView } from './models/cockpit.js';
 import { ensureGroundInterior } from './models/interiors.js';
 import { createWind } from './wind.js';
@@ -74,7 +75,7 @@ const mp = {
 };
 // Own navigation keys before other capture listeners during secret space navigation.
 addEventListener('keydown', e => {
-  if (!['KeyT', 'KeyN'].includes(e.code) || !space?.unlock.unlocked || vehicles.current !== space.ship ||
+  if (!['KeyT', 'KeyN'].includes(e.code) || ownKey(e.code) || !space?.unlock.unlocked || vehicles.current !== space.ship ||
       settings.open || vehicles.open || garage.open || minimap.open || builder.open ||
       editingInput(e.target) || editingInput(document.activeElement)) return;
   if (e.code === 'KeyN' && (!space.ship.inSpace || !space.targetId)) return;
@@ -415,28 +416,27 @@ addEventListener('keydown', e => {
   keys.add(e.code);
   if (/^[a-z]$/i.test(e.key)) letters.set(e.code, 'Key' + e.key.toUpperCase());
   audio.start();
-  if (e.code === 'KeyR' && !combat.stopped) {
+  if (isKey(e, 'reset') && !combat.stopped) {
     if (space.planet) car.reset(car.pos.x, car.pos.z, car.heading());
     else if (space.away) goHome();
     else car.resetToSafe();
     if (!e.repeat) driveInput.resets++;
   }
-  if (e.code === 'KeyR' || e.code === 'KeyF' || e.code === 'KeyH') autoland.off();
-  if (e.code === 'KeyK' && !e.repeat && !combat.stopped) autoland.toggle();
-  if (e.code === 'KeyF' && !combat.stopped) flipUpright();
-  if (e.code === 'KeyH' && !e.repeat && !combat.stopped) goHome();
-  if (e.code === 'KeyC') camMode = (camMode + 1) % 3;
-  if ((e.code === 'KeyL' || e.key?.toLowerCase() === 'l') && !e.repeat) vehicleLights.toggle(atmosphere.night);
-  if (e.code === 'KeyU' && !e.repeat) toggleUnits();
-  if (e.code === 'KeyG' && !e.repeat) { if (vehicles.current.glide) vehicles.current.glide.toggle(); else vehicles.current.say?.(vehicles.current.mesh.userData.mainRotor ? 'The helicopter has no glider' : 'The jet has its own wings', 1.5); }
-  if (e.key?.toLowerCase() === 'z' && e.code !== 'KeyW' && !e.repeat && !e.ctrlKey && !e.metaKey) vehicles.current.stepFlaps?.(e.shiftKey ? -1 : 1);   // flaps down / up a notch (not the AZERTY throttle key)
+  if (isKey(e, 'reset') || isKey(e, 'upright') || isKey(e, 'home')) autoland.off();
+  if (isKey(e, 'autoland') && !e.repeat && !combat.stopped) autoland.toggle();
+  if (isKey(e, 'upright') && !combat.stopped) flipUpright();
+  if (isKey(e, 'home') && !e.repeat && !combat.stopped) goHome();
+  if (isKey(e, 'camera')) camMode = (camMode + 1) % 3;
+  if (isKey(e, 'lights') && !e.repeat) vehicleLights.toggle(atmosphere.night);
+  if (isKey(e, 'units') && !e.repeat) toggleUnits();
+  if (isKey(e, 'glider') && !e.repeat) { if (vehicles.current.glide) vehicles.current.glide.toggle(); else vehicles.current.say?.(vehicles.current.mesh.userData.mainRotor ? 'The helicopter has no glider' : 'The jet has its own wings', 1.5); }
+  if (isKey(e, 'flapsDown') && !e.repeat && !e.ctrlKey && !e.metaKey) vehicles.current.stepFlaps?.(e.shiftKey ? -1 : 1);   // flaps down / up a notch
   if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
 });
 addEventListener('keyup', e => { keys.delete(e.code); letters.delete(e.code); });
 addEventListener('pointerdown', () => audio.start());   // a click / tap counts as the first input too
 addEventListener('blur', clearKeys);
 addEventListener('visibilitychange', clearKeys);
-const held = c => keys.has(c) || [...letters.values()].includes(c);
 // Gamepad: the first one with the standard (Xbox-style) layout, and only once it has been touched. Other devices
 // (joysticks, wheels, odd drivers) number their buttons differently or read "pressed" at rest: one like that used to
 // force the jet's throttle down and hold the brakes every frame, so W seemed to do nothing.
@@ -459,19 +459,20 @@ const input = { throttle: 0, brake: 0, steer: 0, handbrake: false, lean: false, 
 function readInput() {
   const tank = isTank(vehicles.current);
   const typing = editingInput(document.activeElement);
-  const k = c => !typing && !builder.open && !settings.open && !garage.open && !vehicles.open && tankDriveKey(tank, c) && held(c);
-  input.throttle = (k('KeyW') || k('ArrowUp')) ? 1 : 0;
-  input.brake = (k('KeyS') || k('ArrowDown')) ? 1 : 0;
-  input.steer = ((k('KeyD') || k('ArrowRight')) ? 1 : 0) - ((k('KeyA') || k('ArrowLeft')) ? 1 : 0);
-  input.handbrake = k('Space');
-  input.lean = k('ShiftLeft') || k('ShiftRight');
+  const free = !typing && !builder.open && !settings.open && !garage.open && !vehicles.open;
+  const k = id => free && keyDown(id, keys, letters, tank);
+  input.throttle = k('throttle') ? 1 : 0;
+  input.brake = k('brake') ? 1 : 0;
+  input.steer = (k('steerRight') ? 1 : 0) - (k('steerLeft') ? 1 : 0);
+  input.handbrake = k(vehicles.current.kind === 'jet' ? 'airBrake' : 'handbrake');
+  input.lean = k('lean');
   // jet: W/S throttle lever, ↑/↓ pitch (↓ = nose up, like pulling a stick), ←/→ roll, A/D rudder / nose wheel
   const J = input.jet;
-  J.manual = k('KeyW') || k('KeyS') || k('ArrowUp') || k('ArrowDown') || k('ArrowLeft') || k('ArrowRight');
-  J.thr = (k('KeyW') ? 1 : 0) - (k('KeyS') ? 1 : 0);
-  J.pitch = (k('ArrowDown') ? 1 : 0) - (k('ArrowUp') ? 1 : 0);
-  J.roll = (k('ArrowRight') ? 1 : 0) - (k('ArrowLeft') ? 1 : 0);
-  J.yaw = (k('KeyD') ? 1 : 0) - (k('KeyA') ? 1 : 0);
+  J.manual = k('powerUp') || k('powerDown') || k('noseDown') || k('noseUp') || k('rollLeft') || k('rollRight');
+  J.thr = (k('powerUp') ? 1 : 0) - (k('powerDown') ? 1 : 0);
+  J.pitch = (k('noseUp') ? 1 : 0) - (k('noseDown') ? 1 : 0);
+  J.roll = (k('rollRight') ? 1 : 0) - (k('rollLeft') ? 1 : 0);
+  J.yaw = (k('rudderRight') ? 1 : 0) - (k('rudderLeft') ? 1 : 0);
   const gp = activePad(); weaponPad = gp;
   if (gp && !typing && !builder.open && !settings.open && !garage.open && !vehicles.open) {
     const ax = gp.axes[0]; if (Math.abs(ax) > 0.12) input.steer = ax;
@@ -821,13 +822,14 @@ function frame(now) {
   const info = `${v.kind === 'car' ? 'Car' : v.name}${car.drifting ? ' · DRIFT' : ''}`;
   if (info !== infoEl._last) { infoEl.innerHTML = info; infoEl._last = info; }
   const vline = v.hudInfo ? v.hudInfo().replace(/ · $/, '') : '';
-  if (vline !== vlineEl._last) { vlineEl.innerHTML = vline; vlineEl._last = vline; }
+  if (vline !== vlineEl._last) { vlineEl.innerHTML = promptText(vline); vlineEl._last = vline; }
   v.msgT = (v.msgT || 0) - dt;
   const msg = v.msgT > 0 && v.kind !== 'car' ? v.msg : '';
-  if (msg !== vmsgEl._last) { vmsgEl.textContent = msg; vmsgEl._last = msg; }
+  if (msg !== vmsgEl._last) { vmsgEl.textContent = promptText(msg); vmsgEl._last = msg; }
   updateDebug(dt);
 }
 requestAnimationFrame(frame);
+onKeys(() => { clearKeys(); vlineEl._last = vmsgEl._last = null; });    // a changed key: held ones let go, messages redrawn
 
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();

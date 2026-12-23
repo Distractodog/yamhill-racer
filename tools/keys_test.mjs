@@ -1,63 +1,26 @@
-// Every key named in How to play and in the first drive comes from game/src/keys.js, and is a key the game really
-// listens for: each action below points at the code that reads it.   node tools/keys_test.mjs
+// The key table (game/src/keys.js): every action is read by the game through isKey / keyDown and never by a key typed
+// into a handler; How to play and the first drive name keys only from the table; changing keys, clashes, reset, damaged
+// saved data, AZERTY and Dvorak.   node tools/keys_test.mjs
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { ACTIONS, actionKeys } from '../game/src/keys.js';
+import { readFileSync, readdirSync } from 'node:fs';
+import { ACTIONS, actionKeys, keyText, promptText, slots, isKey, keyDown, shortcut, setKey, resetKeys, loadKeys, clashes, takenBy, changeable, assignable, onKeys, isChanged } from '../game/src/keys.js';
 import { STEPS } from '../game/src/firstdrive.js';
-const src = f => readFileSync(new URL('../game/src/' + f, import.meta.url), 'utf8');
-const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const files = readdirSync(new URL('../game/src/', import.meta.url), { recursive: true }).filter(f => f.endsWith('.js') && !f.startsWith('vendor') && f !== 'keys.js');
+const text = files.map(f => readFileSync(new URL('../game/src/' + f, import.meta.url), 'utf8')).join('\n');
 
-// action: [file, what must be there]; CODE stands for the action's key in quotes, ALT for its second key
-const main = (...p) => ['main.js', ...p], race = (...p) => ['challenges.js', ...p], build = (...p) => ['builder/builder.js', ...p];
-const LISTENS = {
-  throttle: main(/input\.throttle = \(k\(CODE\) \|\| k\(ALT\)\)/), brake: main(/input\.brake = \(k\(CODE\) \|\| k\(ALT\)\)/),
-  steerRight: main(/input\.steer = \(\(k\(CODE\) \|\| k\(ALT\)\) \? 1/), steerLeft: main(/input\.steer = .* - \(\(k\(CODE\) \|\| k\(ALT\)\) \? 1/),
-  handbrake: main(/input\.handbrake = k\(CODE\)/), lean: main(/input\.lean = k\(CODE\) \|\| k\(ALT\)/),
-  glider: main(/e\.code === CODE && !e\.repeat\) \{ if \(vehicles\.current\.glide\)/),
-  turretLeft: ['tankgun.js', /traverse = clamp\(\(keys\.has\(CODE\)/], turretRight: ['tankgun.js', /traverse = .*- \(keys\.has\(CODE\)/],
-  gunUp: ['tankgun.js', /elevate = clamp\(\(keys\.has\(CODE\)/], gunDown: ['tankgun.js', /elevate = .*- \(keys\.has\(CODE\)/],
-  vehicles: ['vehiclepicker.js', /e\.code === CODE\) \{ if \(!e\.repeat\) open \? close\(.*: show\(\)/],
-  reset: main(/e\.code === CODE && !combat\.stopped\) \{\s+if \(space\.planet\)[^}]*car\.resetToSafe\(\)/),
-  upright: main(/e\.code === CODE && !combat\.stopped\) flipUpright\(\)/), home: main(/e\.code === CODE && !e\.repeat && !combat\.stopped\) goHome\(\)/),
-  camera: main(/e\.code === CODE\) camMode = /), lights: main(/e\.code === CODE \|\| .*vehicleLights\.toggle/),
-  units: main(/e\.code === CODE && !e\.repeat\) toggleUnits\(\)/), settings: ['settings.js', /e\.code === CODE && !editing\) \{[^}]*show\('tuning'\)/],
-  close: ['settings.js', /if \(!current\) return;\s+if \(e\.code === CODE\)[^}]*close\(\)/], map: ['minimap.js', /e\.code === CODE\) toggle\(\)/],
-  zoomIn: ['minimap.js', /e\.code === CODE \|\| e\.code === ALT\) zoomCmd\('in'\)/], zoomOut: ['minimap.js', /e\.code === CODE \|\| e\.code === ALT\) zoomCmd\('out'\)/],
-  zoomFit: ['minimap.js', /e\.code === CODE \|\| e\.code === ALT\) zoomCmd\('fit'\)/], removePin: ['minimap.js', /e\.code === CODE && pin .*setPin\(null\)/],
-  powerUp: main(/J\.thr = \(k\(CODE\) \? 1/), powerDown: main(/J\.thr = .* - \(k\(CODE\) \? 1/),
-  noseUp: main(/J\.pitch = \(k\(CODE\) \? 1/), noseDown: main(/J\.pitch = .* - \(k\(CODE\) \? 1/),
-  rollRight: main(/J\.roll = \(k\(CODE\) \? 1/), rollLeft: main(/J\.roll = .* - \(k\(CODE\) \? 1/),
-  rudderRight: main(/J\.yaw = \(k\(CODE\) \? 1/), rudderLeft: main(/J\.yaw = .* - \(k\(CODE\) \? 1/),
-  airBrake: main(/input\.handbrake = k\(CODE\)/),
-  flapsDown: main(/toLowerCase\(\) === LETTER .*stepFlaps\?\.\(e\.shiftKey \? -1 : 1\)/), flapsUp: main(/toLowerCase\(\) === LETTER .*stepFlaps\?\.\(e\.shiftKey \? -1 : 1\)/),
-  autoland: main(/e\.code === CODE && !e\.repeat && !combat\.stopped\) autoland\.toggle\(\)/),
-  cannon: ['weapons.js', /core\.control\(dt, v, keys\.has\(CODE\)/], missile: ['weapons.js', /keys\.has\(CODE\) \|\| mouseSecondary/],
-  flares: ['weapons.js', /flarePress = keys\.has\(CODE\)/],
-  races: race(/e\.code === CODE\) \{ menuOpen \? closeMenu\(\) : openMenu\(\)/), raceStart: ['racemenu.js', /code === CODE \|\| code === ALT\) startSel\(\)/],
-  raceRestart: race(/state !== 'idle' && e\.code === CODE\) \{ e\.preventDefault\(\); start\(sel\)/),
-  raceCheckpoint: race(/e\.code === CODE && state === 'running'[^}]*returnToCheckpoint\(\)/),
-  raceLeave: race(/state !== 'idle' && \(e\.code === CODE .*quit\(\)/), raceRetry: race(/state === 'finished' && e\.code === CODE\) start\(sel\)/),
-  raceNext: race(/state === 'finished' && e\.code === CODE\) nextRace\(\)/),
-  chat: ['mp/chat.js', /!\[CODE, ALT\]\.includes\(e\.code\)/, /e\.code === CODE \|\| e\.code === ALT\) \{/], chatClose: ['mp/chat.js', /e\.code === CODE\) \{ e\.preventDefault\(\); close\(\)/],
-  build: build(/e\.code===CODE&&!typing.*open\(\)/, /e\.code===CODE && !e\.repeat\)close\(\)/),
-  flyForward: build(/z=.*-\(held\.has\(CODE\)/), flyBack: build(/z=\(held\.has\(CODE\)/), flyLeft: build(/x=\(held\.has\('KeyD'\)\?1:0\)-\(held\.has\(CODE\)/), flyRight: build(/x=\(held\.has\(CODE\)/),
-  flyFast: build(/held\.has\(CODE\)\|\|held\.has\(ALT\)\?100/), turnLeft: build(/code===CODE\)p\.yaw-=/), turnRight: build(/code===CODE\)p\.yaw\+=/),
-  turnLeftFine: build(/code===CODE\)p\.yaw-=/, /rotateOrRaise\(e\.code,e\.shiftKey\)/), turnRightFine: build(/code===CODE\)p\.yaw\+=/, /rotateOrRaise\(e\.code,e\.shiftKey\)/),
-  raise: build(/code===CODE\)p\.y\+=/), lower: build(/code===CODE\)p\.y-=/), smaller: build(/code===CODE\)p\.scale=Math\.max/), bigger: build(/code===CODE\)p\.scale=Math\.min/),
-  snap: build(/e\.code===CODE&&!e\.repeat\)toggleSnap/), remove: build(/e\.code===CODE\|\|e\.code===ALT\)remove\(\)/),
-  duplicate: build(/ctrlKey\|\|e\.metaKey\).*e\.code===CODE\)duplicate/), undo: build(/ctrlKey\|\|e\.metaKey\).*e\.code===CODE\)undo\(e\.shiftKey\)/), redo: build(/e\.code===CODE\)undo\(true\)/),
-  cancelPiece: build(/e\.code===CODE\)\{selectMode\(\)/),
-};
-assert.deepEqual(Object.keys(LISTENS).sort(), Object.keys(ACTIONS).sort(), 'every action in keys.js has its listener checked here');
-for (const [id, [file, ...patterns]] of Object.entries(LISTENS)) {
-  const a = ACTIONS[id], text = src(file);
-  for (const p of patterns) {
-    const re = new RegExp(p.source.replaceAll('CODE', `['"]${esc(a.key)}['"]`).replaceAll('ALT', `['"]${esc(a.alt || 'none')}['"]`)
-      .replaceAll('LETTER', `['"]${a.key.slice(3).toLowerCase()}['"]`));
-    assert.match(text, re, `${id}: ${file} does not listen for ${a.key}`);
-  }
+// every action is read somewhere (fixed ones: Esc, Enter and the Ctrl/⌘ shortcuts, by their code)
+const read = new Set([...text.matchAll(/(?:isKey\(e, ?|keyDown\(|\bk\(|down\()'(\w+)'/g)].map(m => m[1]));
+for (const m of text.matchAll(/(?:shortcut\(e, )'([\w ]+)'/g)) for (const id of m[1].split(' ')) assert(ACTIONS[id], id);
+for (const m of text.matchAll(/\[('\w+'(?:, ?'\w+')*)\]\.(?:some|find)\(id ?=> ?isKey\(e, ?id\)\)/g)) for (const id of m[1].match(/\w+/g)) read.add(id);
+for (const [id, a] of Object.entries(ACTIONS)) {
   assert(a.label && ['driving', 'flying', 'races', 'multiplayer', 'building'].includes(a.group), id);
+  if (a.fixed || a.as && !read.has(id)) { if (a.as) assert(read.has(a.as), id); continue; }
+  assert(read.has(id) || (id === 'airBrake' && text.includes("? 'airBrake' : 'handbrake'")) || (id === 'handbrake' && text.includes("? 'airBrake' : 'handbrake'")), `${id} is not read by the game`);
 }
+for (const id of read) assert(ACTIONS[id], `the game reads an unknown action: ${id}`);
+// letters typed into a handler: only the builder's Ctrl/⌘ shortcuts and the menus' own A/D/W/S
+const typed = files.filter(f => /(\.code ?={2,3} ?|keys\.has\()'Key[A-Z]'/.test(readFileSync(new URL('../game/src/' + f, import.meta.url), 'utf8')));
+assert.deepEqual(typed.sort(), ['builder/builder.js', 'main.js']);
 
 // How to play: only known actions, no key name typed in by hand, and nothing in the table left unexplained
 const html = readFileSync(new URL('../game/index.html', import.meta.url), 'utf8');
@@ -78,7 +41,60 @@ assert.deepEqual(tabs, ['help-driving', 'help-flying', 'help-races', 'help-multi
 for (const id of tabs) assert(help.includes(`id="${id}" role="tabpanel"`), id);
 
 assert.equal(actionKeys('throttle'), 'W / ↑'); assert.equal(actionKeys('steerLeft steerRight'), 'A D / ← →');
-assert.equal(actionKeys('zoomIn zoomOut'), '+ −'); assert.equal(actionKeys('lean'), 'Shift'); assert.equal(actionKeys('raceStart'), 'Enter');
+assert.equal(actionKeys('zoomIn zoomOut'), '+ −'); assert.equal(actionKeys('chat'), 'Enter'); assert.equal(actionKeys('lean'), 'Shift'); assert.equal(actionKeys('raceStart'), 'Enter');
 assert.equal(actionKeys('flapsUp'), 'Shift Z'); assert.equal(actionKeys('close'), 'Esc');
 assert.throws(() => actionKeys('nothing'));
-console.log(`PASS: ${Object.keys(ACTIONS).length} actions, each key found where the game reads it; ${used.length} keys in help, all from the table`);
+
+// ---- changing keys
+const memory = (value = null) => { const m = new Map(value === null ? [] : [['yr-keys-1', value]]); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) }; };
+const press = (code, key = '') => ({ code, key });
+const store = memory(); loadKeys(store);
+assert.deepEqual(clashes(), [], 'the usual keys do not clash'); assert(!isChanged()); assert.equal(store.getItem('yr-keys-1'), null);
+let told = 0; const off = onKeys(() => told++);
+assert(isKey(press('KeyC'), 'camera')); assert(setKey('camera', 0, 'KeyI', 'i')); assert.equal(told, 1);
+assert(isKey(press('KeyI'), 'camera')); assert(!isKey(press('KeyC'), 'camera')); assert.equal(actionKeys('camera'), 'I'); assert.equal(keyText('({camera})'), '(I)');
+loadKeys(store); assert(isKey(press('KeyI'), 'camera'), 'kept after a reload');
+assert.deepEqual(takenBy('throttle', 0, 'KeyM'), ['map']); assert.deepEqual(takenBy('throttle', 0, 'KeyQ'), [], 'Q is the missile, only in planes');
+assert.deepEqual(takenBy('snap', 0, 'KeyM'), [], 'the map does not open in the builder'); assert.deepEqual(takenBy('snap', 0, 'KeyB'), ['build']);
+setKey('throttle', 0, 'KeyM', 'm'); assert.deepEqual(slots('map'), [null, null], 'the map loses the key'); assert.equal(actionKeys('map'), 'no key'); assert.deepEqual(clashes(), []);
+resetKeys('map'); assert(isKey(press('KeyM'), 'map')); assert.equal(actionKeys('throttle'), '↑', 'taking it back leaves the second key'); assert.deepEqual(clashes(), []);
+resetKeys(); assert(!isChanged()); assert.equal(store.getItem('yr-keys-1'), null); assert.equal(actionKeys('throttle'), 'W / ↑');
+// linked actions follow, fixed ones cannot be changed
+setKey('reset', 0, 'KeyI', 'i'); assert(isKey(press('KeyI'), 'raceCheckpoint')); setKey('flapsDown', 0, 'KeyO', 'o'); assert.equal(actionKeys('flapsUp'), 'Shift O');
+for (const id of ['close', 'raceStart', 'undo', 'raceCheckpoint', 'nothing']) assert(!setKey(id, 0, 'KeyI'), id);
+for (const code of ['Escape', 'Tab', 'F8', 'ControlLeft', 'MetaLeft', 'AltLeft', '', null, 7, 'KeyÄ']) assert(!assignable(code), String(code));
+resetKeys();
+// held keys, and the tank's turret: the arrows do not drive it, a changed key does
+const keys = new Set(['ArrowUp']); assert(keyDown('throttle', keys)); assert(!keyDown('throttle', keys, null, true)); assert(keyDown('gunUp', keys));
+setKey('throttle', 0, 'KeyI', 'i'); keys.clear(); keys.add('KeyI'); assert(keyDown('throttle', keys, null, true)); assert.equal(actionKeys('throttle', { tank: true }), 'I');
+setKey('throttle', 0, null); assert(keyDown('throttle', new Set(['ArrowUp']), null, true), 'with no other key the arrow drives the tank'); assert.deepEqual(takenBy('throttle', 0, 'ArrowDown').sort(), ['brake']);
+resetKeys();
+// menus keep their own keys
+setKey('camera', 0, 'Digit1', '1'); assert(isKey(press('Digit1'), 'camera')); assert(!shortcut(press('Digit1'), 'camera map')); assert(shortcut(press('KeyM'), 'camera map')); resetKeys();
+// vehicles' own messages
+assert.equal(promptText('· hold W to throttle up'), '· hold W to throttle up'); setKey('powerUp', 0, 'KeyI', 'i'); setKey('upright', 0, 'KeyO', 'o');
+assert.equal(promptText('idle · hold W to throttle up'), 'idle · hold I to throttle up'); assert.equal(promptText('rotor · W to lift off'), 'rotor · I to lift off');
+assert.equal(promptText('CRASHED · press F'), 'CRASHED · press O'); assert.equal(promptText('x · ↓ to lift the nose'), 'x · ↓ to lift the nose'); resetKeys();
+// AZERTY: the key printed W sends KeyZ, A sends KeyQ, Z sends KeyW. The usual keys work by label and by place, as before.
+const azerty = new Map([['KeyZ', 'KeyW']]); assert(keyDown('throttle', new Set(['KeyZ']), azerty)); assert(keyDown('powerUp', new Set(['KeyZ']), azerty)); assert(keyDown('throttle', new Set(['KeyW']), new Map([['KeyW', 'KeyZ']])));
+assert(keyDown('steerLeft', new Set(['KeyQ']), new Map([['KeyQ', 'KeyA']]))); assert(!keyDown('steerLeft', new Set(['KeyQ']), new Map([['KeyQ', 'KeyQ']])));
+assert(!isKey(press('KeyW', 'z'), 'flapsDown'), 'the throttle key prints Z'); assert(!isKey(press('KeyZ', 'w'), 'flapsDown')); assert(isKey(press('KeyY', 'z'), 'flapsDown'), 'QWERTZ');
+// a chosen key is that key only, named as it is printed: here the one that sends KeyQ and prints A
+setKey('camera', 0, 'KeyQ', 'a'); assert.equal(actionKeys('camera'), 'A'); assert(isKey(press('KeyQ', 'a'), 'camera')); assert(!isKey(press('KeyA', 'q'), 'camera'));
+assert(!keyDown('steerLeft', new Set(['KeyQ']), new Map([['KeyQ', 'KeyA']])), 'and it no longer steers'); assert(keyDown('steerLeft', new Set(['KeyA']), new Map([['KeyA', 'KeyQ']]))); resetKeys();
+// Dvorak: W is on Comma, L on KeyP, Z on Slash
+assert(keyDown('throttle', new Set(['Comma']), new Map([['Comma', 'KeyW']]))); assert(isKey(press('KeyP', 'l'), 'lights')); assert(isKey(press('Slash', 'z'), 'flapsDown'));
+setKey('lights', 0, 'KeyP', 'l'); assert.equal(actionKeys('lights'), 'L'); assert.deepEqual(slots('removePin'), [null, null]); assert(!isKey(press('KeyL', 'n'), 'lights')); resetKeys();
+// damaged saved data: what makes sense is kept
+for (const bad of ['', '{', 'null', '[]', '7', '"x"', '{"camera":7}', '{"camera":["KeyI",null]}', '{"camera":[["Escape","x"],null]}', '{"camera":[["KeyI","i"]]}', '{"close":[["KeyI","i"],null]}', '{"nope":[["KeyI","i"],null]}', '{"__proto__":[["KeyI","i"],null]}', '{"camera":[["KeyI","i"],["KeyI","i"]]}', '{"camera":[["KeyM","m"],null]}']) {
+  loadKeys(memory(bad)); assert.equal(actionKeys('camera'), 'C', bad); assert.equal(actionKeys('map'), 'M', bad); assert.deepEqual(clashes(), [], bad); assert(!isChanged(), bad);
+}
+loadKeys(memory('{"camera":[["KeyI",{"a":1}],null],"map":5,"units":[["KeyO","<b>"],null]}')); assert.equal(actionKeys('camera'), 'I'); assert.equal(actionKeys('units'), 'O'); assert.equal(actionKeys('map'), 'M');
+loadKeys({ getItem() { throw Error('blocked'); }, setItem() { throw Error('blocked'); }, removeItem() { throw Error('blocked'); } }); assert(setKey('camera', 0, 'KeyI', 'i')); assert.equal(actionKeys('camera'), 'I', 'works without storage'); resetKeys();
+// any order of changes leaves no clash
+let seed = 7; const rnd = n => (seed = (seed * 16807) % 2147483647) % n, ids = Object.keys(ACTIONS).filter(changeable), pool = ['KeyI', 'KeyO', 'KeyW', 'KeyM', 'ArrowUp', 'KeyQ', 'Space', 'KeyR', 'ShiftLeft', 'Enter', 'KeyB', 'Backspace'];
+const box = memory(); loadKeys(box);
+for (let i = 0; i < 3000; i++) { rnd(9) ? setKey(ids[rnd(ids.length)], rnd(2), rnd(8) ? pool[rnd(pool.length)] : null) : resetKeys(ids[rnd(ids.length)]); assert.deepEqual(clashes(), [], `after change ${i}`); }
+const before = JSON.stringify(ids.map(slots)); loadKeys(box); assert.equal(JSON.stringify(ids.map(slots)), before, 'saved and loaded the same');
+resetKeys(); off();
+console.log(`PASS: ${Object.keys(ACTIONS).length} actions read through the key table; ${used.length} keys in help; rebinding, clashes, reset, damaged data, AZERTY and Dvorak`);

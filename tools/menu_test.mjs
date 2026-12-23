@@ -66,7 +66,7 @@ globalThis.localStorage = { getItem: k => saved.get(k), setItem: (k, v) => saved
 globalThis.Element = Element;
 Element.prototype.matches = function () { return this.id === 'units-select'; };
 for (const id of ['settings-panel', 'settings-button', 'help-button', 'settings-title', 'tuning-content', 'help-content',
-  'settings-close', 'settings-help', 'units-select']) nodes.set(id, new Element(id));
+  'settings-close', 'settings-help', 'units-select', 'controls-content', 'controls-button', 'settings-controls', 'help-controls']) nodes.set(id, new Element(id));
 Element.prototype.append = function (...el) { this.children.push(...el); };
 Element.prototype.classList = { toggle() {} };
 document.createElement = () => Object.assign(new Element('physics'), { querySelector: () => new Element('realism-enabled') });

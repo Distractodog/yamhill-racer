@@ -116,6 +116,7 @@
   <button id="races-button" class="menu-button" aria-controls="ch-menu" aria-haspopup="dialog" disabled>Races</button>
   <button id="garage-button" class="menu-button" disabled>Garage</button>
   <button id="settings-button" class="menu-button" aria-controls="settings-panel" aria-expanded="false" disabled>Settings</button>
+  <button id="controls-button" class="menu-button" aria-controls="settings-panel" aria-expanded="false" disabled>Controls</button>
   <button id="help-button" class="menu-button" aria-controls="settings-panel" aria-expanded="false" disabled>How to play?</button>
   <a id="suggest-button" class="menu-button" href="https://docs.google.com/forms/d/e/1FAIpQLSdNfUHyjovfvr1_L-qWph_n1hvebvup8OjT9eWLDVinekBuJw/viewform"
     target="_blank" rel="noopener" title="Opens a short form in a new tab">Want something added?</a>
@@ -188,12 +189,15 @@
     <h3>Vehicle tuning</h3>
     <p>Make each vehicle feel right for you. Changes are saved automatically.</p>
     <div id="tuning-controls"></div>
+    <button id="settings-controls" class="menu-button">Change the controls</button>
     <button id="settings-help" class="menu-button">How to play?</button>
   </div>
+  <div id="controls-content" hidden></div>
   <div id="help-content" hidden>
     <div class="help-tabs" role="tablist" aria-label="How to play"><button id="help-tab-driving" type="button" role="tab" aria-controls="help-driving" aria-selected="true">Driving</button><button id="help-tab-flying" type="button" role="tab" aria-controls="help-flying" aria-selected="false" tabindex="-1">Flying</button><button id="help-tab-races" type="button" role="tab" aria-controls="help-races" aria-selected="false" tabindex="-1">Races</button><button id="help-tab-multiplayer" type="button" role="tab" aria-controls="help-multiplayer" aria-selected="false" tabindex="-1">Multiplayer</button><button id="help-tab-building" type="button" role="tab" aria-controls="help-building" aria-selected="false" tabindex="-1">Building</button></div>
     <div id="help-driving" role="tabpanel" aria-labelledby="help-tab-driving">
       <button id="help-first-drive" class="menu-button" type="button">Play the first drive again</button>
+      <button id="help-controls" class="menu-button" type="button">Change the controls</button>
       <h3>Car and dirt bike</h3>
       <dl><dt><kbd data-key="throttle"></kbd></dt><dd>Accelerate</dd>
       <dt><kbd data-key="brake"></kbd></dt><dd>Brake, then reverse</dd>
@@ -220,7 +224,7 @@
       <dl><dt><kbd data-key="turretLeft turretRight"></kbd></dt><dd>Turn the turret</dd>
       <dt><kbd data-key="gunUp gunDown"></kbd></dt><dd>Raise or lower the gun</dd>
       <dt><kbd data-key="cannon"></kbd></dt><dd>Fire (free roam)</dd></dl>
-      <p>The tank drives with <kbd data-key="flyForward flyLeft flyBack flyRight"></kbd> only.</p>
+      <p>The tank drives with <kbd data-key="throttle steerLeft brake steerRight" data-tank></kbd> only.</p>
       <h3>Map</h3>
       <dl><dt><kbd data-key="map"></kbd></dt><dd>Open or close the full map</dd>
       <dt><kbd data-key="zoomIn zoomOut"></kbd></dt><dd>Zoom; scrolling or pinching works too</dd>
@@ -280,7 +284,8 @@
       <h3>Playing together</h3>
       <p>Open <strong>Menu → Play multiplayer</strong> and choose a name. Host a game, or pick one from the open games.</p>
       <p>The host accepts each player who asks to join, or lets anyone in. The host also decides on weapons, bumping, and whether everyone uses the host's world settings.</p>
-      <dl><dt><kbd data-key="chat"></kbd></dt><dd>Write a message, and send it</dd>
+      <dl><dt><kbd data-key="chat"></kbd></dt><dd>Write a message</dd>
+      <dt><kbd data-key="chatSend"></kbd></dt><dd>Send it</dd>
       <dt><kbd data-key="chatClose"></kbd></dt><dd>Close the message box</dd></dl>
       <p>To race together, open the race list, pick a race and choose <strong>Invite players</strong>. The game keeps running while your menus are open. <strong>Leave game</strong> is in the same menu.</p>
     </div>

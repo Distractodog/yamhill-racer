@@ -1,0 +1,67 @@
+// The player's own controls in a real browser: changed keys, controller, photo mode, replay, options.
+//   node tools/controls_test.mjs <picture directory> [part ...]     parts: keys (default: all); server: YR_URL
+import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+import puppeteer from 'puppeteer-core';
+import { GAME_URL, watchErrors, openMenu } from './lib/startgame.mjs';
+const [out = '.', ...chosen] = process.argv.slice(2);
+await mkdir(out, { recursive: true });
+const browser = await puppeteer.launch({ executablePath: process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  headless: true, protocolTimeout: 300000, args: ['--enable-gpu', '--ignore-gpu-blocklist', '--use-angle=metal'] });
+const errors = [], wait = ms => new Promise(r => setTimeout(r, ms)), SLOW = 180000;
+async function open(name, storage = {}, before = null) {
+  const page = await (await browser.createBrowserContext()).newPage();
+  await page.setViewport({ width: 1440, height: 900 }); page.setDefaultTimeout(SLOW); watchErrors(page, name, errors);
+  await page.evaluateOnNewDocument(s => { if (sessionStorage.seeded) return; sessionStorage.seeded = 1; for (const k in s) localStorage.setItem(k, s[k]); }, { 'yr-welcome-hidden-1': '1', ...storage });
+  if (before) await page.evaluateOnNewDocument(before);
+  page.shot = file => page.screenshot({ path: `${out}/${file}.png` });
+  await page.goto(GAME_URL + '?nostats', { timeout: SLOW }); await drive(page);
+  return page;
+}
+async function drive(page) {
+  await page.waitForFunction(() => window.game?.sessionSpawn && !document.getElementById('start-screen').hidden);
+  await page.click('#start-drive'); await page.waitForFunction(() => !game.sessionSpawn.blocked);
+}
+const text = (page, sel) => page.$eval(sel, el => el.textContent.replace(/\s+/g, ' ').trim());
+const shown = (page, sel) => page.$eval(sel, el => el.getClientRects().length > 0);
+const speed = page => page.evaluate(() => game.car.vel.length());
+const until = (page, fn, what, timeout = 40000) => page.waitForFunction(fn, { timeout }).catch(() => { throw Error('never happened: ' + what); });
+
+const parts = {
+  // change keys on the Controls page, drive with them, see them in help and prompts, reload, reset
+  async keys() {
+    const page = await open('keys', { 'yr-builder-1': '{"enabled":true}' });
+    const key = (action, slot) => `[data-action="${action}"] .cp-key:nth-of-type(${slot + 1})`;
+    const change = async (action, code, slot = 0) => { await page.click(key(action, slot)); await page.keyboard.press(code); };
+    await openMenu(page); await page.click('#controls-button'); await page.waitForSelector('.cp-row', { visible: true }); await wait(300); await page.shot('keys-1-page');
+    await change('throttle', 'KeyI'); assert.equal(await text(page, key('throttle', 0)), 'I');
+    await page.click(key('camera', 0)); await wait(100); await page.shot('keys-2-press-a-key'); await page.keyboard.press('KeyM');
+    assert.match(await text(page, '.cp-status'), /already used for “Open \/ close the map”/); await page.shot('keys-3-clash');
+    assert(!await page.evaluate(() => game.minimap.open), 'a key being chosen does nothing in the game');
+    await page.evaluate(() => [...document.querySelectorAll('.cp-status button')].find(b => b.textContent === 'Keep it there').click()); assert.equal(await text(page, key('camera', 0)), 'C');
+    await change('camera', 'KeyM'); await page.keyboard.press('Enter'); assert.equal(await text(page, key('camera', 0)), 'M'); assert.equal(await text(page, key('map', 0)), 'none');
+    await change('map', 'KeyY'); await change('reset', 'Escape'); assert.equal(await text(page, key('reset', 0)), 'R');
+    await change('reset', 'F5'); assert.match(await text(page, '.cp-status'), /browser/); await page.keyboard.press('Escape'); assert(await shown(page, '#controls-content'), 'Esc only stopped asking');
+    await page.shot('keys-4-changed'); await page.click('#settings-close');
+    // drive with it
+    await page.keyboard.down('KeyI'); await until(page, () => game.car.vel.length() > 5, 'driving with I'); await page.keyboard.up('KeyI');
+    await page.keyboard.down('KeyS'); await until(page, () => game.car.vel.length() < 1, 'braking'); await page.keyboard.up('KeyS'); await wait(1000);
+    const still = await speed(page); await page.keyboard.down('KeyW'); await wait(1500); await page.keyboard.up('KeyW'); assert(await speed(page) < still + 1, 'W no longer drives');
+    await page.keyboard.press('KeyY'); await until(page, () => game.minimap.open, 'the map on Y'); assert.match(await text(page, '#fullmap .fm-hint'), /Y or Esc to close/); await page.shot('keys-5-map'); await page.keyboard.press('KeyY');
+    // help and prompts
+    await openMenu(page); await page.click('#help-button'); assert.equal(await text(page, '#help-driving [data-key="throttle"]'), 'I / ↑'); assert.equal(await text(page, '#help-driving [data-key="map"]'), 'Y');
+    await page.shot('keys-6-help'); await page.click('#help-first-drive'); await until(page, () => /Hold I/.test(document.querySelector('#first-drive p').textContent), 'the first drive says I'); await page.shot('keys-7-first-drive'); await page.keyboard.press('Escape');
+    await page.keyboard.press('KeyV'); await wait(400); assert.match(await text(page, '.vp-help'), /^I\/S drive/); await page.keyboard.press('Escape');
+    // after a reload, then all back
+    await page.reload(); await drive(page); await page.keyboard.down('KeyI'); await until(page, () => game.car.vel.length() > 5, 'I after a reload'); await page.keyboard.up('KeyI');
+    await openMenu(page); await page.click('#controls-button'); await page.waitForSelector('.cp-row', { visible: true }); await page.click('.cp-reset-all'); assert.equal(await text(page, key('throttle', 0)), 'W');
+    await page.keyboard.press('Escape'); assert(!await shown(page, '#settings-panel')); assert.equal(await page.evaluate(() => localStorage.getItem('yr-keys-1')), null);
+    // typing and the builder keep their protection
+    await page.keyboard.press('KeyB'); await until(page, () => game.builder.open, 'the builder opens'); await page.keyboard.press('KeyM'); await page.keyboard.press('KeyR'); assert(!await page.evaluate(() => game.minimap.open)); await page.keyboard.press('KeyB'); await until(page, () => !game.builder.open, 'the builder closes');
+    console.log('keys: changed, driven with, shown in help, first drive, map and vehicle picker, kept over a reload, reset');
+  },
+};
+try {
+  for (const name of chosen.length ? chosen : Object.keys(parts)) { const t = Date.now(); await parts[name](); console.log(`ok ${name} ${((Date.now() - t) / 1000).toFixed(0)} s`); }
+  assert.deepEqual(errors, []); console.log('PASS');
+} finally { await browser.close(); }

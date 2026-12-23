@@ -14,6 +14,7 @@ import { createGhost } from './ghost.js';
 import { createRewards } from './rewards.js';
 import { checkpointStart, drivingWrongWay } from './raceguidance.js';
 import { fmtDist, fmtHeight } from './units.js';
+import { isKey, shortcut, actionKeys } from './keys.js';
 import { createMedals, nextMedal, MEDALS, MEDAL_ICON, MEDAL_NAME } from './medals.js';
 import { createRaceMenu } from './racemenu.js';
 import { createRaceMarkers } from './racemarkers.js';
@@ -278,7 +279,7 @@ export async function createChallenges({ scene, world, car, minimap, vehicles = 
     const placed = await placeCar(p.x, p.z, p.yaw, true);
     if (ch !== run || state !== 'running' || placeToken !== token) return;
     returning = false;
-    if (!placed) { split.textContent = 'Checkpoint is still loading — try R again'; split.style.opacity = 1; splitT = 2.5; return; }
+    if (!placed) { split.textContent = `Checkpoint is still loading — try ${actionKeys('raceCheckpoint')} again`; split.style.opacity = 1; splitT = 2.5; return; }
     track?.reset(); bounds?.reset(); lastPos.set(car.pos.x, car.pos.z); curPos.copy(lastPos); lastY = curY = car.pos.y;
   }
 
@@ -409,7 +410,7 @@ export async function createChallenges({ scene, world, car, minimap, vehicles = 
     return `<div class="ch-splits" aria-label="Splits">${splits.map((v, i) => row(`${ring ? 'Ring' : 'Checkpoint'} ${i + 1}`, v, prevSplits?.[i])).join('')}${row('Finish', time, prevTime, 'ch-fin')}</div>`;
   }
   const ACTIONS = `<div class="ch-actions"><button data-action="retry">Race again</button><button data-action="next">Next race</button><button data-action="races">Choose race</button><button data-action="roam">Free roam</button></div>
-      <div class="ch-hint">Enter race again · N next race · J races · Esc free roam</div>`;
+      <div class="ch-hint">${actionKeys('raceRetry')} race again · ${actionKeys('raceNext')} next race · ${actionKeys('races')} races · Esc free roam</div>`;
   function wireActions() {
     done.querySelector('[data-action="retry"]').addEventListener('click', () => start(sel));
     done.querySelector('[data-action="next"]').addEventListener('click', nextRace);
@@ -515,28 +516,28 @@ export async function createChallenges({ scene, world, car, minimap, vehicles = 
   addEventListener('keydown', e => {
     if (e.gameUI) return;
     if (state === 'placing' && e.code === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); quit(); return; }
-    if (state === 'placing' && e.code !== 'Escape' && e.code !== 'KeyH') { e.preventDefault(); e.stopImmediatePropagation(); return; }
+    if (state === 'placing' && e.code !== 'Escape' && !isKey(e, 'home')) { e.preventDefault(); e.stopImmediatePropagation(); return; }
     // Let the focused finish action receive its native Enter/Space click instead of
     // interpreting every Enter as retry (or Space as a driving input).
     if (state === 'finished' && /^(Enter|NumpadEnter|Space)$/.test(e.code) && e.target?.closest?.('#ch-done button')) { e.gameUI = true; return; }
-    if (e.code === 'KeyR' && state === 'running' && ch.vehicle !== 'jet') {
+    if (isKey(e, 'raceCheckpoint') && state === 'running' && ch.vehicle !== 'jet') {
       e.preventDefault(); e.stopImmediatePropagation();
       if (!e.repeat) returnToCheckpoint();
       return;
     }
     // the menu's keys (held arrows repeat)
-    if (menuOpen && e.code !== 'KeyJ') { if (!e.repeat || e.code.startsWith('Arrow')) menuUI().keydown(e); return; }
+    if (menuOpen && !shortcut(e, 'races')) { if (!e.repeat || e.code.startsWith('Arrow')) menuUI().keydown(e); return; }
     if (e.repeat) return;
-    if (e.code === 'KeyG' && car.glide && (state === 'placing' || state === 'countdown' || state === 'running')) {
+    if (isKey(e, 'glider') && car.glide && (state === 'placing' || state === 'countdown' || state === 'running')) {
       car.glide.cancel(); car.glide.say('No glider in races', 1.8);
       e.preventDefault(); e.stopImmediatePropagation(); return;
     }
-    if (e.code === 'KeyJ') { menuOpen ? closeMenu() : openMenu(); return; }
+    if (isKey(e, 'races')) { menuOpen ? closeMenu() : openMenu(); return; }
     if (minimap.open) return;          // Esc closes the full map first
-    if (state === 'finished' && e.code === 'Enter') start(sel);
-    else if (state === 'finished' && e.code === 'KeyN') nextRace();
-    else if (state !== 'idle' && e.code === 'Backspace') { e.preventDefault(); start(sel); }
-    else if (state !== 'idle' && (e.code === 'Escape' || e.code === 'KeyH')) quit();
+    if (state === 'finished' && isKey(e, 'raceRetry')) start(sel);
+    else if (state === 'finished' && isKey(e, 'raceNext')) nextRace();
+    else if (state !== 'idle' && isKey(e, 'raceRestart')) { e.preventDefault(); start(sel); }
+    else if (state !== 'idle' && (e.code === 'Escape' || isKey(e, 'home'))) quit();
   }, true);
 
   return {

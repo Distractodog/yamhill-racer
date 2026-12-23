@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
+import { isKey } from '../game/src/keys.js';
 import { chatText } from '../game/src/mp/chatwire.js';
 import { createChat, protectChatKeys, editingInput } from '../game/src/mp/chat.js';
 
@@ -66,7 +67,7 @@ mp.inGame = false; handlers.get('disconnected')(); assert.equal(chat.root.hidden
 const main = await readFile(new URL('../game/src/main.js', import.meta.url), 'utf8');
 const handler = main.slice(main.indexOf("addEventListener('keydown', e => {", main.indexOf('combat = createCombat')), main.indexOf("addEventListener('keyup'", main.indexOf('combat = createCombat')));
 let onKey;
-vm.runInNewContext(handler, { addEventListener: (_, fn) => onKey = fn, keys, letters: new Map(), editingInput, document: doc,
+vm.runInNewContext(handler, { addEventListener: (_, fn) => onKey = fn, isKey, keys, letters: new Map(), editingInput, document: doc,
   builder: { open: false }, audio: { start() {} }, combat: { stopped: false } });
 doc.activeElement = chat.input;
 onKey({ code: 'KeyQ', key: 'q', target: chat.input }); assert.equal(keys.size, 0, 'typing cannot fire');

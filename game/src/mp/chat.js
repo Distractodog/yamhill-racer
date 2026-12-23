@@ -1,6 +1,7 @@
 import { chatText } from './chatwire.js';
 
 import { editingInput } from '../chatkeys.js';
+import { isKey } from '../keys.js';
 export { editingInput, protectChatKeys } from '../chatkeys.js';
 
 export function createChat({ mp, clearKeys, canOpen = () => true, doc = document, events = window,
@@ -58,7 +59,7 @@ export function createChat({ mp, clearKeys, canOpen = () => true, doc = document
       return;
     }
     if (e.gameUI || e.repeat || e.isComposing || !mp.inGame || !canOpen() || editingInput(e.target) ||
-        !['Enter', 'NumpadEnter'].includes(e.code)) return;
+        !isKey(e, 'chat')) return;
     e.preventDefault(); e.stopImmediatePropagation(); e.gameUI = true;
     clearKeys(); open = true; input.hidden = false; refresh(); input.focus({ preventScroll: true });
     list.scrollTop = list.scrollHeight;

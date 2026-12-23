@@ -7,13 +7,15 @@ import * as THREE from 'three';
 import { Autoland, isPlane, navRoads, landingSpec } from './autoland.js';
 import { PIN_COLOR } from './minimap.js';
 import { fmtDist } from './units.js';
+import { keyText, onKeys } from './keys.js';
 
 export function createAutolandUI({ scene, world, hud, current, allowed }) {
   // the chosen runway's ground loads at once (the races' tile pinning; autoland never runs in a race)
   const pilot = new Autoland(world, null, points => { if (allowed()) world.setRaceLoadPoints?.(points); });
-  const btn = Object.assign(document.createElement('button'), { id: 'autoland-btn', type: 'button', textContent: 'LAND', title: 'Autoland (K)' });
+  const btn = Object.assign(document.createElement('button'), { id: 'autoland-btn', type: 'button', textContent: 'LAND', title: keyText('Autoland ({autoland})') });
   btn.style.cssText = 'display:none;pointer-events:auto;margin:0 0 6px;padding:4px 10px;border:1px solid #f8efdc80;border-radius:8px;' +
     'background:#0008;color:#fff;font:700 12px system-ui,sans-serif;letter-spacing:.04em;cursor:pointer;font-variant-numeric:tabular-nums;';
+  onKeys(() => { btn.title = keyText('Autoland ({autoland})'); });
   hud.prepend(btn);
   btn.addEventListener('click', e => { e.preventDefault(); btn.blur(); toggle(); });
 

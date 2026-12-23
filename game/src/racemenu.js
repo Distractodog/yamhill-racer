@@ -5,6 +5,7 @@
 // Keys: ←/→/↑/↓ choose · 1–4 filter · Enter start · Esc (or J, in challenges.js) close. Mouse: click a card to select
 // it, click it again (or double-click, or Start) to race.
 import { fmtDist } from './units.js';
+import { actionKeys } from './keys.js';
 import { MEDALS, MEDAL_ICON, MEDAL_NAME } from './medals.js';
 
 export const FILTERS = [{ id: 'car', label: 'Car' }, { id: 'bike', label: 'Bike' }, { id: 'jet', label: 'Aircraft' }, { id: 'all', label: 'All' }];
@@ -141,8 +142,8 @@ export function createRaceMenu({ list, best, medals, rewards = null, fmtTime, ba
     if (rewards) root.querySelector('.reward-collection').innerHTML = rewards.list().map(r => `<span class="reward-chip${r.unlocked ? ' unlocked' : ''}" title="${esc(r.description)}">${r.unlocked ? '✓' : r.completed + '/' + r.total} ${esc(r.name)}</span>`).join('');
     inviteBtn.hidden = !canInvite();
     root.querySelector('.rm-start').disabled = !c;
-    root.querySelector('.rm-hint').textContent = '←/→/↑/↓ choose · 1–4 filter · Enter or click again to start · J or Esc to close' +
-      (racing() ? ' · Backspace restarts your run' : '');
+    root.querySelector('.rm-hint').textContent = '←/→/↑/↓ choose · 1–4 filter · Enter or click again to start · ' + actionKeys('races') + ' or Esc to close' +
+      (racing() ? ` · ${actionKeys('raceRestart')} restarts your run` : '');
   }
 
   // Short routes are closer than the ½ level is sharp: once the full picture is here their squares are cut from it, all
