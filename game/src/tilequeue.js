@@ -43,7 +43,14 @@ export function createTileQueue({ fetch, build, finish, free = () => {}, now = (
   // one build step: 'more' | 'done' | 'failed'
   function stepOnce(job) {
     let r;
-    try { r = job.gen.next(); } catch (e) { fail(job, e); return 'failed'; }
+    try { r = job.gen.next(job.reply); job.reply = undefined; } catch (e) { fail(job, e); return 'failed'; }
+    // A worker request parks just this build. It still owns its loading slot,
+    // but other tiles can spend the frame budget until the reply arrives.
+    if (!r.done && r.value?.then) {
+      drop(job);
+      r.value.then(reply => { job.reply = reply; job.next = 'worker'; jobs.push(job); }, e => fail(job, e));
+      return 'waiting';
+    }
     if (!r.done) { job.next = r.value; return 'more'; }
     drop(job);
     if (!r.value) { fail(job, new Error('the build returned nothing')); return 'failed'; }

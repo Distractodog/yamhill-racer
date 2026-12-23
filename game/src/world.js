@@ -17,6 +17,7 @@ import { TRACK } from './campustrack.js';
 import { buildTrackMeshes } from './campustrackmodel.js';
 import { placeLandmarks } from './landmarksmodel.js';
 import { townRange } from './townmodel.js';
+import { createTileWorkers } from './tileworkers.js';
 import { tileMeshes, restoreGeometry, restoreRoad } from './tilemeshes.js';
 import { PROP_R, addProps, propGeometries, showProps } from './propsmodel.js';
 import { CAMPUS_ITEM_R, addCampusItems, campusItemGeometries, showCampusItems } from './campusitemsmodel.js';
@@ -36,7 +37,7 @@ export async function loadWorld(renderer, detailIn = {}) {
   const notePerf = installPerf(renderer);
   const base = 'assets/';
   const W = await fetch(base + 'world.json').then(r => r.json());
-  const world = makeWorld(W);
+  const world = makeWorld(W), workers = createTileWorkers();
   const T = W.tile, HS = W.hstep;
   const group = new THREE.Group();
   const available = new Set(W.tiles.map(([tx, tz]) => world.key(tx, tz)));
@@ -85,7 +86,10 @@ export async function loadWorld(renderer, detailIn = {}) {
     const dir = `${base}tiles/${tx}_${tz}/`;
     const options = reload ? { cache: 'reload' } : undefined;
     return fetchTileParts(
-      () => readTileRaw(fetchReader(dir, options), W.packed), // unzipped here, decoded in buildTile's steps: tilepack.js
+      async () => {
+        const raw = await readTileRaw(fetchReader(dir, options), W.packed);
+        return (await workers.decode(raw)) || raw;
+      },
       // ground colours as four 1024^2 quarters (cropped off the main thread), so each uploads in its own slice
       () => fetch(dir + groundFile(W.packed), options).then(r => {
         if (!r.ok) throw new Error(`${dir}${groundFile(W.packed)}: ${r.status}`);
@@ -97,7 +101,7 @@ export async function loadWorld(renderer, detailIn = {}) {
   // builds one tile's data and meshes, yielding between pieces so the frame budget can pause it. job.partial holds what
   // is built so far, so a failure part-way (tilequeue.js) can free it
   function* buildTile(tx, tz, raw, img, job = {}) {
-    const td = yield* makeTileDataSteps(W, tx, tz, yield* decodeTileSteps(raw));
+    const td = yield* makeTileDataSteps(W, tx, tz, raw.hbuf ? raw : yield* decodeTileSteps(raw));
     const g = new THREE.Group(), out = { td, group: g, chunks: [], treeLods: [], buildingLods: [], propLods: [], campusLods: [], campusItemLods: [], treeMats: null, tgrid: null };
     out.textures = []; out.materials = []; job.partial = out;
     const quarterMats = [];
@@ -120,7 +124,8 @@ export async function loadWorld(renderer, detailIn = {}) {
       for (const [x, z] of b.pts) { const h = td.terrainAt(x, z); lo = Math.min(lo, h); hi = Math.max(hi, h); }
       b.lo = lo; b.top = hi + (b.h || 6);
     }
-    const pack = yield* tileMeshes(td, W);
+    const request = workers.meshes(td, W);
+    const pack = (request && (yield request)) || (yield* tileMeshes(td, W));
     for (const chunk of pack.chunks) {
       const levels = [];
       for (const geo of chunk.levels) {
