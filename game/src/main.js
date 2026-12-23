@@ -1005,7 +1005,7 @@ if (spotLink) try {
 } catch (error) { console.warn('Shared link', error); }
 const nearTown = ({ x, z }) => LABELS.reduce((a, b) => (Math.hypot(b.x - x, b.z - z) < Math.hypot(a.x - x, a.z - z) ? b : a)).name;
 const sharedType = sharedSpot && typeInfo(sharedSpot.kind, sharedSpot.type).name;
-addEventListener('hashchange', () => { if (location.hash.startsWith('#spot=')) location.reload(); });      // a link opened in this same tab
+addEventListener('hashchange', () => { if (/^#(spot|join)=/.test(location.hash)) location.reload(); });      // a link opened in this same tab
 sessionSpawn.start({ world, car, minimap, challenges, clearKeys, rim, vehicles, space,
   screen: createStartScreen({ welcome: newPlayer }), progress: loadProgress,
   carName: vehicleLabel('car'), place: lastPlace.saved, placeName: lastPlace.saved && `In your ${vehicleLabel(lastPlace.saved.kind)}.`,
@@ -1034,3 +1034,13 @@ window.game.remotes = remotes;
 
 // Relay overrides are also used by existing multiplayer deep links and test clients.
 if (window.YR_MP_RELAY || new URLSearchParams(location.search).has('relay')) loadMultiplayer().catch(ignoreLoadError);
+
+if (location.hash.startsWith('#join=')) {
+  const hash = location.hash;
+  history.replaceState(null, '', location.pathname + location.search);
+  const ready = setInterval(() => {
+    if (sessionSpawn.blocked) return;
+    clearInterval(ready);
+    loadMultiplayer().then(() => mpMenu.invite(hash)).catch(ignoreLoadError);
+  }, 200);
+}

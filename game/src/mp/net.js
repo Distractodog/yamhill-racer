@@ -129,16 +129,16 @@ export class Net {
     } finally { this._timers.clearTimeout(timeout); }
   }
 
-  requestJoin(id) { return this.join(id); }
+  requestJoin(id, invite) { return this.join(id, invite); }
   host() { return this._start(this.me.code, true); }
-  join(code) {
+  join(code, invite) {
     code = String(code ?? '').trim().toUpperCase();
     if (!CODE.test(code)) return Promise.reject(error('invalid-code'));
-    return this._start(code, false);
+    return this._start(code, false, invite);
   }
-  _start(code, host) {
+  _start(code, host, invite) {
     this.leave();
-    this.weaponsEnabled = true; this.roomCode = code; this.isHost = host; this._retried = false; this._offset = 0;
+    this.invite = invite; this.party = false; this.weaponsEnabled = true; this.roomCode = code; this.isHost = host; this._retried = false; this._offset = 0;
     return new Promise((resolve, reject) => {
       this._pending = { resolve, reject };
       this._connect();
@@ -158,7 +158,7 @@ export class Net {
       if (socket !== this._socket) return;
       const skin = this._skin();
       this._skinSignature = JSON.stringify(skin);
-      this._write({ t: this.isHost ? 'hello' : 'join-request', name: this.me.name, code: this.me.code, host: this.isHost, skin });
+      this._write({ t: this.isHost ? 'hello' : 'join-request', name: this.me.name, code: this.me.code, host: this.isHost, skin, invite: this.invite });
     };
     socket.onmessage = event => {
       if (socket !== this._socket) return;
@@ -184,6 +184,7 @@ export class Net {
     }
     if (msg.t === 'weapons-policy' && typeof msg.enabled === 'boolean') this.weaponsEnabled = msg.enabled;
     if (msg.t === 'roster' && Array.isArray(msg.players)) {
+      this.party = msg.party === 1; this.created = msg.created;
       this.weaponsEnabled = msg.weapons !== false;
       this.players.clear();
       for (const p of msg.players) if (p && typeof p.id === 'string') this.players.set(p.id, p);

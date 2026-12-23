@@ -63,7 +63,7 @@ export class Room {
       if (session.player && client !== except && (!hostOnly || session.player.host)) this.send(client, msg);
     }
   }
-  roster() { this.broadcast({ t: 'roster', players: this.players, weapons: this.host?.weapons !== false }); }
+  roster() { this.broadcast({ t: 'roster', party: 1, created: this.host?.created, players: this.players, weapons: this.host?.weapons !== false }); }
   receive(client, text) {
     this.expire(); // A late heartbeat cannot revive an expired host.
     const session = this.clients.get(client);
@@ -83,6 +83,7 @@ export class Room {
           typeof msg.host !== 'boolean' || !skinOK(msg.skin)) return this.removeRejected(client, 'invalid-hello');
       if (msg.host && (msg.t !== 'hello' || this.host || msg.code !== this.code)) return this.removeRejected(client, 'host-conflict');
       if (!msg.host && !this.host) return this.removeRejected(client, 'no-host');
+      if (!msg.host && msg.invite != null && msg.invite !== this.host.created) return this.removeRejected(client, 'no-host');
       if (!msg.host && msg.t !== 'join-request') return this.removeRejected(client, 'approval-required');
       if (!msg.host) {
         const reason = this.admission.claim(session.id, session.key);
@@ -90,7 +91,7 @@ export class Room {
       }
       session.pending = { name: msg.name, skin: msg.skin };
       if (msg.host) { session.created = this.now(); session.heartbeat = session.created; session.anyone = false; session.weapons = true; this.admit(client, true); }
-      else if (this.host.anyone) this.admit(client);
+      else if (this.host.anyone && msg.invite == null) this.admit(client);
       else {
         session.expires = this.now() + 30000;
         this.send(client, { t: 'join-pending', name: this.host.player.name });

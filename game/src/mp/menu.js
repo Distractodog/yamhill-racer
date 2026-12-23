@@ -92,10 +92,10 @@ export function createMPMenu({ mp, settings, tuning, atmosphere, wind, gui, befo
   panel.innerHTML = `<header class="panel-heading"><h2 id="mp-title">Play multiplayer</h2><button id="mp-close" aria-label="Close multiplayer">×</button></header>
     <label>Your name <input id="mp-name" maxlength="16" placeholder="Choose a name" autocomplete="nickname"></label>
     <p id="mp-name-hint" role="status">Choose a name first</p>
-    <div id="mp-connect"><button id="mp-host" class="menu-button">Host a game</button>
+    <div id="mp-connect"><button id="mp-ask" class="menu-button" hidden></button><button id="mp-host" class="menu-button">Host a game</button>
       <h3>Open games</h3><p id="mp-empty" role="status">Looking for games…</p><ul id="mp-games"></ul>
       <button id="mp-cancel" class="menu-button" hidden>Cancel request</button></div>
-    <div id="mp-game" hidden><label id="mp-policy"><input id="mp-anyone" type="checkbox"> Let anyone join without asking</label><label id="mp-weapons-policy"><input id="mp-weapons" type="checkbox" checked> Weapons</label><h3>Players</h3><ul id="mp-players"></ul>
+    <div id="mp-game" hidden><button id="mp-copy" class="menu-button">Copy invite link</button><input id="mp-link" aria-label="Invite link" readonly hidden><label id="mp-policy"><input id="mp-anyone" type="checkbox"> Let anyone join without asking</label><label id="mp-weapons-policy"><input id="mp-weapons" type="checkbox" checked> Weapons</label><h3>Players</h3><ul id="mp-players"></ul>
       <fieldset id="mp-world"><legend>World settings</legend><label><input type="radio" name="mp-mode" value="host">Everyone uses the host's settings</label><label><input type="radio" name="mp-mode" value="own">Everyone uses their own settings</label><label>Bumping: <select id="mp-bump"><option value="on">on</option><option value="off">off</option></select></label><label><input id="mp-travel" type="checkbox" checked> Fast travel</label></fieldset>
       <p id="mp-host-note">Only the host can change world settings.</p><p>Press <kbd data-key="chat"></kbd> while playing to chat.</p><button id="mp-leave" class="menu-button">Leave game</button></div><p id="mp-status" role="status"></p>`;
   document.body.append(panel);
@@ -161,6 +161,8 @@ export function createMPMenu({ mp, settings, tuning, atmosphere, wind, gui, befo
     const menuButton = document.getElementById('menu-button');
     if (menuButton) menuButton.querySelector('.menu-label').textContent = mp.inGame ? 'Menu · MP' : 'Menu';
     $('title').textContent = button.textContent; $('connect').hidden = mp.inGame; $('game').hidden = !mp.inGame;
+    $('copy').hidden = !mp.isHost || !mp.party;
+    if (!mp.inGame) $('link').hidden = true;
     $('policy').hidden = !mp.isHost;
     $('weapons').disabled = !mp.isHost; $('weapons').checked = mp.weaponsEnabled !== false;
     if (!mp.inGame) { pending.clear(); showRequests(); }
@@ -190,9 +192,10 @@ export function createMPMenu({ mp, settings, tuning, atmosphere, wind, gui, befo
   $('name').addEventListener('change', () => { if (validName($('name').value)) mp.setName($('name').value); $('name').value = mp.me.name; updateName(); });
   async function connect(game) {
     if (busy || !validName($('name').value)) { updateName(); return; }
+    $('ask').hidden = true;
     busy = true; declineMessage = ''; $('host').disabled = true; $('cancel').hidden = !game;
     $('status').textContent = game ? `Asking ${game.name} to join…` : 'Connecting…'; drawGames();
-    try { mp.setName($('name').value); await (game ? mp.requestJoin(game.id) : mp.host()); $('status').textContent = ''; }
+    try { mp.setName($('name').value); await (game ? mp.requestJoin(game.id, game.invite) : mp.host()); $('status').textContent = ''; }
     catch (error) {
       const messages = { 'request-pending': 'You already have a pending request.', 'rate-limit': 'Too many requests — try again in a minute.',
         'full': 'This game is full.', 'no-host': 'This game is no longer available.', 'host-left': 'The host left.',
@@ -222,5 +225,22 @@ export function createMPMenu({ mp, settings, tuning, atmosphere, wind, gui, befo
   mp.on('disconnected', () => { if (!panel.hidden) listing.open(); });
   for (const event of ['connected', 'disconnected', 'roster', 'world']) mp.on(event, render);
   render();
-  return { world, open: () => button.click() };
+  $('copy').onclick = async () => {
+    const url = location.origin + location.pathname + '#join=' + mp.roomCode + '.' + mp.created;
+    try { await navigator.clipboard.writeText(url); say('Invite copied. You approve each request.'); }
+    catch { $('link').hidden = false; $('link').value = url; $('link').select(); }
+  };
+  async function invite(hash) {
+    if (panel.hidden) button.click();
+    const match = /^#join=([ABCDEFGHJKMNPQRSTUVWXYZ23456789]{5})[.](\d{1,16})$/.exec(hash);
+    let game;
+    try { game = match && (await mp.listGames()).find(g => g.id === match[1] && g.created === +match[2]); }
+    catch { $('status').textContent = 'Could not check this invite. Open the link again.'; return; }
+    if (!game) { $('status').textContent = 'This invite has expired. Ask for a new link.'; return; }
+    game.invite = game.created;
+    if (mp.me.name) return connect(game);
+    $('ask').textContent = 'Ask to join ' + game.name;
+    $('ask').hidden = false; $('ask').onclick = () => connect(game); $('name').focus();
+  }
+  return { world, open: () => button.click(), invite };
 }
