@@ -2,6 +2,7 @@
 // World space: metres, x = east, z = south, y = up. Origin = centre of the map.
 import { nightAttribute, nightMaterial, nightUniform } from './nightlights.js';
 import * as THREE from 'three';
+import { weathered } from './groundlook.js';
 import { createTreeBreakFX } from './treebreakfx.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeWorld, makeTileDataSteps } from './data.js';
@@ -65,9 +66,13 @@ export async function loadWorld(renderer, detailIn = {}) {
           transformed.z += cos(windTime * 0.85 + windPhase) * 0.008 * canopy;
         #endif`);
   };
+  weathered(treeMat, 'tree');
   let sceneryTime = 0, nightAmount = 0;
-  const buildingMat = nightMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }));
-  const campusMat = nightMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
+  const buildingMat = weathered(nightMaterial(new THREE.MeshLambertMaterial({ vertexColors: true })), 'roof');
+  const campusMat = weathered(nightMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })), 'roof');
+  // the picture of the whole valley (farterrain.js), once it is there: high up the sharp tiles take its colours towards
+  // their edge, so no square shows where they end. x, y: distances from the camera (m); z: strength
+  const farPicture = { map: { value: null }, rect: { value: new THREE.Vector4(0, 0, 1, 1) }, edge: { value: new THREE.Vector3(1, 2, 0) } };
   const waterUniforms = { time: { value: 0 }, waveAmp: { value: detail.water ? 1 : 0 } };
   const waterMat = new THREE.MeshLambertMaterial({ color: 0x3d8fc4, transparent: true, opacity: 0.8, flatShading: true });
   waterMat.onBeforeCompile = sh => {
@@ -79,10 +84,11 @@ export async function loadWorld(renderer, detailIn = {}) {
   };
   const propGeos = propGeometries();
   const campusItemGeos = campusItemGeometries();
-  const propMat = nightMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
+  const propMat = weathered(nightMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })), 'roof');
   const SHARED = new Set([conifer, broadleaf, coniferFar, broadFar, ...Object.values(propGeos), ...Object.values(campusItemGeos)]);
 
   const vis = new Map();            // key -> { group, chunks, treeLods, treeMats, textures, materials }
+  let version = 0;                  // counts tiles arriving and leaving (farshadows.js, grass.js)
   let lastShadowAt = null;          // where the shadow casters were last rebuilt
   const treeFX = createTreeBreakFX(world, group, [conifer, broadleaf], vis, () => { lastShadowAt = null; });
   SHARED.add(treeFX.stumpGeo);
@@ -144,7 +150,7 @@ export async function loadWorld(renderer, detailIn = {}) {
   function* buildTile(tx, tz, raw, img, job = {}) {
     const decoded = job.previous ? null : raw.hbuf ? raw : yield* decodeTileSteps(raw);
     const td = job.previous?.td || (yield* makeTileDataSteps(W, tx, tz, decoded));
-    const g = new THREE.Group(), out = { td, group: new THREE.Group(), detail: g, simple: job.simple, chunks: [], treeLods: [], buildingLods: [], propLods: [], campusLods: [], campusItemLods: [], treeMats: null, tgrid: null };
+    const g = new THREE.Group(), out = { td, group: new THREE.Group(), detail: g, simple: job.simple, chunks: [], treeLods: [], buildingLods: [], propLods: [], campusLods: [], campusItemLods: [], treeMats: null, tgrid: null, solids: [] };
     out.textures = []; out.materials = []; job.partial = out;
     out.group.add(g);
     const quarterMats = job.previous?.materials || [];
@@ -165,7 +171,7 @@ export async function loadWorld(renderer, detailIn = {}) {
       const tex = new THREE.Texture(bmp); tex.flipY = false; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
       tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
       tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.needsUpdate = true;
-      const m = groundMaterial(tex, T, TERRAIN_CHUNK * HS, out.aerial); out.textures.push(tex); out.materials.push(m); quarterMats.push(m);
+      const m = groundMaterial(tex, T, TERRAIN_CHUNK * HS, out.aerial, farPicture); out.textures.push(tex); out.materials.push(m); quarterMats.push(m);
       renderer.initTexture(tex);                   // upload now, one quarter per slice, not on the tile's first frame
       yield 'texture';
     }
@@ -259,13 +265,13 @@ export async function loadWorld(renderer, detailIn = {}) {
       }
     }
     if (cGeos.length) {
-      const cm = new THREE.Mesh(mergeGeometries(cGeos.map(g => nightAttribute(g))), campusMat); cm.name = 'campus'; cm.castShadow = cm.receiveShadow = true; g.add(cm);
+      const cm = new THREE.Mesh(mergeGeometries(cGeos.map(g => nightAttribute(g))), campusMat); cm.name = 'campus'; cm.castShadow = cm.receiveShadow = true; g.add(cm); out.solids.push(cm);
       cGeos.forEach(x => x.dispose());
     }
     const [tcx, tcz] = TRACK.c;      // the running track north of the gym (campustrack.js)
     if (tcx >= td.x0 && tcx < td.x0 + T && tcz >= td.z0 && tcz < td.z0 + T) { g.add(...buildTrackMeshes(td.terrainAt)); yield 'track'; }
     if (lGeos.length) {
-      const lm = new THREE.Mesh(mergeGeometries(lGeos), campusMat); lm.name = 'landmarks'; lm.castShadow = lm.receiveShadow = true; g.add(lm);
+      const lm = new THREE.Mesh(mergeGeometries(lGeos), campusMat); lm.name = 'landmarks'; lm.castShadow = lm.receiveShadow = true; g.add(lm); out.solids.push(lm);
       lGeos.forEach(x => x.dispose());
     }
     yield* addProps(g, out.propLods, td, propGeos, propMat, pack.props);
@@ -305,7 +311,7 @@ export async function loadWorld(renderer, detailIn = {}) {
         v.textures.push(...old.textures.splice(0));
         dispose(old);
       } else world.add(v.td);
-      vis.set(job.k, v); group.add(v.group);
+      vis.set(job.k, v); group.add(v.group); version++;
       if (!v.simple) treeFX.attach(v);
       lastShadowAt = null;
     },
@@ -392,7 +398,7 @@ export async function loadWorld(renderer, detailIn = {}) {
     for (const [k, v] of vis) {
       const t = world.tiles.get(k); if (!t) continue;
       const dx = Math.max(t.x0 - cam.x, 0, cam.x - (t.x0 + T)), dz = Math.max(t.z0 - cam.z, 0, cam.z - (t.z0 + T));
-      if (Math.hypot(dx, dz) > DROP_R && !pinned.has(k)) { dispose(v); vis.delete(k); world.remove(t.tx, t.tz); lastShadowAt = null; }
+      if (Math.hypot(dx, dz) > DROP_R && !pinned.has(k)) { dispose(v); vis.delete(k); world.remove(t.tx, t.tz); version++; lastShadowAt = null; }
     }
     // build steps within this frame's budget, nearest tile first, by the same point the loads are ordered by (after a
     // respawn / teleport the queue can still hold tiles from where the vehicle was)
@@ -437,6 +443,7 @@ export async function loadWorld(renderer, detailIn = {}) {
     const reach = climb <= 0 ? Infinity : Math.max(0, 1 - climb) * CLIMB_R;
     const townFar = Math.min(reach, townRange.far * detail.townFar), treeFar = Math.min(reach, detail.treeFar);
     const edge = Math.min(townFar, treeFar);
+    farPicture.edge.value.set(900 * detail.load, 1330 * detail.load, farPicture.map.value ? THREE.MathUtils.smoothstep(agl, 1300, 1700) : 0);
     for (const v of vis.values()) {
       v.group.userData.aerial = agl > FIRST_AGL;
       if (v.aerial) {
@@ -485,7 +492,7 @@ export async function loadWorld(renderer, detailIn = {}) {
     setRaceReturnPoint(point) {
       raceReturnTiles = point ? wanted(point.x, point.z, 500).filter(t => vis.has(world.key(...t))) : [];
     },
-    buildStatus, spawnProgress,
+    buildStatus, spawnProgress, views: vis, viewsVersion: () => version, farPicture,
     setRaceLoadPoints(points = []) {
       const tiles = new Map();
       for (const [x, z] of points) for (const tile of wanted(x, z, 160)) tiles.set(world.key(...tile), tile);
@@ -511,7 +518,7 @@ export function coniferGeometry() {
 }
 // Ground: flat-colour map + two layers of world-space grain (fine 3 m and coarse 23 m) so speed reads up
 // close, plus flat shading for the low-poly facet look.
-function groundMaterial(tex, tileSize, chunkSize, aerial) {
+function groundMaterial(tex, tileSize, chunkSize, aerial, far) {
   const mat = tex ? new THREE.MeshLambertMaterial({ map: tex, flatShading: true })
     : new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   const detail = grainTexture();                 // one shared texture, built once
@@ -532,6 +539,8 @@ function groundMaterial(tex, tileSize, chunkSize, aerial) {
       terrainEdgeShader(sh, tileSize, chunkSize);
       sh.uniforms.aerialStrength = aerial?.strength || { value: 0 };
       sh.uniforms.aerialEdge = aerial?.edge || { value: new THREE.Vector3(-2, -1, 1) };
+      sh.uniforms.farMap = far?.map || { value: null }; sh.uniforms.farRect = far?.rect || { value: new THREE.Vector4(0, 0, 1, 1) };
+      sh.uniforms.farEdge = far?.edge || { value: new THREE.Vector3(1, 2, 0) };
       sh.uniforms.aerialMap = { value: aerial?.map || null };
       sh.uniforms.tileOrigin = { value: aerial?.origin || new THREE.Vector2() };
       sh.fragmentShader = sh.fragmentShader
@@ -539,17 +548,22 @@ function groundMaterial(tex, tileSize, chunkSize, aerial) {
           uniform float aerialStrength;
           uniform vec3 aerialEdge;
           uniform sampler2D aerialMap;
-          uniform vec2 tileOrigin;`)
+          uniform vec2 tileOrigin;
+          uniform sampler2D farMap;
+          uniform vec4 farRect;
+          uniform vec3 farEdge;`)
         .replace('#include <color_fragment>', `#include <color_fragment>
           if (aerialStrength > 0.0) {
             vec4 aerial = texture2D(aerialMap, (vWorld.xz - tileOrigin) / ${tileSize.toFixed(1)});
             float painted = mix(smoothstep(0.5, 0.9, aerial.a), min(1.0, aerial.a * 2.0), aerialEdge.z);
             diffuseColor.rgb = mix(diffuseColor.rgb, aerial.rgb, painted * aerialStrength
               * smoothstep(aerialEdge.x, aerialEdge.y, distance(vWorld.xz, cameraPosition.xz)));
+            if (farEdge.z > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(farMap, (vWorld.xz - farRect.xy) / farRect.zw).rgb,
+              farEdge.z * smoothstep(farEdge.x, farEdge.y, distance(vWorld.xz, cameraPosition.xz)));
           }`);
     }
   };
-  return mat;
+  return weathered(mat, tex ? 'ground' : 'road');
 }
 let _grain = null;
 function grainTexture() {

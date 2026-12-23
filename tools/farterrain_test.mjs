@@ -36,7 +36,8 @@ const raw = gunzipSync(read('tiles/0_0/height.bin.gz'));
 const H = new Float32Array(decodeHeightsV3(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength)));
 const NN = W.hn + W.hm * 2;
 const terrainAt = (x, z) => H[((z + 1000) / 4 + W.hm) * NN + (x + 1000) / 4 + W.hm];
-const world = { W, key, extent: W.extent, tileGroup: k => k === 0 ? group : undefined,
+const farPicture = { map: { value: null }, rect: { value: new THREE.Vector4() } };
+const world = { W, key, farPicture, extent: W.extent, tileGroup: k => k === 0 ? group : undefined,
   tiles: new Map([[0, { x0: -1000, z0: -1000, H, NN, terrainAt }]]) };
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(70, 1, .3, 2200);
 scene.fog = new THREE.Fog(0, 250, 1500); scene.background = new THREE.Color(0xa9cbe3);
@@ -48,6 +49,11 @@ globalThis.createImageBitmap = async () => ({});
 globalThis.requestAnimationFrame = setImmediate;
 globalThis.location = { search: '' };
 const render = await createHorizon(world, scene);
+assert.ok(farPicture.map.value, 'the sharp tiles get the far picture to blend into');
+for (const t of tiles) for (let i = 0; i < 64 * 64; i += 37) { // clouds keep above render.high
+  const x = t.tx * 2000 - 1000 + (i % 64) * 32, z = t.tz * 2000 - 1000 + (i >> 6) * 32;
+  assert.ok(render.high(x, z) >= t.heights[i] / 4 - .01, `land at ${x},${z} reaches above the noted peak`);
+}
 const sky = scene.getObjectByName('sky-backdrop');
 assert.ok(!sky.visible && sky.material.uniforms.sky.value === scene.background && sky.material.uniforms.haze.value === scene.fog.color);
 const mesh = scene.getObjectByName('far-terrain'), geo = mesh.geometry;
@@ -55,7 +61,7 @@ const original = camera.projectionMatrix.clone();
 for (const [y, aerial] of [[300, false], [2200, false], [2200, true], [3000, true], [300, false]]) {
   group.userData.aerial = aerial;
   camera.position.set(0, y, 0);
-  render(camera, { settings: { view: 1 } }, { cycle: { out: { look: { near: 250 } } } }, { render() {
+  render(camera, { settings: { view: 1 } }, { cycle: { out: { look: { near: 250, zenith: [0, 0, 1], glow: [1, 1, 1], shine: 1 }, glow: [0, 1, 0], glowUp: 1 } } }, { render() {
     assert.equal(scene.fog.far, 30000);
     assert.equal(camera.projectionMatrix.elements[14], original.elements[14]);
     assert.equal(group.visible, y === 300 || aerial);
@@ -87,7 +93,7 @@ const { melt } = sky.material.uniforms;
 let was = 0, wasFar = 30000;
 for (let y = 9000; y <= 14000; y += 20) {
   camera.position.set(0, y, 0);
-  render(camera, { settings: { view: 1 } }, { cycle: { out: { look: { near: 250 } } } }, { render() {
+  render(camera, { settings: { view: 1 } }, { cycle: { out: { look: { near: 250, zenith: [0, 0, 1], glow: [1, 1, 1], shine: 1 }, glow: [0, 1, 0], glowUp: 1 } } }, { render() {
     const m = melt.value, far = scene.fog.far;
     assert.ok(m >= was && m - was < .01 && far <= wasFar, `smooth at ${y} m`);
     if (y <= 10000) assert.equal(m, 0);
@@ -105,7 +111,7 @@ for (const [option, range] of [[1, 30000], [2, 15000], [3, 7000]]) {
   for (const sky of scene.children.filter(o => o.name.startsWith('sky-') || o.name === 'night-stars')) horizonScene.add(sky.clone());
   horizonScene.fog = new THREE.Fog(0, 250, 1500);
   const renderHorizon = await createHorizon(world, horizonScene);
-  renderHorizon(camera, { settings: { view: 1 } }, { cycle: { out: { look: { near: 250 } } } }, { render() {
+  renderHorizon(camera, { settings: { view: 1 } }, { cycle: { out: { look: { near: 250, zenith: [0, 0, 1], glow: [1, 1, 1], shine: 1 }, glow: [0, 1, 0], glowUp: 1 } } }, { render() {
     assert.equal(horizonScene.fog.far, range, `haze option ${option}`);
   } });
 }

@@ -32,7 +32,7 @@ page.setDefaultTimeout(180000);
 const pageErrors = [];
 page.on('pageerror', e => { pageErrors.push(e.message); console.log('PAGE ERROR', e.message); });
 await page.evaluateOnNewDocument(() => localStorage.setItem('yr-welcome-hidden-1', '1'));
-await page.goto('http://127.0.0.1:8173/', { waitUntil: 'load', timeout: 90000 });
+await page.goto(process.env.YR_URL || 'http://127.0.0.1:8173/', { waitUntil: 'load', timeout: 90000 });
 await page.waitForFunction(() => window.game && game.world.pendingTiles() === 0, { timeout: 90000 });
 
 function pct(sorted, p) {

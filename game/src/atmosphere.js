@@ -2,11 +2,15 @@
 // Road moisture also feeds tyre grip through the world. Only values change: the same lights, fog type and meshes stay
 // in the scene for good (no shader recompiles).
 import * as THREE from 'three';
-import { createRain } from './weatherfx.js';
+import { createRain, createSnowfall } from './weatherfx.js';
+import { createLightning } from './lightning.js';
+import { SEASONS, setSeason, setSnowCover } from './groundlook.js';
 import { roadWetness } from './wetgrip.js';
 import { ATMOSPHERE_PRESETS, DEFAULT_SETTINGS, PHASES, cleanSettings, createDayCycle } from './daycycle.js';
 export { ATMOSPHERE_PRESETS };
 const KEY = 'yr-atmo-2', OLD_KEY = 'yr-atmosphere-1';
+// Snow on the ground (s): how long it takes to lie, and to melt once it stops. While it lies, roads stay as wet as in rain.
+const SNOW_LIES = 45, SNOW_MELTS = 150;
 const SKY_DISTANCE = 1500;       // sun / moon discs (camera far is 2200)
 function browserStorage() { try { return globalThis.localStorage; } catch { return null; } }
 // Saved settings; a player who had picked a look other than the old default keeps it, with the cycle off
@@ -16,18 +20,19 @@ export function loadAtmosphereSettings(storage) {
   if (old !== 'midday' && ATMOSPHERE_PRESETS.some(p => p.id === old)) return { ...DEFAULT_SETTINGS, cycle: false, look: old };
   return { ...DEFAULT_SETTINGS };
 }
-export function createAtmosphere({ scene, sun, sunDirection, world, storage = browserStorage(), speed = 1, seed = Date.now() }) {
+export function createAtmosphere({ scene, sun, sunDirection, world, storage = browserStorage(), speed = 1, seed = Date.now(), calm = () => false }) {
   const hemi = scene.children.find(o => o.isHemisphereLight);
   let disposed = false, worldNight = -1, worldWet = -1;
   const cycle = createDayCycle({ settings: loadAtmosphereSettings(storage), seed, speed });
-  let roadWet = cycle.out.rain;
+  let roadWet = cycle.out.rain, cover = 0, season = null;
   const listeners = new Set();
   const changed = () => listeners.forEach(fn => { try { fn(); } catch (e) { console.warn('atmosphere:', e); } });
-  const rain = createRain({ scene });
+  const rain = createRain({ scene }), snow = createSnowfall({ scene });
+  const lightning = createLightning({ scene, hemi, ground: (x, z) => world.terrainAt?.(x, z), calm });
   const starsGeometry = new THREE.BufferGeometry(), starsPos = [];
   // Deterministic hemisphere; a single draw call, shown only at night.
   let starSeed = 913; const random = () => ((starSeed = (starSeed * 16807) % 2147483647) / 2147483647);
-  for (let i = 0; i < 160; i++) { const a = random() * Math.PI * 2, y = .16 + random() * .84, r = Math.sqrt(1 - y * y); starsPos.push(Math.cos(a) * r * 1200, y * 1200, Math.sin(a) * r * 1200); }
+  for (let i = 0; i < 420; i++) { const a = random() * Math.PI * 2, y = .16 + random() * .84, r = Math.sqrt(1 - y * y); starsPos.push(Math.cos(a) * r * 1200, y * 1200, Math.sin(a) * r * 1200); }
   starsGeometry.setAttribute('position', new THREE.Float32BufferAttribute(starsPos, 3));
   const starsMaterial = new THREE.PointsMaterial({ color: '#dbe7ff', size: 2, sizeAttenuation: false, transparent: true, depthWrite: false, fog: false });
   const stars = new THREE.Points(starsGeometry, starsMaterial); stars.name = 'night-stars'; stars.frustumCulled = false; scene.add(stars);
@@ -51,9 +56,13 @@ export function createAtmosphere({ scene, sun, sunDirection, world, storage = br
     if (hemi) { hemi.color.setRGB(...L.hemi); hemi.groundColor.setRGB(...L.ground); hemi.intensity = L.ambient; }
     sunDirection?.fromArray(o.light);
     starsMaterial.opacity = o.stars; stars.visible = o.stars > .005;
-    rain.setAmount(o.rain);
+    const snowing = o.kind === 'snow' ? o.rain : 0;
+    rain.setAmount(o.rain - snowing); snow.setAmount(snowing);
+    cover = snowing > cover ? Math.min(snowing, cover + dt / SNOW_LIES) : Math.max(snowing, cover - dt / SNOW_MELTS);
+    setSnowCover(cover);
+    if (season !== cycle.season) setSeason(season = cycle.season);
     // Full rain soaks the road; drying continues after the visible shower fades.
-    roadWet = roadWetness(roadWet, o.rain, dt);
+    roadWet = roadWetness(roadWet, Math.max(o.rain, cover), dt);
     // The world's lit windows and wet roads only change in 1% steps.
     const night = Math.round(L.night * 100) / 100, wet = Math.round(roadWet * 100) / 100;
     if (night !== worldNight) { worldNight = night; world.setNight?.(night); }
@@ -64,7 +73,7 @@ export function createAtmosphere({ scene, sun, sunDirection, world, storage = br
     }
     if (o.sunUp > 0) sunDisc.material.color.setRGB(...L.sun).lerp(_white, .55);
   }
-  const _white = new THREE.Color(1, 1, 1);
+  const _white = new THREE.Color(1, 1, 1), _light = new THREE.Color(), _lum = c => c.r * .2126 + c.g * .7152 + c.b * .0722;
   function save() { try { storage?.setItem(KEY, JSON.stringify(cycle.own)); } catch {} }
   function set(next, persist = true) {
     if (disposed) return false;
@@ -77,23 +86,27 @@ export function createAtmosphere({ scene, sun, sunDirection, world, storage = br
   apply();
   const api = {
     presets: ATMOSPHERE_PRESETS.map(({ id, name }) => ({ id, name })),
-    phases: PHASES.map(({ id, name }) => ({ id, name })),
+    phases: PHASES.map(({ id, name }) => ({ id, name })), seasons: SEASONS, lightning,
     // what is shown now (the host's while a multiplayer guest follows it)
     get preset() { return cycle.settings.look; }, get settings() { return cycle.settings; }, get own() { return cycle.own; },
     get night() { return cycle.out.look.night; },
     get wetness() { return Math.round(cycle.out.look.wetness * 50) / 50; },     // vehicle finishes: 2% steps
-    get time() { return cycle.time; }, get phase() { return cycle.phase; }, get rain() { return cycle.rain; },
+    get time() { return cycle.time; }, get phase() { return cycle.phase; }, get rain() { return cycle.rain; }, get falls() { return cycle.out.kind; }, get snowCover() { return cover; },
+    // the ground as it would be after a while of this weather (pictures, tests)
+    settle() { cover = cycle.out.kind === 'snow' ? cycle.out.rain : 0; roadWet = Math.max(cycle.out.rain, cover); apply(); },
     get raining() { return cycle.raining; }, get following() { return cycle.following; },
     get speed() { return cycle.speed; }, set speed(v) { cycle.speed = v; },
     cycle, setPreset, set,
     jump(to) { if (disposed || !cycle.jump(to)) return false; apply(); changed(); return true; },
-    shared: () => cycle.shared(), clock: () => ({ ...cycle.clock(), roadWetness: roadWet }),
+    shared: () => cycle.shared(), clock: () => ({ ...cycle.clock(), roadWetness: roadWet, snowCover: cover }),
     follow(state) { if (disposed) return; const was = JSON.stringify(cycle.settings); cycle.follow(state);
       if (Number.isFinite(state?.roadWetness)) roadWet = Math.max(0, Math.min(1, state.roadWetness));
+      if (Number.isFinite(state?.snowCover)) cover = Math.max(0, Math.min(1, state.snowCover));
       apply(); if (JSON.stringify(cycle.settings) !== was || !state) changed(); },
     unfollow() { if (disposed || !cycle.following) return; cycle.unfollow(); apply(); changed(); },
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
-    update(dt, camera) {
+    // away: in space or on another planet, where no Yamhill storm flashes
+    update(dt, camera, away = false) {
       if (disposed) return;
       cycle.update(dt); apply(Number.isFinite(dt) ? Math.max(0, Math.min(1, dt)) : 0);
       const at = camera?.position || camera;
@@ -104,13 +117,14 @@ export function createAtmosphere({ scene, sun, sunDirection, world, storage = br
         const d = body === 'sun' ? cycle.out.sun : cycle.out.moon;
         mesh.position.copy(at).add(_v.fromArray(d).multiplyScalar(SKY_DISTANCE)); mesh.lookAt(at);
       }
-      rain.update(dt, camera);
+      rain.update(dt, camera); if (snow.active) snow.update(dt, at, hemi?.color && _light.copy(hemi.color).multiplyScalar(Math.min(1, .15 + .6 * hemi.intensity * _lum(hemi.color))));
+      lightning.update(dt || 0, camera, !away && cycle.out.kind === 'storm' ? cycle.out.rain : 0);
     },
     dispose() {
       if (disposed) return; disposed = true; listeners.clear();
       scene.remove(stars, sunHalo, sunDisc, moonDisc); starsGeometry.dispose(); starsMaterial.dispose(); discGeometry.dispose(); haloGeometry.dispose();
       for (const [mesh] of discs) mesh.material.dispose();
-      rain.dispose();
+      rain.dispose(); snow.dispose(); lightning.dispose();
     },
   };
   return api;

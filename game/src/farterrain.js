@@ -1,6 +1,7 @@
 // Distant Yamhill. One opaque, indexed landscape, sharing the near terrain's
 // lighting and depth test. Only the index and the narrow join strips change.
 import * as THREE from 'three';
+import { weathered } from './groundlook.js';
 
 const SIDE = 64, GRID = 32, ROW = GRID + 1, TILE = 2000, EDGE = 16;
 const HILLS = 500, BLEND = '0.32';   // m: height of most hills; sine of the angle the sky takes to clear
@@ -8,6 +9,14 @@ const HILLS = 500, BLEND = '0.32';   // m: height of most hills; sine of the ang
 // then the fog eases back to its normal range by CEILING, where main.js stops drawing them and nothing changes on screen.
 const MELT = [10000, 13500];
 const CEILING = 14000;
+// The sun's glow (at night the moon's) on the sky and on hazed land alike, so the two still meet without an edge:
+// a small bright core, a wide soft halo, and a band along the horizon on its side of the sky.
+const GLOW = `uniform vec3 glowColor, glowDir; uniform float glowPower;
+vec3 withGlow(vec3 c, vec3 ray) {
+  float d = max(dot(ray, glowDir), 0.0), side = 0.5 + 0.5 * dot(normalize(ray.xz + 1e-5), normalize(glowDir.xz + 1e-5));
+  float band = exp(-7.0 * abs(ray.y)) * side * side * (1.0 - smoothstep(0.1, 0.6, glowDir.y));
+  return mix(c, glowColor, min(0.92, glowPower * (0.45 * pow(d, 60.0) + 0.42 * pow(d, 7.0) + 0.62 * band)));
+}`;
 const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve));
 
 export function* decodeFar(buffer, world) {
@@ -52,7 +61,7 @@ const dx = [1, 0, -1, 0], dz = [0, 1, 0, -1];
 const start = [0, GRID, ROW * ROW - 1, GRID * ROW];
 const along = [1, ROW, -1, -ROW], inward = [ROW, -1, -ROW, 1];
 
-function landscape(tiles, world, positions, texture, skyColor, melt) {
+function landscape(tiles, world, positions, texture, skyColor, melt, haze, glow) {
   const byKey = new Map();
   for (const tile of tiles) {
     tile.key = world.key(tile.tx, tile.tz);
@@ -75,12 +84,12 @@ function landscape(tiles, world, positions, texture, skyColor, melt) {
     shader.uniforms.farRect = { value: new THREE.Vector4(left, top, right - left, bottom - top) };
     shader.vertexShader = 'uniform vec4 farRect;\n' + shader.vertexShader.replace('#include <uv_vertex>',
       '#include <uv_vertex>\n vMapUv = (position.xz - farRect.xy) / farRect.zw;');
-    shader.uniforms.sky = { value: skyColor }; shader.uniforms.melt = melt;
+    shader.uniforms.sky = { value: skyColor }; shader.uniforms.melt = melt; shader.uniforms.haze = { value: haze }; Object.assign(shader.uniforms, glow);
     // after the fog, in screen colours, the same as the backdrop below: hazed land keeps matching it all the way
-    shader.fragmentShader = 'uniform vec3 sky; uniform float melt;\n' + shader.fragmentShader.replace('#include <fog_fragment>',
-      '#include <fog_fragment>\n gl_FragColor.rgb = mix(gl_FragColor.rgb, linearToOutputTexel(vec4(sky, 1.0)).rgb, melt);');
+    shader.fragmentShader = `uniform vec3 sky, haze; uniform float melt;\n${GLOW}\n` + shader.fragmentShader.replace('#include <fog_fragment>',
+      'vec3 ray = normalize((vec4(-vViewPosition, 0.0) * viewMatrix).xyz);\n gl_FragColor.rgb = mix(gl_FragColor.rgb, linearToOutputTexel(vec4(withGlow(haze, ray), 1.0)).rgb, smoothstep(fogNear, fogFar, vFogDepth));\n gl_FragColor.rgb = mix(gl_FragColor.rgb, linearToOutputTexel(vec4(sky, 1.0)).rgb, melt);');
   };
-  const mesh = new THREE.Mesh(geo, mat);
+  const mesh = new THREE.Mesh(geo, weathered(mat, 'far'));
   mesh.name = 'far-terrain';
   mesh.frustumCulled = false;
   const fixed = tiles.length * ROW * ROW;
@@ -176,21 +185,23 @@ function landscape(tiles, world, positions, texture, skyColor, melt) {
 // The sky behind everything: the fog colour at and below the horizon, blending up to the sky colour, so fully hazed
 // land has no edge. One screen-filling triangle, drawn first. `low` is the height (sine of the angle) where the blend
 // starts; up to there fogged hills can stand in front. The colours are the live scene ones, set by atmosphere.js.
-function backdrop(scene, melt) {
+function backdrop(scene, melt, zenith, glow) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 1, 3, -1, 1, -1, 3, 1], 3));
   const low = { value: 0 };
   const mat = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, fog: false, toneMapped: false,
-    uniforms: { sky: { value: scene.background }, haze: { value: scene.fog.color }, low, melt },
+    uniforms: { sky: { value: scene.background }, haze: { value: scene.fog.color }, zenith, low, melt, ...glow },
     vertexShader: `varying vec3 ray;
 void main() {
   ray = vec3(position.x / projectionMatrix[0][0], position.y / projectionMatrix[1][1], -1.0) * mat3(viewMatrix);
   gl_Position = vec4(position, 1.0);
 }`,
     // half a colour step of noise either way hides the bands of a soft 8-bit gradient
-    fragmentShader: `uniform vec3 sky, haze; uniform float low, melt; varying vec3 ray;
+    fragmentShader: `uniform vec3 sky, haze, zenith; uniform float low, melt; varying vec3 ray;
+${GLOW}
 void main() {
-  gl_FragColor = vec4(mix(haze, sky, smoothstep(low, low + ${BLEND}, normalize(ray).y)), 1.0);
+  vec3 to = normalize(ray);
+  gl_FragColor = vec4(withGlow(mix(mix(haze, sky, smoothstep(low, low + ${BLEND}, to.y)), zenith, 0.85 * smoothstep(low + 0.12, 1.0, to.y)), to), 1.0);
   #include <colorspace_fragment>
   gl_FragColor.rgb += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
   gl_FragColor.rgb = mix(gl_FragColor.rgb, linearToOutputTexel(vec4(sky, 1.0)).rgb, melt);
@@ -202,6 +213,26 @@ void main() {
   return { mesh, low };
 }
 
+// The land's highest points on a 500 m grid, each the highest within 1.5 km, blended in between: what clouds must clear.
+export function notePeaks(peaks, { tx, tz, heights }) {
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
+    let h = -Infinity;
+    for (let a = i * 16; a < i * 16 + 16; a++) for (let b = j * 16; b < j * 16 + 16; b++) h = Math.max(h, heights[a * SIDE + b]);
+    peaks.set((tx * 4 + j - 2) * 65536 + (tz * 4 + i - 2), h / 4);
+  }
+}
+export function highest(peaks) {
+  const wide = new Map(), at = (x, z) => {
+    const key = x * 65536 + z; let h = wide.get(key);
+    if (h === undefined) { h = 0; for (let a = -3; a <= 3; a++) for (let b = -3; b <= 3; b++) h = Math.max(h, peaks.get((x + a) * 65536 + z + b) ?? 0); wide.set(key, h); }
+    return h;
+  };
+  return (x, z) => {
+    const u = x / 500 - .5, v = z / 500 - .5, a = Math.floor(u), b = Math.floor(v), f = u - a, g = v - b;
+    return (at(a, b) * (1 - f) + at(a + 1, b) * f) * (1 - g) + (at(a, b + 1) * (1 - f) + at(a + 1, b + 1) * f) * g;
+  };
+}
+
 export async function createHorizon(world, scene) {
   const [buffer, bitmap] = await Promise.all([
     fetch('./assets/far.bin.gz').then(r => new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()),
@@ -209,17 +240,19 @@ export async function createHorizon(world, scene) {
   ]);
   const texture = new THREE.Texture(bitmap);
   texture.anisotropy = 4; texture.flipY = false; texture.colorSpace = THREE.SRGBColorSpace; texture.needsUpdate = true;
-  const tiles = [], positions = new Float32Array(3 * (world.W.tiles.length * ROW * ROW + 500 * 64));
+  world.farPicture.map.value = texture; { const [l, t, r, b] = world.extent; world.farPicture.rect.value.set(l, t, r - l, b - t); }
+  const tiles = [], peaks = new Map(), positions = new Float32Array(3 * (world.W.tiles.length * ROW * ROW + 500 * 64));
   let since = performance.now();
   for (const tile of decodeFar(buffer, world)) {
-    buildTile(tile, positions, tiles.length * ROW * ROW); tiles.push(tile);
+    notePeaks(peaks, tile); buildTile(tile, positions, tiles.length * ROW * ROW); tiles.push(tile);
     if (performance.now() - since > 2) { await nextFrame(); since = performance.now(); }
   }
-  const melt = { value: 0 };
-  const land = landscape(tiles, world, positions, texture, scene.background, melt);
+  const melt = { value: 0 }, zenith = { value: new THREE.Color() };
+  const glow = { glowColor: { value: new THREE.Color() }, glowDir: { value: new THREE.Vector3(0, 1, 0) }, glowPower: { value: 0 } };
+  const land = landscape(tiles, world, positions, texture, scene.background, melt, scene.fog.color, glow);
   land.mesh.visible = false;
   scene.add(land.mesh);
-  const sky = backdrop(scene, melt);
+  const sky = backdrop(scene, melt, zenith, glow);
   // Keep the angular sizes of the sky sprites, but depth-test them at infinity.
   for (const name of ['sky-sun', 'sky-sun-halo', 'sky-moon', 'night-stars']) {
     const material = scene.getObjectByName(name).material;
@@ -230,9 +263,13 @@ export async function createHorizon(world, scene) {
     material.needsUpdate = true;
   }
   const range = [0, 30000, 15000, 7000][Number(new URLSearchParams(location.search).get('haze'))] || 30000;
-  return function render(camera, graphics, atmosphere, space) {
-    const fog = scene.fog, original = fog.far;
+  const high = highest(peaks);
+  return Object.assign(render, { high });
+  function render(camera, graphics, atmosphere, space) {
+    const fog = scene.fog, original = fog.far, now = atmosphere.cycle.out;
+    zenith.value.setRGB(...now.look.zenith); glow.glowColor.value.setRGB(...now.look.glow); glow.glowDir.value.fromArray(now.glow);
     const clear = THREE.MathUtils.smoothstep(atmosphere.cycle.out.look.near, 80, 180);
+    glow.glowPower.value = now.look.shine * now.glowUp * clear;
     const low = graphics.level === 'low';
     const reach = low ? Math.min(5000, range * graphics.settings.view) : range * graphics.settings.view;
     const y = camera.position.y;
@@ -254,5 +291,5 @@ export async function createHorizon(world, scene) {
       p[10] = old; camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
       land.restore(); land.mesh.visible = sky.mesh.visible = false; fog.far = original;
     }
-  };
+  }
 }
