@@ -207,7 +207,7 @@ function* stripTriangleSteps(D, batch, far) {
         const key = cols[k][2], tone = key === 'top' && !far && r.kind === 'asphalt' && !school ? patch(r, i, (cols[k][0] + cols[k + 1][0]) / 2) : 1;
         let rgb = colourOf(key === 'dash' && !dashOn ? 'top' : key, style, i, solid), beyond = rgb;       // colours of its two long sides
         if (tone !== 1) rgb = beyond = rgb.map(v => v * tone);
-        if (key === 'soil>') rgb = RGB[SOIL[r.kind]] || rgb; else if (key === '>soil') beyond = RGB[SOIL[r.kind]] || rgb;
+        if (key === 'soil>') rgb = RGB[SOIL[style]] || rgb; else if (key === '>soil') beyond = RGB[SOIL[style]] || rgb;   // the campus drives keep clean edges
         const p0 = from[k], p1 = from[k + 1], q1 = to[k + 1], q0 = to[k];
         if (r.kind === 'trail' && cols[k][1] === 0 && cols[k + 1][1] === 0) {
           // A 12 m ribbon can fold on a tighter traced bend. Keep its top faces visible
