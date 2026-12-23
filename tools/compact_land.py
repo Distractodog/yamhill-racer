@@ -1,4 +1,12 @@
-"""Incremental terrain bake for an existing packed world with unchanged inputs."""
+"""Incremental terrain bake for an existing packed world with unchanged inputs.
+
+Start with a fresh copy of the unrounded packed assets in a staging directory.
+Set YR_ASSETS to that copy and YR_COMPACT=1 when running build_tiles.py.
+The compact path reuses geometry, rasters, tree membership and ground images.
+A change to their inputs needs an ordinary build first. Refresh derived maps,
+routes and signs after the compact pass. Check the result with
+node tools/compact_land_test.mjs <original-assets> <staged-assets>.
+"""
 from pathlib import Path
 import numpy as np
 from scipy.ndimage import gaussian_filter, maximum_filter
