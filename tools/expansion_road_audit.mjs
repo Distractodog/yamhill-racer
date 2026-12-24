@@ -257,4 +257,6 @@ console.log(tips,'duplicate clips,',rays,'rays through open sectors');
 console.table(groups);
 console.table(worst.sort((a,b) => b[0]-a[0]).slice(0,10));
 if (faults.length) console.log(faults.slice(0,20));
-assert(cuts.length && !faults.length && worst[0][0] <= .02, 'road discontinuities');
+assert(cuts.length, 'no cuts to check: these squares touch no other region and no finished square');
+assert(worst.length, 'no road crosses the cuts: nothing was checked');
+assert(!faults.length && worst[0][0] <= .02, 'road discontinuities');
