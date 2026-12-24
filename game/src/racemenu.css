@@ -40,6 +40,11 @@
 #ch-menu .rm-target.got{color:#fff;border-color:#eac17c99;background:#eac17c22}
 #ch-menu .rm-you{margin-top:6px;font-size:12px;color:#acc5b4}
 #ch-menu .rm-you b{color:#fff}
+#ch-menu b.rm-no{color:#ffb38a}
+#ch-menu .rm-refused{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px}
+#ch-menu .rm-other{padding:5px 11px;border:1px solid #eac17c99;border-radius:999px;background:#eac17c22;font-weight:700;font-size:13px}
+#ch-menu .rm-other:hover{background:#eac17c44}
+#ch-menu .rm-start:disabled{opacity:.4;cursor:default}
 #ch-menu .rm-actions{display:flex;flex-direction:column;gap:7px;flex:none;width:180px}
 #ch-menu .rm-actions button{border:1px solid #f8efdc40;border-radius:9px;padding:10px 14px;background:#ffffff0d;font-weight:800;font-size:14px}
 #ch-menu .rm-actions .rm-start{background:#eac17c;border-color:#eac17c;color:#122b26;font-size:16px}

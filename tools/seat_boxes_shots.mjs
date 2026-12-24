@@ -31,7 +31,7 @@ try {
       const [width, height] = size.split('x').map(Number); await page.setViewport({ width, height });
       if (o.busy) await page.evaluate(() => {
         const v = game.vehicles.current, r = document.getElementById('replay-offer'), c = document.getElementById('ch-hud'); r.hidden = false; r.firstElementChild.textContent = 'Watch the replay'; r.lastElementChild.textContent = 'B';
-        c.style.display = 'block'; c.innerHTML = '<div class="ch-name">Hwy 18 Sprint</div><div class="ch-time">1:23.45</div><div class="ch-sub">Checkpoint 12/24 · 1.24 km · WRONG WAY · turn around · best 4:56.78</div>';
+        c.style.display = 'block'; document.body.classList.add('race-box'); c.innerHTML = '<div class="ch-name">Hwy 18 Sprint</div><div class="ch-time">1:23.45</div><div class="ch-sub">Checkpoint 12/24 · 1.24 km · WRONG WAY · turn around · best 4:56.78</div>';
         if (v.kind !== 'jet') v.drifting = true; if (v.kind === 'bike') v.washout = true; if (v.say) v.say('Message for the player', 9);
       });
       await wait(400);

@@ -18,6 +18,8 @@ import { isKey, shortcut, actionKeys } from './keys.js';
 import { comfort, onComfort, signal } from './comfort.js';
 import { createMedals, nextMedal, MEDALS, MEDAL_ICON, MEDAL_NAME } from './medals.js';
 import { createRaceMenu } from './racemenu.js';
+import { raceRefuses } from './racevehicles.js';
+import { typeInfo, vehicleTypes } from './vehicletypes.js';
 import { createRaceMarkers } from './racemarkers.js';
 import { raceLoadPoints, raceGroundProgress, createRaceLoadState, createRaceLoadingView } from './raceloading.js';
 
@@ -212,7 +214,7 @@ export async function createChallenges({ scene, world, car, minimap, vehicles = 
   let raceMenu = null, loading = null, loadStatus = null, departure = null;
   const loadingView = createRaceLoadingView({ fmtTime, base, onCancel: () => quit() });
   const menuUI = () => raceMenu ||= createRaceMenu({ list, best: () => best, medals, rewards, fmtTime, base, racing: () => state !== 'idle',
-    onStart: (i, opponent) => start(i, { opponent }), onInvite: i => mpHook?.pick?.(i), canInvite: () => !!mpHook?.canInvite?.(), onClose: () => menuClosed() });
+    refuses: c => refusal(c)?.reason, others: c => vehicleTypes(kindOf(c), { race: true }).filter(t => !raceRefuses(c, t.id)), onStart: (i, opponent, type) => start(i, { opponent, type }), onInvite: i => mpHook?.pick?.(i), canInvite: () => !!mpHook?.canInvite?.(), onClose: () => menuClosed() });
 
   const group = new THREE.Group(); group.name = 'challenge-markers'; scene.add(group);
   const beam = new THREE.Mesh(BEAM, MAT.beam); beam.visible = false; beam.renderOrder = 5; beam.frustumCulled = false;
@@ -302,6 +304,16 @@ export async function createChallenges({ scene, world, car, minimap, vehicles = 
     track?.reset(); bounds?.reset(); lastPos.set(car.pos.x, car.pos.z); curPos.copy(lastPos); lastY = curY = car.pos.y;
   }
 
+  const kindOf = c => c.vehicle || 'car', refusal = c => raceRefuses(c, vehicles?.getType?.(kindOf(c)));
+  // A type that cannot drive this race never starts it, however the race was started: another takes its place, and the
+  // player is told. type: the one picked in the menu. While a swap is refused (a wreck online), the loading asks again.
+  let swapped = '';
+  function swapRefused(type) {
+    const no = refusal(ch); if (!no) return;
+    const id = type || no.instead; vehicles.setType(kindOf(ch), id);
+    if (!type && !refusal(ch)) swapped = `${no.reason}. You drive the ${typeInfo(kindOf(ch), id).name.toLowerCase()}`;
+  }
+
   async function start(i, opts = {}) {
     if (!!localMenu !== (typeof i === 'object')) return;
     if (!opts.mp) mpHook?.onLocalStart?.();
@@ -309,7 +321,7 @@ export async function createChallenges({ scene, world, car, minimap, vehicles = 
     sync = opts.sync || null; opponent = opts.opponent;
     // Preserve the original departure across a replacement start, before switching vehicles or teleporting.
     departure ||= { kind: car.kind, pos: car.pos.clone(), quat: car.quat.clone(), yaw: car.heading(),
-      vel: car.vel.clone(), air: car.mode === 'air', safe: car.safe.slice() };
+      vel: car.vel.clone(), air: car.mode === 'air', carType: vehicles?.getType?.('car'), safe: car.safe.slice() };
     world.setRaceReturnPoint?.(departure.pos);
     const load = loading = createRaceLoadState({ sync });
     loadStatus = null;
@@ -325,6 +337,7 @@ export async function createChallenges({ scene, world, car, minimap, vehicles = 
         const g = ch.gates[next - 1]; return [g.x, g.y, g.z, g.yaw, 450];
       } : null;
       state = 'placing'; count.style.display = 'none';
+      swapped = ''; swapRefused(opts.type);
       loadingView.show(ch);
       buildArches();
       const points = ch.vehicle !== 'jet' && ch.track
@@ -336,7 +349,7 @@ export async function createChallenges({ scene, world, car, minimap, vehicles = 
         barrierModel = buildRaceBarrierModel(layer); group.add(barrierModel.mesh); barrierTick = 0;
       }
       state = 'placing'; next = 1; t = 0; splits = [];
-      hud.style.display = 'block'; renderHud();
+      showHud(true); renderHud();
       const startPose = opts.mp && opts.grid ? opts.grid : ch.start;
       const token = ++placeToken, run = ch;
       const samples = raceLoadPoints(run, startPose);
@@ -352,7 +365,7 @@ export async function createChallenges({ scene, world, car, minimap, vehicles = 
       do {
         if (token !== placeToken || loading !== load) return;
         // Placement keeps ownership if a crash/remote control requests a respawn during the wait.
-        onPlace(); car.pos.x = startPose.x; car.pos.z = startPose.z; car.vel.set(0, 0, 0); car._lastLoaded = null;
+        onPlace(); swapRefused(opts.type); car.pos.x = startPose.x; car.pos.z = startPose.z; car.vel.set(0, 0, 0); car._lastLoaded = null;
         car.savePrev?.(); car.interpolate?.(0);
         barrierModel?.update();
         // Only the prepared part of the course must be placed now; distant checkpoints stream normally during play.
@@ -376,9 +389,12 @@ export async function createChallenges({ scene, world, car, minimap, vehicles = 
       if (token !== placeToken || loading !== load) return;
       // A missing start tile cannot support a race. The deadline still releases loading, returning to retained ground.
       if (!world.loadedAt(startPose.x, startPose.z)) { quit(); car.say?.('Course unavailable — returned to your starting point', 6); return; }
+      const no = refusal(ch);
+      if (no) { quit(); car.say?.(no.reason, 6); return; }
       loading = null; loadingView.hide(); world.setRaceLoadPoints?.([]);
       onPlace(); car.reset(startPose.x, startPose.z, startPose.yaw); car.safe = []; car._lastLoaded = null;
       if (status.timedOut) { split.textContent = 'Course still loading — starting with available scenery'; split.style.opacity = 1; splitT = 6; }
+      else if (swapped) { split.textContent = swapped; split.style.opacity = 1; splitT = 6; }
       if (opts.mp && sync) car.ghostUntil = Math.max(car.ghostUntil || 0, sync.at + 3000);
       state = 'countdown'; cd = sync ? (sync.at - sync.now()) / 1000 : COUNTDOWN; styleArches();
       count.style.display = 'block'; count.textContent = String(sync ? Math.max(1, Math.ceil(cd)) : 3); blip(440, 0.15);
@@ -395,6 +411,7 @@ export async function createChallenges({ scene, world, car, minimap, vehicles = 
     ghost.stop();
     loading?.cancel(); loading = null; loadingView.hide(); world.setRaceLoadPoints?.([]);
     returning = false; wrongWayTime = 0; placeToken++; state = 'idle'; ch = null; clearArches();
+    if (departure?.carType && departure.carType !== vehicles.getType('car')) vehicles.setType('car', departure.carType);     // left before it began: the swapped car too
     onPlace(); // cancel any respawn hold created during preparation, even when no return is needed
     if (departure) {
       const p = departure; departure = null;
@@ -406,7 +423,7 @@ export async function createChallenges({ scene, world, car, minimap, vehicles = 
     }
     world.setRaceReturnPoint?.(null);
     if (vehicles) vehicles.jet.respawn = null;
-    hud.style.display = 'none'; count.style.display = 'none'; done.style.display = 'none'; split.style.opacity = 0;
+    showHud(false); count.style.display = 'none'; done.style.display = 'none'; split.style.opacity = 0;
     minimap.setOverlay?.(null);
   }
 
@@ -511,6 +528,8 @@ export async function createChallenges({ scene, world, car, minimap, vehicles = 
     if (isFinish) finish(); else styleArches();
   }
 
+  // (from the seat the speed strip keeps clear of the race's box: presentation.css .race-box)
+  function showHud(on) { hud.style.display = on ? 'block' : 'none'; document.body.classList?.toggle('race-box', on); }
   function renderHud() {
     if (!ch) return;
     const n = ch.gates.length - 1;

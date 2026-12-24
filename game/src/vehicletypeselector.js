@@ -7,7 +7,7 @@ export function createVehicleTypeSelector(all, { storage = browserStorage(), can
   for (const kind of Object.keys(VEHICLE_TYPES)) {
     const vehicle = vehicleFor(kind, selected[kind]);
     if (!vehicle) continue;                      // (tests build only some vehicles)
-    vehicle.type = selected[kind];
+    vehicle.type = selected[kind]; vehicle.name = typeInfo(kind, selected[kind], storage).name;
     if (selected[kind] !== VEHICLE_TYPES[kind][0].id) applyVehicleType(vehicle, selected[kind], storage);
   }
   return {
