@@ -18,7 +18,8 @@ const v3 = () => ({ value: new THREE.Vector3() });
 export const lookUniforms = {
   seasonOn: { value: 0 }, seasonGrass: v3(), seasonLeaf: v3(), seasonCrop: v3(), seasonAmount: { value: new THREE.Vector2() },
   seasonTreeA: v3(), seasonTreeB: v3(), seasonOther: v3(), seasonSome: { value: 0 },
-  snowCover: { value: 0 },
+  snowCover: { value: 0 }, snowfall: { value: 0 },      // snowfall: seconds of full snow fallen so far (it fills tyre tracks)
+  grainMap: { value: null },                            // the ground's grain (grainPixels below), once world.js has drawn it
 };
 // x: strength (0 = none); map and matrix of the finished picture (farshadows.js)
 // Stands in while there is no picture: a shadow sampler without a depth texture makes the browser drop the whole draw.
@@ -33,7 +34,7 @@ export function setSeason(id) {
   for (const [name, key] of [['seasonGrass', 'grass'], ['seasonLeaf', 'leaf'], ['seasonCrop', 'crop'], ['seasonTreeA', 'treeA'], ['seasonTreeB', 'treeB'], ['seasonOther', 'other']]) u[name].value.fromArray(t[key]);
   u.seasonAmount.value.fromArray(t.amount); u.seasonSome.value = t.some;
 }
-export const setSnowCover = v => { lookUniforms.snowCover.value = v; };
+export const setSnowCover = (v, fallen = 0) => { lookUniforms.snowCover.value = v; lookUniforms.snowfall.value += fallen; };
 
 // Only plants change: greens that are not the blue-green of firs, and the gold of ripe fields. Roads, soil and roofs keep
 // their colours. Also used on the pictures of the land from the air and far away, so all of them agree.
@@ -48,10 +49,50 @@ vec3 seasonGround(vec3 c) {
 }`;
 export const SNOW_COLOR = 'vec3(0.80, 0.85, 0.93)';
 const UP = '(viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz';
-// how much snow lies on a face, by how level it is. Ground: patchy at first (its own grain); roads keep dark tracks.
-const SNOW = {
+// The ground's grain: 256² RGBA pixels, value noise at two scales (r fine, g coarse), tileable. world.js makes its texture.
+export const GRAIN = 256;
+let _pixels = null;
+export function grainPixels() {
+  if (_pixels) return _pixels;
+  const n = GRAIN, data = new Uint8ClampedArray(n * n * 4);
+  let seed = 9; const r = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const grid = (k) => { const g = []; for (let i = 0; i < k * k; i++) g.push(r()); return (x, y) => {
+    const fx = x * k / n, fy = y * k / n, x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0;
+    const at = (a, b) => g[((b % k + k) % k) * k + ((a % k + k) % k)];
+    const sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
+    return (at(x0, y0) * (1 - sx) + at(x0 + 1, y0) * sx) * (1 - sy) + (at(x0, y0 + 1) * (1 - sx) + at(x0 + 1, y0 + 1) * sx) * sy; }; };
+  const a = grid(32), b = grid(8), d = grid(64);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const i = (y * n + x) * 4;
+    data[i] = (a(x, y) * 0.6 + d(x, y) * 0.4) * 255; data[i + 1] = b(x, y) * 255; data[i + 2] = 0; data[i + 3] = 255;
+  }
+  return (_pixels = data);
+}
+// How much snow lies on a face, by how level it is. Ground: patchy at first (its own grain); roads keep dark tracks.
+// snowLies below is the same sum for one point (tyre effects), and the tyre tracks' shader uses these very lines.
+const LIES = {
   ground: `smoothstep(0.0, 0.4, snowCover * 1.45 - g2 * 0.75 - g1 * 0.3) * smoothstep(0.5, 0.8, up)`,
-  road: `0.55 * smoothstep(0.0, 0.6, snowCover * 1.15 - g2 * 0.8 - g1 * 0.4) * smoothstep(0.5, 0.8, up)`,
+  road: `smoothstep(0.0, 0.6, snowCover * 1.15 - g2 * 0.8 - g1 * 0.4) * smoothstep(0.5, 0.8, up)`,
+  flat: `snowCover * smoothstep(0.5, 0.8, up)`,
+};
+const GRAIN_AT = { g1: [3.1, 0], g2: [23, 0.37] };      // metres a tile of the grain covers, and its shift (world.js groundMaterial)
+const step01 = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+function grainAt([size, shift], channel, x, z) {
+  const u = x / size + shift, v = z / size + shift, n = GRAIN;      // a canvas texture is upside down: v counts from the last row
+  return grainPixels()[((n - 1 - Math.floor((v - Math.floor(v)) * n)) * n + Math.floor((u - Math.floor(u)) * n)) * 4 + channel] / 255;
+}
+// kind: 'ground' | 'road' | 'flat'; up: how level (the y of its normal). 0 = bare .. 1 = as white as it gets
+export function snowLies(kind, cover, x, z, up) {
+  if (!(cover > 0)) return 0;
+  const level = step01(0.5, 0.8, up);
+  if (kind === 'flat') return cover * level;
+  const g1 = grainAt(GRAIN_AT.g1, 0, x, z), g2 = grainAt(GRAIN_AT.g2, 1, x, z);
+  return level * (kind === 'road' ? step01(0, 0.6, cover * 1.15 - g2 * 0.8 - g1 * 0.4) : step01(0, 0.4, cover * 1.45 - g2 * 0.75 - g1 * 0.3));
+}
+const SNOW = {
+  ground: LIES.ground,
+  road: `0.55 * ${LIES.road}`,
+  flat: LIES.flat,
   far: `snowCover * smoothstep(0.4, 0.75, up)`,
   tree: `snowCover * smoothstep(0.08, 0.5, up)`,
   roof: `snowCover * smoothstep(0.35, 0.7, up)`,
@@ -66,7 +107,7 @@ const spotAt = SHADE_CHUNK.indexOf('NUM_SPOT_LIGHTS');
 const GROUND_CHUNK = spotAt < 0 ? SHADE_CHUNK : SHADE_CHUNK.slice(0, spotAt)
   + SHADE_CHUNK.slice(spotAt).replace('geometryPosition, geometryNormal,', 'geometryPosition, normalize(vEdgeNormal),');
 
-// kind: 'ground' | 'road' (the ground's grain g1, g2 must exist) | 'far' | 'tree' | 'roof'
+// kind: 'ground' | 'road' (the ground's grain g1, g2 must exist) | 'far' | 'tree' | 'roof' | 'track' (snowTrackMaterial)
 export function weathered(material, kind) {
   const before = material.onBeforeCompile, key = material.customProgramCacheKey();
   material.onBeforeCompile = (shader, renderer) => {
@@ -122,4 +163,55 @@ ${SNOW[kind] ? `if (snowCover > 0.0) { float up = dot(normal, ${UP}); diffuseCol
   };
   material.customProgramCacheKey = () => `yr-look-${kind}|${key}`;
   return material;
+}
+
+// Sports ground and paving drawn as a layer of its own on the land (track, courts, plaza): just the snow, nothing else changes.
+export function snowed(material) {
+  material.onBeforeCompile = shader => {
+    shader.uniforms.snowCover = lookUniforms.snowCover;
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform float snowCover;')
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+if (snowCover > 0.0) { float up = abs(dot(normal, ${UP})); diffuseColor.rgb = mix(diffuseColor.rgb, ${SNOW_COLOR}, ${SNOW.flat}); }`);
+  };
+  material.customProgramCacheKey = () => 'yr-snowed';
+  return material;
+}
+
+// Tyre tracks pressed into the snow (effects.js lays them): lit and shaded like the ground, so they are right at night,
+// in headlights and in shadow, and drawn only where the ground's own snow is drawn at this moment.
+// mcol: what shows in the middle; info: strength, across 0..1, snowfall when laid, 2 × TRACK_KINDS index + roughness 0..1
+export const TRACK_KINDS = ['ground', 'road', 'flat'];
+const TRACK_FILLS = [120, 900];           // seconds of full snowfall: a track starts to fill in, is gone
+export function snowTrackMaterial() {
+  const material = new THREE.MeshLambertMaterial({ transparent: true, depthWrite: false, flatShading: true, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+  material.onBeforeCompile = shader => {
+    // no normals: up is close enough for the shadow lookup (see world.js). Far off, coarser ground may rise through a
+    // track: it is tested as if a little closer, like the roads (world.js towardsCamera).
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec3 mcol; attribute vec4 info; varying vec3 vMiddle; varying vec4 vTrack; varying vec2 vAt;')
+      .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);')
+      .replace('#include <project_vertex>', `#include <project_vertex>
+vMiddle = mcol; vTrack = info; vAt = position.xz;
+gl_Position.z += projectionMatrix[3][2] * 0.008 * smoothstep(30.0, 400.0, length(mvPosition.xyz));`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vMiddle; varying vec4 vTrack; varying vec2 vAt; uniform sampler2D grainMap; uniform float snowfall;')
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+{
+  float g1 = texture2D(grainMap, vAt / ${GRAIN_AT.g1[0].toFixed(1)}).r, g2 = texture2D(grainMap, vAt / ${GRAIN_AT.g2[0].toFixed(1)} + ${GRAIN_AT.g2[1]}).g;
+  float up = dot(normal, ${UP}), kind = floor(vTrack.w * 0.5 + 0.02), rough = clamp(vTrack.w - 2.0 * kind, 0.0, 1.0), lies;
+  if (kind < 0.5) lies = ${LIES.ground}; else if (kind < 1.5) lies = ${LIES.road}; else lies = ${LIES.flat};
+  float off = abs(vTrack.y * 2.0 - 1.0) + (texture2D(grainMap, vAt / 1.3).r - 0.5) * (0.12 + 0.5 * rough);   // 0 middle .. 1 rim
+  float rim = smoothstep(0.60, 0.72, off), wall = smoothstep(0.46, 0.60, off) * (1.0 - rim);
+  vec3 middle = vMiddle * (kind > 0.5 && kind < 1.5 ? 0.76 * (0.82 + g1 * 0.32) * (0.9 + g2 * 0.2) :   // the wet road
+     0.94 + g1 * 0.12) * (1.0 - 0.18 * wall);
+  diffuseColor.rgb = mix(middle, vec3(0.93, 0.96, 1.0), rim);
+  float shape = mix(0.9, 0.75, rim) * (1.0 - smoothstep(0.86, 1.0, off));
+  // far off a track is thinner than a pixel: its average, or it would break up into dashes
+  float thin = smoothstep(0.25, 0.8, fwidth(vTrack.y));
+  diffuseColor.rgb = mix(diffuseColor.rgb, middle, thin); shape = mix(shape, 0.7, thin);
+  diffuseColor.a = vTrack.x * lies * (1.0 - smoothstep(${TRACK_FILLS[0].toFixed(1)}, ${TRACK_FILLS[1].toFixed(1)}, snowfall - vTrack.z)) * shape;
+  if (diffuseColor.a < 0.004) discard;
+}`);
+  };
+  return weathered(material, 'track');
 }

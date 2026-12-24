@@ -5,7 +5,9 @@
 // is kept down: octagon sprites, at most ~a third of the screen each, faded and culled close to the camera, fewer puffs
 // from far cars. The sprite texture is generated (no image, no document), so remote players' effects also run in Node.
 import * as THREE from 'three';
-import { PuffRing, ChipRing, MarkStrip, PUFF_A, RING, DROP, STRIDE, CHIP_G, fly, smooth } from './fxpool.js';
+import { PuffRing, ChipRing, MarkStrip, TrackStrip, PUFF_A, RING, DROP, STRIDE, CHIP_G, fly, smooth } from './fxpool.js';
+import { lookUniforms, snowTrackMaterial } from './groundlook.js';
+import { bare, snowUnder } from './snowground.js';
 
 export const FX_CAPS = { puffs: 900, chips: 420, marks: 12000, discs: 64 };
 const lin = c => (c / 255) ** 2.2, rgb = (r, g, b) => [lin(r), lin(g), lin(b)];
@@ -21,6 +23,8 @@ const SURF = [
   { smoke: rgb(230, 230, 230) },                                                                                                     // 6 concrete
   { smoke: rgb(232, 212, 206) },                                                                                                     // 7 running track
 ];
+// what tyres throw up from snow, whatever is under it: powder that settles soon, and clumps
+const SNOW = { dust: rgb(240, 245, 252), light: 0.9, chips: [rgb(236, 242, 250), rgb(222, 231, 243), rgb(246, 249, 253)], flat: 0.75, drag: 1.2 };
 const RUBBER = rgb(14, 14, 14), SPRAY = rgb(214, 230, 244), FOAM = rgb(236, 243, 248), SOOT = rgb(26, 24, 22), FIRE = rgb(255, 126, 25);
 const TAU = Math.PI * 2;
 const OFF = 'gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return;';   // outside the view: nothing drawn
@@ -113,12 +117,13 @@ void main() {
   gl_Position = projectionMatrix * mvPosition;
   #include <fog_vertex>
 }`;
-const MARK_FS = `uniform float uTime; uniform vec3 uLight; varying vec3 vC; varying vec4 vI;
+const MARK_FS = `uniform float uTime, snowCover; uniform vec3 uLight; varying vec3 vC; varying vec4 vI;
 #include <fog_pars_fragment>
 void main() {
   float x = vI.y, fade = 1.0 - smoothstep(45.0, 150.0, uTime - vI.z);          // laid vI.z s ago: fades slowly
   float a = vI.x * fade * smoothstep(0.0, 0.2, x) * smoothstep(1.0, 0.8, x);    // soft edges
   if (vI.w > 0.5) a *= 0.7 + 0.6 * abs(x - 0.5);                                // a rut: pressed-in sides
+  a *= 1.0 - snowCover;                                                         // snowed over
   if (a < 0.004) discard;
   gl_FragColor = vec4(vC * uLight, a);
   #include <tonemapping_fragment>
@@ -199,7 +204,7 @@ function wheelInfo(g) {
   if (g) WHEELS.set(g, w);
   return w;
 }
-const tyre = () => ({ trail: MarkStrip.trail(), skidT: 0, a: 0, smoke: 0, dust: 0, chip: 0, spray: 0, spin: NaN, w: 0, xrate: 0,
+const tyre = () => ({ trail: MarkStrip.trail(), track: TrackStrip.trail(), snow: bare(), powder: 0, clump: 0, skidT: 0, a: 0, smoke: 0, dust: 0, chip: 0, spray: 0, spin: NaN, w: 0, xrate: 0,
   blur: 0, extra: 0, air: 0, chirp: 0 });
 // one instanced buffer of `ring` slots (STRIDE floats) seen as 5 vec4 attributes
 function ringAttributes(geo, ring, names) {
@@ -236,10 +241,19 @@ export class Effects {
     mg.setAttribute('info', new THREE.BufferAttribute(M.info, 4).setUsage(THREE.DynamicDrawUsage));
     mg.setDrawRange(0, 0);
     this.marks = new THREE.Mesh(mg, new THREE.ShaderMaterial({
-      uniforms: { ...fog(), uTime, uLight }, vertexShader: MARK_VS, fragmentShader: MARK_FS, fog: true,
+      uniforms: { ...fog(), uTime, uLight, snowCover: lookUniforms.snowCover }, vertexShader: MARK_VS, fragmentShader: MARK_FS, fog: true,
       transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
     this.marks.frustumCulled = false; this.marks.renderOrder = 1; this.marks.onBeforeRender = seeCamera;
     scene.add(this.marks);
+
+    // ---------------- tracks in snow: a ring of the same size of its own, hidden until the first one (groundlook.js draws them)
+    const K = this.tracksBuf = new TrackStrip(caps.marks), kg = new THREE.BufferGeometry();
+    kg.setIndex(mg.index);
+    for (const [name, data, n] of [['position', K.pos, 3], ['mcol', K.col, 3], ['info', K.info, 4]]) kg.setAttribute(name, new THREE.BufferAttribute(data, n).setUsage(THREE.DynamicDrawUsage));
+    kg.setDrawRange(0, 0);
+    this.tracks = new THREE.Mesh(kg, snowTrackMaterial()); this.tracks.name = 'snow-tracks';
+    this.tracks.receiveShadow = true; this.tracks.frustumCulled = this.tracks.visible = false; this.tracks.renderOrder = 1;
+    scene.add(this.tracks);
 
     // ---------------- smoke, dust, spray, rings: soft octagon sprites facing the camera (rings lie flat)
     this.puffs = new PuffRing(caps.puffs);
@@ -278,7 +292,7 @@ export class Effects {
     this.discs.count = 0; this.discs.frustumCulled = false; this.discs.visible = false; this.discN = 0; this.discCap = caps.discs;
     scene.add(this.discs);
 
-    this.objects = [this.marks, this.points, this.chipMesh, this.discs];   // what the effects draw (benchmarks hide them)
+    this.objects = [this.marks, this.tracks, this.points, this.chipMesh, this.discs];   // what the effects draw (benchmarks hide them)
     this.O = {}; this.C = {};                                  // scratch spawn records
     this.lookT = 0; this.hemi = this.sun = null; this.spots = [];
     if (!shadows) return;
@@ -315,6 +329,7 @@ export class Effects {
     const M = this.marksBuf;
     M.max = next.marks; M.i = M.total = 0; M.changed.length = 0;
     this.marks.geometry.setDrawRange(0, 0);
+    this.tracksBuf.max = next.marks; this.tracksBuf.clear(); this.tracks.visible = false;
     this.tyres = [];  // fresh trails: never join the old ribbon after its ring was cleared
     this.discCap = next.discs; this.discN = this.discs.count = 0; this.discs.visible = false;
   }
@@ -399,12 +414,16 @@ export class Effects {
       t.skidT = scrub > 0 && wh.contact && !S.water ? t.skidT + dt : 0;
 
       // the mark: rubber on hard ground, a rut on loose ground (lighter on grass); only while it slides or brakes
-      const loose = !!S.rut, target = t.skidT > 0.06 ? scrub * (loose ? S.rutA : 1) : 0;
+      const snow = wh.contact ? snowUnder(W, cp.x, cp.y, cp.z, wh.surf, t.snow).lies : 0;   // how white it is under this tyre
+      const loose = !!S.rut, target = t.skidT > 0.06 ? scrub * (loose ? S.rutA : 1) * (1 - snow) : 0;
       t.a += (target - t.a) * Math.min(1, dt * (target > t.a ? 10 : 6));
       if (wh.contact && !S.water && (target > 0 || t.a > 0.03)) {
         const c = loose ? S.rut : RUBBER, w = wheelInfo(g).mark * (1 + (rear ? 0.4 * slide : 0));
         this.marksBuf.add(t.trail, cp.x, cp.y + 0.04, cp.z, w, Math.min(1, t.a), c[0], c[1], c[2], this.time, loose ? 1 : 0, 0.35, maxLen);
       } else t.trail.has = false;
+      // on snow: a track all the time, wider and ragged while the tyre slides
+      if (snow > 0) this.track(t, cp, wheelInfo(g).hw * 0.95, t.skidT > 0.03 ? scrub : 0, sp * dt * 2.5 + 0.7, W);
+      else t.track.has = false;
       if (!wh.contact) return;
 
       if (S.water) {                                          // skimming: spray arcs off every tyre, a fine mist
@@ -414,14 +433,20 @@ export class Effects {
         return;
       }
       const amt = Math.max(scrub * (t.skidT > 0.03 ? 1 : 0), !rear && sliding ? 0.25 * slide : 0);
-      const burn = rear && burnout;
+      const burn = rear && burnout, ground = 1 - snow;
+      if (snow > 0) {                                         // powder and white clumps, instead of the ground's own
+        const trail = 0.6 * Math.min(1, sp / 35) * (rear ? 1 : 0.4), k = snow * (t.snow.kind === 1 ? 0.6 : 1);
+        for (t.powder += (amt * 22 + trail * 9) * k * press * dt; t.powder >= 1; t.powder--) this.powder(cp, car, Math.max(amt, trail * 0.6), dt);
+        const clumps = (sp > 5 || burn) ? (amt * 40 + 12 * Math.min(1, sp / 30) * (rear ? 1 : 0.5)) * k * far : 0;
+        for (t.clump += clumps * dt; t.clump >= 1; t.clump--) this.chip(cp, car, fq, fwdSpeed, SNOW, burn);
+      }
       if (S.smoke) {                                          // tyre smoke: white-grey puffs that billow and hang
-        if (amt > 0) for (t.smoke += amt * (burn ? 48 : 24) * press * dt; t.smoke >= 1; t.smoke--) this.smoke(cp, car, fq, amt, S.smoke, burn, dt);
+        if (amt > 0) for (t.smoke += amt * (burn ? 48 : 24) * ground * press * dt; t.smoke >= 1; t.smoke--) this.smoke(cp, car, fq, amt, S.smoke, burn, dt);
       } else {                                                // loose ground: dust clouds + flying chips
         const trail = S.loose * Math.min(1, sp / 40) * (rear ? 1 : 0.4);
-        for (t.dust += (amt * 20 + trail * 7) * press * dt; t.dust >= 1; t.dust--) this.dust(cp, car, S, Math.max(amt, trail * 0.7), dt);
+        for (t.dust += (amt * 20 + trail * 7) * ground * press * dt; t.dust >= 1; t.dust--) this.dust(cp, car, S, Math.max(amt, trail * 0.7), dt);
         const chips = (sp > 5 || burn) ? (amt * 40 + (S.flat < 0.3 ? 8 : 12) * Math.min(1, sp / 30) * (rear ? 1 : 0.5)) * far : 0;
-        for (t.chip += chips * dt; t.chip >= 1; t.chip--) this.chip(cp, car, fq, fwdSpeed, S, burn);
+        for (t.chip += chips * ground * dt; t.chip >= 1; t.chip--) this.chip(cp, car, fq, fwdSpeed, S, burn);
       }
     });
     // water: a big burst and rings when you hit it, then a bow wave and ripples while ploughing through
@@ -458,15 +483,28 @@ export class Effects {
     O.rot = r() * TAU; O.spin = (r() - 0.5) * 0.8; O.drag = 1.5 + r() * 0.6; O.lift = 0.3 + r() * 0.3; O.kind = r() < 0.5 ? PUFF_A : PUFF_A + 1;
     this.puffs.spawn(O, this.time);
   }
-  dust(cp, car, S, amt, dt) {
+  dust(cp, car, S, amt, dt, last = 1) {
     const O = this.O, r = Math.random, v = car.vel, back = r() * dt, wake = 0.2 + r() * 0.25;
     O.x = cp.x - v.x * back + (r() - 0.5) * 0.6; O.y = cp.y + 0.3 + r() * 0.2; O.z = cp.z - v.z * back + (r() - 0.5) * 0.6; O.ground = cp.y; O.birth = undefined;
     O.vx = v.x * wake + (r() - 0.5) * 2.6; O.vy = 0.4 + r() * 1.1; O.vz = v.z * wake + (r() - 0.5) * 2.6;
     O.size = (0.8 + 0.7 * amt) * (0.8 + r() * 0.5); O.grow = (1.4 + 1.2 * amt) * (0.7 + r() * 0.6);
-    O.life = 2 + r() * 1.5; O.alpha = (0.22 + 0.32 * amt) * S.light;
+    O.life = (2 + r() * 1.5) * last; O.alpha = (0.22 + 0.32 * amt) * S.light;
     const s = 0.88 + r() * 0.2; O.r = S.dust[0] * s; O.g = S.dust[1] * s; O.b = S.dust[2] * s;
     O.rot = r() * TAU; O.spin = (r() - 0.5) * 0.6; O.drag = 1.1 + r() * 0.5; O.lift = 0.08 + r() * 0.12; O.kind = r() < 0.5 ? PUFF_A : PUFF_A + 1;
     this.puffs.spawn(O, this.time);
+  }
+  powder(cp, car, amt, dt) {                                 // loose snow: low, bright, and soon settled
+    this.dust(cp, car, SNOW, amt, dt, 0.6);
+  }
+  // one tyre's way over the snow since the last frame; long steps follow the ground in between
+  track(t, cp, w, scrub, maxStep, W) {
+    const K = this.tracksBuf, T = t.track, s = t.snow, c = s.colour, laid = lookUniforms.snowfall.value, half = w * 1.35 * (1 + 0.5 * scrub);
+    const x0 = T.x, z0 = T.z, dx = cp.x - x0, dz = cp.z - z0, step = Math.hypot(dx, dz), n = T.has && step < maxStep ? Math.min(8, Math.ceil(step / 1.5)) : 1;
+    for (let k = 1; k < n; k++) {
+      const x = x0 + dx * k / n, z = z0 + dz * k / n, y = W.heightAt(x, z, cp.y + 0.5);
+      K.lay(T, x, y + 0.03, z, s.gx, s.gz, half, c[0], c[1], c[2], laid, s.kind, scrub, maxStep);
+    }
+    K.lay(T, cp.x, cp.y + 0.03, cp.z, s.gx, s.gz, half, c[0], c[1], c[2], laid, s.kind, scrub, maxStep);
   }
   chip(cp, car, fwd, fwdSpeed, S, burn) {
     const O = this.C, r = Math.random, v = car.vel, col = S.chips[(r() * S.chips.length) | 0], grass = S.flat < 0.3;
@@ -558,14 +596,10 @@ export class Effects {
       if (ranges.length) { buf.clearUpdateRanges(); for (const [s, n] of ranges) buf.addUpdateRange(s, n); buf.needsUpdate = true; }
       geo.instanceCount = R.drawn; mesh.visible = this.time < R.until;
     }
-    const M = this.marksBuf, runs = M.takeDirty();
-    if (runs.length) {
-      const at = this.marks.geometry.attributes;
-      for (const [a, w] of [[at.position, 12], [at.mcol, 12], [at.info, 16]]) {
-        a.clearUpdateRanges(); for (const [s, c] of runs) a.addUpdateRange(s * w, c * w); a.needsUpdate = true;
-      }
-      this.marks.geometry.setDrawRange(0, Math.min(M.total, M.max) * 6);
-    }
+    this.sendStrip(this.marksBuf, this.marks);
+    // all snow gone: so are the tracks (new snow does not bring them back)
+    if (this.tracksBuf.total && !(lookUniforms.snowCover.value > 0)) { this.tracksBuf.clear(); this.tracks.visible = false; }
+    if (this.sendStrip(this.tracksBuf, this.tracks)) this.tracks.visible = true;
     const dn = this.discN; this.discs.count = dn; this.discs.visible = dn > 0;   // wheel blur: what drove this frame
     if (dn) {
       this.discs.instanceMatrix.clearUpdateRanges(); this.discs.instanceMatrix.addUpdateRange(0, dn * 16); this.discs.instanceMatrix.needsUpdate = true;
@@ -575,9 +609,20 @@ export class Effects {
     this.discN = 0;
   }
 
+  sendStrip(M, mesh) {
+    const runs = M.takeDirty();
+    if (!runs.length) return false;
+    const at = mesh.geometry.attributes;
+    for (const [a, w] of [[at.position, 12], [at.mcol, 12], [at.info, 16]]) {
+      a.clearUpdateRanges(); for (const [s, c] of runs) a.addUpdateRange(s * w, c * w); a.needsUpdate = true;
+    }
+    mesh.geometry.setDrawRange(0, Math.min(M.total, M.max) * 6);
+    return true;
+  }
+
   // how many of each are alive / drawn (tests, browser scripts)
   stats() {
-    return { puffs: this.puffs.live(this.time), chips: this.chips.live(this.time), marks: Math.min(this.marksBuf.total, this.marksBuf.max),
+    return { puffs: this.puffs.live(this.time), chips: this.chips.live(this.time), marks: Math.min(this.marksBuf.total, this.marksBuf.max), tracks: Math.min(this.tracksBuf.total, this.tracksBuf.max),
       discs: this.discs.count, reused: this.puffs.reused + this.chips.reused };
   }
   dispose() {

@@ -101,6 +101,43 @@ for (const surface of [0, 1, 2, 3, 4, 5, 6, 7]) {
   }
   disposeCosmeticPreview(v.mesh);
 }
+// Lying snow: its own, larger loss, growing evenly with the cover; with rain the larger counts, never both.
+for (const surface of [0, 1, 2, 3, 4, 5, 6, 7]) {
+  const w = world(surface), v = new Car(w, { ...TUNING_DEFAULTS }), full = surface === 5 ? 0 : [3, 6, 7].includes(surface) ? .35 : .27;
+  let last = 1;
+  for (let cover = 0; cover <= 1.001; cover += .05) {
+    w.snowCover = cover; const grip = wetGrip(v.world, surface);
+    assert(grip <= last && last - grip < .02 && Math.abs(1 - grip - full * cover) < 1e-9); last = grip;
+    assert.equal(wetBraking(v.world, surface), grip, 'brakes lose as much as corners');
+  }
+  w.setWetness(1); assert(Math.abs(1 - wetGrip(v.world, surface) - full) < 1e-9, 'rain is not added'); w.snowCover = 0;
+  assert(Math.abs(1 - wetGrip(v.world, surface) - (surface === 5 ? 0 : [3, 6, 7].includes(surface) ? .23 : .08)) < 1e-9, 'rain as before');
+  disposeCosmeticPreview(v.mesh);
+}
+// Every car and bike on full snow: pulls away, holds a gentle bend at 80 km/h, stops; on asphalt and grass.
+const snowRows = [];
+function bendAndStop(kind, id, surface, snow) {
+  const v = make(kind, id, 0, 0, surface), V = (id === 'tank' ? 45 : 80) / 3.6, speed = () => Math.hypot(v.vel.x, v.vel.z);   // the tank's own top speed is lower
+  Object.getPrototypeOf(v.world).snowCover = snow;
+  let up = 0, turned = 0, stop = 0, steer = 0, h = Math.atan2(v.vel.x, v.vel.z);
+  while (speed() < V && up < 15) { step(v, input({ throttle: 1 })); up += DT; }
+  h = Math.atan2(v.vel.x, v.vel.z);                              // a 120 m bend: ease the steering until it turns that fast
+  for (let i = 0; i < 600; i++) {
+    step(v, input({ steer, throttle: speed() < V ? .6 : 0 }));
+    const n = Math.atan2(v.vel.x, v.vel.z), d = Math.abs(Math.atan2(Math.sin(n - h), Math.cos(n - h))); h = n;
+    if (i >= 240) turned += d;
+    steer = Math.max(0, Math.min(1, steer + (V / 120 - d / DT) * .01));
+  }
+  const from = v.pos.clone(); while (speed() > 1 && stop < 20) { step(v, input({ brake: 1 })); stop += DT; }
+  disposeCosmeticPreview(v.mesh); return { up, bend: turned / (V / 120 * 3), stop, metres: v.pos.distanceTo(from) };
+}
+for (const kind of ['car', 'bike']) for (const { id } of VEHICLE_TYPES[kind]) for (const surface of [3, 0]) {
+  const dry = bendAndStop(kind, id, surface, 0), snow = bendAndStop(kind, id, surface, 1), where = `${id} on ${surface ? 'asphalt' : 'grass'}`;
+  assert(snow.up < 15, `${where}: pulls away on snow`); assert(snow.bend > .9 && snow.bend < 1.2, `${where}: holds the bend (${snow.bend})`);
+  assert(snow.stop < 20 && snow.metres > dry.metres, `${where}: stops, later than dry`);
+  snowRows.push({ where, 'up to speed s': `${dry.up.toFixed(1)} → ${snow.up.toFixed(1)}`, 'bend held': `${dry.bend.toFixed(2)} → ${snow.bend.toFixed(2)}`, 'stop m': `${dry.metres.toFixed(0)} → ${snow.metres.toFixed(0)}` });
+}
+console.table(snowRows);
 assert.equal(wetGrip({}, 3), 1); assert.equal(wetBraking({}, 3), 1);
 // Fixed-wing aircraft: moisture changes wheel braking only; runway thrust, steering and flight stay identical.
 for (const { id } of VEHICLE_TYPES.jet.filter(t => t.id !== 'heli')) {

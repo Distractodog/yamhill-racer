@@ -8,6 +8,7 @@ import { readTileData } from '../game/src/tilepack.js';
 const A = (process.env.YR_ASSETS || 'game/assets').replace(/\/?$/, '/');     // YR_ASSETS=dir tests another assets folder
 const WJ = JSON.parse(fs.readFileSync(A + 'world.json'));
 const W = makeWorld(WJ);
+W.wetness = +process.env.WET || 0; W.snowCover = +process.env.SNOW || 0;      // WET=1 / SNOW=1: soaked or snowed-over ground
 const which = process.argv[2] || 'all';
 // A focused barrier run needs only the race corridors, not every far-away tile in the expanded map.
 let raceTiles = null;
@@ -17,6 +18,7 @@ if (which === 'walls') {
     for (const [x,z] of c.track) for (const dx of [-200,0,200]) for (const dz of [-200,0,200])
       raceTiles.add(`${Math.floor((x+dx+WJ.tile/2)/WJ.tile)}_${Math.floor((z+dz+WJ.tile/2)/WJ.tile)}`);
 }
+if (which === 'climb') raceTiles = new Set(['0_0', '0_-1']);        // the campus and the steep county road south of it
 const ab = f => { const b = fs.readFileSync(f); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
 for (const [tx, tz] of WJ.tiles) {
   if (raceTiles && !raceTiles.has(`${tx}_${tz}`)) continue;            // one tile at a time (packed or plain files)
@@ -123,6 +125,35 @@ if (which === 'all' || which === 'ramps') {
   console.log(`PASS ramps: ${races.length} races without ramps; ${fixed.length} fixed map ramps preserved (jump drives below)`);
 }
 
+// climb: every car and bike up the steepest paved campus road and a steep county road, soaked and then snowed over
+if (which === 'climb') {
+  const { makeTrack } = await import('../game/src/track.js'), { Bike } = await import('../game/src/bike.js');
+  const { VEHICLE_TYPES, applyVehicleType } = await import('../game/src/vehicletypes.js');
+  const roads = [];
+  for (const [key, near] of [['campus', (x, z) => Math.hypot(x + 542, z - 200) < 700], ['county', (x, z) => Math.hypot(x + 542, z - 200) > 1200]]) {
+    let best = null;
+    for (const t of W.tiles.values()) for (const r of t.renderRoads) for (let i = 0; i + 1 < r.n; i += 3) {
+      let j = i + 1, L = 0; while (j < r.n && L < 60) { L += Math.hypot(r.x[j] - r.x[j - 1], r.z[j] - r.z[j - 1]); j++; } j--;
+      if (L < 60 || !near(r.x[i], r.z[i]) || W.surfaceAt(r.x[i], r.z[i]) !== 3 || W.surfaceAt(r.x[j], r.z[j]) !== 3) continue;
+      const rise = r.y[j] - r.y[i], g = Math.abs(rise) / L; if (best && g <= best.g) continue;
+      const R = []; for (let k = i; k <= j; k++) R.push([r.x[k], r.z[k], 4]); best = { key, g, R: rise > 0 ? R : R.reverse() };
+    }
+    roads.push(best);
+  }
+  for (const { key, g, R } of roads) for (const kind of ['car', 'bike']) for (const { id } of VEHICLE_TYPES[kind]) {
+    const took = {};
+    for (const how of ['rain', 'snow']) {
+      W.wetness = 1; W.snowCover = how === 'snow' ? 1 : 0;
+      const v = kind === 'car' ? new Car(W, { ...TUNING_DEFAULTS }) : new Bike(W); applyVehicleType(v, id); v.wind = null;
+      v.reset(R[0][0], R[0][1], Math.atan2(R[1][0] - R[0][0], R[1][1] - R[0][1]));
+      const bot = createRaceBot({ vehicle: kind, id: 'climb' }, R, makeTrack(R)), inp = { throttle: 0, brake: 0, steer: 0, handbrake: false }, end = R.at(-1); let t = 0;
+      for (; t < 30 && Math.hypot(v.pos.x - end[0], v.pos.z - end[1]) > 8; t += DT) { bot.drive(v, inp, DT); v.step(DT, inp); }
+      took[how] = t < 30 ? `${t.toFixed(1)} s` : 'DID NOT FINISH';
+    }
+    console.log(`climb ${key} ${(g * 100).toFixed(0)}% at ${R[0][0].toFixed(0)}, ${R[0][1].toFixed(0)}: ${id} rain ${took.rain}, snow ${took.snow}`);
+  }
+  W.wetness = W.snowCover = 0;
+}
 if (which === 'all' || which === 'walls') {
   // Low physical barriers: impact regressions, then every real route with the same collider and DNF rule.
   const { makeTrack } = await import('../game/src/track.js');

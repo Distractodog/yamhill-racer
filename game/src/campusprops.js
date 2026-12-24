@@ -3,6 +3,7 @@
 // real footprints in campus.js. Lamp posts are not.
 import { nightAttribute, nightMaterial, addLampPools } from './nightlights.js';
 import * as THREE from '../vendor/three/three.module.js';
+import { snowed } from './groundlook.js';
 import { ENTRANCE } from './campus.js';
 
 const STONE = [0.93, 0.90, 0.82];
@@ -92,7 +93,7 @@ function groundDressing(ground) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
   g.computeVertexNormals();
-  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const mat = snowed(new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
   const mesh = new THREE.Mesh(g, mat);
   mesh.name = 'entrance-plaza'; mesh.renderOrder = 2; mesh.receiveShadow = true;
   return mesh;

@@ -4,8 +4,9 @@
 // once (cap held, per-frame cost). Run: node tools/tyrefx_test.mjs
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { PuffRing, ChipRing, MarkStrip, puffAt, chipAt, fly, PUFF_A, RING, DROP, STRIDE, CHIP_G } from '../game/src/fxpool.js';
+import { PuffRing, ChipRing, MarkStrip, TrackStrip, TRACK_OFF, puffAt, chipAt, fly, PUFF_A, RING, DROP, STRIDE, CHIP_G } from '../game/src/fxpool.js';
 import { Effects, FX_CAPS } from '../game/src/effects.js';
+import { lookUniforms } from '../game/src/groundlook.js';
 import { Car, TUNING_DEFAULTS } from '../game/src/car.js';
 import { Bike, BIKE } from '../game/src/bike.js';
 
@@ -207,6 +208,44 @@ const drift = (t, i) => { i.throttle = 1; i.steer = 0.8; i.handbrake = t < 0.6; 
   console.log(`wheel blur: ${slow} discs at 30 km/h, ${fast} at 200 (alpha ${alpha.toFixed(2)}); bike ${fb.discs.count}`);
 }
 
+{ // tracks in snow: few quads on a straight, as many as a bend or a bump needs, joined, on the ground on both sides
+  const lay = (path, max = 2000, maxStep = 3) => { const K = new TrackStrip(max), t = TrackStrip.trail(); path.forEach(([x, y, z, gx = 0, gz = 0]) => K.lay(t, x, y, z, gx, gz, .2, .5, .6, .7, 1, 0, 0, maxStep)); return K; };
+  const line = lay(Array.from({ length: 2000 }, (_, i) => [0, 0, i * .5])); assert.ok(line.total < 90, `straight kilometre: ${line.total} quads`); assert.ok(Math.abs(line.length - 999.5) < .1);
+  const R = 25, bend = lay(Array.from({ length: 300 }, (_, i) => [R * Math.cos(i * .02), Math.sin(i * .1) * .3, R * Math.sin(i * .02)]));
+  let worst = 0; for (let s = 0; s < bend.total; s++) { const P = bend.pos, o = s * 12, mid = k => (P[o + k] + P[o + 3 + k] + P[o + 6 + k] + P[o + 9 + k]) / 4;
+    worst = Math.max(worst, Math.abs(Math.hypot(mid(0), mid(2)) - R)); for (let v = 0; v < 6; v++) if (s) assert.equal(P[o + v], P[o - 6 + v], 'joined without a gap'); }
+  assert.ok(worst < TRACK_OFF.side * 2.1, `follows the bend (${worst.toFixed(3)} m)`);
+  const side = lay([[0, 0, 0, .3], [0, 0, 1, .3], [0, 0, 2, .3]]); assert.ok(Math.abs(side.pos[1] - .06) < 1e-6 && Math.abs(side.pos[4] + .06) < 1e-6, 'both edges on the slope');
+  const jump = lay([[0, 0, 0], [0, 0, 1], [0, 0, 90], [0, 0, 91]]); assert.equal(jump.total, 2, 'nothing across a jump'); assert.ok(Math.abs(jump.length - 2) < 1e-6);
+  const small = lay(Array.from({ length: 900 }, (_, i) => [Math.sin(i) * 2, 0, i]), 50, 9); assert.ok(small.total > 50 && fin(small.pos), 'ring wraps');
+  const old = TrackStrip.trail(); small.lay(old, 0, 0, 0, 0, 0, .2, 1, 1, 1, 0, 0); small.lay(old, 0, 0, 1, 0, 0, .2, 1, 1, 1, 0, 0); small.clear(); small.lay(old, 0, 0, 2, 0, 0, .2, 1, 1, 1, 0, 0); assert.equal(small.total, 0, 'a cleared ring is not joined again');
+}
+{ // what the tyres throw and leave follows the snow under them: none, half, all; not on water, not in the air
+  const out = {};
+  for (const [name, surf] of [['asphalt', 3], ['grass', 0], ['dirt', 2]]) for (const cover of [0, .5, 1]) {
+    const fx = new Effects(new THREE.Scene(), { shadows: false }), v = vehicle('car', surf); Object.getPrototypeOf(v.world).snowCover = lookUniforms.snowCover.value = cover;
+    run(fx, v, 2.5, speedUp(25)); const rolling = fx.stats().tracks, metres = fx.tracksBuf.length, m0 = fx.marksBuf.total; run(fx, v, 1, drift);
+    let dark = 0, n = 0, white = 0; const M = fx.marksBuf, P = fx.puffs, C = fx.chips;
+    for (let s = m0; s < M.total; s++) dark = Math.max(dark, M.info[s * 16 + 8]);
+    for (let i = 0; i < P.cap; i++) if (P.death[i] > fx.time) { n++; if (col(P, i, 2) > col(P, i, 0) * 1.05) white++; }
+    let chips = 0, pale = 0; for (let i = 0; i < C.cap; i++) if (C.death[i] > fx.time) { chips++; if (C.data[i * STRIDE + 18] > .55) pale++; }
+    out[`${name} ${cover}`] = { rolling, metres: +metres.toFixed(0), dark: +dark.toFixed(2), white: +(white / n).toFixed(2), pale: chips ? +(pale / chips).toFixed(2) : null }; const o = out[`${name} ${cover}`];
+    if (!cover) assert.ok(!rolling && dark > .3 && !white && !pale, `${name}: as ever without snow`);
+    if (cover === 1) { assert.ok(dark < (surf === 3 ? .7 : .05), `${name}: no rubber or ruts on snow (${dark})`); if (surf !== 3) assert.ok(white === n && pale === chips && chips > 10, `${name}: only powder and white clumps`); else assert.ok(white > 0 && pale > 0); }
+    if (cover === 1) assert.ok(metres > 100, `${name}: a track all the time (${metres} m)`);
+    if (cover === .5 && surf !== 3) assert.ok(white > 0 && white < n, `${name}: both while it is patchy`);
+    if (cover === 1 && surf === 0) {
+      const K = fx.tracksBuf, before = K.total; for (let k = 0; k < 20; k++) { v.pos.y += .2; v.wheels.forEach(w => { w.contact = false; }); fx.drive(FRAME, v); } assert.equal(K.total, before, 'no track in the air');
+      v.wheels.forEach(w => { w.contact = true; w.surf = 5; w.contactPoint.x += 1; }); for (let k = 0; k < 5; k++) { v.wheels.forEach(w => { w.contactPoint.x += .3; }); fx.drive(FRAME, v); } assert.equal(K.total, before, 'none on water');
+      assert.ok(fx.tracks.visible); lookUniforms.snowCover.value = 0; fx.advance(FRAME); assert.ok(!fx.tracks.visible && !K.total, 'gone with the snow');
+    }
+    fx.dispose();
+  }
+  lookUniforms.snowCover.value = 0;
+  const b = vehicle('bike', 0), fb = new Effects(new THREE.Scene(), { shadows: false }); Object.getPrototypeOf(b.world).snowCover = lookUniforms.snowCover.value = 1; run(fb, b, 2, speedUp(20)); assert.ok(fb.tracksBuf.length > 20, 'bikes too'); lookUniforms.snowCover.value = 0;
+  console.log('snow:', JSON.stringify(out));
+}
+
 { // 4 cars drifting at once through one Effects (like mp/remotes.js): cap held, cost per frame
   const scene = new THREE.Scene(), fx = new Effects(scene, { shadows: false });
   const cars = [0, 1, 2, 3].map(k => { const v = vehicle('car', k % 2 ? 4 : 3); v.reset(k * 40, 0, 0); return { v, st: Effects.vehicleState() }; });
@@ -243,4 +282,4 @@ const drift = (t, i) => { i.throttle = 1; i.steer = 0.8; i.handbrake = t < 0.6; 
   assert.ok(!fx.points.visible, 'nothing drawn once all have faded');
   console.log('GPU data: instanced interleaved slots, only new ones uploaded, octagon sprites, hidden when empty');
 }
-console.log('PASS tyrefx: pools capped with lifetimes, joined marks, drift / burnout / dirt / gravel / grass / water, wheel blur, 4-car cost');
+console.log('PASS tyrefx: pools capped with lifetimes, joined marks, drift / burnout / dirt / gravel / grass / water, snow tracks and powder, wheel blur, 4-car cost');
