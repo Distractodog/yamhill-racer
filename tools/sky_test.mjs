@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createDayCycle, cleanSettings, STORM_EVERY } from '../game/src/daycycle.js';
 import { createAtmosphere } from '../game/src/atmosphere.js';
-import { lookUniforms, setSeason, weathered } from '../game/src/groundlook.js';
+import { lookUniforms, setSeason, snowLies, weathered } from '../game/src/groundlook.js';
 import { createLightning, flashAt, calmAt } from '../game/src/lightning.js';
 import { wetGrip, wetBraking } from '../game/src/wetgrip.js';
 import { GRAPHICS } from '../game/src/graphics.js';
@@ -27,17 +27,51 @@ assert.equal(guest.out.kind, 'snow'); assert.equal(guest.season, 'winter'); asse
 guest.follow({ preset: 'midday', cycle: true, weather: 'clear', raining: false, time: 900, rain: 0 }); assert.equal(guest.season, 'summer', 'an older host has no season');
 guest.unfollow(); assert.equal(guest.season, 'spring');
 
-// ---- snow lies and melts; roads are never more slippery than soaked ones
+// ---- Winter starts snow, whatever the weather was, and gives that weather back when it ends
+for (const before of ['random', 'clear', 'rain', 'storm', 'snow']) {
+  const c = createDayCycle({ settings: { weather: before } }); c.set({ season: 'winter' });
+  assert.equal(c.settings.weather, 'snow'); assert.equal(c.out.kind, 'snow'); assert.equal(c.out.rain, 1, 'falls at once');
+  c.set({ weather: 'clear' }); assert.equal(c.out.rain, 0); c.set({ season: 'winter' }); assert.equal(c.settings.weather, 'snow', 'Winter pressed again: snow again');
+  c.set({ weather: 'storm' }); assert.equal(c.out.kind, 'storm', 'rain and storms by hand still work'); c.set({ look: 'golden' }); assert.equal(c.settings.weather, 'storm');
+  const again = createDayCycle({ settings: JSON.parse(JSON.stringify(c.own)) }); assert.equal(again.settings.weather, 'storm', 'saved as it was');
+  for (const d of [c, again]) { d.set({ season: 'autumn' }); assert.deepEqual(d.settings, { cycle: true, look: 'golden', weather: before, season: 'autumn' }); }
+}
+{ // a fixed look (no day/night cycle): snow falls over it in winter only; Valley rain rains
+  const c = createDayCycle({ settings: { cycle: false, look: 'golden' } }), sky = [...c.out.look.sky]; c.set({ weather: 'snow' }); assert.equal(c.out.rain, 0); assert.deepEqual(c.out.look.sky, sky, 'outside winter a fixed look has no weather');
+  c.set({ season: 'winter' }); assert.equal(c.out.kind, 'snow'); assert.equal(c.out.rain, 1); assert.notDeepEqual(c.out.look.sky, sky);
+  c.set({ weather: 'clear' }); assert.equal(c.out.rain, 0); assert.deepEqual(c.out.look.sky, sky);
+  c.set({ look: 'rain' }); assert.equal(c.out.kind, 'rain'); assert.equal(c.out.rain, 1);
+}
+
+// ---- snow lies and melts
 const scene = new THREE.Scene(); scene.background = new THREE.Color(); scene.fog = new THREE.Fog(0, 1, 2); scene.add(new THREE.HemisphereLight());
 const world = { wetness: 0, setWetness(v) { this.wetness = v; }, terrainAt: () => 100 }, camera = new THREE.PerspectiveCamera();
 const air = createAtmosphere({ scene, sun: new THREE.DirectionalLight(), sunDirection: new THREE.Vector3(), world, storage: null });
-air.set({ weather: 'snow', season: 'winter' }, false); let last = 0;
+air.set({ weather: 'snow' }, false); let last = 0;
 for (let i = 0; i < 600; i++) { air.update(.1, camera); assert(air.snowCover >= last && air.snowCover - last < .01); last = air.snowCover; assert(world.wetness <= 1); }
-assert.equal(air.snowCover, 1); assert.equal(world.wetness, 1); assert.equal(lookUniforms.snowCover.value, 1);
+assert.equal(air.snowCover, 1); assert.equal(world.wetness, 1); assert.equal(world.snowCover, 1); assert.equal(lookUniforms.snowCover.value, 1); assert(lookUniforms.snowfall.value > 59, 'snowfall counted');
 assert.equal(wetGrip(world, 3), 1 - .23); assert.equal(wetBraking(world, 3), 1 / 1.15);
 assert.equal(air.wetness, 0, 'no wet paint or rain sound in snow');
 air.set({ weather: 'clear' }, false); for (let i = 0; i < 300; i++) air.update(.1, camera);
-assert(air.snowCover > .5 && air.snowCover < 1, 'melting'); for (let i = 0; i < 3000; i++) air.update(.1, camera); assert.equal(air.snowCover, 0); assert(world.wetness < .01);
+assert(air.snowCover > .5 && air.snowCover < 1, 'melting'); for (let i = 0; i < 3000; i++) air.update(.1, camera); assert.equal(air.snowCover, 0); assert.equal(world.snowCover, 0); assert(world.wetness < .01);
+{ // winter ground: white within seconds, without a jump, and never bare again until winter ends; guests get the same
+  const make = (season, weather = 'random') => { const s = new THREE.Scene(); s.background = new THREE.Color(); s.add(new THREE.HemisphereLight()); const w = { setWetness(v) { this.wetness = v; }, terrainAt: () => 0 };
+    return { w, a: createAtmosphere({ scene: s, sun: new THREE.DirectionalLight(), sunDirection: new THREE.Vector3(), world: w, seed: 5, storage: { getItem: k => k === 'yr-atmo-2' ? JSON.stringify({ cycle: true, look: 'midday', weather, season }) : null, setItem() {} } }) }; };
+  const { a, w } = make('summer'), guest = make('summer', 'clear'), saved = make('winter', 'clear');
+  assert.equal(saved.a.snowCover, 1, 'a saved winter loads white'); assert.equal(saved.w.snowCover, 1); assert.equal(a.snowCover, 0);
+  const share = () => guest.a.follow(JSON.parse(JSON.stringify({ ...a.shared(), ...a.clock() }))); share();
+  a.set({ season: 'winter' }); share(); let was = a.snowCover, t = 0; assert.equal(a.falls, 'snow'); assert.equal(a.rain, 1); assert(was < .01);
+  for (; a.snowCover < 1; t += 1 / 60) { a.update(1 / 60, camera); guest.a.update(1 / 60, camera); assert(a.snowCover - was < .01); was = a.snowCover; }
+  assert(t > 2 && t < 8, `white after ${t} s`); assert(guest.a.snowCover > .99); assert.equal(guest.a.settings.season, 'winter'); assert.equal('before' in guest.a.settings, false); assert.equal('before' in a.shared(), false);
+  a.set({ weather: 'clear' }); share(); for (let i = 0; i < 400; i++) { a.update(1, camera); guest.a.update(1, camera); }
+  assert.equal(a.snowCover, 1, 'it stops falling, it stays lying'); assert.equal(a.rain, 0); assert.equal(guest.a.snowCover, 1); assert.equal(guest.a.rain, 0); assert.equal(guest.w.snowCover, 1, 'guests drive on the same snow');
+  guest.a.follow({ ...a.shared(), ...a.clock(), snowCover: 0 }); assert.equal(guest.a.snowCover, 1, 'an older host without lying snow does not make it blink');
+  a.set({ season: 'summer' }); share(); assert.equal(a.settings.weather, 'random'); a.update(1, camera); assert(a.snowCover > .98 && a.snowCover < 1, 'melts as slowly as ever');
+  guest.a.unfollow(); assert.equal(guest.a.settings.weather, 'clear'); for (const o of [a, guest.a, saved.a]) o.dispose();
+}
+// what the tyres ask: patchy at first, all white at the end, roads later than fields, nothing on steep faces or without snow
+for (const kind of ['ground', 'road', 'flat']) { let mid = 0, all = 0; for (let i = 0; i < 400; i++) { const x = i * 7.3, z = i * 3.1; assert.equal(snowLies(kind, 0, x, z, 1), 0); assert.equal(snowLies(kind, 1, x, z, .4), 0);
+  const m = snowLies(kind, .5, x, z, 1), f = snowLies(kind, 1, x, z, 1); assert(m <= f && f <= 1); mid += m / 400; all += f / 400; } assert(mid > .1 && mid < .75 && all > (kind === 'road' ? .6 : .99), `${kind}: ${mid} ${all}`); }
 air.set({ season: 'summer' }, false); assert.equal(lookUniforms.seasonOn.value, 0, 'summer is the picture from before'); setSeason('autumn'); assert.equal(lookUniforms.seasonOn.value, 1); setSeason('summer');
 
 // ---- lightning: two pulses a strike, strikes at least 5 s apart, thunder by distance; none of the brightening when calm
@@ -58,5 +92,5 @@ for (const calm of [false, true]) {
 assert.equal(GRAPHICS.low.farShadow, 0);
 
 // ---- each kind of material has its own program, whatever else patches it
-const keys = ['ground', 'road', 'far', 'tree', 'roof'].map(k => weathered(new THREE.MeshLambertMaterial(), k).customProgramCacheKey()); assert.equal(new Set(keys).size, 5);
-console.log('PASS sky: what falls by season, sharing with old and new rooms, snow lying and melting within wet grip, lightning and calm mode, programs');
+const keys = ['ground', 'road', 'far', 'tree', 'roof', 'track'].map(k => weathered(new THREE.MeshLambertMaterial(), k).customProgramCacheKey()); assert.equal(new Set(keys).size, 6);
+console.log('PASS sky: what falls by season, sharing with old and new rooms, Winter starting snow and keeping the ground white, the weather from before, guests, snow lying and melting, lightning and calm mode, programs');

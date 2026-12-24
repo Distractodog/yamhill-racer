@@ -2,6 +2,7 @@
 // infield with soccer markings and two goals, and the red jumps runway. Two vertex-coloured meshes: the flat ground
 // layer, and the painted lines + goals just above it.
 import * as THREE from 'three';
+import { snowed } from './groundlook.js';
 import { addSatelliteSurfaces } from './campussatmodel.js';
 import { TRACK, trackXZ } from './campustrack.js';
 
@@ -26,8 +27,8 @@ function mesh(b, name, offset) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(b.P, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(b.C, 3));
   g.computeVertexNormals();
-  const m = new THREE.Mesh(g, MATS[offset] ||= new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide,
-    polygonOffset: true, polygonOffsetFactor: offset, polygonOffsetUnits: offset }));   // shared: the track is one place
+  const m = new THREE.Mesh(g, MATS[offset] ||= snowed(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide,
+    polygonOffset: true, polygonOffsetFactor: offset, polygonOffsetUnits: offset })));   // shared: the track is one place
   m.name = name; m.receiveShadow = true; m.renderOrder = 2;
   return m;
 }

@@ -2,7 +2,7 @@
 // World space: metres, x = east, z = south, y = up. Origin = centre of the map.
 import { nightAttribute, nightMaterial, nightUniform } from './nightlights.js';
 import * as THREE from 'three';
-import { weathered } from './groundlook.js';
+import { weathered, GRAIN, grainPixels, lookUniforms } from './groundlook.js';
 import { createTreeBreakFX } from './treebreakfx.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeWorld, makeTileDataSteps } from './data.js';
@@ -594,25 +594,13 @@ export function groundMaterial(tex, tileSize, chunkSize, aerial, far) {
 let _grain = null;
 function grainTexture() {
   if (_grain) return _grain;
-  const n = 256, c = document.createElement('canvas'); c.width = c.height = n;
+  const n = GRAIN, c = document.createElement('canvas'); c.width = c.height = n;
   const ctx = c.getContext('2d'), img = ctx.createImageData(n, n);
-  let seed = 9; const r = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  // value noise at two scales, tileable
-  const grid = (k) => { const g = []; for (let i = 0; i < k * k; i++) g.push(r()); return (x, y) => {
-    const fx = x * k / n, fy = y * k / n, x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0;
-    const at = (a, b) => g[((b % k + k) % k) * k + ((a % k + k) % k)];
-    const sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
-    return (at(x0, y0) * (1 - sx) + at(x0 + 1, y0) * sx) * (1 - sy) + (at(x0, y0 + 1) * (1 - sx) + at(x0 + 1, y0 + 1) * sx) * sy; }; };
-  const a = grid(32), b = grid(8), d = grid(64);
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-    const i = (y * n + x) * 4;
-    img.data[i] = (a(x, y) * 0.6 + d(x, y) * 0.4) * 255; img.data[i + 1] = b(x, y) * 255; img.data[i + 2] = 0; img.data[i + 3] = 255;
-  }
-  ctx.putImageData(img, 0, 0);
+  img.data.set(grainPixels()); ctx.putImageData(img, 0, 0);
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.NoColorSpace;
   t.anisotropy = 8;
-  return (_grain = t);
+  return (_grain = lookUniforms.grainMap.value = t);
 }
 export function farConifer() {
   // It has no trunk, so it reaches into the ground: a gap under it shows as a floating bush.

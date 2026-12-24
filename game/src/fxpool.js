@@ -144,5 +144,71 @@ export class MarkStrip {
   }
 }
 
+// Tyre tracks in snow: the same ring of quads, but laid all the time, so each quad grows with its tyre for as long as the
+// way it came stays within TRACK_OFF of its straight line, sideways and in height. Straights cost few quads, bends and
+// bumps get as many as they need. The corners are mitred like the marks', and both sides follow the ground's slope.
+export const TRACK_OFF = { side: 0.03, up: 0.015 }, TRACK_LONGEST = 12;
+export class TrackStrip extends MarkStrip {
+  constructor(maxSeg) { super(maxSeg); this.metres = new Float32Array(maxSeg); this.epoch = 0; }
+  static trail() {
+    return { has: false, x: 0, y: 0, z: 0, gx: 0, gz: 0, w: 0, info: 0,            // where the tyre was last
+      seg: -1, segTotal: -1, x0: 0, y0: 0, z0: 0, gx0: 0, gz0: 0, w0: 0, info0: 0, // the growing quad's start
+      ux: 0, uz: 0, side0: 0, side1: 0, up0: 0, up1: 0, sx: 0, sz: 0,              // its heading, the room left, its side
+      prev: -1, prevTotal: -1, px: 0, pz: 0, kind: -1, epoch: -1 };                           // the quad before it and that one's side
+  }
+  // (x, y, z): the tyre on the ground; gx, gz: the ground's slope there; laid: snowfall so far; kind: TRACK_KINDS index
+  lay(t, x, y, z, gx, gz, halfW, r, g, b, laid, kind, rough = 0, maxStep = 3) {
+    const info = kind * 2 + Math.max(0, Math.min(1, rough));
+    const dx = x - t.x, dz = z - t.z, step = Math.hypot(dx, dz);
+    if (!t.has || t.epoch !== this.epoch || step > maxStep || Math.abs(y - t.y) > 1.2) {
+      t.has = true; t.epoch = this.epoch; t.seg = t.prev = -1; t.x = x; t.y = y; t.z = z; t.gx = gx; t.gz = gz; t.w = halfW; t.info = info; t.kind = kind; return;
+    }
+    if (step < 0.05) return;
+    let along = 0, side = 0, up = 0;
+    let grows = t.seg >= 0 && t.segTotal > this.total - this.max && t.kind === kind && Math.abs(info - t.info0) < 0.35;
+    if (grows) {
+      const ex = x - t.x0, ez = z - t.z0; along = ex * t.ux + ez * t.uz;
+      grows = along > 0.02 && along < TRACK_LONGEST && dx * t.ux + dz * t.uz > 0;
+      if (grows) { side = (ex * t.uz - ez * t.ux) / along; up = (y - t.y0) / along; grows = side >= t.side0 && side <= t.side1 && up >= t.up0 && up <= t.up1; }
+    }
+    if (!grows) {                                            // the next quad, from where the tyre was
+      const joined = t.seg >= 0 && t.kind === kind && t.segTotal > this.total - this.max;
+      t.prev = joined ? t.seg : -1; t.prevTotal = t.segTotal; t.px = t.sx; t.pz = t.sz;
+      t.x0 = t.x; t.y0 = t.y; t.z0 = t.z; t.gx0 = t.gx; t.gz0 = t.gz; t.w0 = t.w; t.info0 = kind * 2 + (t.info - Math.floor(t.info / 2 + 1e-6) * 2);
+      t.ux = dx / step; t.uz = dz / step; t.side0 = t.up0 = -Infinity; t.side1 = t.up1 = Infinity;
+      t.kind = kind; t.seg = this.i; t.segTotal = this.total;
+      this.i = (this.i + 1) % this.max; this.total++;
+      along = step; side = 0; up = (y - t.y0) / step;
+      const C = this.col, I = this.info, s = t.seg;
+      for (let v = 0; v < 4; v++) {
+        const c = s * 12 + v * 3, q = s * 16 + v * 4;
+        C[c] = r; C[c + 1] = g; C[c + 2] = b; I[q] = 1; I[q + 1] = v & 1; I[q + 2] = laid; I[q + 3] = t.info0;
+      }
+    }
+    t.side0 = Math.max(t.side0, side - TRACK_OFF.side / along); t.side1 = Math.min(t.side1, side + TRACK_OFF.side / along);
+    t.up0 = Math.max(t.up0, up - TRACK_OFF.up / along); t.up1 = Math.min(t.up1, up + TRACK_OFF.up / along);
+    const ex = x - t.x0, ez = z - t.z0, len = Math.hypot(ex, ez), s = t.seg, I = this.info;
+    t.sx = ez / len; t.sz = -ex / len; this.metres[s] = len;
+    let jx = t.sx, jz = t.sz;
+    if (t.prev >= 0 && t.prevTotal > this.total - this.max) {
+      jx += t.px; jz += t.pz; const l = Math.hypot(jx, jz);
+      if (l < 0.5) { jx = t.sx; jz = t.sz; }                 // turned back on itself
+      else { jx /= l; jz /= l; this.edge(t.prev, 2, t.x0, t.y0, t.z0, t.gx0, t.gz0, jx, jz, t.w0); this.changed.push(t.prev); }
+    }
+    this.edge(s, 0, t.x0, t.y0, t.z0, t.gx0, t.gz0, jx, jz, t.w0);
+    this.edge(s, 2, x, y, z, gx, gz, t.sx, t.sz, halfW);
+    I[s * 16 + 10] = I[s * 16 + 14] = laid; I[s * 16 + 11] = I[s * 16 + 15] = info;
+    this.changed.push(s);
+    t.x = x; t.y = y; t.z = z; t.gx = gx; t.gz = gz; t.w = halfW; t.info = info;
+  }
+  edge(s, v, x, y, z, gx, gz, sx, sz, w) {
+    const P = this.pos, o = s * 12 + v * 3, up = (gx * sx + gz * sz) * w;
+    P[o] = x + sx * w; P[o + 1] = y + up; P[o + 2] = z + sz * w; P[o + 3] = x - sx * w; P[o + 4] = y - up; P[o + 5] = z - sz * w;
+  }
+  clear() { this.i = this.total = 0; this.changed.length = 0; this.epoch++; }       // no trail may go on in a cleared ring
+  // metres of track kept now, all tyres together
+  get length() { let m = 0; for (let s = Math.min(this.total, this.max) - 1; s >= 0; s--) m += this.metres[s]; return m; }
+}
+
 // 0..1 between edges a and b (GLSL smoothstep)
 export const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };

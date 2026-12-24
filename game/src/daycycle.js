@@ -165,12 +165,27 @@ export function createShowers({ seed = 1 } = {}) {
 // follows the multiplayer host, the host's settings and clock. update(dt) fills `out` for atmosphere.js.
 export const DEFAULT_SETTINGS = { cycle: true, look: 'midday', weather: 'random', season: 'summer' };
 export function cleanSettings(s, base = DEFAULT_SETTINGS) {
-  return {
+  const clean = {
     cycle: typeof s?.cycle === 'boolean' ? s.cycle : base.cycle,
     look: isPreset(s?.look) ? s.look : base.look,
     weather: WEATHER_MODES.includes(s?.weather) ? s.weather : base.weather,
     season: SEASON_IDS.includes(s?.season) ? s.season : base.season || DEFAULT_SETTINGS.season,
   };
+  // only in winter: the weather to go back to when it ends
+  const before = [s?.before, base.before].find(w => WEATHER_MODES.includes(w));
+  if (clean.season === 'winter' && before) clean.before = before;
+  return clean;
+}
+// What a player's choice makes of their settings. Choosing Winter (again) starts snow unless a weather comes with it;
+// leaving it brings back the weather from before. A fixed look in winter has weather of its own: Valley rain rains.
+function choose(next, own) {
+  const s = cleanSettings(next, own), weather = WEATHER_MODES.includes(next?.weather);
+  if (s.season === 'winter') {
+    if (own.season !== 'winter') s.before = own.weather;
+    if (next.season === 'winter' && !weather) s.weather = 'snow';
+    else if (next.look === 'rain' && !s.cycle && !weather) s.weather = 'rain';
+  } else if (own.season === 'winter' && own.before && !weather) s.weather = own.before;
+  return s;
 }
 export function createDayCycle({ settings = DEFAULT_SETTINGS, seed = 1, speed = 1 } = {}) {
   let own = cleanSettings(settings), host = null, time = JUMPS.day * MINUTE, level = 0, jumps = 0, correction = 0, hostRaining = false, hostKind = 'rain', kind = 'rain', ownSpeed = speed;
@@ -185,7 +200,8 @@ export function createDayCycle({ settings = DEFAULT_SETTINGS, seed = 1, speed = 
   function compute() {
     const s = current(), o = out;
     if (target() > 0) kind = kindNow();
-    o.kind = s.cycle ? kind : 'rain';
+    const falls = s.cycle || s.season === 'winter' && level > 0;        // a fixed look has weather only in winter
+    o.kind = falls ? kind : 'rain';
     if (!s.cycle) {
       const p = ATMOSPHERE_PRESETS.find(q => q.id === s.look);
       fixedLook(s.look, o.look);
@@ -194,6 +210,7 @@ export function createDayCycle({ settings = DEFAULT_SETTINGS, seed = 1, speed = 
       o.sunUp = o.moonUp = 0; o.discs = false; o.stars = p.night >= .9 ? 1 : 0; o.rain = o.overcast = s.look === 'rain' ? 1 : 0;
       o.mist = s.look === 'morning' ? 1 : 0;
       for (let k = 0; k < 3; k++) o.glow[k] = o.light[k]; o.glowUp = 1;
+      if (falls) { rainOver(o.look, level, o.look, kind); o.rain = o.overcast = level; o.stars *= 1 - level; }
       return o;
     }
     rainOver(lookAt(time, o.look), level, o.look, kind);
@@ -225,7 +242,7 @@ export function createDayCycle({ settings = DEFAULT_SETTINGS, seed = 1, speed = 
     get showers() { return showers; },
     // player settings; a new weather choice shows at once, a shower from the scheduler fades
     set(next) {
-      const weather = own.weather; own = cleanSettings(next, own);
+      const weather = own.weather; own = choose(next, own);
       if (!host && own.weather !== weather) { level = target(); if (level) kind = kindNow(); }
       compute(); return api.settings;
     },
@@ -255,7 +272,7 @@ export function createDayCycle({ settings = DEFAULT_SETTINGS, seed = 1, speed = 
       const first = !host;
       if (first) ownSpeed = speed;
       // a host without the cycle (older build) sends just its preset: that fixed look
-      host = cleanSettings({ cycle: state.cycle ?? false, look: state.preset, weather: state.weather === 'rain' && ['snow', 'storm'].includes(state.falls) ? state.falls : state.weather, season: state.season ?? 'summer' }, host || own);
+      host = cleanSettings({ cycle: state.cycle ?? false, look: state.preset, weather: state.weather === 'rain' && ['snow', 'storm'].includes(state.falls) ? state.falls : state.weather, season: state.season ?? 'summer' }, host || own); delete host.before;
       hostKind = ['snow', 'storm'].includes(state.falls) ? state.falls : 'rain';
       hostRaining = state.raining === true;
       if (Number.isFinite(state.speed)) api.speed = state.speed;

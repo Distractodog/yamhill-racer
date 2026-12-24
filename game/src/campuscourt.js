@@ -2,6 +2,7 @@
 // the fire pit and the planters are a flat picture: not footprints, so a car can cross
 // them and the drive routes stay put. No name on the fountain.
 import * as THREE from '../vendor/three/three.module.js';
+import { snowed } from './groundlook.js';
 import { ENTRANCE } from './campus.js';
 
 const PAVER = [0.72, 0.66, 0.52];
@@ -78,7 +79,7 @@ export function addCourtyardDressing(group, ground) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
   g.computeVertexNormals();
-  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const mat = snowed(new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
   const mesh = new THREE.Mesh(g, mat);
   mesh.name = 'courtyard'; mesh.renderOrder = 2; mesh.receiveShadow = true;
   group.add(mesh);

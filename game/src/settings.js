@@ -148,7 +148,7 @@ export function createSettings() {
     // Settings → Time of day & weather (atmosphere.js): cycle on/off, jump the clock, weather, or one fixed look
     bindAtmosphere(atmosphere, presets = atmosphere.presets) {
       const cycle = document.getElementById('atmo-cycle'), options = document.getElementById('atmo-cycle-options');
-      const fixed = document.getElementById('atmo-fixed'), now = document.getElementById('atmo-now');
+      const timeRow = document.getElementById('atmo-time').parentElement, fixed = document.getElementById('atmo-fixed'), now = document.getElementById('atmo-now');
       const host = document.getElementById('atmosphere-presets');
       const option = (parent, data, value, text) => {
         const button = document.createElement('button');
@@ -175,7 +175,7 @@ export function createSettings() {
       const phaseName = id => atmosphere.phases.find(p => p.id === id)?.name || '';
       refreshAtmosphere = () => {
         const s = atmosphere.settings;
-        cycle.checked = s.cycle; options.hidden = !s.cycle; fixed.hidden = s.cycle;
+        cycle.checked = s.cycle; options.hidden = !s.cycle && s.season !== 'winter'; timeRow.hidden = !s.cycle; fixed.hidden = s.cycle;   // winter has weather over a fixed look too
         now.textContent = s.cycle ? `· ${phaseName(atmosphere.phase)}${atmosphere.rain > .5 ? { snow: ', snowing', storm: ', thunderstorm' }[atmosphere.falls] || ', raining' : ''}` : '';
         times.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.time === atmosphere.phase)));
         weathers.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.weather === s.weather)));

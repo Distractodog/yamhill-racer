@@ -10,7 +10,8 @@ import { ATMOSPHERE_PRESETS, DEFAULT_SETTINGS, PHASES, cleanSettings, createDayC
 export { ATMOSPHERE_PRESETS };
 const KEY = 'yr-atmo-2', OLD_KEY = 'yr-atmosphere-1';
 // Snow on the ground (s): how long it takes to lie, and to melt once it stops. While it lies, roads stay as wet as in rain.
-const SNOW_LIES = 45, SNOW_MELTS = 150;
+// In winter the ground is always white, whatever falls: choosing Winter whitens it this quickly.
+const SNOW_LIES = 45, SNOW_MELTS = 150, WINTER_LIES = 5;
 const SKY_DISTANCE = 1500;       // sun / moon discs (camera far is 2200)
 function browserStorage() { try { return globalThis.localStorage; } catch { return null; } }
 // Saved settings; a player who had picked a look other than the old default keeps it, with the cycle off
@@ -24,7 +25,7 @@ export function createAtmosphere({ scene, sun, sunDirection, world, storage = br
   const hemi = scene.children.find(o => o.isHemisphereLight);
   let disposed = false, worldNight = -1, worldWet = -1;
   const cycle = createDayCycle({ settings: loadAtmosphereSettings(storage), seed, speed });
-  let roadWet = cycle.out.rain, cover = 0, season = null;
+  let cover = cycle.season === 'winter' ? 1 : 0, roadWet = Math.max(cycle.out.rain, cover), season = null, worldSnow = -1;
   const listeners = new Set();
   const changed = () => listeners.forEach(fn => { try { fn(); } catch (e) { console.warn('atmosphere:', e); } });
   const rain = createRain({ scene }), snow = createSnowfall({ scene });
@@ -58,15 +59,17 @@ export function createAtmosphere({ scene, sun, sunDirection, world, storage = br
     starsMaterial.opacity = o.stars; stars.visible = o.stars > .005;
     const snowing = o.kind === 'snow' ? o.rain : 0;
     rain.setAmount(o.rain - snowing); snow.setAmount(snowing);
-    cover = snowing > cover ? Math.min(snowing, cover + dt / SNOW_LIES) : Math.max(snowing, cover - dt / SNOW_MELTS);
-    setSnowCover(cover);
+    const winter = cycle.season === 'winter', lies = winter ? 1 : snowing;
+    cover = lies > cover ? Math.min(lies, cover + dt / (winter ? WINTER_LIES : SNOW_LIES)) : Math.max(lies, cover - dt / SNOW_MELTS);
+    setSnowCover(cover, snowing * dt);
     if (season !== cycle.season) setSeason(season = cycle.season);
-    // Full rain soaks the road; drying continues after the visible shower fades.
+    // Full rain or lying snow soaks the road; drying continues after the visible shower fades.
     roadWet = roadWetness(roadWet, Math.max(o.rain, cover), dt);
     // The world's lit windows and wet roads only change in 1% steps.
-    const night = Math.round(L.night * 100) / 100, wet = Math.round(roadWet * 100) / 100;
+    const night = Math.round(L.night * 100) / 100, wet = Math.round(roadWet * 100) / 100, white = Math.round(cover * 100) / 100;
     if (night !== worldNight) { worldNight = night; world.setNight?.(night); }
     if (wet !== worldWet) { worldWet = wet; world.setWetness?.(wet); }
+    if (white !== worldSnow) world.snowCover = worldSnow = white;
     for (const [mesh, body, alpha] of discs) {
       const up = body === 'sun' ? o.sunUp : o.moonUp;
       mesh.material.opacity = up * alpha; mesh.visible = o.discs && up > .005;
@@ -93,15 +96,15 @@ export function createAtmosphere({ scene, sun, sunDirection, world, storage = br
     get wetness() { return Math.round(cycle.out.look.wetness * 50) / 50; },     // vehicle finishes: 2% steps
     get time() { return cycle.time; }, get phase() { return cycle.phase; }, get rain() { return cycle.rain; }, get falls() { return cycle.out.kind; }, get snowCover() { return cover; },
     // the ground as it would be after a while of this weather (pictures, tests)
-    settle() { cover = cycle.out.kind === 'snow' ? cycle.out.rain : 0; roadWet = Math.max(cycle.out.rain, cover); apply(); },
+    settle() { cover = cycle.season === 'winter' ? 1 : cycle.out.kind === 'snow' ? cycle.out.rain : 0; roadWet = Math.max(cycle.out.rain, cover); apply(); },
     get raining() { return cycle.raining; }, get following() { return cycle.following; },
     get speed() { return cycle.speed; }, set speed(v) { cycle.speed = v; },
     cycle, setPreset, set,
     jump(to) { if (disposed || !cycle.jump(to)) return false; apply(); changed(); return true; },
     shared: () => cycle.shared(), clock: () => ({ ...cycle.clock(), roadWetness: roadWet, snowCover: cover }),
-    follow(state) { if (disposed) return; const was = JSON.stringify(cycle.settings); cycle.follow(state);
+    follow(state) { if (disposed) return; const was = JSON.stringify(cycle.settings), joined = !cycle.following; cycle.follow(state);
       if (Number.isFinite(state?.roadWetness)) roadWet = Math.max(0, Math.min(1, state.roadWetness));
-      if (Number.isFinite(state?.snowCover)) cover = Math.max(0, Math.min(1, state.snowCover));
+      if (Number.isFinite(state?.snowCover)) cover = Math.max(!joined && cycle.season === 'winter' ? cover : 0, Math.min(1, state.snowCover));   // winter: never back to bare
       apply(); if (JSON.stringify(cycle.settings) !== was || !state) changed(); },
     unfollow() { if (disposed || !cycle.following) return; cycle.unfollow(); apply(); changed(); },
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
