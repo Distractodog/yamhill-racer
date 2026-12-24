@@ -6,7 +6,8 @@ import { mergeGeometries } from '../vendor/three/addons/utils/BufferGeometryUtil
 import { townMeshes, buildCampusGeometry } from './campusmodel.js';
 import { floorOf, planBuilding, roadContext } from './townbuild.js';
 import { dressPart, dressPlan, streetGrid } from './towndetail.js';
-export { roadContext, streetGrid };
+import { drawTown, farmRoles, recolour, townLook } from './townlooks.js';
+export { farmRoles, roadContext, streetGrid, townLook };
 
 const CELL = 200;
 
@@ -57,11 +58,16 @@ export function townBlocks(buildings, focus) {
 }
 
 // Near mesh (windows, doors, porches: towndetail.js) and a far mesh (shell and flat openings), in the same colours.
-export function footprintMeshes(plan, ground, street = streetGrid()) {
+export function footprintMeshes(plan, ground, street = streetGrid(), role) {
   const pts = plan.parts[0]?.pts || [];
   if (pts.length < 3) return null;
   try {
     const floor = floorOf(pts, ground);
+    if (townLook() && plan.kind !== 'church') {
+      const near = townMeshes(plan.parts);
+      drawTown(plan, near, floor, ground, street, townLook(), role);
+      return { near: near.geometry(), far: near.distant.geometry() };
+    }
     const { look, parts } = dressPlan(plan, street), shell = parts.map(p => ({ ...p, win: null, windows: null, doors: [] }));
     // Draw the openings into both buffers in one pass, including their night thresholds.
     const detail = townMeshes(shell);
@@ -94,5 +100,6 @@ export function mergeBlock(geos) {
 
 // One footprint → its plan. Used by the tile builder so a tile can yield between buildings.
 export function planFootprint(footprint, roads) {
-  return planBuilding(footprint, { roads });
+  const plan = planBuilding(footprint, { roads });
+  return townLook() && plan.parts[0].pts.length > 2 ? recolour(plan) : plan;
 }

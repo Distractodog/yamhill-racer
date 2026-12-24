@@ -157,18 +157,26 @@ export function floorOf(pts, ground) {
   return s / pts.length;
 }
 
+// Every building asks every road point (thousands in a town), so they are read from one flat array per road.
+const flatLines = new WeakMap();
+function flatLine(line) {
+  let f = flatLines.get(line);
+  if (!f) { f = new Float64Array(line.length * 2); line.forEach((p, i) => { f[i * 2] = p[0]; f[i * 2 + 1] = p[1]; }); flatLines.set(line, f); }
+  return f;
+}
 function closestRoad(x, z, roads) {
   let bestD = Infinity, mainD = Infinity, point = null;
   for (const r of roads || []) {
-    const main = MAIN.test(r.cls || '');
-    const line = r.pts || [];
-    for (const p of line) {
-      const d = Math.hypot(p[0] - x, p[1] - z);
-      if (d < bestD) { bestD = d; point = p; }
-      if (main && d < mainD) mainD = d;
+    if (!r.pts?.length) continue;
+    const f = flatLine(r.pts); let near = Infinity, at = 0;
+    for (let i = 0; i < f.length; i += 2) {
+      const dx = f[i] - x, dz = f[i + 1] - z, d = dx * dx + dz * dz;
+      if (d < near) { near = d; at = i / 2; }
     }
+    if (near < bestD) { bestD = near; point = r.pts[at]; }
+    if (near < mainD && MAIN.test(r.cls || '')) mainD = near;
   }
-  return { bestD, mainD, point };
+  return { mainD: Math.sqrt(mainD), point };
 }
 
 function classify(area, aspect, osmH, mainD) {

@@ -47,7 +47,7 @@ export function dressPlan(plan, street) {
 }
 
 // One wall as a drawing board: s metres along it, y up, off = in front of it
-class Wall {
+export class Wall {
   constructor(m, e, floor, top, ground) { Object.assign(this, { m, e, floor, top, ground, L: e.L }); }
   at(s, y, off) { const e = this.e; return [e.p[0] + e.ux * s + e.ox * off, y, e.p[1] + e.uz * s + e.oz * off]; }
   soil(s, off = 1.2) { const p = this.at(s, 0, off); return this.ground(p[0], p[2]); }
@@ -104,7 +104,7 @@ class Wall {
 // The street grid samples the wall midpoint and every third road point. A
 // porch end can be much closer on a bend. Stay within the baked setback
 // unless even the nearest wall end plus a full sample interval is clear.
-function projection(w, gap, depth) {
+export function projection(w, gap, depth) {
   return w && gap > w.L / 2 + 4.5 + depth ? depth : Math.min(.95, depth);
 }
 
