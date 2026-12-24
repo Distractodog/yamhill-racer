@@ -24,9 +24,24 @@ export function prepareBank(meta, pcm, margin = meta.hop < 1000 ? 8 : 13) {
   return { hop: meta.hop, f0: meta.f0, f1: meta.f1, segs, pcm, at: Uint16Array.from(at), seg: Uint8Array.from(seg), lf: Float32Array.from(lf), slope: Float32Array.from(slope) };
 }
 
+// Both are made once per bank, by the first voice that needs them, from a part of the samples: under a millisecond, so
+// nothing already playing skips. low: a coarse copy (1.5 kHz) to line up slow beats with, such as a rotor's.
+function coarse({ pcm }) { const low = new Float32Array(pcm.length / 32 | 0); for (let i = 0; i < low.length; i++) { let y = 0; for (let k = 2; k < 32; k += 4) y += pcm[i * 32 + k]; low[i] = y / 8; } return low; }
+// tone: how bright each spot is (dB above 1 kHz against all, over .3 s): a stretch recorded near and one far off differ
+function brightness({ pcm, segs, at, seg, hop }) {
+  const S = 8 * hop, T = pcm.length / S | 0, hi = new Float64Array(T), all = new Float64Array(T);
+  for (let h = 0; h < T; h++) { let a = 1e-9, b = 1e-9, lp = 0; for (let i = h * S, e = i + 512; i < e; i++) { const x = pcm[i]; lp += .1229 * (x - lp); if (e - i < 480) { a += (x - lp) * (x - lp); b += x * x; } } hi[h] = a; all[h] = b; }
+  return Float32Array.from(at, (i, c) => { const s = segs[seg[c]], h = Math.round((s.start + i * hop) / S), p = Math.ceil(s.start / S), q = Math.floor((s.start + s.len) / S) - 1; let a = 1e-9, b = 1e-9; for (let k = Math.max(p, h - 2); k <= Math.min(q, h + 2) && k < T; k++) { a += hi[k]; b += all[k]; } return 10 * Math.log10(a / b); });
+}
+
+const close = (v, x, far) => !!v && Math.abs(v.start + v.p - x) < far;
+
 export class GrainEngine {
-  // smooth: a roar without engine beats (jets): long grains, slow crossfades, no lining up
-  constructor(bank, rate, { seed = 5, maxRatio = 1.12, smooth = false, slopeWeight = .02 } = {}) {
+  // smooth: a roar without engine beats (jets): long grains, slow crossfades, no lining up. beat: Hz of a slow beat in such a sound (rotor blades) that has to stay even.
+  // tone: cost per dB of a change in brightness from one grain to the next. apart: never two copies within .15 s of each other (they would ring), nor of this.pal's, the voice playing along
+  constructor(bank, rate, { seed = 5, maxRatio = 1.12, smooth = false, slopeWeight = .02, beat = 0, tone = 0, apart = false } = {}) {
+    if (tone) bank.tone ||= brightness(bank);
+    this.beat = beat; this.tw = tone; this.apart = apart; this.pal = null; this.tone = NaN;
     this.b = bank; this.dt = BANK_RATE / rate; this.rate = rate; this.r = noise(seed); this.max = Math.log(maxRatio); this.smooth = smooth; this.sw = slopeWeight;
     this.cur = null; this.old = null; this.fade = 0; this.F = 1; this.corr = 0; this.joins = 0;
     this.used = new Int32Array(14).fill(-1e6); this.usedSeg = new Int16Array(14).fill(-1); this.u = 0;
@@ -38,11 +53,13 @@ export class GrainEngine {
     return b + .5 * f * (c - a + f * (2 * a - 5 * b + 4 * c - d + f * (3 * (b - c) + d - a)));
   }
   pick(fc, load, slope) {
-    const { at, seg, lf, slope: sl, segs, hop } = this.b, want = Math.log(fc), top = this.top, cost = this.cost, near = .22 * BANK_RATE / hop, r = this.r;
+    const { at, seg, lf, slope: sl, segs, hop, tone } = this.b, tw = this.cur && this.cur.want === load ? this.tw : 0, was = this.tone, far = .15 * BANK_RATE, want = Math.log(fc), top = this.top, cost = this.cost, near = .22 * BANK_RATE / hop, r = this.r;
     cost.fill(1e9); top.fill(0);
     for (let c = 0; c < at.length; c++) {
       const miss = Math.abs(want - lf[c]); let q = miss * (miss > this.max ? 2.2 : 1) + Math.abs(segs[seg[c]].load - load) * .55 + Math.min(3 * this.sw, Math.abs(sl[c] - slope) * this.sw) + .035 * r();
+      if (tw) q += Math.min(.15, tw * Math.abs(tone[c] - was));
       if (q >= cost[5]) continue;
+      if (this.apart) { const x = segs[seg[c]].start + at[c] * hop; if (close(this.cur, x, far) || this.pal && (close(this.pal.cur, x, far) || this.pal.fade > 0 && close(this.pal.old, x, far))) q += .5; }
       for (let k = 0; k < 14; k++) if (this.usedSeg[k] === seg[c] && Math.abs(this.used[k] - at[c]) < near) q += .07;
       let k = 5; if (q >= cost[5]) continue;
       while (k > 0 && cost[k - 1] > q) { cost[k] = cost[k - 1]; top[k] = top[k - 1]; k--; }
@@ -60,11 +77,18 @@ export class GrainEngine {
     for (let o = Math.max(0, bo - 5), e = bo + 5; o <= e; o++) { const c = score(o); if (c > best) { best = c; bo = o; } }
     n.p += bo; return Math.max(0, best);
   }
+  // the same over one beat, on the coarse copy: both grains run at nearly the recorded speed
+  alignBeat(v, n) {
+    const x = this.b.low, a = (v.start + v.p) / 32 | 0, b = (n.start + n.p) / 32 | 0, M = 280, span = Math.min(1500 / this.beat | 0, (n.len - n.p) / 32 - M | 0); let best = -2, bo = 0;
+    if (a + M > (v.start + v.len) / 32) return 0;
+    for (let o = 0; o < span; o++) { let xy = 0, xx = 1e-12, yy = 1e-12; for (let k = 0; k < M; k++) { const p = x[a + k], q = x[b + o + k]; xy += p * q; xx += p * p; yy += q * q; } const c = xy / Math.sqrt(xx * yy); if (c > best) { best = c; bo = o; } }
+    n.p += bo * 32; return Math.max(0, best) * .5;
+  }
   next(fc, load, slope) {
     const c = this.pick(fc, load, slope), b = this.b, s = b.segs[b.seg[c]], i = b.at[c], S = this.smooth, v = this.cur, r = this.r;
     const n = { f: s.f, start: s.start, len: s.len, load: s.load, p: i * b.hop, age: 0, want: load, life: (S ? 1.2 + 1.8 * r() : .28 + .5 * r()) * this.rate, slack: Math.max(1, Math.abs(Math.log(fc / s.f[i])) / this.max * 1.35) };
-    if (v) { this.corr = S ? 0 : this.align(v, n, fc); this.old = v; this.fade = this.F = Math.round((S ? .3 + .2 * r() : .028 + .02 * r()) * this.rate); this.joins++; }
-    this.used[this.u] = i; this.usedSeg[this.u] = b.seg[c]; this.u = (this.u + 1) % 14; this.cur = n;
+    if (v) { this.corr = this.beat ? this.alignBeat(v, n) : S ? 0 : this.align(v, n, fc); this.old = v; this.fade = this.F = Math.round((S ? .3 + .2 * r() : .028 + .02 * r()) * this.rate); this.joins++; }
+    this.used[this.u] = i; this.usedSeg[this.u] = b.seg[c]; this.u = (this.u + 1) % 14; this.cur = n; if (b.tone) this.tone = b.tone[c];
   }
   // one sample at engine pitch fc (the bank's own unit), load 1 throttle / .3 idle / 0 shut, slope: change of log pitch per second
   step(fc, load, slope) {
@@ -89,10 +113,14 @@ export class EngineSound {
     this.b = bank; this.v = voice; this.rate = rate; this.n = 0; this.gain = 0; this.dip = 1; this.load = .3; this.lag = Math.log(bank.f0); this.burn = 0;
     this.sway = new Slow(noise(seed + 3), 1.5, rate / 128);       // no engine holds its revs to the last turn: +-0.4 %, so nothing repeats exactly
     if (voice.jet) {
+      if (voice.beat) bank.low ||= coarse(bank);
       const part = load => { const keep = Array.from(bank.at.keys()).filter(c => bank.segs[bank.seg[c]].load === load), take = a => a.constructor.from(keep, c => a[c]); return { ...bank, at: take(bank.at), seg: take(bank.seg), lf: take(bank.lf), slope: take(bank.slope) }; };
-      this.dry = new GrainEngine(part(0), rate, { seed, smooth: true, maxRatio: 1.05, slopeWeight: .05 }); this.wet = new GrainEngine(part(1), rate, { seed: seed + 9, smooth: true });
+      const dry = part(0), wet = part(1), beat = voice.beat, make = (b, seed, o) => new GrainEngine(b, rate, { seed, smooth: true, beat, apart: !!voice.double, ...o });
+      this.dry = make(dry, seed, { maxRatio: 1.05, slopeWeight: .05 }); this.wet = make(wet, seed + 9);
+      // few seconds of roar: two different ones at once, so no piece is ever heard alone again
+      if (voice.double) this.wet2 = make(wet, seed + 23); if (voice.double > 1) this.dry2 = make(dry, seed + 31, { maxRatio: 1.05, slopeWeight: .05 });
+      for (const [a, b] of [[this.wet, this.wet2], [this.dry, this.dry2]]) if (b) { a.pal = b; b.pal = a; }
     } else this.dry = new GrainEngine(bank, rate, { seed, ...voice.grains });
-    if (voice.pitch) { this.dry.dt *= voice.pitch; this.wet.dt *= voice.pitch; }
     this.g1 = 1 - Math.exp(-1 / (rate * (voice.jet ? .052 : .0174))); this.g2 = 1 - Math.exp(-1 / (rate * .0035)); this.g3 = 1 - Math.exp(-1 / (rate * .2)); this.lagK = 1 - Math.exp(-1 / (rate * .06));
   }
   render(out, revs, th, cut, burner, on) {
@@ -107,8 +135,9 @@ export class EngineSound {
       const slope = (l - this.lag) / .06; this.gain += (goal - this.gain) * this.g1; this.dip += (cut - this.dip) * this.g2;
       let y;
       if (v.jet) {
-        this.burn += (burn - this.burn) * this.g3; y = this.dry.step(f, 0, slope) * Math.cos(this.burn);
-        if (this.burn > .002) y += this.wet.step(b.f1, 1, 0) * Math.sin(this.burn);
+        this.burn += (burn - this.burn) * this.g3; y = 0;
+        if (this.burn < 1.5688) y = (this.dry2 ? (this.dry.step(f, 0, slope) + this.dry2.step(f, 0, slope)) * Math.SQRT1_2 : this.dry.step(f, 0, slope)) * Math.cos(this.burn);
+        if (this.burn > .002) y += (this.wet2 ? (this.wet.step(b.f1, 1, 0) + this.wet2.step(b.f1, 1, 0)) * Math.SQRT1_2 : this.wet.step(b.f1, 1, 0)) * Math.sin(this.burn);
       } else y = this.dry.step(f, this.load, slope);
       out[i] = y * this.gain * this.dip;
     }

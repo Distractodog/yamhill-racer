@@ -5,13 +5,26 @@
 // level: dB at idle, running, added from idle to redline, taken off with the throttle shut (jet: -, idle, added by the
 // spool, added by the afterburner). cruise: which recordings a half-open throttle takes (load, as in the bank);
 // shut: the same for a shut one.
-// trim: output level. pitch / shelf: a jet of another tone from the same recording.
+// trim: output level, set so that all are equally loud at cruise (tools/sound_render.mjs cruise-<id>). grains: how far a stretch
+// may be bent; tone: how much it holds on to a near or a far-off sound (soundworklet.js). For jets and the helicopter: double: a recording of few seconds plays as two different pieces at once (2: at
+// low power too); beat: Hz of the rotor blades, kept even across joins; power: no afterburner, the second set is full power.
 export const BANKED = {
   race: { bank: 'race', trim: 1.7, voice: { level: [-11, -8, 8, 7] } },
   sports: { bank: 'sports', trim: 1.85, voice: { level: [-11, -8, 8, 7], cruise: 1 } },
   sport: { bank: 'sport', trim: 1.63, voice: { level: [-3, -3, 3, 5], cruise: .7, shut: .4, grains: { maxRatio: 1.16, slopeWeight: .12 } } },
-  fighter: { bank: 'jet', trim: .48, voice: { jet: true, level: [0, -11, 9, 4] } },
-  stealth: { bank: 'jet', trim: .66, voice: { jet: true, level: [0, -11, 9, 4], pitch: .92 }, shelf: [2800, -4] },
+  fighter: { bank: 'jet', trim: .55, voice: { jet: true, level: [0, -10, 8, 4] } },
+  stealth: { bank: 'stealth', trim: 1.24, power: true, voice: { jet: true, level: [0, -11, 9, 4], double: 1 } },
+  blackbird: { bank: 'blackbird', trim: 2.08, voice: { jet: true, level: [0, -10, 7, 3], double: 2 } },
+  airliner: { bank: 'airliner', trim: 1.82, voice: { jet: true, level: [0, -13, 12, 0] } },
+  heli: { bank: 'heli', trim: .94, voice: { jet: true, level: [0, -9, 6, 3], beat: 26.3 } },
+  prop: { bank: 'prop', trim: 1.76, voice: { level: [-9, -8, 8, 5] } },
+  stunt: { bank: 'stunt', trim: 1.27, voice: { level: [-6, -4.5, 3.5, 2.5] } },
+  truck: { bank: 'truck', trim: 1.7, voice: { level: [-9, -4.5, 4.5, 7], cruise: 1 } },
+  tank: { bank: 'tank', trim: 1.68, voice: { level: [-9, -5, 4, 2.5], cruise: 1, grains: { tone: .025 } } },
+  dirt: { bank: 'dirt', trim: 1.55, voice: { level: [-13, -8, 8, 6] } },
+  hatch: { bank: 'hatch', trim: 1.78, voice: { level: [-8, -5, 3, 3] } },
+  suv: { bank: 'suv', trim: 2.11, voice: { level: [-11, -9, 9, 7], cruise: 1, grains: { tone: .025 } } },
+  rally: { bank: 'rally', trim: 1.84, voice: { level: [-10, -6, 5, 8], cruise: 1, grains: { tone: .025 } } },
 };
 export const bankLog = [];                               // every bank fetched: { bank, bytes, seconds, ms } or { bank, error }
 const contexts = new WeakMap();                          // ctx -> { module, banks: Map(name -> Promise), carrier }
