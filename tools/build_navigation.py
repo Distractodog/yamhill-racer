@@ -81,6 +81,7 @@ if rim:
         if hi < 1: b = node([pa[0]+hi*dx,pa[1]+hi*dz],pa[2]+hi*(pb[2]-pa[2]))
         clipped.append([a,b,width])
     edges = clipped
-output = assets / 'navigation.json'
-output.write_text(json.dumps({'nodes': nodes, 'edges': edges}, separators=(',',':'))+'\n')
+output = assets / 'navigation.json.gz'
+data = json.dumps({'nodes': nodes, 'edges': edges}, separators=(',',':')) + '\n'
+output.write_bytes(tilefmt.gz(data.encode()))
 print(f'{len(nodes)} nodes, {len(edges)} edges, {output.stat().st_size:,} bytes')

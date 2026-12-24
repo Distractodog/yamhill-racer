@@ -7,6 +7,7 @@
 // pressed; it must end 'Landed', stopped on asphalt (on a field: on open ground), never crashed, no tree crown clipped
 // on the way down. Realism on and off. Prints the median time to a stop per type.
 // Also: player input cancels it ('Autoland off'), and with no paved road nearby it says 'No runway nearby'.
+import { gunzipSync } from 'node:zlib';
 import fs from 'fs';
 import assert from 'node:assert/strict';
 import { makeWorld, makeTileData } from '../game/src/data.js';
@@ -20,7 +21,7 @@ import { Autoland, findRunway, landingSpec, runwayCandidates, checkRunway, navRo
 const A = (process.env.YR_ASSETS || 'game/assets').replace(/\/?$/, '/');
 const WJ = JSON.parse(fs.readFileSync(A + 'world.json'));
 const W = makeWorld(WJ);
-const NAV = navRoads(JSON.parse(fs.readFileSync(A + 'navigation.json')));     // the game fetches the same file
+const NAV = navRoads(JSON.parse(gunzipSync(fs.readFileSync(A + 'navigation.json.gz'))));     // the game fetches the same file
 const arg = n => { const i = process.argv.indexOf('--' + n); return i < 0 ? null : process.argv[i + 1] ?? true; };
 const QUICK = !!arg('quick'), ONLY = arg('only'), VERBOSE = !!arg('v');
 const T = WJ.tile, DT = 1 / 120, LOAD_R = 1300, DROP_R = 2600;

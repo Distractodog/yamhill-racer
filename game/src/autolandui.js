@@ -1,11 +1,12 @@
 // Autoland in the game (autoland.js does the flying): K or the HUD's LAND button, shown while flying a fixed-wing plane
 // more than 30 m up in free roam / open multiplayer (not in races). While it flies: "AUTOLAND · 3.2 km to runway" on the
 // button (click = off), and the chosen road marked in the pin guide's magenta (a beacon at the touchdown point, a strip
-// along the road). The whole map's road graph (assets/navigation.json, as Directions uses) is fetched on first use;
+// along the road). The whole map's road graph (assets/navigation.json.gz, as Directions uses) is fetched on first use;
 // the chosen runway's tiles are loaded straight away so it can be checked early.
 import * as THREE from 'three';
 import { Autoland, isPlane, navRoads, landingSpec } from './autoland.js';
 import { PIN_COLOR } from './minimap.js';
+import { loadNavigation } from './loadnavigation.js';
 import { fmtDist } from './units.js';
 import { keyText, onKeys } from './keys.js';
 
@@ -40,8 +41,8 @@ export function createAutolandUI({ scene, world, hud, current, allowed, area = (
   }
 
   let loading = null, homeNav;
-  const loadRoads = () => loading ??= fetch('./assets/navigation.json').then(r => r.ok ? r.json() : null)
-    .then(d => { if (d) homeNav = navRoads(d); }).catch(() => {});
+  const loadRoads = () => loading ??= loadNavigation()
+    .then(data => { homeNav = navRoads(data); }).catch(() => { loading = null; });
 
   async function toggle() {
     if (pilot.active) { pilot.stop('Autoland off'); return; }

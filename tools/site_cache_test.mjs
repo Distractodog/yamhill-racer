@@ -1,4 +1,5 @@
 // Small CacheStorage stand-in for eviction and scope checks. No browser required.
+import { gzipSync } from 'node:zlib';
 import { readFile } from 'node:fs/promises';
 import { runInNewContext } from 'node:vm';
 import assert from 'node:assert/strict';
@@ -9,7 +10,7 @@ const source = await readFile(new URL('../game/sw.js', import.meta.url), 'utf8')
 const env = {
   self: { registration: { scope: root }, addEventListener(type, fn) { if (type === 'fetch') listener = fn; } },
   navigator: { storage: { estimate: async () => ({ quota: 1000, usage }) } },
-  URL, Response, Set, Map,
+  URL, Request, Response, Blob, DecompressionStream, Set, Map,
 };
 const { store, touch, restart } = runInNewContext(source + `
   revision = 'test';
@@ -43,4 +44,14 @@ assert(!files.has(url('tiles/d/ground')), 'skip writes without quota');
 for (const path of ['https://tiles.invalid/map', root + 'stats', root + 'relay', root + 'sw.json', root + 'src/main.js']) {
   listener({ request: new Request(path), respondWith() { assert.fail('intercepted ' + path); } });
 }
-console.log('PASS scope, quota, place eviction and inventory restart');
+// A tab using the previous code still expects a JSON response from the old URL.
+env.caches = { open: async () => cache };
+const json = '{"nodes":[],"edges":[]}';
+for (const body of [gzipSync(json), json, null]) {
+  env.fetch = async request => request.url.endsWith('.gz')
+    ? new Response(body, { status: body ? 200 : 404 }) : new Response(json);
+  let reply;
+  listener({ request: new Request(url('navigation.json')), respondWith(p) { reply = p; }, waitUntil() {} });
+  assert.equal(await (await reply).text(), json);
+}
+console.log('PASS scope, quota, place eviction, inventory restart and legacy navigation');

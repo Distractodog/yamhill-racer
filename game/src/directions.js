@@ -1,4 +1,5 @@
 import { createRoadGraph, routeProgress } from './navigation.js';
+import { loadNavigation } from './loadnavigation.js';
 import { fmtDist } from './units.js';
 
 const fmt = m => fmtDist(m, { round: 10 });
@@ -11,7 +12,7 @@ export function createDirections({ minimap, car, world }) {
   async function load() {
     if(local) return graph=createRoadGraph(local.network(car.pos));
     if(graph) return graph;
-    if(!loading) loading=fetch('./assets/navigation.json').then(r=>{if(!r.ok) throw Error('Road data unavailable'); return r.json();}).then(data=>createRoadGraph(data)).catch(e=>{loading=null; throw e;});
+    if(!loading) loading=loadNavigation().then(createRoadGraph).catch(e=>{loading=null; throw e;});
     return loading;
   }
   function onRoad() {

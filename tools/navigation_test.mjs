@@ -1,3 +1,4 @@
+import { gunzipSync, gzipSync } from 'node:zlib';
 import { ASSETS } from './lib/disktile.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -13,7 +14,7 @@ assert.equal(g.route(g.snap(60,0),a).distance,40);
 assert.equal(g.route(a,g.snap(350,0)),null);
 assert.equal(g.route(a,a).distance,0);
 assert.equal(routeProgress(g.route(a,b).points,100,40).remaining,40);
-const data=JSON.parse(fs.readFileSync(new URL('navigation.json',ASSETS)));
+const data=JSON.parse(gunzipSync(fs.readFileSync(new URL('navigation.json.gz',ASSETS))));
 const t=performance.now(), real=createRoadGraph(data);
 console.log('Graph setup ms',Math.round(performance.now()-t));
 // Pick actual road strips closest to the named locations, then test across tile seams.
@@ -26,4 +27,23 @@ const bridge=createRoadGraph({nodes:[[0,0,0],[100,0,0],[50,-50,10],[50,50,10]],e
 assert.equal(bridge.snap(50,0,0,11).id,1);
 const manifest=JSON.parse(fs.readFileSync(new URL('world.json',ASSETS)));
 if(manifest.rim) for(const [a,b] of data.edges) for(const n of [a,b]) assert.ok(Math.hypot(data.nodes[n][0]-manifest.rim.cx,data.nodes[n][1]-manifest.rim.cz)<=manifest.rim.r-7.98,'Route outside playable rim');
+// Exercise raw gzip, automatic HTTP decoding and an edge still serving the old file.
+const fetch = globalThis.fetch, sample = { nodes: [[1, 2, 3]], edges: [] };
+try {
+  for (const mode of ['gzip', 'decoded', 'legacy']) {
+    const calls = [];
+    globalThis.fetch = async url => {
+      calls.push(url);
+      if (mode === 'legacy' && url.endsWith('.gz')) return new Response(null, { status: 404 });
+      const json = JSON.stringify(sample);
+      return new Response(mode === 'gzip' ? gzipSync(json) : json);
+    };
+    const { loadNavigation } = await import('../game/src/loadnavigation.js?' + mode);
+    assert.equal(calls.length, 0);
+    const first = loadNavigation();
+    assert.equal(loadNavigation(), first);
+    assert.deepEqual(await first, sample);
+    assert.deepEqual(calls, mode === 'legacy' ? ['./assets/navigation.json.gz', './assets/navigation.json'] : ['./assets/navigation.json.gz']);
+  }
+} finally { globalThis.fetch = fetch; }
 console.log('Navigation tests passed');

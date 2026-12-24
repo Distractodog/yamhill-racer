@@ -115,8 +115,7 @@ async function store(cache, version, url, response) {
   await cache.put(ledger, new Response(JSON.stringify([...sizes])));
 }
 
-async function cached(event, code) {
-  const { request } = event;
+async function cached(event, code, request = event.request) {
   const url = request.url;
   if (!revision) revision = (await (await caches.open(shell)).match(index))?.headers.get('X-Assets');
   if (!revision || disabled) return fetch(request);
@@ -137,6 +136,17 @@ async function cached(event, code) {
   }
   return response;
 }
+// Tabs still running the previous module tree expect uncompressed JSON.
+async function legacyNavigation(event) {
+  const packed = await cached(event, false, new Request(root + 'assets/navigation.json.gz'));
+  if (packed.status === 404) return cached(event, false);
+  if (!packed.ok) return packed;
+  const bytes = await packed.arrayBuffer();
+  const header = new Uint8Array(bytes, 0, 2);
+  const body = header[0] === 0x1f && header[1] === 0x8b
+    ? new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip')) : bytes;
+  return new Response(body, { headers: { 'Content-Type': 'application/json' } });
+}
 self.addEventListener('fetch', event => {
   const r = event.request;
   if (disabled || r.method !== 'GET' || !r.url.startsWith(root) || r.headers.has('Range')) return;
@@ -150,5 +160,6 @@ self.addEventListener('fetch', event => {
     event.respondWith(page());
   }
   else if (/^code\/[a-f0-9]{16}\//.test(path)) event.respondWith(cached(event, true));
+  else if (path === 'assets/navigation.json') event.respondWith(legacyNavigation(event));
   else if (path.startsWith('assets/')) event.respondWith(cached(event, false));
 });

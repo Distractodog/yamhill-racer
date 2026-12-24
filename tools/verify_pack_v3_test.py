@@ -24,7 +24,7 @@ class VerifyV3Test(unittest.TestCase):
         self.src=Path(self.tmp.name)/'before';self.dst=Path(self.tmp.name)/'after'
         self.world={'packed':2,'tile':2000,'hn':3,'hm':1,'hstep':1000,'surfN':2,'tiles':[[0,0],[1,0]],'ponds':[]}
         for root in (self.src,self.dst):
-            root.mkdir();w={**self.world,'packed':2 if root==self.src else 3};(root/'world.json').write_text(json.dumps(w));(root/'navigation.json').write_text('{}')
+            root.mkdir();w={**self.world,'packed':2 if root==self.src else 3};(root/'world.json').write_text(json.dumps(w));(root/'navigation.json.gz').write_bytes(gzip.compress(b'{}'))
         self.raw={}
         for tx in (0,1):
             tile={'tx':tx,'tz':0,'buildings':[{'pts':[[0,0],[2,0],[0,2]],'h':3.004}],
@@ -55,7 +55,7 @@ class VerifyV3Test(unittest.TestCase):
 
     def test_pass_and_complete_size_report(self):
         r=self.report();self.assertTrue(r['passed'],r);self.assertEqual(r['shared_core_seams_checked'],1)
-        self.assertEqual(r['tree_count'],2);self.assertIn('navigation.json',[x['type'] for x in r['size_table']])
+        self.assertEqual(r['tree_count'],2);self.assertIn('navigation.json.gz',[x['type'] for x in r['size_table']])
         self.assertEqual(r['total_after_bytes'],sum(p.stat().st_size for p in self.dst.rglob('*') if p.is_file()))
         self.assertNotIn(self.tmp.name,json.dumps(r))
         out=Path(self.tmp.name)/'report.json'

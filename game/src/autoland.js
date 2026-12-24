@@ -50,7 +50,7 @@ export function landingSpec(v) {
 // ---------------------------------------------------------------- runway finder
 const usable = p => p.kind === 'asphalt' && !p.bridge && p.w >= 5 && !/_link|driveway|parking/.test(p.cls || '') && p.pts?.length > 1;
 
-// The whole map's road graph (assets/navigation.json: nodes [x, z, y], edges [a, b, width]; asphalt and gravel) as
+// The whole map's road graph (assets/navigation.json.gz: nodes [x, z, y], edges [a, b, width]; asphalt and gravel) as
 // paths, for roads in tiles not loaded yet: ways run through nodes with two roads, binned by 2 km cells.
 export function navRoads({ nodes, edges }) {
   const adj = nodes.map(() => []), CELL = 2000, bins = new Map();

@@ -1,3 +1,4 @@
+import { gunzipSync } from 'node:zlib';
 import puppeteer from 'puppeteer-core';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -8,7 +9,7 @@ try {
  const errors=[]; page.on('pageerror',e=>errors.push(e.message));
  await page.evaluateOnNewDocument(()=>localStorage.setItem('yr-welcome-hidden-1','1'));
  await page.goto(process.env.GAME_URL || 'http://127.0.0.1:8173/'); await page.waitForFunction(()=>window.game,{timeout:90000});
- const data=JSON.parse(fs.readFileSync(new URL('../game/assets/navigation.json',import.meta.url)));
+ const data=JSON.parse(gunzipSync(fs.readFileSync(new URL('../game/assets/navigation.json.gz',import.meta.url))));
  const start=data.nodes.find(p=>p[0]>-700 && p[0]<-400 && p[1]>0 && p[1]<200);
  async function mapClick(x,z) {
  const point=await page.evaluate(async(x,z)=>{const m=await fetch('./assets/minimap.json').then(r=>r.json()),img={width:m.size[0],height:m.size[1]};const r=document.querySelector('#fullmap canvas').getBoundingClientRect();const s=Math.min(r.width/img.width,r.height/img.height);return [r.x+r.width/2+((x-m.extent[0])/m.mpp-img.width/2)*s,r.y+r.height/2+((z-m.extent[1])/m.mpp-img.height/2)*s];},x,z);

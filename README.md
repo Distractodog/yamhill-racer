@@ -65,7 +65,7 @@ The green line follows connected asphalt/gravel roads. Remaining distance stays 
 Use the × on the minimap distance badge to clear the route. Ordinary map pins still work.
 
 After rebuilding tile roads, run `python3 tools/build_navigation.py` to refresh
-`game/assets/navigation.json`. Verify with `node tools/navigation_test.mjs`.
+`game/assets/navigation.json.gz`. Verify with `node tools/navigation_test.mjs`.
 Roof support and terrain-aligned track paint have regression checks in
 `tools/roof_landing_test.mjs` and `tools/terrainpaint_test.mjs`.
 
