@@ -24,13 +24,13 @@ export function buildTruckModel(p, suspension) {
     hull(group,paint,[[2.62,1.04,.31,.70,.98],[2.14,1.07,.31,.80,1.02],[.76,1.07,.31,.83,1.0]]);
     hull(group,paint,[[.86,1.09,.02,.85,1.04],[-1.03,1.09,.02,.86,1.04]]);
     // Separate glasshouse, pillars and roof: four doors, raked screen, upright rear window.
-    hull(group,glass,[[.86,1.02,.84,.86,.97],[.36,1.02,.84,1.63,.89],[-.91,1.02,.84,1.63,.89],[-1.04,1.02,.84,.91,.99]]);
+    hull(group,glass,[[.855,1.02,.84,.86,.97],[.36,1.02,.84,1.63,.89],[-.91,1.02,.84,1.63,.89],[-1.04,1.02,.84,.91,.99]]);
     hull(group,paint,[[.40,.91,1.61,1.70,.85],[-.95,.91,1.61,1.70,.85]]);
     for (const s of [-1,1]) {
       rod(group,paint,[s*1.025,.84,.85],[s*.89,1.65,.36],.055);
       rod(group,paint,[s*1.025,.84,-1.03],[s*.89,1.65,-.92],.065);
       rod(group,paint,[s*1.03,.84,-.29],[s*.90,1.65,-.29],.045);
-      box(group,dark,.26,.10,1.85,s*1.20,-.20,-.05); // steps clear both wheel openings
+      box(group,dark,.254,.10,1.85,s*1.203,-.20,-.05); // steps clear both wheel openings
       box(group,trim,.025,.065,1.74,s*1.103,.17,-.04);
       box(group,dark,.22,.16,.26,s*1.23,1.03,.63);
       rod(group,dark,[s*1.02,.97,.60],[s*1.22,1.03,.63],.045);
@@ -51,7 +51,7 @@ export function buildTruckModel(p, suspension) {
     for (const w of wheels) {
       const s = Math.sign(w.holder.position.x), cy = w.holder.position.y, z = w.holder.position.z;
       const arc = [];
-      for (let i = 0; i <= 8; i++) { const a = i*Math.PI/8; arc.push([z+Math.cos(a)*archRadius,cy+Math.sin(a)*archRadius]); }
+      for (let i = 0; i <= 8; i++) { const a = i*Math.PI/8; arc.push([z+Math.cos(a)*(archRadius+.006),cy+Math.sin(a)*(archRadius+.006)]); }   // just behind the flare's lip
       const top = w.front ? .76 : .82;
       sideShape(group,paint,[[z-archRadius,top],[z+archRadius,top],...arc],s>0?1.07:-1.24,.17);
       // Wide black flares follow the opening, leaving lift-kit clearance underneath.
@@ -71,11 +71,11 @@ export function buildTruckModel(p, suspension) {
     // Tall grille and segmented running lights, with a lower bar in the bumper.
     box(group,dark,1.67,.44,.08,0,.49,2.65);
     box(group,trim,1.70,.045,.035,0,.72,2.703);
-    box(group,dark,2.48,.20,.22,0,.10,2.65);
+    box(group,dark,2.50,.20,.22,0,.10,2.65);
     box(group,steel,1.05,.12,.23,0,-.035,2.68);
     box(group,lamp,.88,.055,.03,0,.13,2.775);
     for (const s of [-1,1]) {
-      box(group,dark,.38,.35,.12,s*1.04,.51,2.65);
+      box(group,dark,.38,.36,.12,s*1.04,.51,2.65);
       box(group,lamp,.29,.07,.035,s*1.04,.65,2.72);
       box(group,lamp,.29,.07,.035,s*1.04,.38,2.72);
       box(group,lamp,.065,.22,.035,s*1.15,.515,2.72);

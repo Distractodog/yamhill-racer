@@ -2,11 +2,12 @@
 // +z forward (nose), metres; the origin is the centre of mass the physics (jet.js airframe) flies.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { LAYER } from './airparts.js';
 
 const OCT = Math.tan(Math.PI / 8);     // a regular octagon's flat side, as a fraction of its half height
 
 export function material(color, role = null, extra = {}) {
-  const m = new THREE.MeshLambertMaterial({ color, flatShading: true, ...extra });
+  const m = new THREE.MeshLambertMaterial({ color, flatShading: true, ...(role === 'trim' ? LAYER : null), ...extra });
   if (role) m.userData.cosmeticRole = role;
   return m;
 }

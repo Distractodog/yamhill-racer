@@ -77,7 +77,7 @@ export function buildFighterModel(air) {
   put(root, upright(FIN.skin({ xa: 2.56, xb: 2.98 })), orange);
   const rudder = pivot(root, 0, .5, -5.48);
   put(rudder, upright(wing([[.32, .0, -.46, .045, .3], [2.32, 0, -.34, .026, .3]], { symmetric: true }).geometry), orange);
-  addLines(root, [pair(wingLines), hoops(loftRing(NOSE), [5.55], .024), hoops(loftRing(HULL), [.95, -1.7, -3.3], .026),
+  addLines(root, [pair(wingLines), hoops(loftRing(NOSE), [5.55], .024, { sections: NOSE }), hoops(loftRing(HULL), [.95, -1.7, -3.3], .026, { sections: HULL }),
     upright(FIN.lines({ ribs: [1.5], spars: [.3], from: .85, to: 2.5, width: .024 }))], lines);
   // ---- canopy: clear glass on the body with the pilot inside, hidden together (first person and wreck). One mesh with
   // vertex colours and opacity: tub, pilot, seat and frames first (solid), the glass drawn over them.
@@ -94,7 +94,7 @@ export function buildFighterModel(air) {
   part(new THREE.BoxGeometry(.2, .085, .09), 0x101318, 0, .94, 2.355);                                                    // visor
   part(new THREE.BoxGeometry(.07, .06, .08), 0x2a2e36, 0, .855, 2.38);                                                    // mask
   part(new THREE.BoxGeometry(.3, .44, .09), 0x2a2e36, 0, .86, 1.99);                                                      // seat
-  part(hoops(loftRing(GLASS), [2.84, 1.54], .055, { lift: .012 }), 0x565d66);                                             // canopy bows
+  part(hoops(loftRing(GLASS), [2.84, 1.54], .055, { lift: .012, soft: 0 }), 0x565d66);                                             // canopy bows
   part(loft(GLASS), 0x3c6a8c, 0, 0, 0, .42);
   const canopy = put(root, mergeGeometries(inside), new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, transparent: true }));
   inside.forEach(g => g.dispose());

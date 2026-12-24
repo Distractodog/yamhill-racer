@@ -6,7 +6,7 @@ import { heliSeat } from './helicockpit.js';
 // Paint roles: body (white), trim (orange stripes, fin, blade tips). userData: wheels (skid ends, for dust and tyre
 // shadows), lights (nav left/right/tail, strobe), wreck(on), syncMesh (shared with mp/remotes.js).
 import * as THREE from 'three';
-import { wing, upright, pair, hoops, sectionAt, ink, addLines, lampGlass } from './airparts.js';
+import { wing, upright, pair, hoops, sectionAt, strip, LAYER, ink, addLines, lampGlass } from './airparts.js';
 
 export const HELI_SKID_H = 1.6;
 // skid ends [x, z]: front-left, front-right, rear-left, rear-right (the order heli.js groundPose expects)
@@ -17,7 +17,7 @@ export const HELI_BODY = [[0, -0.7, 2.55], [0, 0.15, -6.7], [TAIL_ROTOR[0], TAIL
   ...[0, 1, 2, 3, 4, 5, 6, 7].map(i => [Math.sin(i * Math.PI / 4) * BLADE, HUB[1], HUB[2] + Math.cos(i * Math.PI / 4) * BLADE])];
 
 const M = (color, role, o = {}) => {
-  const m = new THREE.MeshLambertMaterial({ color, flatShading: true, ...o });
+  const m = new THREE.MeshLambertMaterial({ color, flatShading: true, ...(role === 'trim' ? LAYER : null), ...o });
   if (role) m.userData.cosmeticRole = role;
   return m;
 };
@@ -114,10 +114,10 @@ export function buildHeliModel() {
     tail: new THREE.Vector3(0, 1.62, -6.98), strobe: new THREE.Vector3(0, 1.52, -.95),
   };
   // panel lines: hull joints, door outlines, engine cowling, boom joints
-  const lineAt = z => ring(sectionAt(HULL, z)), cowl = new THREE.BoxGeometry(.966, .02, 1.5), boom = z => {
+  const lineAt = z => ring(sectionAt(HULL, z)), cowl = [1, -1].map(s => strip([[s * .483, 1.13, -.55 + s * .75], [s * .483, 1.13, -.55 - s * .75]], [0, 1, 0], .02)), boom = z => {
     const r = .14 + (.27 - .14) * (z + 6.75) / 4.4; return Array.from({ length: 8 }, (_, i) => [r * Math.cos(i * Math.PI / 4), .55 + r * Math.sin(i * Math.PI / 4), z]); };
-  addLines(root, [hoops(lineAt, [1.62, .33, -1.3], .02, { skip: (x, y) => y > 0 }), hoops(boom, [-3.4, -4.7, -5.9], .02),
-    cowl.translate(0, 1.13, -.55)], ink());
+  addLines(root, [hoops(lineAt, [1.62, .33, -1.3], .02, { skip: (x, y) => y > 0, sections: HULL }), hoops(boom, [-3.4, -4.7, -5.9], .02),
+    ...cowl], ink());
   lampGlass(root, nav, .055);
   // skid ends: where dust and the small contact shadows go
   const wheels = HELI_SKIDS.map(([x, z], i) => {
