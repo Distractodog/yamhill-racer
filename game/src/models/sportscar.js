@@ -230,6 +230,18 @@ export function cabinLining() {
   g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.computeVertexNormals(); return g;
 }
 
+// The body's own top skin under the windscreen and the rear window, `lift` above it and out to where it meets the glass:
+// rows of points across the car at each z (the dash top and the parcel shelf of the inside view lie on it).
+export function underGlass(rings, zs, lift = .018) {
+  const across = (pts, x) => { for (let i = 1; i < pts.length; i++) { const [a, b] = [pts[i - 1], pts[i]]; if (x <= a[0] && x >= b[0]) return a[1] + (b[1] - a[1]) * (a[0] - x) / (a[0] - b[0] || 1); } return -1; };
+  const hull = (x, z) => { let y = -1; for (let i = 1; i < rings.length; i++) { const A = rings[i - 1], B = rings[i], za = A[7][2], zb = B[7][2]; if (z > za + .001 || z < zb - .001) continue; const t = za - zb < 1e-6 ? 0 : (za - z) / (za - zb), top = r => across(r.slice(5), x), a = top(A), b = top(B); if (a > -1 && b > -1) y = Math.max(y, a + (b - a) * t); } return y; };
+  const glass = (x, z) => { let i = 1; while (i < CABIN.length - 1 && z < CABIN[i].z) i++; const a = CABIN[i - 1], b = CABIN[i], t = (z - a.z) / (b.z - a.z); return across(a.pts.map((p, k) => lerp(p, b.pts[k], t)), x) - (z < -.7 ? .035 : z > .9 ? .008 : 0); };   // (the rear quarter's panel is not flat)
+  return zs.map(z => {
+    let w = 0; while (w < .9 && hull(w + .005, z) < glass(w + .005, z)) w += .005;
+    return Array.from({ length: 21 }, (_, i) => { const x = w * (i / 10 - 1), ax = Math.abs(x), y = Math.max(...[[0, 0], [.025, 0], [-.025, 0], [0, .03], [0, -.03]].map(([u, v]) => hull(Math.max(0, ax + u), z + v))); return [x, y + Math.max(0, Math.min(lift, (glass(ax, z) - y) * .6)), z]; });
+  });
+}
+
 // ---------------------------------------------------------------- details
 function nose(parts, rings) {
   // the front face is V-shaped in plan: z = 2.30 - .295|x|
@@ -452,7 +464,7 @@ export function buildSportsCarModel(p, suspension) {
   const tailLights = tl.flatMap(t => [1, -1].map(s => new THREE.Vector3(...side(s, t.at))));
   const lens = { head: [1, -1].map(s => head.outline.map(p => side(s, p))), tail: tl.flatMap(t => [1, -1].map(s => t.outline.map(p => side(s, p)))) };
   root.userData = { bodyPivot, wheels, wheelArch, lightMount: bodyPivot, lights: { head: headLights, tail: tailLights, lens, signals },
-    blob: [2.15, 4.6], lod, cabin: { ...inside, windows }, nearTriangles: near.count(), farTriangles: far.count(),
+    blob: [2.15, 4.6], lod, cabin: { ...inside, windows, rings }, nearTriangles: near.count(), farTriangles: far.count(),
     // livery decals sit on the flat middle of the bonnet
     decalPanels: [[.5, .5, 0, .296, 1.40, -Math.PI / 2 + .177]] };
   soilModel(root);

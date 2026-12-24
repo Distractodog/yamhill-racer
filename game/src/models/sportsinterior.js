@@ -7,12 +7,14 @@ import { Display, setNumber, createGearbox } from './dashdisplay.js';
 import { createHands } from './hands.js';
 import { mirrorGlass } from './mirrors.js';
 import { carDamageVersion, deformCarPoint } from '../cardamage.js';
-import { cabinLining } from './sportscar.js';
+import { cabinLining, underGlass } from './sportscar.js';
+import { limb, linings, mirror, seatedBody, strips } from './cabinkit.js';
 import { speedValue, imperial } from '../units.js';
 
 const EYE = [.34, .62, -.40], PITCH = .035, LOCK = 1.72;                  // rad: the wheel at full steering
 const WHEEL = { at: [.34, .392, .13], tilt: .36, a: .168, b: .150, n: 3.2, tube: .0135 };
 const PANEL = { at: [.34, .428, .36], tilt: .24 };
+const HEAD = { yaw: 2.3, up: .8, down: .96, lean: .12, forward: .07 }, FOV = 60;
 // the rim is a rounded rectangle: distance from the hub at an angle
 const rim = angle => 1 / ((Math.abs(Math.cos(angle)) / WHEEL.a) ** WHEEL.n + (Math.abs(Math.sin(angle)) / WHEEL.b) ** WHEEL.n) ** (1 / WHEEL.n);
 
@@ -60,18 +62,45 @@ function dashboard(g, m, paint) {
   box(g, m.pad, .20, .035, .34, 0, .09, -.42);
   // doors: pad on top, armrest, painted insert, pull strap
   for (const s of [1, -1]) {
-    box(g, m.pad, .05, .03, 1.02, s * .835, .418, .10); box(g, m.lower, .03, .34, 1.10, s * .825, .24, .12);
     box(g, m.pad, .10, .05, .50, s * .775, .20, -.10); box(g, paint, .008, .035, .62, s * .806, .315, .06); box(g, m.metal, .010, .006, .62, s * .806, .290, .06);
     box(g, m.red, .012, .022, .13, s * .800, .262, .28); box(g, m.metal, .012, .020, .07, s * .803, .345, .36);
   }
   for (const [x, w] of [[.255, .035], [.335, .055], [.425, .035]]) box(g, m.metal, w, .07, .012, x, -.06, .70, -.4);
 }
 
+// what closes the cabin all round: door skins back to the rear wall, window sills, parcel shelf, belts, headlining trim
+// (`roof`, lit like the lining) and your own body
+function finish(g, roof, m, rings) {
+  const eye = EYE, X = .815;
+  const sill = [[.98, .842, .402], [-.10, .874, .422], [-.62, .902, .472], [-.76, .888, .497]].map(([z, x, y]) => [[X, y - .055, z], [X - .035, y - .040, z], [X - .035, y - .004, z], [X - .015, y + .010, z], [x, y + .004, z]]);
+  for (const s of [1, -1]) {
+    const side = s > 0 ? p => p : mirror, y = z => z > -.1 ? .367 + (z - .62) * -.0278 : .387 - (z + .1) * .08;
+    linings(g, m.lower, eye, [[[s * X, y(.62), .62], [s * X, y(-.10), -.10], [s * X, -.18, -.10], [s * X, -.18, .62]], [[s * X, y(-.10), -.10], [s * X, y(-.75), -.75], [s * X, -.18, -.75], [s * X, -.18, -.10]]]);
+    linings(g, m.pad, [0, .7, 0], strips(sill.map(side)));
+    box(g, m.dark, .012, .10, .34, s * .808, .05, .22); mesh(g, new THREE.CylinderGeometry(.062, .062, .008, 10).rotateZ(Math.PI / 2), m.dark, s * .808, .08, .45);     // pocket, loudspeaker
+    box(g, m.dark, .010, .30, .010, s * .810, .22, -.455);                                                                              // door's rear edge
+    limb(roof, m.roof, [s * .775, .395, .98], [s * .624, .686, -.095], .020, .020, 6); limb(roof, m.roof, [s * .624, .686, -.095], [s * .632, .684, -.60], .012, .012, 6);   // pillar, roof rail
+    box(roof, m.dark, .018, .012, .12, s * .605, .676, -.34); box(roof, m.insert, .30, .006, .10, s * .33, .737, -.185, .03);             // grab handle, folded sun visor
+    limb(g, m.belt, [s * .60, .43, -.715], [s * .52, .36, -.60], .014, .014, 4, .3);
+  }
+  box(roof, m.dark, .12, .012, .09, 0, .738, -.26); for (const x of [-.03, .03]) box(roof, m.insert, .035, .006, .04, x, .731, -.26);          // roof lamps
+  const shelf = underGlass(rings, [-.745, -.86, -1.0, -1.165], .010), cowl = underGlass(rings, [.556, .62, .70, .78, .86, .93]); cowl.unshift(cowl[0].map(([x]) => [x, .36, .553]));
+  linings(g, m.pad, [0, 2, 0], [...strips(cowl.slice(1)), ...strips(shelf)]); linings(g, m.pad, eye, strips(cowl.slice(0, 2)));
+  for (const rows of [cowl.slice(1), shelf]) for (let i = 1; i < rows.length; i++) for (const k of [0, 20]) limb(g, m.dark, ...[rows[i - 1][k], rows[i][k]].map(([x, y, z]) => [x * .985, y + .001, z]), .016, .016, 5);   // the glass's rubber seal
+  for (const side of [p => p, mirror]) linings(g, m.dark, [0, 2, 0], strips(cowl.slice(1, 5).map(row => { const [x, y, z] = row[20]; return side([[x - .06, y + .002, z], [x - .03, y + .013, z], [x + .035, y + .013, z]]); })));
+  { const [x, y] = cowl[1][20], lip = [[x - .06, y + .002, .556], [x + .035, y + .013, .556], [x + .035, .36, .556], [x - .06, .36, .556]]; linings(g, m.dark, eye, [lip, mirror(lip)]); }
+  const end = shelf.at(-1), edge = shelf[0]; linings(g, m.pad, eye, [[...edge, [-X, .40, -.735], [X, .40, -.735]].reverse(), [...end, [.56, .621, -1.168], [.42, .631, -1.168], [-.42, .631, -1.168], [-.56, .621, -1.168]]]);
+  seatedBody(g, m, { x: EYE[0], hip: [.095, .045, -.42], knee: [.135, .125, .10], ankle: [.095, -.095, .555], toe: [.085, -.015, .675], chest: [.375, -.51], width: .185 });
+  for (const s of [1, -1]) limb(g, m.suit, [EYE[0] + s * .235, .255, -.274], [EYE[0] + s * .185, .355, -.50], .050, .064, 8);              // upper arms, from the elbows of hands.js
+}
+
 export function buildSportsInterior(ud, paint, model) {
   const group = new THREE.Group(), fixed = new THREE.Group(), column = new THREE.Group(), controls = new THREE.Group(); group.add(fixed, column);
-  const m = { pad: material('#43484f'), lower: material('#6a6f78'), leather: material('#2b2e33'), dark: material('#30343a'), black: material('#0c0e11'), metal: material('#8d949c'), red: material('#b3342a') };
-  dashboard(fixed, m, paint);
-  mesh(fixed, cabinLining(), Object.assign(material('#ffffff'), { vertexColors: true })).name = 'lining';
+  const m = { suit: material('#465a72'), boot: material('#1b1d20'), belt: material('#a8322c'), seat: material('#4a4e56'), insert: material('#8d929b'), roof: material('#a3a8ae'),
+    pad: material('#43484f'), lower: material('#6a6f78'), leather: material('#2b2e33'), dark: material('#30343a'), black: material('#0c0e11'), metal: material('#8d949c'), red: material('#b3342a') };
+  dashboard(fixed, m, paint); const roof = new THREE.Group(); finish(fixed, roof, m, ud.cabin.rings);
+  // the roof and pillars look down: they only get light from the ground, so they glow a little of their own
+  mesh(fixed, cabinLining(), Object.assign(material('#ffffff'), { vertexColors: true, emissive: new THREE.Color('#33363a') })).name = 'lining';
   // inside mirror on a stalk from the windscreen's top, turned toward the driver
   const M = [.0, .655, .105], yaw = .32, across = [Math.cos(yaw), 0, -Math.sin(yaw)], corner = (x, y, back) => [M[0] + across[0] * x - Math.sin(yaw) * back * -1, M[1] + y, M[2] + across[2] * x - Math.cos(yaw) * back];
   const frame = box(fixed, m.black, .218, .062, .016, M[0], M[1], M[2] + .004); frame.rotation.y = yaw; rod(fixed, m.black, [0, .665, .11], [0, .705, .085], .007, 5);
@@ -86,6 +115,12 @@ export function buildSportsInterior(ud, paint, model) {
   }
   // static parts share one draw; lining keeps its own vertex colours
   const lining = fixed.children.find(o => o.name === 'lining'); fixed.remove(lining); batch(fixed); fixed.add(lining);
+  batch(roof); const trim = roof.children[0]; trim.material.dispose(); trim.material = lining.material; fixed.add(trim);
+  // a dent takes the cabin's skin along (doors, pillars, roof, dash front), so the body never comes through it; not you, the seats or the gauges
+  const skins = fixed.children.map(o => { const a = o.geometry.attributes.position, at = []; for (let i = 0; i < a.count; i++) if (o === lining || o === trim || Math.abs(a.getX(i)) > .765 || a.getZ(i) > .54 && a.getY(i) > .2) at.push(i); return { a, at, rest: a.array.slice(), o }; });
+  function moveSkins() {
+    for (const { a, at, rest, o } of skins) { for (const i of at) { deformCarPoint(model, corner_.fromArray(rest, i * 3)); a.setXYZ(i, corner_.x, corner_.y, corner_.z); } a.needsUpdate = true; o.geometry.computeBoundingSphere(); }
+  }
 
   column.position.set(...WHEEL.at); column.rotation.x = WHEEL.tilt; column.add(controls); steeringWheel(controls, m); batch(controls);
   const hands = createHands({ rim, elbows: [[.235, -.27, -.33], [-.235, -.27, -.33]], thick: WHEEL.tube }); column.add(hands.group);
@@ -121,12 +156,12 @@ export function buildSportsInterior(ud, paint, model) {
   const signal = { node: null };
   return {
     group, controls, hands, needles: [needle], display: d, pitch: PITCH, mirrorAt: new THREE.Vector3(0, .70, -1.0), eye: new THREE.Vector3(...EYE),
-    hidden: ud.cabin ? [ud.cabin.occupants] : [], readout: { get speed() { return shownSpeed; }, get gear() { return gear.shown; }, get unit() { return unit ? 'mph' : 'km/h'; } },
+    hidden: ud.cabin ? [ud.cabin.occupants] : [], shell: ud.cabin ? [ud.cabin.shell] : [], glass: ud.cabin ? [ud.cabin.windows] : [], head: HEAD, fov: FOV, readout: { get speed() { return shownSpeed; }, get gear() { return gear.shown; }, get unit() { return unit ? 'mph' : 'km/h'; } },
     // env: { dt, night 0..1, lights: on?, input, engine: the engine sound's state or null }
     update(v, env = idle) {
       const dt = env.dt ?? 1 / 60, wheel = -(v.steer || 0) * LOCK;
       if (wheel !== wheelTurn) { wheelTurn = wheel; controls.rotation.z = wheel; hands.update(wheel); }
-      const version = carDamageVersion(model); if (version !== dents) { dents = version; moveGlass(); }
+      const version = carDamageVersion(model); if (version !== dents) { dents = version; moveGlass(); moveSkins(); }
       const speedNow = speedValue(v.vel.length()), box = gearbox(v, env.input, dt, env.engine), miles_ = imperial();
       if (speedNow !== shownSpeed) { shownSpeed = speedNow; setNumber(d, speed, speedNow); }
       d.setDigit(gear, typeof box.gear === 'string' ? box.gear : GEARS[box.gear]);
@@ -142,7 +177,7 @@ export function buildSportsInterior(ud, paint, model) {
       const want = beams ? Math.min(1, .35 + (env.night || 0)) : 0;
       if (want !== dark) {
         dark = dark < 0 || !dt ? want : Math.abs(want - dark) < .01 ? want : dark + (want - dark) * Math.min(1, dt * 5);
-        glow.color.setScalar(1 - .22 * dark); backlight.color.setScalar(.28 + .72 * dark); for (const s of solids) s.emissive.setRGB(.012 * dark, .009 * dark, .010 * dark);
+        glow.color.setScalar(1 - .22 * dark); backlight.color.setScalar(.28 + .72 * dark); for (const s of solids) s.emissive.setRGB(.012 * dark, .009 * dark, .010 * dark); lining.material.emissive.setRGB(.033, .037, .042).multiplyScalar(1 - .75 * (env.night || 0));
       }
     },
   };

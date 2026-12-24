@@ -10,6 +10,7 @@ import { createSpaceUnlock } from './spaceunlock.js';
 import { isTank, tankGunRay } from './tankgun.js';
 import { createCockpitView } from './models/cockpit.js';
 import { ensureGroundInterior } from './models/interiors.js';
+import { createInsideSetting, setInsideFov } from './insideview.js';
 import { createMirrors } from './models/mirrors.js';
 import { createWind } from './wind.js';
 import { createWindView } from './windview.js';
@@ -611,7 +612,7 @@ settings.bindLook(look);
 const groundAt = (x, z, y) => (earthWorld || world).heightAt(x, z, y);
 const lookAround = dt => {
   const v = vehicles.current, stick = weaponPad && v.kind !== 'jet' && !isTank(v) && challenges.state !== 'finished' && !look.blocked();
-  look.apply(camera, v.renderPos, camMode === 2, groundAt, dt, v.vel.length(), stick ? weaponPad.axes[2] : 0, stick ? weaponPad.axes[3] : 0);
+  look.apply(camera, v.renderPos, camMode === 2 && ((v.mesh?.userData.cockpit ?? v.mesh?.userData.interior)?.head ?? true), groundAt, dt, v.vel.length(), stick ? weaponPad.axes[2] : 0, stick ? weaponPad.axes[3] : 0);
 };
 const cockpitView = createCockpitView(camera), mirrors = createMirrors({ renderer, scene });
 const seatEnv = { dt: 0, night: 0, lights: false, input: null, engine: null };      // what a dashboard shows besides the vehicle
@@ -700,6 +701,7 @@ function updateJetCamera(dt) {
   jLastPos.copy(rp); jFollowing = camMode !== 2;
   camera.lookAt(camLook);
   camYaw = Math.atan2(fw.x, fw.z); camY = rp.y; camPitch = 0;
+  if (camMode === 2 && v.type !== 'ship') { setInsideFov(camera, 'jet', v.mesh?.userData.cockpit); return; }
   const fov = 68 + Math.min(sp * 3.6, 1500) * 0.012;
   camera.fov += (fov - camera.fov) * Math.min(1, dt * 3); camera.updateProjectionMatrix();
 }
@@ -721,8 +723,7 @@ function updateCamera(dt) {
     camCeiling = Infinity;
     vehicles.current.mesh.userData.interior.camera(camera);
     camYaw = null; camY = null;
-    const fov = vehicles.current.kind === 'bike' ? 76 : 66;
-    camera.fov += (fov - camera.fov) * Math.min(1, dt * 3); camera.updateProjectionMatrix();
+    setInsideFov(camera, vehicles.current.kind, vehicles.current.mesh.userData.interior);
     return;
   }
   const vc = vehicles.current.cam || {};
@@ -780,7 +781,7 @@ function updateCamera(dt) {
 }
 
 // ---------------------------------------------------------------- loop
-onComfort(c => { shakeScale = c.shake; }, true); createComfortSettings(document.getElementById('comfort-content'));
+onComfort(c => { shakeScale = c.shake; }, true); createComfortSettings(document.getElementById('comfort-content')); createInsideSetting(document.getElementById('inside-row'));
 const STEP = 1 / 120;
 let acc = 0, last = performance.now(), fps = 60, frames = 0, fpsT = 0, drawn3D = false, last3D = -Infinity;
 const speedEl = document.getElementById('speed'), infoEl = document.getElementById('info');

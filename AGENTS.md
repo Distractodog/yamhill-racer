@@ -255,6 +255,12 @@ The sports car (`models/sportscar.js`) is the worked example. Each part is separ
 - **Dirt** (`models/dirt.js`): call `soilModel(root)` last. `cosmetics.js` feeds it; snow comes from `atmosphere.snowCover`.
 - **Inside view**: a builder like `models/sportsinterior.js`, listed in `OWN` in `models/interiors.js`. Made from `Display`, `setNumber`,
   `createGearbox` (`dashdisplay.js`) and `createHands` (`hands.js`). List what to hide while seated in `hidden`; never cut the body.
+- **Closed cabin** (finished: `models/fightercockpit.js`, `models/sportsinterior.js`): only glass is see-through, wherever the head turns.
+  Build it to true size inside the outside model from its own sections (`HULL`/`GLASS`, `underGlass()`), the eye where the helmet's eyes
+  are. `models/cabinkit.js`: `linings` (flat faces toward the eye), `strips`, `limb`, `seatedBody`, `cutOpening` (your own hull with the
+  cockpit cut out, live paint). Return `head` (turn limits, lean), `fov` (55–62) and `glass` (the panes); aircraft pass `fit` to
+  `addCockpit`, which builds it on the first look. Then add the type to `FINISHED` in `tools/cabin_closed_test.mjs` and run it with
+  `V=1`: it lists every hole and every part that sticks out. Pictures: `tools/cabin_shots.mjs --type <kind/type> --out <dir>`; look at them.
 - **Mirrors** (`models/mirrors.js`): put `mirrorGlass([...])` in the inside view and return `mirrorAt`. One shared picture, High/Ultra only.
 - Then run `vehicle_parts_test`, `interiors_test`, the type's model test and `vehicle_parts_shots --type <type>`, and look at the pictures.
 

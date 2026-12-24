@@ -2,6 +2,7 @@
 // origin = the centre of mass jet.js flies. The airframe (gear, collision points) comes from FIGHTER_AIRFRAME.
 import * as THREE from 'three';
 import { addCockpit } from './cockpit.js';
+import { FIGHTER_EYE, fighterCabin } from './fightercockpit.js';
 import { speedBrakePanels } from '../speedbrakes.js';
 import { flapPanels } from '../flaps.js';
 import { material, put, pivot, batch, loft, ribbon } from './planekit.js';
@@ -12,7 +13,7 @@ import { soup, wing, upright, mirrored, pair, hoops, loftRing, ink, addLines, la
 const NOSE = [[6.7, .2, -.24, .13], [5.6, .4, -.43, .32], [4.25, .58, -.56, .5]];
 const HULL = [[4.25, .58, -.56, .5], [3, .68, -.62, .58], [1.4, .78, -.66, .66], [-1, .84, -.66, .72], [-3.2, .78, -.62, .7], [-4.85, .62, -.58, .6]];
 const SPINE = [[1.5, .36, .48, 1.05], [.2, .3, .5, .98], [-1, .2, .5, .87], [-1.66, .06, .6, .73]];
-const GLASS = [[4.05, .06, .44, .5], [3.3, .36, .42, .92], [2.6, .43, .44, 1.17], [1.9, .41, .46, 1.15], [1.5, .37, .48, 1.06]];
+const GLASS = [[4.05, .06, .44, .5], [3.3, .36, .42, .98], [2.6, .43, .44, 1.17], [1.9, .41, .46, 1.15], [1.5, .37, .48, 1.06]];
 const INTAKE = [[2.25, .24, -.52, .3], [1.1, .29, -.56, .36], [-.8, .29, -.5, .34], [-2.4, .13, -.3, .22], [-3.3, .02, -.1, .08]];
 const TE = x => -2.6 + (x - .6) * .1395;         // wing trailing edge (z) at span x
 const PAINT_WRECK = 0x3a3a3a;
@@ -89,7 +90,7 @@ export function buildFighterModel(air) {
   part(new THREE.BoxGeometry(.2, .085, .09), 0x101318, 0, .94, 2.355);                                                    // visor
   part(new THREE.BoxGeometry(.07, .06, .08), 0x2a2e36, 0, .855, 2.38);                                                    // mask
   part(new THREE.BoxGeometry(.3, .44, .09), 0x2a2e36, 0, .86, 1.99);                                                      // seat
-  part(hoops(loftRing(GLASS), [3.02, 1.54], .055, { lift: .012 }), 0x565d66);                                             // canopy bows
+  part(hoops(loftRing(GLASS), [2.84, 1.54], .055, { lift: .012 }), 0x565d66);                                             // canopy bows
   part(loft(GLASS), 0x3c6a8c, 0, 0, 0, .42);
   const canopy = put(root, mergeGeometries(inside), new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, transparent: true }));
   inside.forEach(g => g.dispose());
@@ -141,6 +142,6 @@ export function buildFighterModel(air) {
     // Garage livery and scuffs on the flat part of the wing tops (cosmetics.js)
     decalSpots: [1, -1].map(s => [1.3, 1, s * 2.65, .112, -.78, -Math.PI / 2]),
     lights: { head: [], tail: [], nav, halo: 1 } };
-  addCockpit(root, { style: 'fighter', eye: [.94, 2.5], width: .48, depth: .8, blockers: [cockpitHull] });
+  addCockpit(root, { style: 'fighter', eye: FIGHTER_EYE, width: .277, depth: .74, blockers: [cockpitHull], fit: fighterCabin({ HULL, GLASS, hull: cockpitHull }) });
   return root;
 }
