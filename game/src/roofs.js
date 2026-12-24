@@ -2,8 +2,8 @@
 //
 // A building is a set of solid columns ("blocks") rising from the ground to the roof the game DRAWS there:
 //   * campus and landmark buildings: their parts (campus.js / landmarks.js) on the building's floor;
-//   * town buildings: the parts townbuild.js plans for the mesh (same plan, same floor as townmodel.js), and in a trial
-//     look (?town=a|b) the slopes, ridge vents, cupolas and raised fronts townroofs.js plans for it;
+//   * town buildings: the parts townbuild.js plans for the mesh (same plan, same floor as townmodel.js), with the
+//     slopes and raised shop fronts townroofs.js plans for them;
 //   * flat roofs are flat, gable / hip roofs slope with their pitch (and overhang their walls by `over`),
 //     a flat roof's parapet is a thin wall round its edge (solid from both sides), boxes standing on a roof (rooftop
 //     units, tower caps, chimneys) are columns of their own, and a campus porch roof is a canopy (support from
@@ -13,7 +13,7 @@
 // Terrain queries elsewhere (streaming, spawning, scenery) stay unchanged.
 import { inPoly, partPts, rectPts } from './campus.js';
 import { floorOf, planBuilding, roadContext, streetGrid } from './townbuild.js';
-import { farmFinder, planRoofs, townLook } from './townroofs.js';
+import { COPING, farmFinder, planRoofs } from './townroofs.js';
 
 const D2R = Math.PI / 180;
 const PARAPET_STEP = 0.15; // m per step: the most a parapet puts a vehicle back inside it
@@ -113,28 +113,27 @@ function partBlocks(p, floor, out) {
   }
 }
 
-// A part in a trial town look: its walls with a flat cap (hidden wherever a slope stands over it), each slope, and what
-// stands on the slopes. `rims`: along each edge of the outline, [from, to, height, height at the end] of a front
-// raised above the parapet.
-function lookBlocks(p, out) {
-  const { pts } = p.part, over = [];
-  for (const { rect, top, faces } of [...(p.roofs || []).map(R => ({ rect: R.rect, top: R.top, faces: R.faces })), ...p.tops.map(t => ({ rect: t.pts, top: t.base, faces: t.faces }))]) {
+// A part of a town building (townroofs.js): its walls with a flat cap (hidden wherever a slope stands over it) and each
+// slope. `rims`: along each edge of the outline, [from, to, height] of a shop front raised above the parapet.
+function townPartBlocks(p, out) {
+  const { pts } = p.part, over = (p.roofs || []).map(({ rect, top, faces }) => {
     const corners = faces.flat();
-    over.push({ pts: rect, base: top, parapet: 0, rise: Math.max(...corners.map(v => v[1])) - top,
-      tris: faces.flatMap(([a, b, c, d]) => d ? [tri(a, b, c), tri(a, c, d)] : [tri(a, b, c)]).filter(Boolean), ...bbOf(corners.map(v => [v[0], v[2]]), 0) });
-  }
+    return { pts: rect, base: top, parapet: 0, rise: Math.max(...corners.map(v => v[1])) - top,
+      tris: faces.flatMap(([a, b, c, d]) => d ? [tri(a, b, c), tri(a, c, d)] : [tri(a, b, c)]).filter(Boolean), ...bbOf(corners.map(v => [v[0], v[2]]), 0) };
+  });
   const cap = { pts, base: p.top, parapet: p.parapet, rise: 0, under: over.length ? over : null, ...bbOf(pts, 0) };
-  if (p.walls.some(w => w.rim)) {
-    cap.rims = p.walls.map(w => w.rim?.map(([a, b, y0, y1 = y0]) => [a, b, y0 - p.top, y1 - p.top]));
-    cap.rise = Math.max(p.parapet, ...cap.rims.flatMap(l => (l || []).flatMap(q => [q[2], q[3]])));
+  const rims = p.walls.map(w => w.units?.filter(q => q.top !== null).map(q => [q.a, q.b, q.top + COPING - p.top]));
+  if (rims.some(l => l?.length)) {
+    cap.rims = rims;
+    cap.rise = Math.max(p.parapet, ...rims.flatMap(l => (l || []).map(q => q[2])));
   }
   out.push(cap, ...over);
 }
 
 // a footprint's blocks; with no plan (a bare footprint in a test world, say) one flat block at its top
 function solidOf(b, world) {
-  let s = solids.get(b); const look = townLook();
-  if (s && s.look === look) return s;
+  let s = solids.get(b);
+  if (s) return s;
   const blocks = [];
   if (b.roofBuilding) {
     for (const p of b.roofBuilding.parts) partBlocks(p, b.roofBuilding.floor + (p.dy || 0), blocks);
@@ -146,9 +145,9 @@ function solidOf(b, world) {
       const plan = planBuilding(b, { roads: roads.near });
       if (plan.parts[0]?.pts.length >= 3) {
         const floor = floorOf(plan.parts[0].pts, td.terrainAt);
-        if (look && plan.kind !== 'church') {
+        if (plan.kind !== 'church') {
           const street = roads.street ??= streetGrid(td.renderRoads), role = (roads.role ??= farmFinder(td.buildings, street))(b);
-          for (const p of planRoofs(plan, floor, street, look, role).parts) lookBlocks(p, blocks);
+          for (const p of planRoofs(plan, floor, street, role).parts) townPartBlocks(p, blocks);
         } else for (const p of plan.parts) partBlocks({ ...p, porch: null }, floor, blocks);
       }
     }
@@ -160,7 +159,7 @@ function solidOf(b, world) {
   const solid = blocks.filter(k => !k.canopy);
   // where no block covers a footprint that isn't one of the parts (a planned town footprint, the campus `phys`
   // outline): the lowest roof
-  s = { blocks, look, low: b.roofBuilding && !b.roofBuilding.phys ? -Infinity : Math.min(...solid.map(k => k.base)),
+  s = { blocks, low: b.roofBuilding && !b.roofBuilding.phys ? -Infinity : Math.min(...solid.map(k => k.base)),
     high: Math.max(...solid.map(k => k.base + (k.rise || k.parapet))), walls: solid.length > 1 };
   solids.set(b, s);
   return s;
@@ -182,7 +181,7 @@ function nearestEdge(pts, x, z) {
 // how high block k's parapet stands above its flat roof at the edge nearestEdge() just found
 function rimHere(k) {
   let h = k.parapet;
-  for (const [a, b, y0, y1] of k.rims[edge.i] || []) if (edge.s >= a && edge.s <= b) h = Math.max(h, y0 + (y1 - y0) * (edge.s - a) / (b - a));
+  for (const [a, b, y] of k.rims[edge.i] || []) if (edge.s >= a && edge.s <= b) h = Math.max(h, y);
   return h;
 }
 const parapetAt = (k, x, z) => k.rims ? (nearestEdge(k.pts, x, z), rimHere(k)) : k.parapet;

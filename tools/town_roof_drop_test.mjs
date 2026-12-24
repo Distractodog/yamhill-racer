@@ -1,8 +1,7 @@
-// Vehicles on the trial town looks' roofs: car, bike, tank, glider, prop plane, fighter and helicopter let down onto
-// gables, hips, roofs of several wings, barns, barns with a kinked roof, ridge vents and roofs behind raised fronts.
-//   node tools/town_roof_drop_test.mjs [look words]
-// Never a NaN, a jump over 2 m in a step, or a centre under the drawn roof; wheels on the drawn roof (dormers and
-// chimneys left out: not solid). "now" = the same drops on today's houses, for comparison only.
+// Vehicles on the town roofs: car, bike, tank, glider, prop plane, fighter and helicopter let down onto gables, hips,
+// roofs of several wings, barns, sheds and roofs behind raised fronts.   node tools/town_roof_drop_test.mjs [words]
+// Never a NaN, a jump over 2 m in a step, or a centre under the drawn roof; wheels on the drawn roof (chimneys left
+// out: not solid).
 // A helicopter hovers with its skids touching on slopes over 20 degrees (heli.js), so it is let down astride the ridge.
 // UNDER: a car let down half over the step between two roofs dips this far for a tenth of a second and comes back.
 import { loadTile, W as WJ } from './lib/disktile.mjs';
@@ -12,7 +11,7 @@ import { townMeshes } from '../game/src/campusmodel.js';
 import { floorOf } from '../game/src/townbuild.js';
 import { farmFinder, footprintMeshes, planFootprint, roadContext, streetGrid } from '../game/src/townmodel.js';
 import { drawTown } from '../game/src/townlooks.js';
-import { planRoofs, setTownLook } from '../game/src/townroofs.js';
+import { planRoofs } from '../game/src/townroofs.js';
 import { Car, TUNING_DEFAULTS } from '../game/src/car.js';
 import { Bike } from '../game/src/bike.js';
 import { Jet } from '../game/src/jet.js';
@@ -38,8 +37,8 @@ function trisOf(g) {
 const drawn = new Map();
 function top(o, x, z) {
   if (!drawn.has(o.b)) {
-    let g; if (!o.shape) g = footprintMeshes(o.plan, o.td.terrainAt, o.street).near;
-    else { const m = townMeshes(o.plan.parts); drawTown(o.plan, m, o.floor, o.td.terrainAt, o.street, look, o.role, true); g = m.geometry(); }
+    let g; if (!o.shape) g = footprintMeshes(o.plan, o.td.terrainAt, o.street, o.role).near;
+    else { const m = townMeshes(o.plan.parts); drawTown(o.plan, m, o.floor, o.td.terrainAt, o.street, o.role, true); g = m.geometry(); }
     drawn.set(o.b, trisOf(g));
   }
   let best = -Infinity;
@@ -72,42 +71,37 @@ function fly(o, others, kind, x, z, yaw, { above = 2, speed = 0, secs = 6 } = {}
   return r;
 }
 
-let look = null, bad = 0; const KINDS = ['car', 'bike', 'tank', 'glider', 'prop', 'fighter', 'helicopter'];
-for (look of ['now', 'a', 'b']) {
-  setTownLook(look); drawn.clear(); const all = [], groups = {};
-  for (const T of town) for (const b of T.td.buildings) {
-    if (b.campusPart || b.landmarkPart || b.roofBuilding || !(b.pts?.length > 2)) continue;
-    const plan = planFootprint(b, T.roads), floor = floorOf(plan.parts[0].pts, T.td.terrainAt), role = T.roleOf(b), o = { b, ...T, plan, floor, role, x: b.pts[0][0], z: b.pts[0][1] }; all.push(o);
-    if (plan.kind === 'church') continue;
-    const put = (name, R) => { const g = groups[name] ??= []; if (g.length < 400) g.push({ o, R }); };
-    if (look === 'now') { const p = plan.parts[0]; if (p.roof.type !== 'flat' && plan.kind === 'house') put('house ' + p.roof.type, null); continue; }
-    o.shape = planRoofs(plan, floor, T.street, look, role); const p = o.shape.parts[0], R = p.roofs?.[0], s = o.shape.sort;
-    if (R && R.W > 7 && R.L > 7) put(s === 'barn' ? 'barn ' + R.shape : s === 'homes' ? p.roofs.length > 1 ? 'wings' : 'house ' + R.shape : s, R);
-    if (p.tops[0]) put('with ' + p.tops[0].kind, R);
-    if (!p.roofs && o.shape.front.rim && s !== 'homes') put('raised front ' + s, null);
-  }
-  for (const [name, list] of Object.entries(groups)) {
-    if (words.length && !words.some(w => (look + ' ' + name).includes(w))) continue;
-    const pickd = Array.from({ length: Math.min(PER, list.length) }, (_, i) => list[Math.floor((i + .5) * list.length / Math.min(PER, list.length))]), line = [];
-    for (const kind of KINDS) {
-      const sum = { n: 0, landed: 0, contacts: 0, off: 0, worst: 0, under: -9, jump: 0, fail: '' };
-      for (const { o, R } of pickd) {
-        const others = all.filter(q => Math.hypot(q.x - o.x, q.z - o.z) < 70); if (!others.includes(o)) others.push(o);
-        let x, z, yaw = 0, opt = {};
-        if (R) { [x, , z] = R.at(R.L * (kind === 'helicopter' ? .25 : .4), R.W * (kind === 'helicopter' ? .5 : .27), 0); yaw = Math.atan2(R.ux, R.uz); }
-        else if (o.shape) {               // on the flat roof, driving at the raised front
-          const f = o.shape.front, q = o.shape.parts.find(p => p.walls.includes(f)); let d = 5; const at = d => [f.p[0] + f.ux * f.L * .4 - f.ox * d, f.p[1] + f.uz * f.L * .4 - f.oz * d];
-          while (d < 12 && inPoly(q.part.pts, ...at(d + 5))) d++; [x, z] = at(d); if (!inPoly(o.b.pts, x, z)) continue; yaw = Math.atan2(f.ox, f.oz); opt = kind === 'glider' ? {} : { speed: AIR.has(kind) ? 3 : 14, above: 1 };
-        } else { const P = o.plan.parts[0].pts; x = (P[0][0] + P[2][0]) / 2 * .6 + P[0][0] * .2 + P[1][0] * .2; z = (P[0][1] + P[2][1]) / 2 * .6 + P[0][1] * .2 + P[1][1] * .2; yaw = Math.atan2(P[1][0] - P[0][0], P[1][1] - P[0][1]); }
-        const r = fly(o, others, kind, x, z, yaw, opt);
-        sum.n++; if (r.contacts > 10) sum.landed++; sum.contacts += r.contacts; sum.off += r.off; sum.worst = Math.max(sum.worst, r.worst); sum.under = Math.max(sum.under, r.under); sum.jump = Math.max(sum.jump, r.jump);
-        if (r.nan || r.jump > 2 || r.under > UNDER) sum.fail += ` ${r.nan ? 'NaN' : r.jump > 2 ? 'jump ' + r.jump.toFixed(1) : 'under ' + r.under.toFixed(2)} at ${o.b.pts[0].map(Math.round)}`;
-        if (!R && o.shape && !AIR.has(kind) && kind !== 'glider' && !r.on) sum.fail += ` went through or over the front at ${o.b.pts[0].map(Math.round)}`;
-      }
-      if (sum.fail && look !== 'now') bad++;
-      line.push(`${!sum.fail ? 'ok  ' : look === 'now' ? 'note' : 'FAIL'} ${look} ${name}: ${kind}`.padEnd(46) + ` landed ${sum.landed}/${sum.n}, contacts ${sum.contacts}, over 5 cm ${(100 * sum.off / Math.max(1, sum.contacts)).toFixed(1)}%, worst ${(sum.worst * 100).toFixed(0)} cm, step ${sum.jump.toFixed(2)} m${sum.fail}`);
-    }
-    console.log(line.join('\n'));
-  }
+let bad = 0; const KINDS = ['car', 'bike', 'tank', 'glider', 'prop', 'fighter', 'helicopter'], all = [], groups = {};
+for (const T of town) for (const b of T.td.buildings) {
+  if (b.campusPart || b.landmarkPart || b.roofBuilding || !(b.pts?.length > 2)) continue;
+  const plan = planFootprint(b, T.roads), floor = floorOf(plan.parts[0].pts, T.td.terrainAt), role = T.roleOf(b), o = { b, ...T, plan, floor, role, x: b.pts[0][0], z: b.pts[0][1] }; all.push(o);
+  if (plan.kind === 'church') continue;
+  const put = (name, R) => { const g = groups[name] ??= []; if (g.length < 400) g.push({ o, R }); };
+  o.shape = planRoofs(plan, floor, T.street, role); const p = o.shape.parts[0], R = p.roofs?.[0], s = o.shape.sort;
+  if (R && R.W > 7 && R.L > 7) put(s === 'barn' ? 'barn ' + R.shape : s === 'homes' ? p.roofs.length > 1 ? 'wings' : 'house ' + R.shape : s, R);
+  if (!p.roofs && o.shape.front.units?.some(u => u.top !== null) && s !== 'homes') put('raised front ' + s, null);
 }
-console.log(bad ? `${bad} FAILED` : 'PASS vehicles on the trial town roofs'); process.exitCode = bad ? 1 : 0;
+for (const [name, list] of Object.entries(groups)) {
+  if (words.length && !words.some(w => name.includes(w))) continue;
+  const pickd = Array.from({ length: Math.min(PER, list.length) }, (_, i) => list[Math.floor((i + .5) * list.length / Math.min(PER, list.length))]), line = [];
+  for (const kind of KINDS) {
+    const sum = { n: 0, landed: 0, contacts: 0, off: 0, worst: 0, under: -9, jump: 0, fail: '' };
+    for (const { o, R } of pickd) {
+      const others = all.filter(q => Math.hypot(q.x - o.x, q.z - o.z) < 70); if (!others.includes(o)) others.push(o);
+      let x, z, yaw = 0, opt = {};
+      if (R) { [x, , z] = R.at(R.L * (kind === 'helicopter' ? .25 : .4), R.W * (kind === 'helicopter' ? .5 : .27), 0); yaw = Math.atan2(R.ux, R.uz); }
+      else {               // on the flat roof, driving at the raised front
+        const f = o.shape.front, q = o.shape.parts.find(p => p.walls.includes(f)); let d = 5; const at = d => [f.p[0] + f.ux * f.L * .4 - f.ox * d, f.p[1] + f.uz * f.L * .4 - f.oz * d];
+        while (d < 12 && inPoly(q.part.pts, ...at(d + 5))) d++; [x, z] = at(d); if (!inPoly(o.b.pts, x, z)) continue; yaw = Math.atan2(f.ox, f.oz); opt = kind === 'glider' ? {} : { speed: AIR.has(kind) ? 3 : 14, above: 1 };
+      }
+      const r = fly(o, others, kind, x, z, yaw, opt);
+      sum.n++; if (r.contacts > 10) sum.landed++; sum.contacts += r.contacts; sum.off += r.off; sum.worst = Math.max(sum.worst, r.worst); sum.under = Math.max(sum.under, r.under); sum.jump = Math.max(sum.jump, r.jump);
+      if (r.nan || r.jump > 2 || r.under > UNDER) sum.fail += ` ${r.nan ? 'NaN' : r.jump > 2 ? 'jump ' + r.jump.toFixed(1) : 'under ' + r.under.toFixed(2)} at ${o.b.pts[0].map(Math.round)}`;
+      if (!R && !AIR.has(kind) && kind !== 'glider' && !r.on) sum.fail += ` went through or over the front at ${o.b.pts[0].map(Math.round)}`;
+    }
+    if (sum.fail) bad++;
+    line.push(`${sum.fail ? 'FAIL' : 'ok  '} ${name}: ${kind}`.padEnd(46) + ` landed ${sum.landed}/${sum.n}, contacts ${sum.contacts}, over 5 cm ${(100 * sum.off / Math.max(1, sum.contacts)).toFixed(1)}%, worst ${(sum.worst * 100).toFixed(0)} cm, step ${sum.jump.toFixed(2)} m${sum.fail}`);
+  }
+  console.log(line.join('\n'));
+}
+console.log(bad ? `${bad} FAILED` : 'PASS vehicles on the town roofs'); process.exitCode = bad ? 1 : 0;
