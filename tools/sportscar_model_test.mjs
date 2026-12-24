@@ -42,7 +42,7 @@ console.log(`roof above ground ${(roof.max.y - ground).toFixed(2)} m`);
 {
   let out = 0, all = 0; const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3(), m = new THREE.Vector3();
   nearGroup.traverse(o => {
-    if (!o.isMesh) return; const p = o.geometry.attributes.position;
+    if (!o.isMesh || o.name.startsWith('cabin-')) return; const p = o.geometry.attributes.position;      // the cabin tub faces inward
     for (let i = 0; i < p.count; i += 3) {
       a.fromBufferAttribute(p, i); b.fromBufferAttribute(p, i + 1); c.fromBufferAttribute(p, i + 2);
       n.subVectors(b, a).cross(c.clone().sub(a)); if (n.lengthSq() < 1e-12) continue;

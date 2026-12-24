@@ -6,11 +6,13 @@
 // [tyre, rim]; userData.wheelArch[i] = height of the arch above the ground-level body frame where wheel i's tyre top meets it (wheeltravel.js).
 import * as THREE from 'three';
 import { WHEEL_POS } from '../carmodel.js';
+import { buildCabin, glassMaterial } from './cabin.js';
+import { soilModel } from './dirt.js';
 
 const FAR_AT = 70;
 const COL = {
   under: '#0b0c0e', black: '#15161a', mesh: '#2a2c31', glass: '#16222c', lens: '#1b2833', drl: '#eef4ff',
-  tail: '#f0202a', tailDark: '#4a0a0e', steel: '#4b4e54', disc: '#6b6e73', caliper: '#d9a300',
+  mirror: '#8b9aa5', amber: '#6b3a0c', white: '#9aa1a8', tail: '#f0202a', tailDark: '#4a0a0e', steel: '#4b4e54', disc: '#6b6e73', caliper: '#d9a300',
 };
 // wheels: visual track and size (the physics mounts stay where vehicletypes.js puts them)
 const WHEEL = { front: { x: .87, r: .37, w: .27 }, rear: { x: .87, r: .395, w: .36 } };
@@ -29,13 +31,15 @@ const lerp = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 
 // Triangles sorted into paint buckets: 'body', 'trim', or a fixed '#hex' colour (vertex coloured).
 class Parts {
-  constructor() { this.b = { body: [], trim: [], fixed: [] }; this.col = []; }
+  // inside: faces turned to look into the car (the first-person lining)
+  constructor(inside = false) { this.b = { body: [], trim: [], fixed: [] }; this.col = []; this.inside = inside; }
   // want: any vector on the side the face should look toward (winding is flipped to match)
   tri(a, b, c, role, want) {
     if (want) {
       const n = cross(sub(b, a), sub(c, a));
       if (n[0] * want[0] + n[1] * want[1] + n[2] * want[2] < 0) { const t = b; b = c; c = t; }
     }
+    if (this.inside) { const t = b; b = c; c = t; }
     const bucket = this.b[role] || this.b.fixed;
     bucket.push(...a, ...b, ...c);
     if (bucket === this.b.fixed) { const k = lin(role); this.col.push(...k, ...k, ...k); }
@@ -184,6 +188,8 @@ function bodyHull(parts, hubs, far = false) {
   const arch = i => secs[i].arch && secs[i + 1].arch || secs[i].z === secs[i + 1].z && (secs[i].arch || secs[i + 1].arch);
   const rings = loft(parts, secs, (i, k) => {
     if (k === 0) return COL.under;
+    // open under the glass (the cabin tub is there), black cowl and engine deck fore and aft of it
+    if (!far && k >= 6) { const z0 = secs[i].z, z1 = secs[i + 1].z; if (z0 <= .551 && z1 >= -.741) return null; if (k === 7 && (z0 < F.z - raF + .001 && z1 >= .549 || z0 <= -.739 && z1 >= -1.20)) return COL.under; }
     if (arch(i) && k <= 2) return COL.black;
     if (i === 0 && (k === 2 || k === 3)) return COL.black;                  // front corner intakes wrap the nose
     if (k === 1) return i > 2 && secs[i].z < F.z && secs[i + 1].z > R.z ? 'trim' : COL.black;   // side skirts
@@ -200,21 +206,28 @@ const CABIN = [
   { z: -0.62, pts: [[.90, .47], [.86, .50], [.65, .70], [.50, .738], [0, .747]] },
   { z: -1.18, pts: [[.84, .57], [.78, .60], [.56, .625], [.42, .635], [0, .635]] },
 ];
-function cabin(parts) {
+function cabin(parts, glass) {
   // loft wants bottom centre → top centre: close the ring under the belt line (hidden inside the body)
   const secs = CABIN.map(s => ({ z: s.z, pts: [[0, s.pts[0][1] - .06], [s.pts[0][0] - .02, s.pts[0][1] - .06], ...s.pts] }));
+  const pane = (i, k) => i === 0 && k > 2 || i === 1 && k === 3 || i === 2 && k > 3;
+  if (glass) loft(glass, secs, (i, k) => pane(i, k) ? COL.glass : null, { front: null, back: null });
   const rings = loft(parts, secs, (i, k) => {
-    if (k < 2) return null;
+    if (k < 2 || pane(i, k)) return null;
     if (k === 2) return 'body';                                                  // belt line
-    if (i === 0) return COL.glass;                                               // windscreen and front side glass
-    if (i === 1) return k === 3 ? COL.glass : 'body';                            // side window, roof
-    return k === 3 ? 'body' : COL.glass;                                         // rear buttress, engine glass
-  }, { front: null, back: 'body' });
+    return 'body';                                                               // roof, rear buttress
+  }, { front: null, back: parts.inside ? null : 'body' });
   // A pillars along the windscreen edges and a slim rear quarter window
-  decal(parts, rings, 0, 3, [[0, .78], [1, .70], [1, 1], [0, 1]], .004, 'body');
+  decal(parts, rings, 0, 3, [[0, .86], [1, .91], [1, 1], [0, 1]], .004, 'body');
   decal(parts, rings, 0, 4, [[0, 0], [1, 0], [1, .12], [0, .16]], .004, 'body');
-  decal(parts, rings, 2, 3, [[0, .18], [.55, .55], [.5, .88], [0, .92]], .004, COL.glass);
+  if (!parts.inside) decal(parts, rings, 2, 3, [[0, .18], [.55, .55], [.5, .88], [0, .92]], .004, COL.glass);
   return rings;
+}
+// the same roof, pillars and window frames seen from the seats (sportsinterior.js)
+export function cabinLining() {
+  const parts = new Parts(true); cabin(parts);
+  const p = [...parts.b.body, ...parts.b.fixed], g = new THREE.BufferGeometry(), k = lin('#7b8088'), c = [];
+  for (let i = 0; i < p.length; i += 3) c.push(...k);
+  g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.computeVertexNormals(); return g;
 }
 
 // ---------------------------------------------------------------- details
@@ -271,6 +284,26 @@ function tail(parts) {
   return [lens([.87, .36], [[.76, .345], [.90, .305], [.945, .32], [.96, .40], [.90, .41], [.76, .375]]),
     lens([.55, .36], [[.30, .352], [.80, .352], [.80, .368], [.30, .368]])];
 }
+// brake, reverse and turn lamps (signals.js), and the dark lenses they light up
+function signalLamps(parts) {
+  const zb = -2.20 - .006, S = { brake: [], reverse: [], left: [], right: [] }, face = [0, 0, -1];
+  const add = (key, at, pts, glow, tint) => { S[key].push({ at, outline: pts, face, glow }); if (tint) parts.poly(pts, tint, face); };
+  for (const s of [1, -1]) {
+    const back = (pts, lift) => pts.map(([x, y]) => [s * x, y, zb - lift]);
+    add('brake', [s * .87, .36, zb], back([[.76, .345], [.90, .305], [.945, .32], [.96, .40], [.90, .41], [.76, .375]], .008), .62);
+    add('brake', [s * .55, .36, zb], back([[.30, .350], [.76, .350], [.76, .372], [.30, .372]], .008), .30);
+    add('reverse', [s * .42, .325, zb], back([[.34, .314], [.50, .314], [.50, .336], [.34, .336]], .006), .42, COL.white);
+    add(s > 0 ? 'left' : 'right', [s * .66, .398, zb], back([[.50, .386], [.82, .386], [.84, .410], [.50, .410]], .006), .5, COL.amber);
+    // front: a bar between the intake's two blades; side: a strip on the mirror's outer face
+    const key = s > 0 ? 'left' : 'right', bar = [[.34, -.144], [.755, -.144], [.755, -.121], [.34, -.121]].map(([x, y]) => [s * x, y, 2.30 - .295 * x + .014]), out = [s * .29, 0, 1];
+    S[key].push({ at: [s * .58, -.132, 2.145], outline: bar, face: out, glow: .5 }); parts.poly(bar, COL.amber, out);
+    const strip = [[.71, .510], [.80, .505], [.80, .528], [.71, .533]].map(([z, y]) => [s * 1.068, y, z]), away = [s, 0, 0];
+    S[key].push({ at: [s * 1.068, .52, .755], outline: strip, face: away, glow: .26 }); parts.poly(strip, COL.amber, away);
+  }
+  // third brake light under the middle of the wing
+  add('brake', [0, .700, -2.145], [[-.16, .701, -2.143], [.16, .701, -2.143], [.16, .716, -2.121], [-.16, .716, -2.121]], .36, COL.tailDark);
+  return S;
+}
 
 function deck(parts) {
   // engine cover: dark recess with louvre slats
@@ -296,6 +329,7 @@ function sides(parts, rings, secs) {
     parts.prism([[.66, .485], [.82, .48], [.84, .55], [.70, .565]], 'x', s * .93, s * 1.06, 'body');
     parts.prism([[.70, .495], [.80, .49], [.80, .545], [.71, .555]], 'x', s * 1.055, s * 1.065, COL.black);
   }
+  for (const s of [1, -1]) parts.quad([s * .940, .4935, .656], [s * 1.050, .4935, .656], [s * 1.050, .5555, .687], [s * .940, .5555, .687], COL.mirror, [0, .3, -1]);
   const i = secs.findIndex(s => s.intake);
   decal(parts, rings, i, 3, [[0, .48], [1, .40], [1, .48], [0, .56]], .01, 'trim');
 }
@@ -359,6 +393,9 @@ function brake(parts, r, w, s) {
 }
 
 // ---------------------------------------------------------------- model
+// the cabin behind the glass (cabin.js)
+const CABIN_FIT = { floor: -.20, seat: { x: .36, y: -.10, z: -.42 }, walls: [[.92, .69, .36], [.55, .80, .40], [-.10, .85, .425], [-.74, .85, .47]], front: .36, back: .545,
+  dash: { z: .50, top: .40 }, wheel: [.34, .392, .13], head: [.34, .590, -.40] };
 // p: the type's physics (width, length, mass), suspension: its tuning (restLength, springK) for the parked stance.
 export function buildSportsCarModel(p, suspension) {
   const root = new THREE.Group(); root.name = 'car-sports';
@@ -381,14 +418,18 @@ export function buildSportsCarModel(p, suspension) {
       const mesh = new THREE.Mesh(g, m); mesh.castShadow = true; parent.add(mesh);
     }
   };
-  const near = new Parts(), { rings, secs } = bodyHull(near, hubs);
-  cabin(near);
-  const head = nose(near, rings), tl = tail(near);
+  const near = new Parts(), glass = new Parts(), { rings, secs } = bodyHull(near, hubs);
+  cabin(near, glass);
+  const head = nose(near, rings), tl = tail(near), signals = signalLamps(near);
   deck(near); sides(near, rings, secs);
   const far = new Parts(); farBody(far, hubs);
   const lod = new THREE.LOD(), nearGroup = new THREE.Group(), farGroup = new THREE.Group();
   nearGroup.name = 'sports-near'; farGroup.name = 'sports-far';
   toMeshes(near, nearGroup); toMeshes(far, farGroup);
+  // see-through windows with a driver and seats behind them (near model only; from far away they stay dark)
+  const inside = buildCabin(CABIN_FIT), pane = glass.geometry('fixed'); pane.deleteAttribute('color');
+  const windows = new THREE.Mesh(pane, glassMaterial()); windows.name = 'car-windows'; windows.renderOrder = 1;
+  nearGroup.add(inside.shell, inside.occupants, windows);
   lod.addLevel(nearGroup, 0); lod.addLevel(farGroup, FAR_AT); bodyPivot.add(lod);
 
   const wheels = [], wheelArch = [];
@@ -410,9 +451,10 @@ export function buildSportsCarModel(p, suspension) {
   const headLights = [1, -1].map(s => new THREE.Vector3(...side(s, head.at)));
   const tailLights = tl.flatMap(t => [1, -1].map(s => new THREE.Vector3(...side(s, t.at))));
   const lens = { head: [1, -1].map(s => head.outline.map(p => side(s, p))), tail: tl.flatMap(t => [1, -1].map(s => t.outline.map(p => side(s, p)))) };
-  root.userData = { bodyPivot, wheels, wheelArch, lightMount: bodyPivot, lights: { head: headLights, tail: tailLights, lens },
-    blob: [2.15, 4.6], lod, nearTriangles: near.count(), farTriangles: far.count(),
+  root.userData = { bodyPivot, wheels, wheelArch, lightMount: bodyPivot, lights: { head: headLights, tail: tailLights, lens, signals },
+    blob: [2.15, 4.6], lod, cabin: { ...inside, windows }, nearTriangles: near.count(), farTriangles: far.count(),
     // livery decals sit on the flat middle of the bonnet
     decalPanels: [[.5, .5, 0, .296, 1.40, -Math.PI / 2 + .177]] };
+  soilModel(root);
   return root;
 }

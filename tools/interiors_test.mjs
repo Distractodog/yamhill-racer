@@ -23,13 +23,22 @@ for (const kind of ['car', 'bike']) for (const { id } of VEHICLE_TYPES[kind]) {
     assert([...o.geometry.attributes.position.array].every(Number.isFinite));
     snapshot.push([o, o.geometry, o.geometry.attributes.position.array.slice()]);
   });
-  assert(triangles < 850, `${kind}/${id}: ${triangles} triangles`);
-  assert(draws <= 6, `${kind}/${id}: ${draws} draws`);
-  assert(masks.length > 0, `${id}: blocking exterior faces found`);
+  const own = !!interior.hidden;                       // a dashboard of its own (models/sportsinterior.js)
+  assert(triangles < (own ? 6000 : 850), `${kind}/${id}: ${triangles} triangles`);
+  assert(draws <= (own ? 16 : 6), `${kind}/${id}: ${draws} draws`);
+  if (own) assert(interior.hidden.length > 0 && masks.length === 0, `${id}: the driver figure is hidden, the body stays whole`);
+  else assert(masks.length > 0, `${id}: blocking exterior faces found`);
   const state = { vel: new THREE.Vector3(0, 0, 20), steer: .5, t: { topSpeed: 300 } };
   view(model, true, state);
   assert.equal(group.parent, mount); assert.equal(camera.near, .06);
   model.updateMatrixWorld(true); interior.camera(camera); camera.updateMatrixWorld(true);
+  if (own) {                                            // the hood is whole: every look down over the nose ends on paint, never a wheel or a hole
+    const ray = new THREE.Raycaster(), at = new THREE.Vector3(), wheels = new Set(); for (const w of model.userData.wheels) w.holder.traverse(o => wheels.add(o));
+    for (let x = -.8; x <= .8; x += .05) for (let z = 1.1; z <= 2; z += .1) {
+      ray.set(camera.position, at.set(x, .1, z).applyMatrix4(mount.matrixWorld).sub(camera.position).normalize());
+      const hit = ray.intersectObject(model).find(h => h.object.name !== 'car-windows' && h.object.visible); assert(hit && !wheels.has(hit.object), `${id}: hood hole toward ${x.toFixed(2)}, ${z.toFixed(1)}`);
+    }
+  }
   if (kind === 'car' && id !== 'race') {
     // Both dial centres must be visible past the exterior, dash and wheel.
     const ray = new THREE.Raycaster(), target = new THREE.Vector3();

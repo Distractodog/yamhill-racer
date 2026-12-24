@@ -1,5 +1,6 @@
 import { refreshCarDamageAttachments, applyCarDamageSites } from './cardamage.js';
 import { splitPanelGeometry } from './models/panelskin.js';
+import { newSoil, clearSoil, stepSoil, soilModel, showSoil } from './models/dirt.js';
 import * as THREE from 'three';
 import { buildCarModel } from './carmodel.js';
 import { buildBikeModel } from './bike.js';
@@ -85,6 +86,7 @@ function bindModel(model, kind) {
     const g = new THREE.CylinderGeometry(w.r * .72, w.r * .72, w.hubWidth ?? (kind === 'car' ? .48 : .17), 12).rotateZ(Math.PI / 2);
     const hub = new THREE.Mesh(g, trim); hub.visible = false; w.spin.add(hub); hubs.push(hub);
   }
+  if (model.userData.soil) soilModel(model);                     // the tyres' own copies and the hubs above get dirty too
   return { model, kind, materials, vertex, tyres: [...new Set(tyres)], decals, scratches, hubs, trim, signature: '', wearSignature: '' };
 }
 // panels: a model's own scuff places (the race car's sidepod tops), else the car default
@@ -121,15 +123,15 @@ function decalTexture(config) {
   const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace; return texture;
 }
 function applyBinding(binding, config, wear) {
-  const { kind, materials, vertex, decals, hubs, trim } = binding;
+  const { kind, materials, vertex, decals, hubs, trim } = binding, dirt = binding.model.userData.soil ? 0 : wear.dirt;   // models with their own dirt (models/dirt.js) aren't tinted as well
   binding.wearSignature = [wear.dirt,wear.scuff,wear.wet].map(v=>Math.round(v*1000)).join('/');
   binding.scratches.visible = wear.scuff > .01;
   binding.scratches.children.forEach(mesh=>{mesh.material.opacity=Math.min(.7,wear.scuff);});
-  const tint = role => new THREE.Color(config[role]).lerp(mudColor, role === 'body' || role === 'wheels' ? wear.dirt * .55 : wear.dirt * .18).lerp(scratchColor, role === 'body' ? wear.scuff * .12 : 0).multiplyScalar(1 - wear.wet * .12);
+  const tint = role => new THREE.Color(config[role]).lerp(mudColor, role === 'body' || role === 'wheels' ? dirt * .55 : dirt * .18).lerp(scratchColor, role === 'body' ? wear.scuff * .12 : 0).multiplyScalar(1 - wear.wet * .12);
   for (const [material, role] of materials) material.color.copy(tint(role));
   const colors = [null, tint('body'), tint('trim'), tint('helmet')];
   for (const { a, mask } of vertex) { for (let i = 0; i < mask.length; i++) if (mask[i]) { const c = colors[mask[i]]; a.setXYZ(i, c.r, c.g, c.b); } a.needsUpdate = true; }
-  for (const m of binding.tyres) m.color.set('#1d1e22').lerp(mudColor, wear.dirt * .7).multiplyScalar(1 - wear.wet * .15);
+  for (const m of binding.tyres) m.color.set('#1d1e22').lerp(mudColor, dirt * .7).multiplyScalar(1 - wear.wet * .15);
   trim.color.copy(tint('wheels'));
   hubs.forEach(h => { h.visible = config.wheelStyle !== 'factory'; h.scale.set(1, config.wheelStyle === 'sport' ? .72 : 1, config.wheelStyle === 'sport' ? .72 : 1); });
   const signature = [config.livery, config.trim, config.number].join('/');
@@ -156,10 +158,13 @@ export function paintedModel(kind, colors, type = null) {
   applyBinding(bindModel(model, kind), sanitizeCosmetics({ ...typeColors(kind, type), ...colors }, kind, () => true), { dirt: 0, scuff: 0, wet: 0 }); return model;
 }
 
+const CLEAN = newSoil();
 function browserStorage() { try { return globalThis.localStorage; } catch { return null; } }
 export function createCosmetics(vehicles, { isUnlocked = () => false, storage = browserStorage() } = {}) {
   let saved = {}, raw = null; try { raw = storage?.getItem(COSMETIC_KEY); saved = JSON.parse(raw || '{}'); } catch {}
   const configs = {}, custom = {}, bindings = {}, wear = {}, listeners = new Set(); let accumulator = 0, forcedWet = 0;
+  // dirt on the models that show it (models/dirt.js), one state per kind; repairs = the car's resets seen so far
+  const soil = {}, weather = { surface: 0, speed: 0, grounded: false, wetness: 0, rain: 0, snow: 0 }; let repairs = 0;
   // one binding per model, made once: type models are kept and reused (vehicletypes.js typeModel), and binding a model
   // twice would add its livery / scuff / hub pieces twice
   const bound = new WeakMap(), previews = new Map(), previewDamage = new WeakMap();
@@ -203,10 +208,14 @@ export function createCosmetics(vehicles, { isUnlocked = () => false, storage = 
     wash(kind) {
       if (kind === 'car') vehicles.all.car?.damage?.repair();
       if (!wear[kind]) return;
-      wear[kind] = { dirt: 0, scuff: 0, wet: 0 };
+      wear[kind] = { dirt: 0, scuff: 0, wet: 0 }; if (soil[kind]) showSoil(vehicles.all[kind].mesh, clearSoil(soil[kind]));
       applyBinding(bindings[kind], effective(kind), wear[kind]); notify(kind);
     },
     setWetness(value) { forcedWet = Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0; },
+    // the ground's wetness, the rain falling and the snow lying, 0..1 each
+    setWeather(wetness = 0, rain = 0, snow = 0) { weather.wetness = wetness; weather.rain = rain; weather.snow = snow; },
+    getSoil: kind => ({ ...(soil[kind] || newSoil()) }),
+    setSoil(kind, value) { Object.assign(soil[kind] ||= newSoil(), value); if (vehicles.all[kind]) showSoil(vehicles.all[kind].mesh, soil[kind]); },
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     refreshUnlocks() { notify(vehicles.current.kind); },
     // the Garage's preview model of a kind's current type: built once per type and repainted on each call
@@ -215,6 +224,7 @@ export function createCosmetics(vehicles, { isUnlocked = () => false, storage = 
       let model = previews.get(key);
       if (!model) { model = type ? buildVehicleTypeModel(kind, type) : BUILDERS[kind](); previews.set(key, model); }
       applyBinding(bindingFor(model, kind), effective(kind), wear[kind]);
+      showSoil(model, soil[kind] || CLEAN);
       const car = kind === 'car' ? vehicles.all.car : null, damage = car?.damage;
       if (damage && previewDamage.get(model) !== damage.revision) {
         applyCarDamageSites(model, car.type === type ? damage.sites : []);
@@ -244,6 +254,12 @@ export function createCosmetics(vehicles, { isUnlocked = () => false, storage = 
       state.dirt = Math.min(1, state.dirt + (dirty ? dt * Math.min(speed, 50) * .00015 : 0));
       state.scuff = Math.min(1, state.scuff + (vehicle.hit > .1 ? dt * .06 : 0));
       state.wet = vehicle.surface === 5 ? 1 : Math.max(forcedWet, state.wet - dt * .02);
+      if (vehicle.mesh.userData.soil) {
+        const s = soil[kind] ||= newSoil(), fixes = vehicle.damage?.revision ?? 0;
+        if (fixes !== repairs) { repairs = fixes; if (vehicle.damage && !vehicle.damage.sites.length) clearSoil(s); }     // put back on the road: clean again
+        weather.surface = vehicle.surface; weather.speed = speed; weather.grounded = !!vehicle.grounded;
+        showSoil(vehicle.mesh, stepSoil(s, weather, dt));
+      }
       accumulator += dt; if (accumulator < .2 || wrecked) return; accumulator = 0;
       const wearSignature = [state.dirt,state.scuff,state.wet].map(v=>Math.round(v*1000)).join('/');
       if (wearSignature !== bindings[vehicle.kind].wearSignature) applyBinding(bindings[vehicle.kind], effective(vehicle.kind), state);
