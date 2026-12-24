@@ -15,8 +15,10 @@ import path from 'path';
 import { pathToFileURL } from 'url';
 import * as THREE from 'three';
 import { inPoly, partPts } from '../game/src/campus.js';
-import { buildCampusGeometry } from '../game/src/campusmodel.js';
-import { footprintMeshes, planFootprint, roadContext } from '../game/src/townmodel.js';
+import { buildCampusGeometry, townMeshes } from '../game/src/campusmodel.js';
+import { farmFinder, footprintMeshes, planFootprint, roadContext, streetGrid } from '../game/src/townmodel.js';
+import { drawTown } from '../game/src/townlooks.js';
+import { floorOf } from '../game/src/townbuild.js';
 
 const srcArg = process.argv.find(a => a.startsWith('--src='));
 const SRC = path.resolve(srcArg ? srcArg.slice(6) : process.env.YR_SRC || 'game/src');
@@ -58,12 +60,19 @@ function planOf(b) {
   }
   return p;
 }
+// a town building as the game draws it, without its chimneys and porches, which are not solid (town_roof_fit_test.mjs)
+const townOf = new Map();
+function townMesh(b, td) {
+  let t = townOf.get(td); if (!t) { const street = streetGrid(td.renderRoads); townOf.set(td, t = { street, role: farmFinder(td.buildings, street) }); }
+  const plan = planOf(b); if (plan.kind === 'church') return footprintMeshes(plan, td.terrainAt)?.near;
+  const m = townMeshes(plan.parts); drawTown(plan, m, floorOf(plan.parts[0].pts, td.terrainAt), td.terrainAt, t.street, t.role(b), true); return m.geometry();
+}
 function meshOf(b) {
   const key = b.roofBuilding || b;
   let m = meshes.get(key);
   if (!m) {
     const td = tileOf.get(b);
-    const geo = b.roofBuilding ? buildCampusGeometry(b.roofBuilding, td.terrainAt) : footprintMeshes(planOf(b), td.terrainAt)?.near;
+    const geo = b.roofBuilding ? buildCampusGeometry(b.roofBuilding, td.terrainAt) : townMesh(b, td);
     m = new THREE.Mesh(geo || new THREE.BufferGeometry(), MAT); m.updateMatrixWorld(); meshes.set(key, m);
   }
   return m;
@@ -206,9 +215,9 @@ function run(v, kind, secs, bs, ctl = () => {}) {
       for (const wh of v.wheels) {
         if (!wh.contact) continue;
         const c = wh.contactPoint, ground = W.terrainAt(c.x, c.z);
-        for (const b of bs) {
-          const top = drawnTop(b, c.x, c.z);
-          if (!(top > ground + 1) || Math.abs(c.y - top) > 1.5) continue;
+        let b = null, top = -Infinity;       // the highest drawn roof there: the eaves of close neighbours overlap
+        for (const q of bs) { const y = drawnTop(q, c.x, c.z); if (y > ground + 1 && Math.abs(c.y - y) <= 1.5 && y > top) { b = q; top = y; } }
+        if (b) {
           on = b; r.onRoof[bs.indexOf(b)] = (r.onRoof[bs.indexOf(b)] || 0) + 1;
           if (edgeDist(b.pts, c.x, c.z) < 0.45) continue;
           r.roofContacts++; r.roofErr = Math.max(r.roofErr, Math.abs(c.y - top));

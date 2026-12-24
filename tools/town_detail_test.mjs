@@ -32,7 +32,7 @@ for (const home of homes) {
   assert(distant.length > 10 && far.attributes.nightStart.array.some(v => v > 0));
   const doors = distant.filter(face => {
     const ys = JSON.parse(face)[0].map(point => point[1]);
-    return Math.min(...ys) === 0 && Math.abs(Math.max(...ys) - 2.1) < .001;
+    return Math.min(...ys) === 0 && Math.abs(Math.max(...ys) - 2.12) < .001;
   });
   assert.equal(doors.length, 2, 'one flat front door');
   for (const face of distant) assert(close.has(face), 'far pane or door missing from detailed facade');

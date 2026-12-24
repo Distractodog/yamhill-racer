@@ -7,17 +7,17 @@ import { placeProps } from './props.js';
 import { dropProps, signBlocks, stopSigns, tagPaint } from './signs.js';
 import { floorOf } from './townbuild.js';
 import { drawnTop, planRoofs } from './townroofs.js';
-import { townBlocks, footprintMeshes, mergeBlock, planFootprint, roadContext, streetGrid, farmFinder, townLook } from './townmodel.js';
+import { townBlocks, footprintMeshes, mergeBlock, planFootprint, roadContext, streetGrid, farmFinder } from './townmodel.js';
 
 // How high the buildings of a tile are drawn, for the power lines over them: add(building, its plan), then of(building).
-// A trial town look (?town=a|b) has roofs of its own; they are worked out only for a house that a wire passes.
+// The drawn roofs (townroofs.js) are worked out only for a house that a wire passes. eaves: how far they stand out.
 export function roofTops(td, street, roleOf) {
-  const plans = new Map(), known = new Map(), look = townLook();
+  const plans = new Map(), known = new Map();
   const top = b => {
     const plan = plans.get(b), floor = floorOf(b.pts, td.terrainAt); if (!plan) return floor + 12;
-    return look && plan.kind !== 'church' && plan.parts[0].pts.length > 2 ? Math.max(floor + plan.top, drawnTop(planRoofs(plan, floorOf(plan.parts[0].pts, td.terrainAt), street, look, roleOf?.(b)))) : floor + plan.top;
+    return plan.kind !== 'church' && plan.parts[0].pts.length > 2 ? Math.max(floor + plan.top, drawnTop(planRoofs(plan, floorOf(plan.parts[0].pts, td.terrainAt), street, roleOf(b)))) : floor + plan.top;
   };
-  return { eaves: look ? 0.8 : 0, add: (b, plan) => plans.set(b, plan), of: b => { let y = known.get(b); if (y === undefined) known.set(b, y = top(b)); return y; } };
+  return { eaves: 0.8, add: (b, plan) => plans.set(b, plan), of: b => { let y = known.get(b); if (y === undefined) known.set(b, y = top(b)); return y; } };
 }
 
 // Plain records keep the transfer list independent of Three's object graph.
@@ -167,13 +167,13 @@ export function* tileMeshes(td, W, focus) {
     out.treeLods.push({ planted: true, broad: leafy === 1, matrices, colors: new Float32Array(list.length * 3).fill(1), cx: mean(0), cz: mean(1) });
   }
   out.treeMats = treeMats;
-  const roads = roadContext(td.renderRoads), street = streetGrid(td.renderRoads), roleOf = townLook() && farmFinder(td.buildings, street), tops = roofTops(td, street, roleOf);
+  const roads = roadContext(td.renderRoads), street = streetGrid(td.renderRoads), roleOf = farmFinder(td.buildings, street), tops = roofTops(td, street, roleOf);
   let planned = 0;
   for (const cell of townBlocks(td.buildings, focus)) {
     const near = [], far = [];
     for (const b of cell.buildings) {
       const plan = planFootprint(b, roads); tops.add(b, plan);
-      const meshes = footprintMeshes(plan, td.terrainAt, street, roleOf ? roleOf(b) : undefined);
+      const meshes = footprintMeshes(plan, td.terrainAt, street, roleOf(b));
       if (meshes) { near.push(meshes.near); far.push(meshes.far); }
       if (++planned % 8 === 0) yield 'buildings';
     }

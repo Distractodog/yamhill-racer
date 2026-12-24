@@ -4,11 +4,11 @@
 import { BufferAttribute } from '../vendor/three/three.module.js';
 import { mergeGeometries } from '../vendor/three/addons/utils/BufferGeometryUtils.js';
 import { townMeshes, buildCampusGeometry } from './campusmodel.js';
-import { floorOf, planBuilding, roadContext } from './townbuild.js';
-import { dressPart, dressPlan, streetGrid } from './towndetail.js';
+import { floorOf, planBuilding, roadContext, streetGrid } from './townbuild.js';
+import { churchParts, dressChurch } from './towndetail.js';
 import { drawTown, recolour } from './townlooks.js';
-import { farmFinder, townLook } from './townroofs.js';
-export { farmFinder, roadContext, streetGrid, townLook };
+import { farmFinder } from './townroofs.js';
+export { farmFinder, roadContext, streetGrid };
 
 const CELL = 200;
 
@@ -58,21 +58,21 @@ export function townBlocks(buildings, focus) {
   return list;
 }
 
-// Near mesh (windows, doors, porches: towndetail.js) and a far mesh (shell and flat openings), in the same colours.
+// Near mesh (windows, doors, porches: townlooks.js, churches: towndetail.js) and a far mesh (shell and flat openings), in the same colours.
 export function footprintMeshes(plan, ground, street = streetGrid(), role) {
   const pts = plan.parts[0]?.pts || [];
   if (pts.length < 3) return null;
   try {
     const floor = floorOf(pts, ground);
-    if (townLook() && plan.kind !== 'church') {
+    if (plan.kind !== 'church') {
       const near = townMeshes(plan.parts);
-      drawTown(plan, near, floor, ground, street, townLook(), role);
+      drawTown(plan, near, floor, ground, street, role);
       return { near: near.geometry(), far: near.distant.geometry() };
     }
-    const { look, parts } = dressPlan(plan, street), shell = parts.map(p => ({ ...p, win: null, windows: null, doors: [] }));
+    const shell = churchParts(plan);
     // Draw the openings into both buffers in one pass, including their night thresholds.
     const detail = townMeshes(shell);
-    const near = buildCampusGeometry({ floor, parts: shell, dress: (...at) => dressPart(...at, look) }, ground, false, detail);
+    const near = buildCampusGeometry({ floor, parts: shell, dress: dressChurch }, ground, false, detail);
     const far = buildCampusGeometry({ floor, parts: shell.map(p => ({ ...p, boxes: undefined })) }, ground, true, detail.distant);
     if (!near.getAttribute('position')?.count) { near.dispose(); far.dispose(); return null; }
     return { near, far };
@@ -102,5 +102,5 @@ export function mergeBlock(geos) {
 // One footprint → its plan. Used by the tile builder so a tile can yield between buildings.
 export function planFootprint(footprint, roads) {
   const plan = planBuilding(footprint, { roads });
-  return townLook() && plan.parts[0].pts.length > 2 ? recolour(plan) : plan;
+  return plan.parts[0].pts.length > 2 ? recolour(plan) : plan;
 }
