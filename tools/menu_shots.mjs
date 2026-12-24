@@ -31,7 +31,7 @@ const press = async (page, ...keys) => { for (const k of keys) await page.keyboa
 const counted = {};
 const shoot = page => (name, clip) => page.screenshot({ path: `${out}/${name}.png`, clip });
 let hosting = null;
-const limit = setTimeout(async () => { console.log('Too slow: stopped'); await browser.close(); process.exit(1); }, 150000);
+const limit = setTimeout(async () => { console.log('Too slow: stopped'); await browser.close(); process.exit(1); }, 300000);     // about a minute on a quiet computer
 const run = {
   async keys(layout) {
     const page = await player(layout), shot = shoot(page);

@@ -151,7 +151,7 @@ try {
   await page.evaluate(() => { game.vehicles.choose('jet', 'fighter'); const v = game.vehicles.current, p = v.pos; v.placeInAir(p.x, game.world.heightAt(p.x, p.z) + 400, p.z, 0, 500); });
   await wait(300);
   const before = await page.evaluate(() => game.vehicles.current.pos.y);
-  await press('KeyV', 'ArrowDown', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'Enter'); await wait(100);
+  await press('KeyV', 'ArrowDown', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'Enter'); await wait(100);
   const after = await page.evaluate(() => ({ y: game.vehicles.current.pos.y, mode: game.vehicles.current.mode, type: game.vehicles.getType('jet') }));
   console.log('in flight:', before.toFixed(1), '→', JSON.stringify(after));
   assert(after.type === 'stunt' && after.mode === 'air' && Math.abs(after.y - before) < 30, 'stunt plane takes over in the air');
