@@ -4,7 +4,7 @@
 // becomes an even slope over the grass between the drives; the lawn's own bank below them is evened out the same way.
 // Ground under and right beside paving keeps its height. Changes the height grid itself, so tyres and picture agree.
 const UPPER = [-508.7, 404], LOWER = [-508.7, 428];                      // a point on each drive
-const SHORE = 4, LIP = 1;                                               // metres of level grass: by the lower, the upper drive
+const SHORE = 4, LIP = 2.5, ROOM = 12;                                  // metres of level grass: by the lower, the upper drive (1 where the drives are nearer than ROOM)
 const LAWN = [-564, 430, -424, 476];                                     // x0, z0, x1, z1 of the bank below
 
 function strip(td, [x, z]) {
@@ -27,8 +27,10 @@ export function evenBanks(td) {
   // between the drives
   for (let i = row(396); i <= row(440); i++) for (let j = col(-560); j <= col(-400); j++) {
     const x = gx0 + j * hs, z = gz0 + i * hs, a = beside(up, x, z), b = beside(low, x, z);
-    if (a.end || b.end || a.d < LIP || b.d < SHORE || a.d + b.d > 17 || a.y - b.y < 1.5) continue;
-    const t = Math.min(1, (b.d - SHORE) / (a.d + b.d - SHORE - LIP));
+    const room = a.d + b.d, lip = room > ROOM ? LIP : 1;
+    if (a.end || b.end || a.d < (room > ROOM ? 0 : lip) || b.d < SHORE || room > 17 || a.y - b.y < 1.5) continue;
+    // (right beside the upper drive the grass is level with it: the paving's dark side is as thin there as everywhere)
+    const t = Math.min(1, (b.d - SHORE) / (room - SHORE - lip));
     H[at(i, j)] = b.y - 0.12 + (a.y - b.y) * t;
   }
   // the lawn below: heights averaged with their neighbours, less and less towards paving, houses and the area's edge
