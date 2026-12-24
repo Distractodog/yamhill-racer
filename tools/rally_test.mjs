@@ -42,12 +42,15 @@ for (let t = 0; t < 180; t += dt) top.step(dt, input);
 console.log(`Rally flat asphalt top: ${(top.vel.length() * 3.6).toFixed(2)} km/h (180 s, x=-4900 eastward)`);
 assert(top.vel.length() * 3.6 > 590 && top.vel.length() * 3.6 < 620);
 
-// Real South woods trail course, identical cautious bot and 60 km/h cap for both cars.
+// Real trail course that cars race (The Long Walk; the South woods is a dirt bike race: the game never puts a car in it), identical cautious bot and 60 km/h cap for both cars.
 // Uses the normal race barriers and ordered gate crossings; never corrects vehicle pose or velocity.
 const manifest = JSON.parse(fs.readFileSync('game/assets/world.json')), world = makeWorld(manifest);
-const bytes = async f => { const b = fs.readFileSync(`game/assets/tiles/0_0/${f}`); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
-world.add(makeTileData(manifest, 0, 0, await readTileData(bytes, manifest.packed)));
-const race = JSON.parse(fs.readFileSync('game/assets/challenges.json')).find(r => r.id === 'bike-south-loop');
+const race = JSON.parse(fs.readFileSync('game/assets/challenges.json')).find(r => r.id === 'long-walk');
+assert.equal(race.vehicle, 'car', 'a course the game lets cars race');
+for (const id of new Set(race.track.map(([x, z]) => `${Math.round(x / manifest.tile)}_${Math.round(z / manifest.tile)}`))) {
+  const bytes = async f => { const b = fs.readFileSync(`game/assets/tiles/${id}/${f}`); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
+  world.add(makeTileData(manifest, ...id.split('_').map(Number), await readTileData(bytes, manifest.packed)));
+}
 const route = raceTrack(race.track, race.gates.at(-1));
 for (const type of ['rally', 'suv']) {
   const track = makeTrack(route), bot = createRaceBot({ ...race, vehicle: 'car' }, route, track);
@@ -66,8 +69,9 @@ for (const type of ['rally', 'suv']) {
     if (crossedRaceGate(race.gates[next], previous, car.pos, next === race.gates.length - 1 ? track : null)) next++;
     previous.copy(car.pos);
   }
-  console.log(`${type}: South woods ${race.length} m course ${time.toFixed(2)} s, gates ${next - 1}/${race.gates.length - 1}, loose ${(loose * dt / time * 100).toFixed(1)}%, flips ${flips}, backups ${bot.backs}`);
+  console.log(`${type}: ${race.name} ${race.length} m course ${time.toFixed(2)} s, gates ${next - 1}/${race.gates.length - 1}, loose ${(loose * dt / time * 100).toFixed(1)}%, flips ${flips}, backups ${bot.backs}`);
   assert.equal(next, race.gates.length, `${type}: trail course finished`);
+  assert(loose / (time / dt) > .75, `${type}: most of the course is loose ground`);
   assert.equal(flips, 0);
 }
 world.setRaceBarriers(null);

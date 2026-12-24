@@ -110,7 +110,8 @@ function flatTests(type) {
   {
     const j = make(type, flat()); j.reset(0, 0, 0);
     const ud = j.mesh.userData, nav = ud.lights?.nav || {};
-    check(['left', 'right', 'tail'].every(k => nav[k]?.isVector3) && ud.lights.head?.length === 1 && ud.landingLight, 'model: nav lights left/right/tail + a landing light');
+    check(['left', 'right', 'tail'].every(k => nav[k]?.isVector3) && nav.strobe?.isVector3, 'model: nav lights left/right/tail + strobe');
+    check(ud.lights.head?.length === 0 && ud.landingLight === undefined, 'model: no landing light (taken out of every aircraft on purpose, see lights_test.mjs)');
     check(nav.left.x > 3 && nav.right.x < -3, 'model: red nav light on the left (+x) tip, green on the right');
     check(ud.wheels.length === 3 && j.wheels.length === 3 && ['elevator', 'rudder', 'aileronL', 'aileronR', 'canopy', 'propeller'].every(k => ud[k]), 'model: 3 wheels, control surfaces, canopy, propeller');
     let paint = 0; j.mesh.traverse(o => { if (o.material?.userData?.cosmeticRole) paint++; });
