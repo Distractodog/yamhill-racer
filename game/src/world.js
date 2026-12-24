@@ -2,6 +2,7 @@
 // World space: metres, x = east, z = south, y = up. Origin = centre of the map.
 import { nightAttribute, nightMaterial, nightUniform } from './nightlights.js';
 import * as THREE from 'three';
+import { roadJoin } from './roads.js';
 import { weathered, GRAIN, grainPixels, lookUniforms } from './groundlook.js';
 import { createTreeBreakFX } from './treebreakfx.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -303,7 +304,22 @@ export async function loadWorld(renderer, detailIn = {}) {
   // textures are freed with the tile); at most one is kept per program.
   const keepers = new Set();
   const lastUser = m => { const ps = renderer.properties?.get(m)?.programs; return !!ps && [...ps.values()].some(p => p.usedTimes === 1); };
+  function joinRoads(v) {
+    const { tx, tz } = v.td;
+    v.joins = new Map();
+    for (const [dx, dz] of [[1,0], [-1,0], [0,1], [0,-1]]) {
+      const other = vis.get(world.key(tx + dx, tz + dz));
+      if (!other?.joins) continue;
+      const mesh = dx + dz > 0 ? roadJoin(v.td, other.td, stripMat) : roadJoin(other.td, v.td, stripMat);
+      if (!mesh) continue;
+      v.joins.set(other, mesh); other.joins.set(v, mesh);
+      v.group.add(mesh);
+    }
+  }
   function dispose(v) {
+    v.joins?.forEach((mesh, other) => {
+      other.joins.delete(v); mesh.removeFromParent(); mesh.geometry.dispose();
+    });
     v.group.traverse(o => { if (o.isInstancedMesh) o.dispose(); if (o.geometry && !SHARED.has(o.geometry)) o.geometry.dispose(); });
     v.textures.forEach(t => { t.dispose(); t.image?.close?.(); });
     v.materials.forEach(m => { if (lastUser(m)) keepers.add(m); else m.dispose(); });
@@ -326,7 +342,7 @@ export async function loadWorld(renderer, detailIn = {}) {
         dispose(old);
       } else world.add(v.td);
       vis.set(job.k, v); group.add(v.group); version++;
-      if (!v.simple) treeFX.attach(v);
+      if (!v.simple) { treeFX.attach(v); joinRoads(v); }
       lastShadowAt = null;
     },
     free: job => {

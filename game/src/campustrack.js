@@ -1,4 +1,4 @@
-import { applySatelliteGround, athleticsRoadSnapshot } from './campussatground.js';
+import { applySatelliteGround, clearHilltop, athleticsRoadSnapshot } from './campussatground.js';
 // The outdoor running track north of the gym: shape and ground only (no three.js, so the headless tests share it).
 // Measured on the NAIP satellite of tile 0_0: a 6-lane 400 m oval (lane 1 = 400 m) with a soccer infield, its long
 // axis turned 12.3° from north-south (heading south it runs east), and a red jumps runway + pad on its west side.
@@ -66,6 +66,7 @@ export function applyTrack(td) {
   }
   applySatelliteGround(td, level, TRACK.runway);
   restoreRoads();
+  clearHilltop(td);
   // surface: lanes = running track (7), infield = grass (0); the old painted oval elsewhere goes back to grass.
   // A trail strip that runs under the oval (below the level ground) must not make it report dirt.
   const surf = td.surf, base = td.surfaceAt;

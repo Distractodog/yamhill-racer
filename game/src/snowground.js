@@ -2,12 +2,12 @@
 // place. Only read by the tyre effects (effects.js); physics never asks.
 import { TRACK_KINDS, snowLies } from './groundlook.js';
 import { drawnLift } from './drawnlayers.js';
-import { campusRoad, ROAD_COLOURS } from './roads.js';
+import { ROAD_COLOURS } from './roads.js';
 import { Color, Vector3 } from '../vendor/three/three.module.js';
 
 const lin = hex => { const c = new Color(hex); return [c.r, c.g, c.b]; };
 const { TOP, PAVE } = ROAD_COLOURS, PRESSED = [0.50, 0.60, 0.76];           // snow under a tyre: darker, bluer
-const UNDER = { 1: lin(TOP.trail), 2: lin(TOP.trail), 3: lin(TOP.asphalt), 4: lin(TOP.gravel), 6: lin(PAVE), campus: lin(TOP.campus) };
+const UNDER = { 1: lin(TOP.trail), 2: lin(TOP.trail), 3: lin(TOP.asphalt), 4: lin(TOP.gravel), 6: lin(PAVE) };
 export const bare = () => ({ kind: -1, lies: 0, gx: 0, gz: 0, colour: PRESSED });
 const _n = new Vector3(0, 1, 0);
 
@@ -26,6 +26,6 @@ export function snowUnder(W, x, y, z, surf, out) {
   W.normalAt?.(x, z, _n, y + 0.5);
   out.gx = -_n.x / _n.y; out.gz = -_n.z / _n.y;
   out.lies = snowLies(TRACK_KINDS[out.kind], cover, x, z, _n.y);
-  out.colour = out.kind !== 1 ? PRESSED : surf === 3 && campusRoad(x, z, 'service') ? UNDER.campus : UNDER[surf] || PRESSED;
+  out.colour = out.kind !== 1 ? PRESSED : UNDER[surf] || PRESSED;
   return out;
 }

@@ -5,10 +5,11 @@ Connections follow challenge_routes.py's tile seams and junction pieces.
 import tilefmt
 import json
 import math
+import os
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-assets = ROOT / 'game/assets'
+assets = Path(os.environ.get('YR_ASSETS', ROOT / 'game/assets'))
 manifest = json.loads((assets / 'world.json').read_text())
 nodes, edges, ends, junctions = [], [], [], []
 def node(p, y=0):

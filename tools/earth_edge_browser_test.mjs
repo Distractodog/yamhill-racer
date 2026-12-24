@@ -1,4 +1,5 @@
 // YR_URL=<game server> node tools/earth_edge_browser_test.mjs <output directory> [fighter|stealth|car|baseline|blocked|home|race|pick|room ...]
+// YR_EDGE=west selects the opposite crossing (default east).
 // The room case also needs YR_MP_RELAY pointing at a local relay.
 // Guide each vehicle along the same radius at a fixed speed. Real streamed tiles, workers, rim and transitions.
 import assert from 'node:assert/strict';
@@ -19,7 +20,7 @@ for (const name of cases.length ? cases : ['fighter','stealth','car','blocked','
     const interrupt = ['home','race','pick','room'].includes(name);
     const type = ['baseline','blocked'].includes(name) || interrupt ? 'fighter' : name;
     const speed = {fighter:1733,stealth:2170,car:200}[type] / 3.6;
-    const x = 31500 - speed * (name === 'blocked' ? 4 : interrupt ? 20 : 24), z = -5000;
+    const sign = process.env.YR_EDGE === 'west' ? -1 : 1;
     let room;
     if (name === 'room') {
       const host = await (await browser.createBrowserContext()).newPage();
@@ -33,32 +34,34 @@ for (const name of cases.length ? cases : ['fighter','stealth','car','blocked','
       });
       await startGame(page,{relay:RELAY_URL,storage:{'yr-mp-name-1':'Guest'}});
     } else await startGame(page);
+    const {cx,cz:z,r} = await page.evaluate(() => game.world.W.rim);
+    const edge = cx + sign*r, x = edge - sign*speed * (name === 'blocked' ? 4 : interrupt ? 20 : 24);
     if (type !== 'car') await page.evaluate(t => game.vehicles.choose('jet', t), type);
-    await holdCar(page,{x,z,yaw:Math.PI/2});
-    await page.evaluate(({x,z,speed,name}) => {
+    await holdCar(page,{x,z,yaw:sign*Math.PI/2});
+    await page.evaluate(({x,z,speed,name,sign,edge}) => {
       const {vehicles,earth,world} = game, v = vehicles.current;
       if (name === 'baseline') Object.defineProperty(navigator,'onLine',{value:false});
-      const run = window.run = {frames:[],phase:'out',kind:v.type};
+      const run = window.run = {frames:[],phase:'out',kind:v.type,sign,boundary:edge};
       const step = v.step, start = performance.now();
       window.stopGuide = () => { v.step = step; run.phase = 'done'; };
       let last = start;
-      if (v.kind === 'jet') v.placeInAir(x,900,z,Math.PI/2,speed*3.6);
+      if (v.kind === 'jet') v.placeInAir(x,900,z,sign*Math.PI/2,speed*3.6);
       const up = v.pos.clone().set(0,1,0);
       v.step = function(dt,input) {
         const px = v.pos.x;
         step.call(v,dt,input);
         if (run.phase === 'arrived') {
-          v.pos.set(run.x,run.y,run.z); v.vel.set(speed,0,0); v.quat.copy(run.attitude);
+          v.pos.set(run.x,run.y,run.z); v.vel.set(sign*speed,0,0); v.quat.copy(run.attitude);
           return;
         }
         const dir = run.phase === 'out' ? 1 : -1;
-        v.pos.x = px + dir*speed*dt;
+        v.pos.x = px + sign*dir*speed*dt;
         v.pos.z = dir > 0 ? z : run.z;
         v.pos.y = v.kind === 'jet' ? 900 : v.world.heightAt(v.pos.x,v.pos.z)+0.55;
-        v.quat.setFromAxisAngle(up,dir*Math.PI/2);
+        v.quat.setFromAxisAngle(up,sign*dir*Math.PI/2);
         v.ang.set(0,0,0);
-        v.vel.set(dir*speed,0,0);
-        if (dir > 0 && v.pos.x >= 31490) run.edge = performance.now();
+        v.vel.set(sign*dir*speed,0,0);
+        if (dir > 0 && sign*(edge-v.pos.x) <= 10) run.edge = performance.now();
       };
       function tick() {
         const now = performance.now();
@@ -75,7 +78,7 @@ for (const name of cases.length ? cases : ['fighter','stealth','car','blocked','
         if (now-start < 85000 && run.phase !== 'done') requestAnimationFrame(tick);
       }
       requestAnimationFrame(tick);
-    },{x,z,speed,name});
+    },{x,z,speed,name,sign,edge});
     if (interrupt) {
       await page.waitForFunction(()=>game.earth.preparing,{timeout:45000});
       await page.evaluate(()=>stopGuide());
@@ -99,7 +102,7 @@ for (const name of cases.length ? cases : ['fighter','stealth','car','blocked','
       console.log(name,'passed');
       continue;
     }
-    await page.waitForFunction(n => n === 'baseline' ? game.car.pos.x > 31400 :
+    await page.waitForFunction(n => n === 'baseline' ? run.sign*(run.boundary-game.car.pos.x) < 100 :
       n === 'blocked' ? run.edge && game.earth.mode === 'yamhill' && !document.querySelector('#earth-status')?.hidden :
       run.phase === 'arrived' || (run.edge && game.earth.mode === 'yamhill' && performance.now()-run.edge>500),{timeout:75000},name);
     const data = await page.evaluate(() => {
@@ -122,12 +125,17 @@ for (const name of cases.length ? cases : ['fighter','stealth','car','blocked','
       assert(data.cell?.terrain < data.cell?.of && data.cell.vector < data.cell.of);
       await page.evaluate(() => {
         const v = game.vehicles.current;
-        v.pos.x = 60; v.pos.z = run.z; v.vel.x = -Math.abs(v.vel.x);
-        v.quat.setFromAxisAngle(v.pos.clone().set(0,1,0),-Math.PI/2);
+        v.pos.x = run.x + run.sign * 60; v.pos.z = run.z; v.vel.x = -run.sign * Math.abs(v.vel.x);
+        v.quat.setFromAxisAngle(v.pos.clone().set(0,1,0),-run.sign*Math.PI/2);
         run.phase = 'back'; run.backStart = performance.now();
       });
       await page.waitForFunction(()=>run.phase==='done',{timeout:25000});
-      console.log('back',await page.evaluate(()=>run.returnMs));
+      const back = await page.evaluate(() => {
+        const {pos,vel} = game.vehicles.current;
+        return {ms:run.returnMs, x:pos.x, vx:vel.x, mode:game.earth.mode, loaded:game.world.loadedAt(pos.x,pos.z)};
+      });
+      console.log('back',back);
+      assert(back.loaded && back.mode === 'yamhill' && sign*(edge-back.x) >= 19 && sign*back.vx < 0);
       assert(data.hold < 3000);
     }
     assert.deepEqual(errors,[]);

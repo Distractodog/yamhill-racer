@@ -31,7 +31,8 @@ export const SAT_BUILDINGS = [
   shed('Tennis utility building',[-532.5,-134.6],26,11,67),
 ];
 // Four tennis courts, measured as a single rectangle; no invented car park under them.
-export const COURTS = { c:[-461,-163], L:69, W:35, a:87 };
+// Centred on the flat pad of the lidar ground: 6 m further west their corner climbed the bank below the campus drive.
+export const COURTS = { c:[-455,-163], L:69, W:35, a:87 };
 export function courtXZ(u,v) {
   const a=COURTS.a*Math.PI/180;
   return [COURTS.c[0]+Math.cos(a)*u-Math.sin(a)*v,COURTS.c[1]+Math.sin(a)*u+Math.cos(a)*v];

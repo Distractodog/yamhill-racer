@@ -1,9 +1,10 @@
+import { ASSETS } from './lib/disktile.mjs';
 // The map search (game/src/placeindex.js) on the real place list: order, partial words, one-letter mistakes, street and
 // town together, duplicates; and the list itself.   node tools/placeindex_test.mjs
 import assert from 'node:assert/strict';
 import { readFileSync, statSync } from 'node:fs';
 import { createPlaceIndex, oneOff } from '../game/src/placeindex.js';
-const asset = f => new URL('../game/assets/' + f, import.meta.url), read = f => JSON.parse(readFileSync(asset(f)));
+const asset = f => new URL(f, ASSETS), read = f => JSON.parse(readFileSync(asset(f)));
 const data = read('places.json'), world = read('world.json'), saved = read('challenges.json'), races = Array.isArray(saved) ? saved : saved.challenges;
 const index = createPlaceIndex(data, races), top = (text, options) => index.find(text, options)[0], label = p => p && `${p.name}|${p.where}`;
 

@@ -102,7 +102,9 @@ def build(gh, gx0, gz0, hstep, rivers, pond_gid, pond_lv, first_id, log=print):
     log(f'rivers: {len(rivers)} lines, {sum(len(l[0]) for l in lines)} samples '
         f'({n_dry} dry), {len(levels)} pools (ids {first_id}..{first_id + len(levels) - 1})')
     if flipped: log(f'rivers: {len(flipped)} drawn uphill in OSM, turned round:', ', '.join(sorted(set(flipped))[:12]))
-    assert first_id + len(levels) < 65535, 'too many river pools for uint16 ponds.bin: raise STEP_DROP / POOL_LEN'
+    # The baker remaps source IDs to uint16 only after cutting padded tiles.
+    if first_id + len(levels) - 1 > np.iinfo(pond_gid.dtype).max:
+        raise OverflowError('River IDs exceed the working raster type')
     LV = np.array([0.0] + levels)                                       # by id - first_id + 1 (0 = dry)
     # candidate vertices: each river line drawn on the grid, wide enough for bed + banks
     img = Image.new('L', (Wd, H), 0); d = ImageDraw.Draw(img)

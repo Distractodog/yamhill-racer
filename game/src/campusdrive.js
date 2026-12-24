@@ -9,12 +9,18 @@ const ROUTE = [
   [[-478.61,136.02],[-478.95,155.94],[-479.29,175.87],[-479.62,195.8],[-479.93,215.73],[-480.19,235.66],[-480.23,239.64]],
   [[-480.56,282.04],[-496.14,294.05],[-515.1,300.03],[-534.41,305],[-552.5,313.4],[-569.5,323.87],[-584.06,337.21],[-584.43,356.82],[-575.96,374.86],[-570.22,385.38]],
 ];
-export function campusDrive(x, z) {
-  if (x < -600 || x > 730 || z < -250 || z > 500) return false;
-  return ROUTE.some(points => points.some((b, i) => {
-    if (!i) return false;
-    const a = points[i - 1], dx = b[0] - a[0], dz = b[1] - a[1];
-    const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1)));
-    return Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz) < 22;
-  }));
-}
+const near = (points, x, z, reach) => points.some((b, i) => {
+  if (!i) return false;
+  const a = points[i - 1], dx = b[0] - a[0], dz = b[1] - a[1];
+  const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1)));
+  return Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz) < reach;
+});
+const inside = (x, z) => x >= -600 && x <= 730 && z >= -250 && z <= 500;
+// beside or on the approach: its paving, junctions and the first metres of the drives that join it
+export const campusDrive = (x, z) => inside(x, z) && ROUTE.some(points => near(points, x, z, 22));
+// on the approach road itself (strip centres lie up to 3.1 m from ROUTE)
+export const campusRoute = (x, z) => inside(x, z) && ROUTE.some(points => near(points, x, z, 4));
+// The tile files call the approach gravel; the maps draw it as the paved road it is, short pieces between junctions too.
+const WHOLE = ROUTE.flat();
+export const mapRoadKind = p => p.kind === 'gravel' && p.pts.every(([x, z]) => inside(x, z) && near(WHOLE, x, z, 4)) ? 'asphalt' : p.kind;
+export const mapJunctionKind = j => j.kind === 'gravel' && j.c && campusDrive(j.c[0], j.c[1]) ? 'asphalt' : j.kind;

@@ -1,6 +1,7 @@
 // The street picture of one map tile (1 m per pixel), painted from what the tile already has: its ground picture,
 // blue where surface.bin says pond / river bed, then buildings and roads. Same order, colours and widths as
 // tools/minimap_roads.py paints the overview with. Used by minimapdetailworker.js; plain functions, testable in Node.
+import { mapRoadKind, mapJunctionKind } from './campusdrive.js';
 export const WATER_SURFACE = 5;
 export const ROADS = {                 // [fill, outline, width in metres: a bit wider than real so they read]
   trail: ['rgb(218,151,83)', 'rgb(103,65,31)', 8],
@@ -123,10 +124,10 @@ export function paintStreets(ctx, tile) {
   for (const [kind, [fill, edge, width]] of Object.entries(ROADS)) {
     const lines = [], gores = [];
     // a link (ramp) keeps its own narrower strip
-    for (const r of tile.paths || []) if (r.kind === kind && r.pts.length > 1)
+    for (const r of tile.paths || []) if (r.pts.length > 1 && mapRoadKind(r) === kind)
       lines.push([lengthen(r.pts), (r.cls || '').split(':')[0].includes('_link') ? Math.min(width, r.w) : width]);
     for (const j of tile.junctions || []) {
-      if (j.kind !== kind) continue;
+      if (mapJunctionKind(j) !== kind) continue;
       if (j.gore) { gores.push(j.ring); continue; }        // pavement, not a full-width spoke that would hide the split
       j.ring.forEach((p, i) => {
         if (p[3] !== 0) return;

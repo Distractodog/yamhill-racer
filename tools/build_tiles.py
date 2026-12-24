@@ -33,7 +33,6 @@ sys.path.insert(0, os.path.join(ROOT, 'tools'))
 import mapdata, align, roadnet, tilefmt, rivers
 from fetch_tiles import TILE, MARGIN, TX, TZ, TILE_SET, HSTEP, CX, CY, K, R
 import fetch_tiles
-RIM_R = 22500                                     # drivable radius of the round map (m)
 
 RAW = os.environ.get('YR_RAW', os.path.join(ROOT, 'data', 'raw'))   # YR_RAW=dir reads the raw inputs from there
 ASSETS = os.environ.get('YR_ASSETS', os.path.join(ROOT, 'game', 'assets'))   # YR_ASSETS=dir builds somewhere else, to swap in after
@@ -49,6 +48,17 @@ TILES = [(tx, tz) for tx, tz in TILE_SET if os.path.exists(os.path.join(RAW, 'ti
 if os.environ.get('YR_TILES'):
     TILES = [tuple(map(int, t.split('_'))) for t in os.environ['YR_TILES'].split(',')]
 TILE_KEYS = set(TILES)
+# expand_tiles supplies a read-only halo (TILES) around each output core.
+expanding = bool(os.environ.get('YR_CORE'))
+if expanding:
+    from expand_tiles import NEW, space
+    from water_ids import local_water
+    from treecodec_v3 import encode_grid
+    from heightcodec_v3 import encode_land
+    import compact_land
+    core_tiles = [tuple(map(int, t.split('_'))) for t in os.environ['YR_CORE'].split(',')]
+    if not (PACK and os.environ.get('YR_ASSETS') and set(core_tiles) <= NEW & TILE_KEYS):
+        raise ValueError('Invalid expansion core')
 _tx = [t[0] for t in TILES] if os.environ.get('YR_TILES') else [TX.start, TX.stop - 1]
 _tz = [t[1] for t in TILES] if os.environ.get('YR_TILES') else [TZ.start, TZ.stop - 1]
 GX0, GX1 = min(_tx) * TILE - TILE / 2, max(_tx) * TILE + TILE / 2     # global extent
@@ -258,7 +268,7 @@ from campus_trails import trace_skeleton, smooth_trail
 
 TRAIL_W = 12.0
 trail_paths = []
-for pth in trace_skeleton(trail_tex & ~campus_road, int(8 / CT_M)):
+for pth in () if expanding else trace_skeleton(trail_tex & ~campus_road, int(8 / CT_M)):
     w = np.array([[(x + .5) * CT_M - OLD_SIZE / 2, (y + .5) * CT_M - OLD_SIZE / 2] for y, x in pth])
     w = smooth_trail(rdp(w, 0.6), TRAIL_W)
     if len(w) >= 2 and np.hypot(*np.diff(w, axis=0).T).sum() >= 4:
@@ -527,6 +537,7 @@ if compact:
     if not PACK or not os.environ.get('YR_ASSETS') or os.environ.get('YR_TILES'):
         raise ValueError('Compact bake requires a complete packed staging copy in YR_ASSETS')
     import compact_land
+if compact or expanding:
     land_grid = compact_land.rounded_land(gh)
 gh = ndimage.gaussian_filter(gh, 0.7)
 if compact:
@@ -591,7 +602,7 @@ _protect = ndimage.maximum_filter(_lv[pond_gid], size=3) + 0.15
 _protect[(pond_gid > 0) & (pond_gid < RIVER_ID0)] = np.inf
 _jk = [{it['kind'] == 'trail' for it in j['items']} for j in J if j['items']]          # junction_rings order
 _jtrail = [2 if k == {True} else 1 if True in k else 0 for k in _jk] + [0] * (len(gores) + len(wedges))
-if compact:
+if compact or expanding:
     gh = compact_land.combine(land_grid, gh, wgt, pond_gid)
 nv, mx = roadnet.carve(gh, GX0, GZ0, HSTEP, edges, juncs + wedges, _protect, jtrail=_jtrail)
 log(f'roads carved: {nv} height vertices moved (max {mx:.1f} m), junction pieces {len(juncs)}')
@@ -640,7 +651,9 @@ def clip_polyline(pts, rect):
 
 
 world_tiles = []
-for tx, tz in TILES:
+for tx, tz in core_tiles if expanding else TILES:
+    if expanding:
+        space(OUT)
     rng = np.random.default_rng([7, tx + 1000, tz + 1000])
     t1 = time.time()
     rx0, rz0, rx1, rz1 = tile_rect(tx, tz)
@@ -730,7 +743,11 @@ for tx, tz in TILES:
     # ---- heights: core + margin from the global grid
     hz0, hx0 = hi0 - HM, hj0 - HM
     hpad = np.pad(gh, HM, mode='edge')[hz0 + HM:hz0 + HM + HN + 2 * HM, hx0 + HM:hx0 + HM + HN + 2 * HM]
-    tilefmt.write_bytes(out, 'height.bin', hpad.astype('<f4').tobytes(), PACK)
+    if expanding:
+        with open(os.path.join(out, 'height.bin.gz'), 'wb') as f:
+            f.write(tilefmt.gz(encode_land(hpad)))
+    else:
+        tilefmt.write_bytes(out, 'height.bin', hpad.astype('<f4').tobytes(), PACK)
     pid_pad = np.pad(pond_gid, HM)[hz0 + HM:hz0 + HM + HN + 2 * HM, hx0 + HM:hx0 + HM + HN + 2 * HM]
 
     # ---- trees (7 m jittered grid, core only)
@@ -746,7 +763,11 @@ for tx, tz in TILES:
     keep |= edge[pz, px] & (rng.random(gx.size) < 0.12) & (path_d[pz, px] > 3) & (bld_d[pz, px] > 6) & ~water_m[pz, px]
     hgt = np.clip(ndimage.maximum_filter(chm, 3)[pz, px] * rng.uniform(0.85, 1.1, gx.size), 6, 48)
     T = np.stack([gx, gz, hgt, broad[pz, px].astype(np.float32)], 1)[keep].astype('<f4')
-    tilefmt.write_bytes(out, 'trees.bin', T.tobytes(), PACK)
+    if expanding:
+        with open(os.path.join(out, 'trees.bin.gz'), 'wb') as f:
+            f.write(tilefmt.gz(encode_grid(T.tobytes(), tx, tz)))
+    else:
+        tilefmt.write_bytes(out, 'trees.bin', T.tobytes(), PACK)
 
     # ---- strips: exact pieces for drawing, padded pieces for physics (a strip's width can reach over the edge)
     # Ramp meets (roadnet.tapers) in tile.json:
@@ -799,6 +820,10 @@ for tx, tz in TILES:
     for k in np.unique(pid_pad[pid_pad > 0]):
         if k < RIVER_ID0: tponds[int(k)] = ponds_g[k - 1]['level']
         else: trivers[int(k)] = river_levels[k - RIVER_ID0]
+    if expanding:
+        pid_pad, tponds, trivers = local_water(pid_pad, tponds, trivers)
+    elif pid_pad.max() > 65535:
+        raise OverflowError('Water ID exceeds uint16')
     tilefmt.write_bytes(out, 'tile.json', json.dumps({'tx': tx, 'tz': tz, 'buildings': [{'pts': np.round(b['pts'], 2).tolist(), 'h': b['h']} for b in tb
                                                    if rx0 <= b['pts'][:, 0].mean() < rx1 and rz0 <= b['pts'][:, 1].mean() < rz1],
                'paths': render, 'physPaths': phys, 'junctions': tj, 'physJunctions': pj, 'ponds': tponds,
@@ -806,6 +831,10 @@ for tx, tz in TILES:
     tilefmt.write_bytes(out, 'ponds.bin', pid_pad.astype(np.uint16).tobytes(), PACK)
     world_tiles.append([tx, tz])
     log(f'tile {tx},{tz}: trees {len(T)}, buildings {len(tb)}, strips {len(render)}, ponds {len(tponds)}, river pools {len(trivers)} ({time.time() - t1:.0f}s)')
+
+if expanding:
+    # Join lossless pictures across all regions before encoding once.
+    sys.exit(0)
 
 # Final colours include per-tile palette classification and noise, so join them here.
 from ground_seams import feather
@@ -816,7 +845,7 @@ json.dump({'tile': TILE, 'hstep': HSTEP, 'hn': HN, 'hm': HM, 'surfN': TILE, 'til
            'extent': [GX0, GZ0, GX1, GZ1], 'spawn': SPAWN_OLD.round(2).tolist(),
            'ponds': [p['level'] for p in ponds_g], **({'packed': tilefmt.PACKED} if PACK else {}),
            # round map: drivable circle (rim.js wall + rimring.js ring); scenery tiles reach 600 m beyond it
-           **({'rim': {'cx': fetch_tiles.MAP_CX, 'cz': fetch_tiles.MAP_CZ, 'r': RIM_R}}
-              if hasattr(fetch_tiles, 'MAP_CX') and not os.environ.get('YR_TILES') else {})},
+           **({'rim': fetch_tiles.RIM}
+              if not os.environ.get('YR_TILES') else {})},
           open(os.path.join(ASSETS, 'world.json'), 'w'), indent=1)
 log('done')

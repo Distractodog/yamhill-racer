@@ -65,7 +65,10 @@ function landscape(tiles, world, positions, texture, skyColor, melt, haze, glow)
   }
   const geo = new THREE.BufferGeometry();
   const pos = new THREE.BufferAttribute(positions, 3);
-  const indices = new Uint32Array(600000);
+  // The outer grid costs 160 triangles per square (8 cells per side,
+  // stitched to 16 edge segments). The two denser rings have fixed radii.
+  // Reserve headroom for those and up to 64 full-resolution edge strips.
+  const indices = new Uint32Array(Math.max(600000, tiles.length * 480 + 360000));
   const index = new THREE.BufferAttribute(indices, 1).setUsage(THREE.DynamicDrawUsage);
   geo.setAttribute('position', pos);
   geo.setIndex(index);

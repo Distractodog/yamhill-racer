@@ -1,3 +1,4 @@
+import { ASSETS } from './lib/disktile.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
@@ -5,9 +6,9 @@ import * as THREE from 'three';
 import { createHorizon, decodeFar } from '../game/src/farterrain.js';
 import { decodeHeightsV3 } from '../game/src/heightcodec_v3.js';
 
-const read = name => readFileSync(new URL('../game/assets/' + name, import.meta.url));
+const read = name => readFileSync(new URL(name, ASSETS));
 const W = JSON.parse(read('world.json')), compressed = read('far.bin.gz');
-assert.ok(compressed.length + read('far.webp').length <= 4_000_000);
+assert.ok(compressed.length + read('far.webp').length <= Math.max(4_000_000, W.tiles.length * 8500));
 const data = gunzipSync(compressed);
 const bytes = data.buffer.slice(data.byteOffset, data.byteOffset + data.length);
 assert.throws(() => [...decodeFar(bytes.slice(0, -2), { W })], /header/);
@@ -65,7 +66,7 @@ for (const [y, aerial] of [[300, false], [2200, false], [2200, true], [3000, tru
     assert.equal(scene.fog.far, 30000);
     assert.equal(camera.projectionMatrix.elements[14], original.elements[14]);
     assert.equal(group.visible, y === 300 || aerial);
-    assert.ok(sky.visible && mesh.visible && geo.drawRange.count <= 600000);
+    assert.ok(sky.visible && mesh.visible && geo.drawRange.count <= geo.index.count);
     const p = geo.attributes.position.array, ix = geo.index.array, edge = new Set();
     let area = 0;
     for (let i = 0; i < geo.drawRange.count; i += 3) {
