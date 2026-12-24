@@ -18,6 +18,24 @@ def write(path, a, sign=1):
     path['yc'] = np.column_stack((a[:, 2].round(3), a[:, 3].round(4))).tolist()
 
 
+def flip(a):
+    """The same strip in the opposite point order. Left becomes right,
+    so the cross slope changes sign.
+    """
+    a = a[::-1].copy()
+    a[:, 3] *= -1
+    return a
+
+
+def opposed(a, b):
+    """Two surveys can store one road in opposite point orders. Both ends
+    must lie on the other strip: never turn around a merely nearby road.
+    """
+    dist = np.linalg.norm(a[:, None, :2]-b[[0, -1], :2], axis=2)
+    lo, hi = dist.argmin(axis=0)
+    return lo > hi and max(dist[lo, 0], dist[hi, 1]) <= 2
+
+
 def clip(a, axis, cut, step):
     """Keep the open half plane, interpolating height and camber too.
     A segment lying on the cut belongs to the already drawn owner.
@@ -90,7 +108,11 @@ def splice(a, b, axis, step, cut, width):
     tails = []
     for side, end in ((a[:lo+1][::-1], b[0]), (a[hi:], b[-1])):
         s = arclen(side)
-        if len(s) > 1:
+        if (step*(side[:, axis]-cut) <= -width/2).all():
+            # What is left lies out of reach on the owner's side: a vertex
+            # duplicated by the clip, or the last metre of a shifted strip.
+            side = side[:1]
+        elif len(s) > 1:
             offset = end-side[0]
             near = np.flatnonzero(step*(side[:, axis]-cut) <= width/2+1)
             limit = s[near[0]] if len(near) else s[-1]
@@ -145,6 +167,8 @@ def transfer(tile, other, stub, b, axis, step, cut, phys=None):
         for p in original:
             tile['paths'].remove(p)
         b = overlap(a, b, axis, step, cut, stub['w'])
+        if not stub.get('oneway') and opposed(a, b):
+            b = flip(b)
         joined = splice(a, b, axis, step, cut, stub['w'])
     write(phys, joined)
     draw(tile, other, phys, joined, axis, step, cut, original, b)

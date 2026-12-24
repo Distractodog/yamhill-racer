@@ -1,8 +1,9 @@
 """Join drawn strip ends and their padded collision strips at region cuts."""
 import numpy as np
-from shapely.geometry import LineString, Polygon
+from shapely.geometry import LineString, Point, Polygon
 from roadnet import arclen
-from expansion_band import band, compatible, samples, transfer, write
+from expansion_band import band, compatible, flip, opposed, samples, transfer, write
+from expansion_lanes import absorb, ranges, ride, same_lane
 
 
 def without_scraps(tile, owner, axis, step, cut, review):
@@ -10,11 +11,12 @@ def without_scraps(tile, owner, axis, step, cut, review):
 
     Inspect the entire padded strip, including the part in the next tile at
     corners. Both ends must return to the new side. Any contact with a road
-    or junction there (even of another class) keeps the normal fit in charge.
+    or junction there (even of another class) keeps the normal fit in charge,
+    except where that road replaces the fragment (see astray).
     Only the join's view of the shipped neighbour is filtered.
     """
     centre = tile[('tx', 'tz')[1-axis]]*2000
-    omitted, drawings = set(), set()
+    omitted, drawings, strayed = set(), set(), []
     for index, stub in enumerate(owner['physPaths']):
         if stub.get('bridge') or stub.get('widen'):
             continue
@@ -27,8 +29,9 @@ def without_scraps(tile, owner, axis, step, cut, review):
         if np.hypot(d, outside).min() > radius+1 or arclen(b)[-1] >= 40:
             continue
         line = LineString(b)
-        if any(line.distance(LineString(p['pts'])) <= radius+p['w']/2
-               for p in tile['physPaths']):
+        touching = [p for p in tile['physPaths'] if line.distance(LineString(p['pts'])) <= radius+p['w']/2]
+        source = astray(tile, owner, stub, axis, step, cut, touching)
+        if touching and source is None:
             continue
         if any(line.distance(Polygon([v[:2] for v in j['ring']])) <= radius
                for j in tile['physJunctions']):
@@ -42,12 +45,41 @@ def without_scraps(tile, owner, axis, step, cut, review):
         if drawings.intersection(drawn):
             raise ValueError(f'Ambiguous map-edge fragment at {b[0]}')
         omitted.add(index)
+        if source is not None:
+            strayed.append(owner['physPaths'][source]['pts'])
         drawings.update(drawn)
-        review.append(['omitted scrap', stub['cls'], stub['pts'][0], stub['pts'][-1], index, drawn])
+        review.append(['omitted scrap', stub['cls'], stub['pts'][0], stub['pts'][-1], index, drawn]+([] if source is None else [source]))
     if not omitted:
         return owner
-    return dict(owner, physPaths=[p for i, p in enumerate(owner['physPaths']) if i not in omitted],
+    return dict(owner, strayed=strayed, physPaths=[p for i, p in enumerate(owner['physPaths']) if i not in omitted],
                 paths=[p for i, p in enumerate(owner['paths']) if i not in drawings])
+
+
+def astray(tile, owner, stub, axis, step, cut, touching):
+    """At the rim of the old survey a road can wander off its course, leave
+    the padding and dip into it once more. The real road goes on elsewhere:
+    the new survey continues the crossing piece and has nothing at the far
+    end of the dip. Returns the index of the crossing piece, or None.
+    """
+    if len(touching) != 1 or not compatible(touching[0], stub):
+        return None
+    road = LineString(touching[0]['pts'])
+    def leaves(pt):
+        return abs(step*(pt[axis]-cut)-stub['w']) < .02
+
+    if not all(leaves(stub['pts'][i]) for i in (0, -1)):
+        return None
+    found = []
+    for i in (0, -1):
+        for k, p in enumerate(owner['physPaths']):
+            if p is stub or not compatible(p, stub) or min(step*(q[axis]-cut) for q in p['pts']) >= 0:
+                continue
+            for q in (p['pts'][0], p['pts'][-1]):
+                if (leaves(q) and np.linalg.norm(np.subtract(q, stub['pts'][i])) < stub['w']/2
+                        and road.distance(Point(q)) < stub['w']/2
+                        and road.distance(Point(stub['pts'][-1-i])) > stub['w']):
+                    found.append(k)
+    return found[0] if len(found) == 1 else None
 
 
 def ends(tile, axis, boundary):
@@ -79,20 +111,25 @@ def fit(tile, other, axis, step, boundary, review, notes=None, caps=None):
     """Fit normal crossings first. Retry a connected bend as one piece
     when a single-end fit reaches the next clip or junction.
     """
-    changes = []
-    handled = set()
+    before = dict(tile, physPaths=[p.copy() for p in tile['physPaths']])
+    changes = absorb(tile, other, axis, step, boundary, crossing, ends)
+    handled, lanes = set(), []
+    if changes:
+        lanes = [i for i, (p, q) in enumerate(zip(before['physPaths'], tile['physPaths']))
+                 if p.get('widen') != q.get('widen')]
     while True:
         # Try normal joins on private records. Nothing from a partial fit
         # may survive when a later end needs the whole bend instead.
         trial = {k: [p.copy() for p in tile[k]] for k in ('paths', 'physPaths', 'junctions', 'physJunctions')}
-        rows = []
+        rows, shared = [], []
         try:
-            result = _fit(trial, other, axis, step, boundary, rows)
+            result = _fit(trial, other, axis, step, boundary, rows, shared)
         except Bend as error:
             point, = error.args
         else:
             tile.update(trial)
             review.extend(rows)
+            result += ride(before, tile, other, axis, boundary, lanes+shared)
             return changes + result
         if tuple(point) in handled:
             raise ValueError(f'Unresolved repeated fit at {point}')
@@ -139,7 +176,7 @@ def terminate(tile, other, stub, b, axis, step, cut, notes, caps):
     return change
 
 
-def _fit(tile, other, axis, step, boundary, review):
+def _fit(tile, other, axis, step, boundary, review, shared):
     """Use the neighbour's actual collision segment at the joint. Continue its
     tangent, then smoothly ease both displacement and grade correction to zero.
     Never silently match a changed junction, gap or different road class.
@@ -161,14 +198,19 @@ def _fit(tile, other, axis, step, boundary, review):
         if pt == ref and p['yc'][i] == q['yc'][j]:
             continue
         phys, a, k, direction = crossing(tile, pt, axis, step)
-        _, b, m, order = crossing(other, ref, axis, step)
+        stub, b, m, order = crossing(other, ref, axis, step)
         if order != direction:
             # Reversing the sample order reverses the lateral coordinate.
             b[:, 3] *= -1
         # A motorway can carry lane ranges hundreds of metres from
-        # this crossing. Only allow fitting its constant-width section.
+        # this crossing. Only allow fitting its constant-width section,
+        # or a lane that both surveys start and end at the same places.
+        mine = ranges(phys, a, k, np.array(pt), direction)
+        same = same_lane(mine, ranges(stub, b, m, np.array(ref), order), p['w'])
+        if same:
+            shared.append(next(i for i, r in enumerate(tile['physPaths']) if r is phys))
         for path, idx in ((p, i), (q, j)):
-            if path.get('widen'):
+            if path.get('widen') and not same:
                 length = arclen(samples(path))[-1]
                 if any((lo if idx == 0 else length-hi) < p['w'] for _, lo, hi, _, _ in path['widen']):
                     raise ValueError(f'Active taper at {pt}')
@@ -215,6 +257,13 @@ def _fit(tile, other, axis, step, boundary, review):
                         junction.update(cap)
         if len(tail) < 2:
             raise Bend(ref)
+        if stub['pts'] in other.get('strayed', []):
+            # This road was already leaving its course: lead it back sideways too.
+            line = LineString(a[k:, :2])
+            back = line.interpolate(line.project(Point(anchor[:2])))
+            s = arclen(np.vstack([[back.x, back.y], tail[:, :2]]))[1:]
+            u = np.minimum(1, s/min(64, s[-1]))
+            tail[:, :2] += ((1-u)**2*(1+2*u))[:, None]*(anchor[:2]-[back.x, back.y])
         s = arclen(np.vstack([anchor, tail]))
         length = min(64, s[-1])
         u = np.minimum(1, s[1:]/length)
@@ -233,7 +282,14 @@ def _fit(tile, other, axis, step, boundary, review):
             raise Bend(ref)
         strip = np.vstack([head, tail[:index], far[match:]])
         write(p, strip, 1 if i == 0 else -1)
-        write(phys, np.vstack([b[start:end+1], tail]), direction)
+        whole = np.vstack([b[start:end+1], tail])
+        if same and direction > 0:
+            # The padded strip now begins at another sample. Its lanes stay put.
+            shift = arclen(b[start:m+1])[-1]+np.linalg.norm(b[m, :2]-ref)-mine[1]
+            length = arclen(whole)[-1]
+            phys['widen'] = [[side, *np.clip([lo+shift, hi+shift], 0, length).round(2).tolist(), *w]
+                             for side, lo, hi, *w in phys['widen']]
+        write(phys, whole, direction)
         if not p.get('bridge'):
             changes.append((strip[:len(head)+index+1], p['w']))
     if targets:
@@ -317,6 +373,11 @@ def grazing(tile, other, axis, step, boundary, review, caps=None):
             changes.append(terminate(tile, other, stub, b, axis, step, boundary, review, caps))
             continue
         whole, b = b, b[1:-1]
+        if not stub.get('oneway'):
+            near = [a for a in map(samples, tile['physPaths']) if
+                    np.linalg.norm(a[:, None, :2]-b[None, [0, -1], :2], axis=2).min(axis=0).max() <= 2]
+            if near and all(opposed(a, b) for a in near):
+                b = flip(b)
         for name in ('paths', 'physPaths'):
             found = False
             for p in tile[name]:

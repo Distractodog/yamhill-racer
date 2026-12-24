@@ -143,8 +143,18 @@ async function continuing(a, owner, review, axis, cut) {
   const tips = review.filter(([tag]) => tag === 'road end').flatMap(([,,...points]) => points);
   const ending = s => tips.some(q => [0,s.n-1].some(i => Math.hypot(s.x[i]-q[0],s.z[i]-q[1]) < .02));
   const closed = a.roads.filter(ending);
-  for (const [,cls,first,last,index,clips] of scraps) {
+  for (const [,cls,first,last,index,clips,source] of scraps) {
     const r = owner.roads[index];
+    // A road that wandered off its course in the old margin: the piece it broke off from must go on in the new tile.
+    const replaced = [];
+    if (source !== undefined) {
+      const s = owner.roads[source];
+      assert(s.osm === cls && s.hw === r.hw && s[axis].some(v => (v-cut)*sign < 0), 'Fragment without its crossing road');
+      const [x,z] = [[s.x[0],s.z[0]],[s.x.at(-1),s.z.at(-1)]].find(q => [first,last].some(p => Math.hypot(p[0]-q[0],p[1]-q[1]) < r.hw));
+      replaced.push(...a.roads.filter(q => q.osm === cls && q.hw === r.hw && q.x.some((v,i) => Math.hypot(v-x,q.z[i]-z) < r.hw)));
+      assert.equal(replaced.length,1,'Fragment without one continuing road');
+    }
+    const covered = [...closed,...replaced];
     assert(!phys.has(index) && r.osm === cls && r.s.at(-1) < 40 && !r.bridge && !r.widen);
     assert.deepEqual([r.x[0],r.z[0]],first);
     assert.deepEqual([r.x.at(-1),r.z.at(-1)],last);
@@ -162,7 +172,7 @@ async function continuing(a, owner, review, axis, cut) {
     for (let i = 0; i < r.n; i++) {
       if ((r[axis][i]-cut)*sign < 0) continue;
       const x = r.x[i], z = r.z[i];
-      if (closed.some(s => s.x.some((v,j) => Math.hypot(v-x,s.z[j]-z) < s.hw))) continue;
+      if (covered.some(s => s.x.some((v,j) => Math.hypot(v-x,s.z[j]-z) < s.hw))) continue;
       assert(!Number.isFinite(a.overlayAt(x,z)), 'Collision on retired strip at '+[x,z]);
       assert(!a.renderRoads.some(s => !ending(s) && s.x.some((v,j) => Math.hypot(v-x,s.z[j]-z) < r.hw)),
         'Drawing on retired strip at '+[x,z]);
