@@ -1,11 +1,18 @@
 """Small seam fixtures. Run with python tools/expansion_roads_test.py."""
 import copy
+import json
+from pathlib import Path
 import unittest
 
 import numpy as np
 
 from expansion_band import close_ends, contacts, join_tips, settle
+from expansion_corners import hold
+from expansion_lanes import project
 from expansion_roads import ends, fit, grazing, without_scraps
+
+# Pieces of the real surveys around six places on the 1,740-square map.
+CASES = json.loads(Path(__file__).with_name('expansion_roads_cases.json').read_bytes())
 
 
 def road(points, y=10, slope=0, **extra):
@@ -191,6 +198,162 @@ class Cuts(unittest.TestCase):
             self.assertAlmostEqual(at[985][1], 9, places=2)
             self.assertAlmostEqual(at[900][1], 8, places=1)
         self.assertEqual(max(q[1] for q in new['paths'][0]['pts']), 1000)
+
+    def real(self, name, change=None):
+        c = copy.deepcopy(CASES[name])
+        new, shipped, axis, step, cut = (c[k] for k in ('new', 'owner', 'axis', 'step', 'cut'))
+        if change:
+            change(new, shipped)
+        before = copy.deepcopy((new, shipped))
+        self.notes, self.caps = [], []
+        owner = without_scraps(new, shipped, axis, step, cut, self.notes)
+        fit(new, owner, axis, step, cut, [], self.notes, self.caps)
+        grazing(new, owner, axis, step, cut, self.notes, self.caps)
+        contacts(new, owner, axis, step, cut, self.caps)
+        self.assertEqual(before[1], shipped)
+        self.assertEqual(self.caps, [])
+        at = lambda t: sorted((p['pts'][i], p['yc'][i][0]) for p, i in ends(t, axis, cut))
+        self.assertEqual(at(new), at(owner))
+        # No jump in the course, and no sudden change of grade.
+        for p in new['paths']+new['physPaths']:
+            gap = np.linalg.norm(np.diff(p['pts'], axis=0), axis=1)
+            self.assertLess(gap.max(), 4.1)
+            y, far = np.array(p['yc'])[:, 0], gap > .5
+            grade = (np.diff(y)/np.maximum(gap, .01))[far]
+            self.assertLess(abs(np.diff(grade)).max(), .06)
+        return before[0], new, shipped
+
+    def surface(self, t, x, z, cls):
+        p = min((p for p in t['physPaths'] if p['cls'] == cls),
+                key=lambda p: np.linalg.norm(np.array(p['pts'])-[x, z], axis=1).min())
+        a = np.column_stack((p['pts'], p['yc']))
+        return project(a, np.array([[x, z]]))[0][0]
+
+    def test_real_graze_in_opposite_order(self):
+        old, new, owner = self.real('graze stored the other way round')
+        self.assertAlmostEqual(self.surface(new, 37003, 21660.38, 'residential'), 69.314, places=2)
+        a, b = [np.subtract(t['paths'][0]['pts'][-1], t['paths'][0]['pts'][0]) for t in (old, new)]
+        self.assertGreater(a @ b, 0)
+
+        def slope(new, owner):
+            for p in owner['physPaths']:
+                p['yc'] = [[y, .02] for y, _ in p['yc']]
+        _, new, _ = self.real('graze stored the other way round', slope)
+        p = new['paths'][0]
+        k = np.argmin(np.linalg.norm(np.array(p['pts'])-[37003, 21660.38], axis=1))
+        self.assertEqual(p['yc'][k][1], -.02)
+
+        def oneway(new, owner):
+            for p in new['paths']+new['physPaths']+owner['physPaths']:
+                p['oneway'] = True
+        with self.assertRaisesRegex(ValueError, 'Unmatched grazing'):
+            self.real('graze stored the other way round', oneway)
+
+    def test_real_bend_in_opposite_order(self):
+        _, new, _ = self.real('bend stored the other way round')
+        self.assertAlmostEqual(self.surface(new, -15049.21, 25006.36, 'track'), 889.068, places=2)
+
+        def oneway(new, owner):
+            for p in new['paths']+new['physPaths']+owner['paths']+owner['physPaths']:
+                p['oneway'] = True
+        with self.assertRaisesRegex(ValueError, 'Cannot align'):
+            self.real('bend stored the other way round', oneway)
+
+    def test_real_double_vertex(self):
+        _, new, owner = self.real('padding clip with a double vertex')
+        self.assertAlmostEqual(self.surface(new, -9011.96, -37005.97, 'unclassified'), 243.864, places=2)
+        # Nothing turns back at the edge of the margin.
+        for p in new['physPaths']:
+            d = np.diff(p['pts'], axis=0)
+            self.assertGreater((d[1:]*d[:-1]).sum(axis=1).min(), -1e-9)
+
+    def beside(self, new, first=0, last=100):
+        main, ramp = [next(np.column_stack((p['pts'], p['yc'])) for p in new['physPaths'] if p['cls'] == c)
+                      for c in ('motorway', 'motorway_link')]
+        top = project(main, ramp)[0]
+        return abs(ramp[:, 2]-top)[(ramp[:, 1] > first) & (ramp[:, 1] < last)].max()
+
+    def test_real_lane_in_both(self):
+        old, new, owner = self.real('lane in both surveys')
+        self.assertEqual([p.get('widen') for p in new['paths']], [p.get('widen') for p in old['paths']])
+        self.assertLess(self.beside(new, 0, 24592), .003)
+        # The gore meets the owner's copy and both of its roads.
+        for a, b in zip(new['physJunctions'], owner['physJunctions']):
+            self.assertLess(abs(np.array(a['ring'])-b['ring']).max(), .005)
+        self.assertEqual(new['junctions'], new['physJunctions'])
+
+        def later(new, owner):
+            for p in new['paths']+new['physPaths']:
+                p['widen'] = [[s, lo+1, hi, a, b] for s, lo, hi, a, b in p['widen']] if 'widen' in p else None
+                if not p['widen']:
+                    del p['widen']
+        with self.assertRaisesRegex(ValueError, 'Active taper'):
+            self.real('lane in both surveys', later)
+
+    def test_real_lane_in_new_only(self):
+        old, new, _ = self.real('lane only in the new survey')
+        self.assertTrue(any('widen' in p for p in old['paths']))
+        self.assertFalse(any('widen' in p for p in new['paths']+new['physPaths']))
+        self.assertLess(self.beside(new, 25000, 25120), .005)
+
+        def no_ramp(new, owner):
+            owner['paths'] = [p for p in owner['paths'] if '_link' not in p['cls']]
+        with self.assertRaisesRegex(ValueError, 'Active taper'):
+            self.real('lane only in the new survey', no_ramp)
+
+    def test_real_road_that_left_the_padding(self):
+        old, new, owner = self.real('road that left the old padding')
+        self.assertEqual([n[0] for n in self.notes], ['omitted scrap'])
+        self.assertEqual(len(new['paths']), len(old['paths']))
+        # It leads back to its course without a kink.
+        for p in new['paths']+new['physPaths']:
+            d = np.diff(p['pts'], axis=0)
+            d = d[np.linalg.norm(d, axis=1) > .5]
+            self.assertLess(abs(np.diff(np.unwrap(np.arctan2(*d.T)))).max(), .15)
+
+        def onward(new, owner):
+            # A real road at the far end of the dip.
+            pts = [[13155.75-i, -39013-2*i] for i in range(20)]
+            new['physPaths'].append(dict(new['physPaths'][0], pts=pts, yc=[[107, 0]]*20))
+        with self.assertRaises(ValueError):
+            self.real('road that left the old padding', onward)
+
+    def test_real_road_over_a_corner(self):
+        c = copy.deepcopy(CASES['padding over the corner of four squares'])
+        new, owner = c['new'], c['owner']
+        before = copy.deepcopy((new, owner))
+        _, notes = hold(new, [(owner, 1, -1, -33000)])
+        self.assertEqual(len(notes), 1)
+        self.assertEqual(before[1], owner)
+        # It stood 2.8 m below the finished map's strip.
+        a = np.array(new['physPaths'][0]['pts'])
+        y = np.array(new['physPaths'][0]['yc'])[:, 0]
+        theirs = np.vstack([np.column_stack((p['pts'], p['yc'])) for p in owner['physPaths']])
+        near = (a[:, 1] > -33006) & (np.linalg.norm(a-[-19000, -33000], axis=1) < 12)
+        gap = [y[i]-theirs[np.linalg.norm(theirs[:, :2]-a[i], axis=1).argmin(), 2] for i in np.flatnonzero(near)]
+        self.assertLess(np.abs(gap).max(), .16)       # their samples lie up to 1 m further on
+        far = np.linalg.norm(np.diff(a, axis=0), axis=1)
+        self.assertLess(abs(np.diff((np.diff(y)/np.maximum(far, .01))[far > .5])).max(), .06)
+        # The drawing keeps its place on the cut and follows the padded strip.
+        self.assertEqual(new['paths'][0]['pts'][0][0], -19000)
+        # A second look finds nothing to do.
+        again = copy.deepcopy(new)
+        self.assertEqual(hold(again, [(owner, 1, -1, -33000)]), ([], []))
+        self.assertEqual(again, new)
+
+    def test_corner_between_two_neighbours(self):
+        course = [[x-1000, 995] for x in range(-6, 201, 2)]
+        def wide(points, y=10):
+            return dict(road(points, y), w=18)
+        # The west side agrees already, the south one is 0.5 m higher.
+        new = tile([wide(course[3:])], [wide(course)])
+        west = tile([wide(course[:4])], [wide(course[:8])], -1)
+        south = dict(tile([], [wide(course[20:30], 10.5)]), tz=1)
+        moved, notes = hold(new, [(south, 1, -1, 1000), (west, 0, 1, -1000)])
+        self.assertEqual(len(notes), 1)
+        at = {q[0]+1000: c[0] for q, c in zip(new['paths'][0]['pts'], new['paths'][0]['yc'])}
+        self.assertEqual([at[0], at[8], at[34], at[50], at[200]], [10, 10, 10.5, 10.5, 10])
+        self.assertTrue(10 < at[20] < 10.5)
 
     def test_wrong_class_and_ambiguous_graze(self):
         with self.assertRaisesRegex(ValueError, 'Incompatible'):

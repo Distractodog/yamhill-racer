@@ -11,6 +11,7 @@ import numpy as np
 
 from expand_tiles import BASE, OLD, NEW, WORLD, RADIUS, key, region, space
 from expansion_pictures import pictures, sides, source
+from expansion_corners import hold
 from expansion_band import close_ends, contacts, join_tips, settle
 from expansion_roads import fit, seat, grazing, without_scraps
 from heightcodec_v3 import encode_land
@@ -74,7 +75,7 @@ def stage(work, t, tiles, ponds, rivers, report):
     tile = tilefmt.read_json(folder)
     h = grid(folder, 'height', '<f4').copy()
     w = water(folder, t, ponds, rivers)
-    changes, locks, caps = [], [], []
+    changes, locks, caps, owners, rows = [], [], [], [], []
     for n, axis, step in sorted(sides(t), key=lambda s: s[0] in OLD):
         if n not in OLD and (n not in tiles or region(t) == region(n) or step > 0):
             continue
@@ -96,7 +97,7 @@ def stage(work, t, tiles, ponds, rivers, report):
         changes += fit(tile, other, 1-axis, step, cut, row['roads'], row['review'], caps)
         changes += grazing(tile, other, 1-axis, step, cut, row['review'], caps)
         changes += contacts(tile, other, 1-axis, step, cut, caps)
-        join_tips(tile, other, 1-axis, cut)
+        owners.append((other, 1-axis, step, cut))
         a = view(h, axis, step)
         b = view(grid(neighbour, 'height', '<f4'), axis, -step)
         bw = view(water(neighbour, n, ponds, rivers), axis, -step)
@@ -105,7 +106,18 @@ def stage(work, t, tiles, ponds, rivers, report):
         u = np.linspace(0, 1, 17)[:, None]
         a[M:M+17] += (b[M]-a[M])*(1-u)**2*(1+2*u)
         locks.append((a, b))
-        report.append(row)
+        rows.append(row)
+    # Squares of one region fit their other sides separately, so they can
+    # differ at a corner too. They decide less than any fitted neighbour.
+    inner = [(json.loads((work/'fit'/key(n)/'data.json').read_bytes()), 1-axis, step, (t[1-axis]+n[1-axis])*1000)
+             for n, axis, step in sides(t) if step < 0 and n in tiles and region(n) == region(t)]
+    moved, notes = hold(tile, inner+owners)
+    changes += moved
+    if rows:
+        rows[-1]['review'] += notes
+    report += rows
+    for other, axis, step, cut in owners:
+        join_tips(tile, other, axis, cut)
     seat(h, t, changes)
     settle(h, t, caps)
     for a, b in locks:
