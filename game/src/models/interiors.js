@@ -2,9 +2,13 @@
 import * as THREE from 'three';
 import { material, mesh, box, rod, batch } from './truckbikeparts.js';
 import { buildSportsInterior } from './sportsinterior.js';
+import { buildRaceInterior } from './raceinterior.js';
+import { buildRallyInterior } from './rallyinterior.js';
+import { buildHatchInterior } from './hatchinterior.js';
+import { buildSuvInterior } from './suvinterior.js';
 
 // types with a dashboard of their own (AGENTS.md "Fitting a vehicle"): builder(model.userData, body paint, model) → the parts below
-const OWN = { 'car/sports': buildSportsInterior };
+const OWN = { 'car/sports': buildSportsInterior, 'car/race': buildRaceInterior, 'car/rally': buildRallyInterior, 'car/hatch': buildHatchInterior, 'car/suv': buildSuvInterior };
 
 const SEATS = {
   race:   { eye: [0, .40, -.06], width: .23, depth: .48, drop: .16, cowl: .24, front: .68 },
@@ -16,19 +20,21 @@ const SEATS = {
 };
 
 // A type's own inside view: nothing of the body is cut away (its faces look outward, so the shell can't be seen from
-// inside); only the parts it names (the driver figure) are hidden while you sit there.
+// inside); only the parts it names (the driver figure) are hidden while you sit there. An open car whose driver is part of
+// its one body mesh gives `cut(point)` instead: those faces are left out while you sit there.
 function ownInterior(model, build) {
   const ud = model.userData, mount = ud.bodyPivot; let paint = null;
   mount.traverse(o => { if (!paint && o.material?.userData.cosmeticRole === 'body') paint = o.material; });
-  const part = build(ud, paint, model), { group, eye, hidden, update, pitch } = part, look = new THREE.Vector3(); let active = false;
+  const part = build(ud, paint, model), { group, eye, hidden, update, pitch } = part, masks = part.cut ? faceMasks(mount, mount, part.cut) : [], look = new THREE.Vector3(); let active = false;
   group.name = 'ground-interior'; group.userData.damageRigid = true; group.visible = false;
   group.traverse(o => { o.castShadow = false; });
   return Object.assign(part, {
-    mount, masks: [],
+    mount, masks,
     setVisible(on) {
       if (on === active) return; active = on; group.visible = on;
       if (on) mount.add(group); else group.removeFromParent();
       for (const o of hidden) o.visible = !on;
+      for (const k of masks) k.mesh.geometry.setIndex(on ? k.filtered : k.original);
     },
     update(v, env) { if (active) update(v, env); },
     camera(camera) {

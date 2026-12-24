@@ -280,7 +280,11 @@ The sports car (`models/sportscar.js`) is the worked example. Each part is separ
 - **Dirt** (`models/dirt.js`): call `soilModel(root)` last. `cosmetics.js` feeds it; snow comes from `atmosphere.snowCover`.
 - **Inside view**: a builder like `models/sportsinterior.js`, listed in `OWN` in `models/interiors.js`. Made from `Display`, `setNumber`,
   `createGearbox` (`dashdisplay.js`) and `createHands` (`hands.js`). List what to hide while seated in `hidden`; never cut the body.
-- **Closed cabin** (cars, bikes; finished: `models/sportsinterior.js`): only glass is see-through, wherever the head turns.
+- **Car insides** (`models/raceinterior.js`, `rallyinterior.js`, `hatchinterior.js`, `suvinterior.js`): one file per car, on `models/carcabin.js`.
+  `shell()` lines the outside body from its own sections (`userData.section`, set by the type's model file), `seatView()` moves wheel, hands,
+  gauges, lamps, night light and dents. The open race car returns `open: true` (rain falls in) and `cut(point)`: outside faces left out while you
+  sit in it. Pictures with the game's displays: `tools/seat_shots.mjs --types race,rally --out <dir> [--bench]`.
+- **Closed cabin** (cars, bikes; finished: `models/sportsinterior.js`, the car insides above): only glass is see-through, wherever the head turns.
   Build it to true size inside the outside model from its own sections, the eye where the helmet's eyes
   are. `models/cabinkit.js`: `linings` (flat faces toward the eye), `strips`, `limb`, `seatedBody`, `cutOpening` (your own hull with the
   cockpit cut out, live paint). Return `head` (turn limits, lean), `fov` (55–64) and `glass` (the panes).
