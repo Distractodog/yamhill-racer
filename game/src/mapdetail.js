@@ -1,6 +1,6 @@
 import { decodeGeometry } from './geometrycodec_v3.js';
 import { mapRoadKind, mapJunctionKind } from './campusdrive.js';
-import { repairHilltop } from './hilltop.js';
+import { tidyCampus } from './campusleftovers.js';
 // Progressive 2D map detail, independent of the 3D world's streaming radius.
 // Only visible tile JSON is requested; heights, textures and tree data are never loaded here.
 import { gunzip } from './tilepack.js';
@@ -48,7 +48,7 @@ export function createMapDetail(base='./assets/', { fetcher=globalThis.fetch, no
       const controller=new AbortController();pending.set(tile.key,controller);active++;
       const file=manifest.packed?'tile.json.gz':'tile.json';
       fetcher(`${base}tiles/${tile.key}/${file}`,{signal:controller.signal}).then(async r=>{if(!r.ok)throw new Error('Map detail');const bytes=manifest.packed?await gunzip(await r.arrayBuffer()):null;await hold();return bytes?JSON.parse(new TextDecoder().decode(bytes)):r.json();})
-        .then(raw=>{raw=repairHilltop(decodeGeometry(raw));if(disposed)return;failures.delete(tile.key);cache.set(tile.key,{...prepareMapTile(raw),tx:tile.tx,tz:tile.tz,used:++clock});trim();revision++;})
+        .then(raw=>{raw=tidyCampus(decodeGeometry(raw));if(disposed)return;failures.delete(tile.key);cache.set(tile.key,{...prepareMapTile(raw),tx:tile.tx,tz:tile.tz,used:++clock});trim();revision++;})
         .catch(e=>{if(e.name!=='AbortError'){failures.set(tile.key,now()+30000);revision++;}})
         .finally(()=>{pending.delete(tile.key);active--;pump();});
     }

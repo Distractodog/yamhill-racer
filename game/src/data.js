@@ -4,12 +4,14 @@
 // to the tile that contains the point.
 import * as THREE from 'three';
 import { createTreeBreaks, treeId } from './treebreak.js';
-import { sidewalkSides, KERB } from './roads.js';
+import { sidewalkSides, planWalks, copyWalks } from './sidewalks.js';
 import { roadHalfWidth, roadEdge, triangleHeight } from './ramps.js';
 import { bridgeJunction } from './bridgequeries.js';
 import { applyCampus } from './campus.js';
 import { applyTrack } from './campustrack.js';
 import { campusDrive } from './campusdrive.js';
+import { evenBanks } from './campusbank.js';
+import { clearLeftovers } from './campusleftovers.js';
 import { applyLandmarks } from './landmarks.js';
 
 // road / trail strips and junction pieces: surface class per kind. Heights come baked from the build
@@ -136,13 +138,25 @@ export function* makeTileDataSteps(W, tx, tz, { hbuf, sbuf, tbuf, pbuf, tile }) 
       addBox(Math.min(c[0], p[0], q[0]), Math.max(c[0], p[0], q[0]), Math.min(c[1], p[1], q[1]), Math.max(c[1], p[1], q[1]), -1 - id, k);
     }
   }
+  const nearAt = (x, z) => segGrid.get(Math.floor((z - sz0) / SG) * SGN + Math.floor((x - sx0) / SG));
   yield 'tiledata';
+  for (const _ of planWalks(roads, juncs, nearAt, [x0, z0, x0 + T, z0 + T])) yield 'tiledata';
+  // the flat sidewalk pieces round junction corners, two triangles each
+  const WALKS = 1e6, walkTris = [];
+  for (const j of juncs) for (const { inner, outer } of j.walks || []) for (let k = 0; k + 1 < inner.length; k++) {
+    for (const t of [[inner[k], inner[k + 1], outer[k + 1]], [inner[k], outer[k + 1], outer[k]]]) {
+      const xs = t.map(q => q[0]), zs = t.map(q => q[1]); t.bridge = j.bridge;
+      addBox(Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs), WALKS + walkTris.length, 0); walkTris.push(t);
+    }
+  }
   for (const p of tile.paths || []) {
     if ((work += p.pts.length) > 1500) { work = 0; yield 'tiledata'; }
     const r = prepRoad(p, renderRoads.length); if (r) renderRoads.push(r);
   }
   yield 'tiledata';
-  const renderJunctions = (tile.junctions || []).map(j => ({ ...j, cls: PATH_KINDS[j.kind].cls }));
+  copyWalks(renderRoads, roads, nearAt);
+  const walksOf = new Map(juncs.filter(j => j.walks).map(j => [j.c.join(), j.walks]));
+  const renderJunctions = (tile.junctions || []).map(j => ({ ...j, cls: PATH_KINDS[j.kind].cls, walks: walksOf.get(j.c.join()) }));
   const hasBridges = roads.some(r => r.bridge) || juncs.some(j => j.bridge);
   let lastCls = -1, lastBridge = false, lastGx = 0, lastGz = 0;
   // Road surface height here (-Infinity if absent); remember the winning surface and deck gradient.
@@ -168,8 +182,8 @@ export function* makeTileDataSteps(W, tx, tz, { hbuf, sbuf, tbuf, pbuf, tile }) 
         }
         continue;
       }
-      const r = roads[id];
-      if (r.widen || r.link) {               // match the renderer's exact pavement triangles
+      const flat = id >= WALKS ? walkTris[id - WALKS] : null, r = flat || roads[id];
+      if (flat || r.widen || r.link) {       // match the renderer's exact pavement triangles
         const accept = (A, B, C, cls) => {
           const h = triangleHeight(x, z, A, B, C);
           if (h <= best || (r.bridge && yq < h - BRIDGE_CLIMB)) return;
@@ -181,13 +195,14 @@ export function* makeTileDataSteps(W, tx, tz, { hbuf, sbuf, tbuf, pbuf, tile }) 
             lastGx = (uy * vz - uz * vy) / det; lastGz = (ux * vy - uy * vx) / det;
           }
         };
+        if (flat) { accept(flat[0], flat[1], flat[2], 6); continue; }
         const A = roadEdge(r, i, 1), B = roadEdge(r, i, -1);
         const C = roadEdge(r, i + 1, -1), D = roadEdge(r, i + 1, 1);
         accept(A, B, C, r.cls); accept(A, C, D, r.cls);
         for (const side of [1, -1]) {
-          const sw = r.sw[side > 0 ? 0 : 1]; if (!sw) continue;
-          const A = roadEdge(r, i, side, 0, KERB), B = roadEdge(r, i, side, sw, KERB);
-          const C = roadEdge(r, i + 1, side, sw, KERB), D = roadEdge(r, i + 1, side, 0, KERB);
+          const k = r.walk?.[side > 0 ? 0 : 1]; if (!k || !(k.w[i] + k.w[i + 1])) continue;
+          const A = roadEdge(r, i, side, 0, k.h[i]), B = roadEdge(r, i, side, k.w[i], k.h[i]);
+          const C = roadEdge(r, i + 1, side, k.w[i + 1], k.h[i + 1]), D = roadEdge(r, i + 1, side, 0, k.h[i + 1]);
           accept(A, B, C, 6); accept(A, C, D, 6);
         }
         continue;
@@ -195,14 +210,16 @@ export function* makeTileDataSteps(W, tx, tz, { hbuf, sbuf, tbuf, pbuf, tile }) 
       const ax = r.x[i], az = r.z[i], ex = r.x[i + 1] - ax, ez = r.z[i + 1] - az, L2 = ex * ex + ez * ez;
       if (L2 < 1e-4) continue;
       const u = ((x - ax) * ex + (z - az) * ez) / L2;
-      if (u < -0.02 || u > 1.02) continue;
       const off = ((x - ax) * ez - (z - az) * ex) / Math.sqrt(L2);
+      if (Math.abs(off) <= r.hw) { if (u < -0.02 || u > 1.02) continue; }
+      // a sidewalk ends at the same slanted line as its drawing: no gap on the outside of a bend
+      else if (!r.walk || (z - az) * r.lx[i] - (x - ax) * r.lz[i] < -0.03 || (z - r.z[i + 1]) * r.lx[i + 1] - (x - r.x[i + 1]) * r.lz[i + 1] > 0.03) continue;
       const uc = Math.min(1, Math.max(0, u));
-      if (Math.abs(off) > r.hw) {               // sidewalk beside the road: KERB above the road edge, concrete (6)
-        const sw = off > 0 ? r.sw[0] : r.sw[1];
-        if (!sw || Math.abs(off) > r.hw + sw) continue;
+      if (Math.abs(off) > r.hw) {               // sidewalk beside the road (sidewalks.js), concrete (6)
+        const k = r.walk?.[off > 0 ? 0 : 1];
+        if (!k || Math.abs(off) >= r.hw + k.w[i] + (k.w[i + 1] - k.w[i]) * uc) continue;
         const e = off > 0 ? r.hw : -r.hw;
-        const y = r.y[i] + (r.y[i + 1] - r.y[i]) * uc + (r.c[i] + (r.c[i + 1] - r.c[i]) * uc) * e + KERB;
+        const y = r.y[i] + (r.y[i + 1] - r.y[i]) * uc + (r.c[i] + (r.c[i + 1] - r.c[i]) * uc) * e + k.h[i] + (k.h[i + 1] - k.h[i]) * uc;
         if (r.bridge && yq < y - BRIDGE_CLIMB) continue;
         if (y > best) { best = y; lastCls = 6; if ((lastBridge = !!r.bridge)) deckSlope(r, i, ex, ez, L2, uc, e, true); }
         continue;
@@ -254,6 +271,8 @@ export function* makeTileDataSteps(W, tx, tz, { hbuf, sbuf, tbuf, pbuf, tile }) 
     pondId, pondLevel, waterLevel, terrainAt, overlayAt, surfaceAt, waterLevelAt, treesNear, deckNormal,
     heightAt: (x, z, y) => Math.max(terrainAt(x, z), overlayAt(x, z, y)) };
   applyTrack(td);                           // running track north of the gym: level ground + surface (campustrack.js)
+  clearLeftovers(td);
+  evenBanks(td);                            // the grass in front of the Main Building (campusbank.js)
   td.buildings = applyCampus(td);           // Delphian campus: hand-made models replace the OSM blocks (campus.js)
   yield 'tiledata';
   td.buildings = applyLandmarks(td);        // landmarks.js replaces the OSM block under each landmark

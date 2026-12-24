@@ -108,7 +108,7 @@ export function dropProps(placed, off) {
   if (!off?.length) return placed;
   const gone = new Set(); for (let i = 0; i < off.length; i += 2) gone.add(off[i] + ',' + off[i + 1]);
   const stays = (x, z) => !gone.has(Math.round(x) + ',' + Math.round(z));
-  return Object.fromEntries(Object.entries(placed).map(([k, list]) => [k, list.filter(p => stays(p.x, p.z) && (p.x2 === undefined || stays(p.x2, p.z2)))]));
+  return Object.fromEntries(Object.entries(placed).map(([k, list]) => [k, list.filter(p => (p.ends || [p.from || p]).every(q => stays(q.x, q.z)))]));
 }
 // Road paint from the same file goes onto the tile's strips for roads.js: r.line (stop lines), r.cross, r.arrows
 export function tagPaint(roads, paint, texts) {

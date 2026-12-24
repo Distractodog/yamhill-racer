@@ -5,6 +5,8 @@ import { trackRadius, TRACK } from './campustrack.js';
 import { campusDrive, campusRoute } from './campusdrive.js';
 import { roadHalfWidth } from './ramps.js';
 import { laneWedges, rampStripMarks, goreMarks, roadPoint } from './rampmarks.js';
+import { KERB, SIDEWALK, sidewalkSides } from './sidewalks.js';
+export { KERB, SIDEWALK, sidewalkSides };
 
 const TOP = { asphalt: 0x50535c, gravel: 0xb9a888, trail: 0xc98d55 };
 const SIDE = { asphalt: 0x44474f, gravel: 0xa39472, trail: 0xb27a47 };
@@ -22,12 +24,12 @@ export function campusRoad(x, z, kind) {
 //    lane lines where the data counts four lanes, or two on a one-way road
 //  - white edge lines only on main roads out of town (no sidewalk tag) and on asphalt campus drives
 //  - residential streets, alleys, driveways plain; flat paving (short driveways, parking aisles) drawn as concrete
-//  - `sidewalk` tag: a low kerb (KERB) and a concrete sidewalk (SIDEWALK wide) beside the road (drivable: data.js)
+//  - `sidewalk` tag: a low kerb (KERB) and a concrete sidewalk (SIDEWALK wide) beside the road, where sidewalks.js lets
+//    it run (drivable: data.js), and flat pieces round the junction corners between two of them
 //  - `stop`: a stop line + zebra crossing where a town street meets a bigger road
 //  - signs file: stop lines of country roads, crossings and turn arrows marked in the map data (roadPaint)
 // Each batch has a cheap far version (no markings, half the samples) used beyond FAR_AT m.
-const PAVE = 0x8f9196, WALK = 0xb9bab5, KERBC = 0xcfd0cb;
-export const KERB = 0.1, SIDEWALK = 1.8;
+const PAVE = 0x8f9196, WALK = 0xb9bab5, KERBC = 0xcfd0cb, SLAB = 0x9a9b95;      // SLAB: a sidewalk's outer side
 const FAR_AT = 350;
 // loose edges: gravel and dirt fade to bare soil over the outer SOFT m, unevenly
 const SOIL = { gravel: 0x958a63, trail: 0x9a7c4b }, SOFT = 1.3;
@@ -35,15 +37,7 @@ const BIG = /^(motorway|trunk|primary|secondary)$/;
 const MAIN = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'unclassified']);
 export const ROAD_COLOURS = { TOP, PAVE, WALK };
 const RGB = {};
-for (const hex of [...Object.values(TOP), ...Object.values(SIDE), LINE, DASH, PAVE, WALK, KERBC, ...Object.values(SOIL)]) { const c = new THREE.Color(hex); RGB[hex] = [c.r, c.g, c.b]; }
-
-// sidewalk widths [left, right] of a strip (left = left of the drawing direction)
-export function sidewalkSides(sw) {
-  if (sw === 'both' || sw === 'yes') return [SIDEWALK, SIDEWALK];
-  if (sw === 'left') return [SIDEWALK, 0];
-  if (sw === 'right') return [0, SIDEWALK];
-  return [0, 0];
-}
+for (const hex of [...Object.values(TOP), ...Object.values(SIDE), LINE, DASH, PAVE, WALK, KERBC, SLAB, ...Object.values(SOIL)]) { const c = new THREE.Color(hex); RGB[hex] = [c.r, c.g, c.b]; }
 
 // Splits a tile's strips into batches of roughly `samples` strip samples each (so no batch takes too long to build),
 // grouped by area so each batch is compact (its far version can switch in by distance).
@@ -87,7 +81,7 @@ function columns(r, school, far, route = false) {
       return [o, k === 0 || k === K - 1 ? skirt : k === 1 || k === K - 2 ? -0.3 : 0, k === K - 1 ? null : key];
     });
   }
-  const [swL, swR] = r.sw, base = osm.split(':')[0];
+  const [swL, swR] = r.walk ? r.walk.map(q => q && SIDEWALK) : r.sw, base = osm.split(':')[0];
   const paint = (kind === 'asphalt' || route) && !r.flat;
   const edges = !route && edgeLines(r, school);
   const centre = paint && !school && !route && MAIN.has(base) && !r.oneway;
@@ -95,8 +89,8 @@ function columns(r, school, far, route = false) {
   const cols = [];
   const side = (sw, sgn) => {                    // outer part of one side, listed from the outside in
     const o = q => sgn * q;
-    if (sw) return [[o(hw + sw + flare), skirt, 'side'], [o(hw + sw + (r.bridge ? 0 : 0.3)), KERB - 0.3, 'side'], [o(hw + sw), KERB, 'walk'],
-      [o(hw + 0.15), KERB, 'kerb'], [o(hw), KERB, 'kerb'], [o(hw), 0, top]];
+    if (sw) return [[o(hw + sw + flare), skirt, 'slab'], [o(hw + sw + (r.bridge ? 0 : 0.3)), KERB - 0.3, 'slab'], [o(hw + sw), KERB, 'walk'],
+      [o(hw + 0.15), KERB, 'kerb'], [o(hw), KERB, 'kerb'], [o(hw), 0, top]].map((c, k) => (c[4] = k < 5 && r.walk ? sgn : 0, c));
     return [[o(hw + flare), skirt, 'side'], [o(hw + (r.bridge ? 0 : 0.4)), -0.3, 'side'], [o(hw), 0, top]];
   };
   cols.push(...side(swL, 1));
@@ -120,8 +114,8 @@ function columns(r, school, far, route = false) {
   // right side, inside out: each column takes the colour of the quad beyond it (listed outside-in by side())
   const rs = side(swR, -1);
   for (let i = rs.length - 1; i >= 0; i--) {
-    const [o, dy] = rs[i], key = i > 0 ? rs[i - 1][2] : null;
-    cols.push([o, dy, key]);
+    const [o, dy, , , walk] = rs[i], key = i > 0 ? rs[i - 1][2] : null;
+    cols.push([o, dy, key, 0, walk]);
   }
   return cols;
 }
@@ -140,6 +134,7 @@ function colourOf(key, style, i, solid) {
     case 'pave': return RGB[PAVE];
     case 'walk': return RGB[WALK];
     case 'kerb': return RGB[KERBC];
+    case 'slab': return RGB[SLAB];
     default: return top;
   }
 }
@@ -159,6 +154,7 @@ function noPassing(r, i) {
   return r.lx[a] * r.lx[b] + r.lz[a] * r.lz[b] < 0.993;
 }
 
+const same = (p, q) => p[0] === q[0] && p[1] === q[1] && p[2] === q[2];
 // one batch → { pos, col } triangles (world coordinates)
 function stripTriangles(D, batch, far) {
   const steps = stripTriangleSteps(D, batch, far); let r;
@@ -179,9 +175,13 @@ function* stripTriangleSteps(D, batch, far) {
     const special = !!r.widen || !!r.osm?.split(':')[0].endsWith('_link');
     // Keep columns() independent of ramp geometry (the bridge package also adjusts its skirts).
     const layout = (school, route) => columns(r, school, far, route).map(q =>
-      special && (q[2] === 'line' || (q[2] === 'dash' && r.osm?.includes('_link'))) ? [q[0], q[1], 'top'] : q);
+      special && (q[2] === 'line' || (q[2] === 'dash' && r.osm?.includes('_link'))) ? [q[0], q[1], 'top', 0, q[4]] : q);
     let cols = layout(school0, route0), K = cols.length, was = school0 + 2 * route0;
-    const at = (i, k) => { let [o, dy, , uneven] = cols[k];
+    const at = (i, k) => { let [o, dy, , uneven, walk] = cols[k];
+      if (walk) {                                // the sidewalk's own width and height here (sidewalks.js)
+        const q = r.walk[walk > 0 ? 0 : 1], out = Math.abs(o) - r.hw;
+        o = walk * (r.hw + (out < SIDEWALK ? Math.min(out, q.w[i]) : out - SIDEWALK + q.w[i])); if (dy > -1) dy += q.h[i] - KERB;
+      }
       if (uneven) o -= Math.sign(o) * uneven * (noise(r.x[i] * 1.7 + r.z[i] + Math.sign(o)) - 0.5);
       if (r.widen && Math.abs(o) >= r.hw) o += Math.sign(o) * (roadHalfWidth(r,i,Math.sign(o))-r.hw);
       if (r.widen && Math.abs(o)<r.hw) return roadPoint(r,r.s,r.s[i],o,.02);
@@ -212,6 +212,7 @@ function* stripTriangleSteps(D, batch, far) {
         if (tone !== 1) rgb = beyond = rgb.map(v => v * tone);
         if (key === 'soil>') rgb = RGB[SOIL[style]] || rgb; else if (key === '>soil') beyond = RGB[SOIL[style]] || rgb;   // the campus drives keep clean edges
         const p0 = from[k], p1 = from[k + 1], q1 = to[k + 1], q0 = to[k];
+        if (cols[k][4] && same(p0, p1) && same(q0, q1)) continue;          // no sidewalk here, or no step up to it
         if (r.kind === 'trail' && cols[k][1] === 0 && cols[k + 1][1] === 0) {
           // A 12 m ribbon can fold on a tighter traced bend. Keep its top faces visible
           // from above until the centreline is smoothed in the next map build.
@@ -300,6 +301,7 @@ function roadMesh({ P, C }, groundMat) {
   return strips;
 }
 
+const walkWidth = (r, side, i) => { const k = side > 0 ? 0 : 1; return r.walk ? r.walk[k]?.w[i] || 0 : r.sw[k]; };
 // At a tile cut the two one-sided tangents need not agree. Their cross sections
 // touch at the centre but fan apart on just one side. Fill only that sector,
 // sharing the actual strip vertices (including paint); never extend a whole
@@ -332,7 +334,7 @@ export function roadJoin(a, b, material) {
     for (let k = 0; k < cols.length - 1; k++) {
       const dy = cols[k][1];
       if (dy < 0 || dy !== cols[k+1][1]) continue;
-      if (dy && !s.sw[side * flip > 0 ? 0 : 1]) continue;
+      if (dy && !(walkWidth(s, side * flip, j) && walkWidth(r, side, i))) continue;
       const u = Math.max(0, side * cols[k][0]), v = Math.max(0, side * cols[k+1][0]);
       if (u === v) continue;
       const match = o => dy ? s.hw + (o-r.hw) * s.sw[side * flip > 0 ? 0 : 1] / r.sw[side > 0 ? 0 : 1] : o * s.hw / r.hw;
@@ -436,8 +438,20 @@ export function buildJunctions(list, groundMat, far) {
     const v = q => [q[0], q[2], q[1]];
     for (let k = 0; k < n; k++) tri(c, v(R[k]), v(R[(k + 1) % n]), top);
     if (j.gore && !far) goreMarks(j, P, Cc, RGB[LINE]);
+    const behind = new Set();                    // edges with a sidewalk along them: its outer side has the skirt
+    for (const w of j.walks || []) {
+      const walk = RGB[WALK], slab = RGB[SLAB], up = q => [q[0], q[2], q[1]];
+      const out = (p, q, by, dy) => { const dx = q[0] - p[0], dz = q[2] - p[2], L = Math.hypot(dx, dz) || 1; return [q[0] + dx / L * by, q[1] - dy, q[2] + dz / L * by]; };
+      for (let k = 0; k < w.count; k++) {
+        behind.add((w.edge + k) % n);
+        const a = up(w.inner[k]), b = up(w.inner[k + 1]), c1 = up(w.outer[k + 1]), d = up(w.outer[k]);
+        tri(a, b, c1, walk); tri(a, c1, d, walk);
+        const c2 = out(b, c1, 0.3, 0.3), d2 = out(a, d, 0.3, 0.3), c3 = out(b, c1, 1.2, 3), d3 = out(a, d, 1.2, 3);
+        tri(d, c1, c2, slab); tri(d, c2, d2, slab); tri(d2, c2, c3, slab); tri(d2, c3, d3, slab);
+      }
+    }
     for (let k = 0; k < n; k++) {
-      if (!R[k][3]) continue;
+      if (!R[k][3] || behind.has(k)) continue;
       const a = R[k], b = R[(k + 1) % n];
       const out = (q, w, dy) => { const dx = q[0] - j.c[0], dz = q[1] - j.c[1], L = Math.hypot(dx, dz) || 1;
         return [q[0] + dx / L * w, q[2] - dy, q[1] + dz / L * w]; };
