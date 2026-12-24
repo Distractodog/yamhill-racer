@@ -179,8 +179,11 @@ export function ensureGroundInterior(model, kind, type) {
       box(fittings, bodyPaint || accent, .16, .025, .20, -d * .98, -drop + .018, d);
       rod(fittings, headliner, leftTop, rightTop, .012, 4);
       // Small mirror just right of the driver, well above the road horizon.
-      box(fittings, dark, .095, .027, .018, -.18, .35, .72);
-      box(fittings, trim, .083, .019, .003, -.18, .35, .709);
+      // It faces halfway between straight back and the driver's eye (the origin here).
+      const out = new THREE.Vector3(.18, -.35, -.72).normalize(); out.z -= 1; out.normalize();
+      const turn = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(new THREE.Vector3(), out, new THREE.Vector3(0, 1, 0)));
+      box(fittings, dark, .095, .027, .018, -.18, .35, .72).quaternion.copy(turn);
+      const glass = box(fittings, trim, .083, .019, .003, -.18, .35, .72); glass.quaternion.copy(turn); glass.position.addScaledVector(out, .011);
       rod(fittings, headliner, [-.18, .365, .73], [-.18, .40, .75], .005, 4);
       box(fittings, lower, .22, .20, .60, cx, -drop - .24, .24);
       rod(fittings, trim, [cx, -drop - .15, .24], [cx, -drop - .025, .30], .012, 5);

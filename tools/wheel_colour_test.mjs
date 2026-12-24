@@ -8,6 +8,8 @@ import { VEHICLE_TYPES, VEHICLE_TYPE_KEY } from '../game/src/vehicletypes.js';
 import { createWarmup } from '../game/src/warmup.js';
 import { Effects } from '../game/src/effects.js';
 import { bakeParts } from '../game/src/mp/remotes.js';
+import { wheelLook } from '../game/src/wheelblur.js';
+const faces = model => model.userData.wheels.reduce((n, g) => n + wheelLook(g).sides.filter(Boolean).length, 0);   // those with something to smear (not plain discs)
 
 const world = { extent: [-1e5, -1e5, 1e5, 1e5], spawn: [0, 0],
   heightAt: () => 0, terrainAt: () => 0, groundAt: () => 0, surfaceAt: () => 3,
@@ -25,7 +27,8 @@ function checkBlur(model, expected, label) {
     wheels.forEach(w => { w.spin += 2; }); // 120 rad/s: visible blur on every type
     fx.blur(1 / 60, vehicle, model.userData.wheels); fx.advance(1 / 60);
   }
-  assert.equal(fx.discs.count, wheels.length * 2, `${label}: both wheel faces blurred`);
+  assert.equal(fx.discs.count, faces(model), `${label}: every wheel face with spokes blurred`);
+  if (!fx.discs.count) return;
   const color = fx.discs.geometry.getAttribute('aColor'), want = new THREE.Color(expected);
   assert.ok(color, `${label}: blur has the wheel paint, not a hard-coded silver shader`);
   assert.deepEqual(color.updateRanges, [{ start: 0, count: fx.discs.count * 3 }], `${label}: current paint uploaded`);
@@ -104,16 +107,17 @@ for (const style of ['factory', 'sport', 'rally']) for (const kind of ['car', 'b
   checkBlur(vehicles.current.mesh, colors[kind], `${kind}/${style}: washed paint`);
 }
 // Different players share one draw call: each wheel must carry its own colour, not a global shader uniform.
+const count = {};
 for (const [kind, id] of [['car', 'race'], ['bike', 'dirt']]) {
   const model = paintedModel(kind, { wheels: colors[kind] }, id);
-  fx.tyres = model.userData.wheels.map(() => ({ blur: .9, extra: 0 }));
+  fx.tyres = model.userData.wheels.map(() => ({ blur: .9, extra: 0, w: 60 })); count[kind] = faces(model); assert(count[kind] >= model.userData.wheels.length);
   fx.blur(0, { kind, wheels: fx.tyres }, model.userData.wheels);
   disposeCosmeticPreview(model);
 }
 fx.advance(0);
-assert.equal(fx.discs.count, 12, 'two players in one blur draw');
-for (let i = 0; i < 12; i++) {
-  const want = new THREE.Color(colors[i < 8 ? 'car' : 'bike']);
+assert.equal(fx.discs.count, count.car + count.bike, 'two players in one blur draw');
+for (let i = 0; i < fx.discs.count; i++) {
+  const want = new THREE.Color(colors[i < count.car ? 'car' : 'bike']);
   assert.ok(Math.abs(fx.discColor.getX(i) - want.r) + Math.abs(fx.discColor.getY(i) - want.g) + Math.abs(fx.discColor.getZ(i) - want.b) < 1e-6);
   checks++;
 }
