@@ -12,10 +12,13 @@ export const SNOW_LOSS = { paved: .35, loose: .27 };
 const part = v => Math.max(0, Math.min(1, Number(v) || 0));
 // Asphalt includes campus roads, junctions and bridge decks; ramps inherit the road below.
 // Water keeps its own buoyancy / planing rules.
+// In a race lying snow is only a picture, so times compare fairly with summer: neither the snow nor the wet road under it
+// takes grip, only rain does (world.rainWetness: what rain alone has left on the road).
 const kept = (world, surface, rain) => {
   if (surface === 5) return 1;
+  const race = !!world.racing?.(), wet = race ? world.rainWetness : world.wetness, snow = race ? 0 : world.snowCover;
   const ground = surface === 3 || surface === 6 || surface === 7 ? 'paved' : 'loose';
-  return 1 - Math.max(part(world.wetness) * rain[ground], part(world.snowCover) * SNOW_LOSS[ground]);
+  return 1 - Math.max(part(wet) * rain[ground], part(snow) * SNOW_LOSS[ground]);
 };
 export const wetGrip = (world, surface) => kept(world, surface, RAIN_LOSS);
 export const wetBraking = (world, surface) => kept(world, surface, RAIN_BRAKE_LOSS);

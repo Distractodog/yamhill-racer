@@ -223,6 +223,7 @@ export async function createChallenges({ scene, world, car, minimap, vehicles = 
 
   // state: 'idle' | 'placing' | 'countdown' | 'running' | 'finished'
   let ch = null, arches = [], state = 'idle', t = 0, cd = 0, next = 1, splits = [], splitT = 0, sel = 0, result = null;
+  world.racing = () => state === 'placing' || state === 'countdown' || state === 'running';      // no grip lost to snow (wetgrip.js)
   let menuOpen = false, placeToken = 0, returning = false, wrongWayTime = 0;
   // multiplayer (mp/races.js): optional hook + a relay-clock start { at, now }; a late player joins that shared clock
   let mpHook = null, sync = null;

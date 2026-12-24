@@ -1,7 +1,8 @@
 # Yamhill Racer
 
 A low-poly open-world racing game set on real roads and forest trails in Yamhill County, Oregon —
-from Willamina through Sheridan and the hills to McMinnville. Runs in the browser, no install.
+from Willamina through Sheridan and the hills to McMinnville and the country around them, on a map of
+1,048 squares of 2 × 2 km. Runs in the browser, no install.
 
 **Play:** https://distractodog.github.io/yamhill-racer/
 
