@@ -150,6 +150,28 @@ export function roadContext(roads) {
   return [{ cls: 'residential', pts: all }, { cls: 'primary', pts: main }];
 }
 
+// How far a wall is from the edge of the nearest road (sidewalks count as road), and whether that is a town's main road
+export function streetGrid(roads) {
+  const cells = new Map(), G = 40;
+  for (const r of roads || []) {
+    if (r.kind === 'trail') continue;
+    const main = /^(trunk|primary|secondary|tertiary)$/.test(r.osm || ''), sw = Math.max(r.sw?.[0] || 0, r.sw?.[1] || 0);
+    for (let i = 0; i < r.n; i += 3) {
+      const key = Math.floor(r.x[i] / G) + ',' + Math.floor(r.z[i] / G);
+      let l = cells.get(key); if (!l) cells.set(key, l = []);
+      l.push(r.x[i], r.z[i], r.hw + sw, main && sw ? 1 : 0);
+    }
+  }
+  return (x, z) => {
+    let gap = 60, main = false; const a = Math.floor(x / G), b = Math.floor(z / G);
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+      const l = cells.get((a + i) + ',' + (b + j)); if (!l) continue;
+      for (let k = 0; k < l.length; k += 4) { const d = Math.hypot(l[k] - x, l[k + 1] - z) - l[k + 2]; if (d < gap) { gap = d; main = l[k + 3] === 1; } }
+    }
+    return { gap, main };
+  };
+}
+
 // The floor a planned building stands on: the mean ground under its first part's corners.
 export function floorOf(pts, ground) {
   let s = 0;

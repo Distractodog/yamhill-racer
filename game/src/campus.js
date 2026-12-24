@@ -194,6 +194,16 @@ export function inPoly(pts, x, z) {
   }
   return c;
 }
+// edges with unit direction, length and outward normal
+export function edges(pts) {
+  return pts.map((p, i) => {
+    const q = pts[(i + 1) % pts.length], dx = q[0] - p[0], dz = q[1] - p[1], L = Math.hypot(dx, dz) || 1;
+    const ux = dx / L, uz = dz / L; let ox = uz, oz = -ux;
+    const mx = (p[0] + q[0]) / 2, mz = (p[1] + q[1]) / 2;
+    if (inPoly(pts, mx + ox * 0.05, mz + oz * 0.05)) { ox = -ox; oz = -oz; }
+    return { p, q, ux, uz, L, ox, oz };
+  });
+}
 const centroid = pts => { let x = 0, z = 0; for (const p of pts) { x += p[0]; z += p[1]; } return [x / pts.length, z / pts.length]; };
 
 // Swap this tile's OSM blocks for the campus buildings that stand in it (by floor point). Each physics footprint

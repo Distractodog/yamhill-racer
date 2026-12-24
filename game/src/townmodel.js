@@ -6,8 +6,9 @@ import { mergeGeometries } from '../vendor/three/addons/utils/BufferGeometryUtil
 import { townMeshes, buildCampusGeometry } from './campusmodel.js';
 import { floorOf, planBuilding, roadContext } from './townbuild.js';
 import { dressPart, dressPlan, streetGrid } from './towndetail.js';
-import { drawTown, farmRoles, recolour, townLook } from './townlooks.js';
-export { farmRoles, roadContext, streetGrid, townLook };
+import { drawTown, recolour } from './townlooks.js';
+import { farmFinder, townLook } from './townroofs.js';
+export { farmFinder, roadContext, streetGrid, townLook };
 
 const CELL = 200;
 

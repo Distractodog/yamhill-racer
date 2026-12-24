@@ -5,7 +5,7 @@ import { roadLODSteps, roadBatches, drawnJunctions, buildJunctions } from './roa
 import { mergeRoadBatches, placeRoadBlockSteps } from './meshmerge.js';
 import { placeProps } from './props.js';
 import { dropProps, signBlocks, stopSigns, tagPaint } from './signs.js';
-import { townBlocks, footprintMeshes, mergeBlock, planFootprint, roadContext, streetGrid, farmRoles, townLook } from './townmodel.js';
+import { townBlocks, footprintMeshes, mergeBlock, planFootprint, roadContext, streetGrid, farmFinder, townLook } from './townmodel.js';
 
 // Plain records keep the transfer list independent of Three's object graph.
 function packGeometry(g) {
@@ -154,13 +154,13 @@ export function* tileMeshes(td, W, focus) {
     out.treeLods.push({ planted: true, broad: leafy === 1, matrices, colors: new Float32Array(list.length * 3).fill(1), cx: mean(0), cz: mean(1) });
   }
   out.treeMats = treeMats;
-  const roads = roadContext(td.renderRoads), street = streetGrid(td.renderRoads), roles = townLook() && farmRoles(td.buildings, street);
+  const roads = roadContext(td.renderRoads), street = streetGrid(td.renderRoads), roleOf = townLook() && farmFinder(td.buildings, street);
   let planned = 0;
   for (const cell of townBlocks(td.buildings, focus)) {
     const near = [], far = [];
     for (const b of cell.buildings) {
       const plan = planFootprint(b, roads);
-      const meshes = footprintMeshes(plan, td.terrainAt, street, roles?.get(b));
+      const meshes = footprintMeshes(plan, td.terrainAt, street, roleOf ? roleOf(b) : undefined);
       if (meshes) { near.push(meshes.near); far.push(meshes.far); }
       if (++planned % 8 === 0) yield 'buildings';
     }
