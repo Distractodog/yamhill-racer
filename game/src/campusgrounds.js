@@ -5,7 +5,7 @@ import * as THREE from '../vendor/three/three.module.js';
 import { snowed } from './groundlook.js';
 import { nightAttribute } from './nightlights.js';
 import { addDrawnLayer } from './drawnlayers.js';
-import { ENTRANCE, toWorld as P, toPlan, beside, between, UPPER, LOWER, EDGE, WALK, PLAZA, BED, HEDGE } from './campusplan.js';
+import { ENTRANCE, toWorld as P, toPlan, beside, between, UPPER, LOWER, EDGE, WALK, PLAZA, BED, HEDGE, BANK_STEPS, bankSteps } from './campusplan.js';
 import { lamps } from './campusprops.js';
 
 const { U, N } = ENTRANCE;
@@ -124,13 +124,13 @@ export function addGrounds(near, far, ground, mat) {
   const lawn = new Shape(), paths = new Shape(), marks = new Shape(), mass = new Shape(), stairs = new Shape();
   const line = between(UPPER, -14, 44), { half, from, to } = PLAZA;
   // ---- lawn: from the foot of the walls down to the walk, one even green with a clean edge
-  const east = between(UPPER, 3.7, 44), west = between(UPPER, -24, -3.7), foot = -6.0;
-  const right = [[3.7, 0], ...beside(east, -(EDGE + WALK - 0.1)), [54.2, 4], [54.2, foot], [13.9, foot], [13.7, 0]], left = [[-3.7, 0], ...beside(west, -(EDGE - 0.2)).reverse(), [-46, 8], [-46, foot], [-13.9, foot], [-13.7, 0]];
+  // the walk's middle: beside the drive, then in one bend round the east end; the lawn ends at it all the way
+  const middle = beside(line, -(EDGE + WALK / 2)), a = middle.at(-1), bend = middle.findLastIndex(p => p[0] < a[0] - 1.5);
+  const walk = [...middle.slice(0, bend + 1), ...smooth([middle[bend], [a[0] - 0.4, a[1] + 0.1], [48.5, a[1] - 2.2], [52.5, a[1] - 6.5], [55.8, -1], [58, -9], [58.6, -18], [57, -27]]).slice(1)];
+  const west = between(UPPER, -24, -3.7), foot = -6.0, inner = beside(walk, -(WALK / 2 - 0.1)).filter(p => p[0] > 3.7 && p[1] > foot);
+  const right = [[3.7, 0], [3.7, beside(between(UPPER, 3.7, 44), -(EDGE + WALK - 0.1))[0][1]], ...inner, [inner.at(-1)[0], foot], [13.9, foot], [13.7, 0]], left = [[-3.7, 0], ...beside(west, -(EDGE - 0.7)).reverse(), [-46, 8], [-46, foot], [-13.9, foot], [-13.7, 0]];
   for (const un of [right, left]) mown(lawn, un, ground);
-  // ---- the walk beside the drive, and the one that curves away round the east end
-  drape(paths, band(line, -EDGE, -(EDGE + WALK)), ground, 0.07, PAVE);
-  const a = beside(line, -(EDGE + WALK / 2)).at(-1), round = [a, [48.5, a[1] - 2.2], [52.5, a[1] - 6.5], [55.8, -1], [58, -9], [58.6, -18], [57, -27]];
-  drape(paths, band(smooth(round), -0.95, 0.95), ground, 0.07, PAVE);
+  drape(paths, band(walk, -WALK / 2, WALK / 2), ground, 0.07, PAVE);
 
   // ---- the plaza: brick with a lattice of pale brick, diamonds inside a border, two and a half across
   drape(paths, [[-half - 0.2, from], [half + 0.2, from], [half + 0.2, to], [-half - 0.2, to]], ground, 0.075, BRICK);
@@ -149,7 +149,7 @@ export function addGrounds(near, far, ground, mat) {
   // the Gym's concrete walk: from the doors round the brick corner
   drape(paths, GYM_WALK.map(toPlan), ground, 0.07, PAVE);
   // Larson Hall: steps down the bank, and across the lower drive a path to the doors with a strip of paving along the terrace
-  steps(stairs, paths, 48.5, ground);
+  steps(stairs, paths, ground);
   for (const un of LARSON_WALK) drape(paths, un.map(toPlan), ground, 0.07, PAVE);
 
   near.add(lamps(ground, near, [[-4.5, 5.0], [4.5, 5.0], [-16, 11.5], [16, 9.5]]));
@@ -170,27 +170,32 @@ function strip(un, u, side) {
   un.forEach((p, i) => { const q = un[(i + 1) % un.length], a = s(p), b = s(q); if (a >= 0) out.push(p); if ((a >= 0) !== (b >= 0)) { const f = a / (a - b); out.push([p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f]); } });
   return out;
 }
-// Plain concrete steps straight down the bank at u, a walk where the ground is nearly level. A new tread wherever the
-// ground has dropped by one step, so the hill itself, which is what the wheels touch, is never far below the treads.
-function steps(shape, walks, u, ground) {
-  const w = 1.0, rise = 0.16, top = between(UPPER, u - 0.01, u)[0][1] + EDGE, end = between(LOWER, u - 0.01, u)[0][1] - EDGE;
-  const h = n => Math.max(...[-w, 0, w].map(o => ground(...P(u + o, n)))) + 0.05, v = (o, n, y) => { const q = P(u + o, n); return [q[0], y, q[1]]; };
-  let n0 = top, n1 = end; while (n0 < n1 && h(n0) - h(n0 + 1) < 0.2) n0 += 0.1; while (n1 > n0 && h(n1 - 1) - h(n1) < 0.2) n1 -= 0.1;
-  for (const [a, b] of [[top, n0], [n1, end]]) if (b - a > 0.1) drape(walks, [[u - w, a], [u + w, a], [u + w, b], [u - w, b]], ground, 0.07, PAVE);
-  const cuts = [n0]; for (let n = n0, y = h(n0); n < n1; n += 0.05) if (y - h(n) > rise) { cuts.push(n); y = h(n); }
-  cuts.push(n1);
-  for (let i = 0; i + 1 < cuts.length; i++) {
-    const a = cuts[i], b = cuts[i + 1], y = Math.max(h(a), h(b)), next = i + 2 < cuts.length ? Math.max(h(b), h(cuts[i + 2])) : h(b) - 0.3, c = i % 2 ? PAVE : PAVE.map(q => q * 0.97);
-    shape.quad(v(-w, a, y), v(w, a, y), v(w, b, y), v(-w, b, y), c, [0, 1, 0]);
-    if (Math.abs(y - next) > 0.005) shape.quad(v(-w, b, y), v(w, b, y), v(w, b, next), v(-w, b, next), PAVE.map(q => q * 0.8), y > next ? [N[0], 0, N[1]] : [-N[0], 0, -N[1]]);
-    for (const s of [-1, 1]) shape.quad(v(s * w, a, y), v(s * w, b, y), v(s * w, b, y - 0.8), v(s * w, a, y - 0.8), PAVE.map(q => q * 0.86), [U[0] * s, 0, U[1] * s]);
+// Plain concrete steps straight down the bank, a walk where the ground is nearly level. Every step has the same rise: a new
+// tread where the ground has dropped by it, so the hill itself, which is what the wheels touch, is just below the treads.
+function steps(shape, walks, ground) {
+  const { half: w, rise } = BANK_STEPS, { length, at, d, end } = bankSteps, g = (s, o) => ground(...P(...at(s, o)));
+  const h = s => Math.max(g(s, -w), g(s, 0), g(s, w)), v = (o, s, y) => { const q = P(...at(s, o)); return [q[0], y, q[1]]; };
+  let s0 = 0, s1 = length; while (s0 < s1 && h(s0) - h(s0 + 1) < 0.2) s0 += 0.05; while (s1 > s0 && h(s1 - 1) - h(s1) < 0.2) s1 -= 0.05;
+  const count = Math.round((h(s0) - h(s1)) / rise), drop = (h(s0) - h(s1)) / count, cuts = [s0];
+  for (let s = s0; cuts.length < count; s += 0.01) if (h(s) <= h(s0) - drop * cuts.length) cuts.push(s);
+  cuts.push(s1);
+  drape(walks, [at(end(-w, false), -w), at(end(w, false), w), at(s0, w), at(s0, -w)], ground, 0.07, PAVE);
+  drape(walks, [at(s1, -w), at(s1, w), at(end(w, true), w), at(end(-w, true), -w)], ground, 0.07, PAVE);
+  const across = [U[0] * d[1] - N[0] * d[0], 0, U[1] * d[1] - N[1] * d[0]], down = [U[0] * d[0] + N[0] * d[1], 0, U[1] * d[0] + N[1] * d[1]];
+  for (let i = 0; i < count; i++) {
+    const a = cuts[i], b = cuts[i + 1], y = h(s0) + 0.07 - drop * i, next = i + 1 < count ? y - drop : y - drop - 0.3;
+    shape.quad(v(-w, a, y), v(w, a, y), v(w, b, y), v(-w, b, y), i % 2 ? PAVE : PAVE.map(q => q * 0.97), [0, 1, 0]);
+    shape.quad(v(-w, b, y), v(w, b, y), v(w, b, next), v(-w, b, next), PAVE.map(q => q * 0.8), down);
+    for (const k of [-1, 1]) shape.quad(v(k * w, a, y), v(k * w, b, y), v(k * w, b, y - 0.8), v(k * w, a, y - 0.8), PAVE.map(q => q * 0.86), across.map(q => q * k));
   }
 }
 // world x, z: the slab at the Gym's doors and the walk that turns the brick corner (school photo)
 const GYM_WALK = [[-515.6, 202.15], [-515.6, 208.2], [-520.5, 208.2], [-524.6, 206.6], [-527.8, 203.2], [-529.2, 198], [-529.2, 188], [-527.3, 188], [-527.3, 197.4], [-526.2, 201], [-523.8, 203.8], [-521.4, 204.9], [-520.8, 202.15]];
 // s: metres down the hill from the middle of Larson Hall, e: metres to its east side
 const larson = (s, e) => [-459.7 + 0.2656 * s + 0.9641 * e, 439 + 0.9641 * s - 0.2656 * e];
-const LARSON_WALK = [[[-21.7, -3.7], [-21.7, -1.1], [-17.4, -1.1], [-17.4, -3.7]], [[-17.4, -8.2], [-17.4, 8.2], [-15.8, 8.2], [-15.8, -8.2]]].map(un => un.map(p => larson(...p)));
+// where the lower drive's edge is, e metres to the side
+const kerb = e => { let s = -21; for (let k = 0; k < 8; k++) { const [u, n] = toPlan(larson(s, e)); s += between(LOWER, u - 0.01, u)[0][1] + EDGE - n; } return s; };
+const LARSON_WALK = [[[kerb(-3.7), -3.7], [kerb(-1.1), -1.1], [-17.4, -1.1], [-17.4, -3.7]], [[-17.4, -8.2], [-17.4, 8.2], [-15.8, 8.2], [-15.8, -8.2]]].map(un => un.map(p => larson(...p)));
 
 // Raised beds either side of the plaza: a curved tan wall, brick beside the plaza with a pier at the end, clipped evergreens
 function bedsAtDoor(s, ground) {
