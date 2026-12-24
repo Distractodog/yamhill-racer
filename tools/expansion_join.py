@@ -11,7 +11,8 @@ import numpy as np
 
 from expand_tiles import BASE, OLD, NEW, WORLD, RADIUS, key, region, space
 from expansion_pictures import pictures, sides, source
-from expansion_roads import fit, seat, grazing
+from expansion_band import close_ends, contacts, join_tips, settle
+from expansion_roads import fit, seat, grazing, without_scraps
 from heightcodec_v3 import encode_land
 import tilefmt
 from water_ids import local_water
@@ -73,12 +74,16 @@ def stage(work, t, tiles, ponds, rivers, report):
     tile = tilefmt.read_json(folder)
     h = grid(folder, 'height', '<f4').copy()
     w = water(folder, t, ponds, rivers)
-    changes, locks = [], []
+    changes, locks, caps = [], [], []
     for n, axis, step in sorted(sides(t), key=lambda s: s[0] in OLD):
         if n not in OLD and (n not in tiles or region(t) == region(n) or step > 0):
             continue
         neighbour = source(work, n)
-        other = tilefmt.read_json(neighbour)
+        # The owner may itself meet a shipped side around the corner.
+        # Its roads already include that fit. Terrain and water still
+        # use the immutable rasters, with shared posts set in assemble.
+        other = (tilefmt.read_json(neighbour) if n in OLD else
+                 json.loads((work/'fit'/key(n)/'data.json').read_bytes()))
         cut = (t[1-axis]+n[1-axis])*1000
         row = dict(tile=t, neighbour=n, roads=[], review=[])
         for data in (tile, other):
@@ -86,8 +91,12 @@ def stage(work, t, tiles, ponds, rivers, report):
                 if (p.get('bridge') or p.get('widen') or '_link' in p['cls']) and any(
                         abs(q[1-axis]-cut) < 120 for q in p['pts']):
                     row['review'].append([p['cls'], p['pts'][0], p['pts'][-1]])
-        changes += fit(tile, other, 1-axis, step, cut, row['roads'])
-        changes += grazing(tile, other, 1-axis, step, cut, row["review"])
+        if n in OLD:
+            other = without_scraps(tile, other, 1-axis, step, cut, row['review'])
+        changes += fit(tile, other, 1-axis, step, cut, row['roads'], row['review'], caps)
+        changes += grazing(tile, other, 1-axis, step, cut, row['review'], caps)
+        changes += contacts(tile, other, 1-axis, step, cut, caps)
+        join_tips(tile, other, 1-axis, cut)
         a = view(h, axis, step)
         b = view(grid(neighbour, 'height', '<f4'), axis, -step)
         bw = view(water(neighbour, n, ponds, rivers), axis, -step)
@@ -98,8 +107,10 @@ def stage(work, t, tiles, ponds, rivers, report):
         locks.append((a, b))
         report.append(row)
     seat(h, t, changes)
+    settle(h, t, caps)
     for a, b in locks:
         a[M] = b[M]
+    close_ends(h, t, tile, caps)
     out = work/'fit'/key(t)
     out.mkdir(parents=True, exist_ok=True)
     np.save(out/'h.npy', h)
@@ -159,7 +170,9 @@ def join(work, assets, tiles):
         if not (work/key(region(t))/'done').exists():
             raise ValueError(f'Incomplete region for {t}')
     ponds, rivers, report = {}, {}, []
-    for t in sorted(tiles):
+    # Every new neighbour used by stage is one tile east or south.
+    # Descending (x,z) is therefore a topological order for road fits.
+    for t in sorted(tiles, reverse=True):
         space(work)
         stage(work, t, tiles, ponds, rivers, report)
     (work/'cuts.json').write_text(json.dumps(report, indent=1))

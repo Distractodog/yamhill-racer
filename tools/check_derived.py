@@ -35,9 +35,10 @@ def check(game, west):
     print(len(tiles), 'tiles;', len(old)*len(names), 'shipped files identical')
     meta = json.loads((assets / 'minimap.json').read_bytes())
     assert meta['detail']['tiles'] == world['tiles'] and meta['rim'] == world['rim']
-    assert meta['extent'] == world['extent'] and meta['mpp'] == 5
+    mpp = meta['mpp']
+    assert meta['extent'] == world['extent'] and mpp > 0
     l, t, r, b = world['extent']
-    assert meta['size'] == [(r-l)/5, (b-t)/5]
+    assert meta['size'] == [int((r-l)/mpp), int((b-t)/mpp)] and max(meta['size']) <= 9800
     with Image.open(assets / 'far.webp') as far, Image.open(assets / meta['preview']) as preview:
         assert max(far.size) <= 4096 and far.width*(b-t) == far.height*(r-l)
         assert max(preview.size) <= 2400 and (assets / meta['preview']).stat().st_size < 1_100_000
