@@ -127,8 +127,9 @@ class Front extends Wall {
 }
 
 // ---- a building
-// role: undefined in town, or home / barn / shed on a farm
-export function drawTown(plan, m, floor, ground, street, look, role) {
+// role: undefined in town, or home / barn / shed on a farm. bare: without the dormers, chimneys, porches and bays,
+// which are not solid (tools/town_roof_fit_test.mjs compares the rest with the roof physics).
+export function drawTown(plan, m, floor, ground, street, look, role, bare = false) {
   const shape = planRoofs(plan, floor, street, look, role), { r, bold } = shape, far = m.distant; let front;
   const parts = shape.parts.map(p => {
     let low = Infinity; for (const [x, z] of p.part.pts) low = Math.min(low, ground(x, z));
@@ -138,7 +139,7 @@ export function drawTown(plan, m, floor, ground, street, look, role) {
     });
     return { ...p, walls, low: Math.min(low, floor) - 1.5 };
   });
-  const c = { plan, m, far, floor, ground, street, look, bold, r, parts, front, role, shape };
+  const c = { plan, m, far, floor, ground, street, look, bold, r, parts, front, role, shape, bare };
   return { barn, shed, store, shops, homes }[shape.sort](c);
 }
 
@@ -206,13 +207,13 @@ function homes(c) {
       let s = -.03; for (const h of (entry?.holes || []).filter(h => h.y0 < floor + .2).sort((a, b) => a.s0 - b.s0)) { w.rect(s, h.s0, low, floor + .22, .04, STONE); s = h.s1; }
       w.rect(s, w.L + .03, low, floor + .22, .04, STONE);
       if (!masonry && w.L > 2) for (const s of [0, w.L - .14]) w.rect(s, s + .14, floor + .22, top, .03, trim);
-      entry?.after();
+      if (!c.bare) entry?.after();
     }
-    if (roofs && house) {
+    if (roofs && house && !c.bare) {
       if (bold && r[11] < .75) dormers(c, roofs, upper, trim);
       if (!p.garage && r[13] < .45) chimney(c, roofs[0]);
     }
-    if (roofs && flats && bold) dormers(c, roofs, upper, trim);
+    if (roofs && flats && bold && !c.bare) dormers(c, roofs, upper, trim);
   }
 }
 
@@ -438,7 +439,7 @@ function barn(c) {
     const R = roofs?.[0];
     // the big door stands in the gable end nearest the road, or in the front where there is no gable
     let w = front && walls.includes(front) ? front : walls.reduce((a, b) => b.L > a.L ? b : a), gable = false;
-    if (R && !small) { const ends = walls.filter(q => q.L > 4 && Math.abs(q.e.ox * R.ux + q.e.oz * R.uz) > .95).sort((a, b) => a.gap - b.gap); if (ends[0]) { w = ends[0]; gable = Math.abs(w.L - R.W) < 1.5; } }
+    if (R && !small && R.shape !== 'hip') { const ends = walls.filter(q => q.L > 4 && Math.abs(q.e.ox * R.ux + q.e.oz * R.uz) > .95).sort((a, b) => a.gap - b.gap); if (ends[0]) { w = ends[0]; gable = Math.abs(w.L - R.W) < 1.5; } }
     if (w.L < 1.8 || part.h < 2) continue;
     const H = Math.min(small ? 1.95 : 3.6, part.h - .35), D = small ? .6 : Math.min(2.2, w.L * .28), s = w.L / 2, f = floor;
     const leaf = (a, b, y0, y1) => {

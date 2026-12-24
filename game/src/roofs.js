@@ -2,7 +2,8 @@
 //
 // A building is a set of solid columns ("blocks") rising from the ground to the roof the game DRAWS there:
 //   * campus and landmark buildings: their parts (campus.js / landmarks.js) on the building's floor;
-//   * town buildings: the parts townbuild.js plans for the mesh (same plan, same floor as townmodel.js);
+//   * town buildings: the parts townbuild.js plans for the mesh (same plan, same floor as townmodel.js), and in a trial
+//     look (?town=a|b) the slopes, ridge vents, cupolas and raised fronts townroofs.js plans for it;
 //   * flat roofs are flat, gable / hip roofs slope with their pitch (and overhang their walls by `over`),
 //     a flat roof's parapet is a thin wall round its edge (solid from both sides), boxes standing on a roof (rooftop
 //     units, tower caps, chimneys) are columns of their own, and a campus porch roof is a canopy (support from
@@ -11,7 +12,8 @@
 // between a building's blocks (a tower over a lower roof, a house over its garage) block a vehicle on the roof.
 // Terrain queries elsewhere (streaming, spawning, scenery) stay unchanged.
 import { inPoly, partPts, rectPts } from './campus.js';
-import { floorOf, planBuilding, roadContext } from './townbuild.js';
+import { floorOf, planBuilding, roadContext, streetGrid } from './townbuild.js';
+import { farmFinder, planRoofs, townLook } from './townroofs.js';
 
 const D2R = Math.PI / 180;
 const PARAPET_STEP = 0.15; // m per step: the most a parapet puts a vehicle back inside it
@@ -111,10 +113,28 @@ function partBlocks(p, floor, out) {
   }
 }
 
+// A part in a trial town look: its walls with a flat cap (hidden wherever a slope stands over it), each slope, and what
+// stands on the slopes. `rims`: along each edge of the outline, [from, to, height, height at the end] of a front
+// raised above the parapet.
+function lookBlocks(p, out) {
+  const { pts } = p.part, over = [];
+  for (const { rect, top, faces } of [...(p.roofs || []).map(R => ({ rect: R.rect, top: R.top, faces: R.faces })), ...p.tops.map(t => ({ rect: t.pts, top: t.base, faces: t.faces }))]) {
+    const corners = faces.flat();
+    over.push({ pts: rect, base: top, parapet: 0, rise: Math.max(...corners.map(v => v[1])) - top,
+      tris: faces.flatMap(([a, b, c, d]) => d ? [tri(a, b, c), tri(a, c, d)] : [tri(a, b, c)]).filter(Boolean), ...bbOf(corners.map(v => [v[0], v[2]]), 0) });
+  }
+  const cap = { pts, base: p.top, parapet: p.parapet, rise: 0, under: over.length ? over : null, ...bbOf(pts, 0) };
+  if (p.walls.some(w => w.rim)) {
+    cap.rims = p.walls.map(w => w.rim?.map(([a, b, y0, y1 = y0]) => [a, b, y0 - p.top, y1 - p.top]));
+    cap.rise = Math.max(p.parapet, ...cap.rims.flatMap(l => (l || []).flatMap(q => [q[2], q[3]])));
+  }
+  out.push(cap, ...over);
+}
+
 // a footprint's blocks; with no plan (a bare footprint in a test world, say) one flat block at its top
 function solidOf(b, world) {
-  let s = solids.get(b);
-  if (s) return s;
+  let s = solids.get(b); const look = townLook();
+  if (s && s.look === look) return s;
   const blocks = [];
   if (b.roofBuilding) {
     for (const p of b.roofBuilding.parts) partBlocks(p, b.roofBuilding.floor + (p.dy || 0), blocks);
@@ -122,11 +142,14 @@ function solidOf(b, world) {
     const td = tileOf(b, world);
     if (td && b.pts.length >= 3) {
       let roads = roadsOf.get(td);
-      if (!roads) roadsOf.set(td, roads = roadContext(td.renderRoads));
-      const plan = planBuilding(b, { roads });
+      if (!roads) roadsOf.set(td, roads = { near: roadContext(td.renderRoads) });
+      const plan = planBuilding(b, { roads: roads.near });
       if (plan.parts[0]?.pts.length >= 3) {
         const floor = floorOf(plan.parts[0].pts, td.terrainAt);
-        for (const p of plan.parts) partBlocks({ ...p, porch: null }, floor, blocks);
+        if (look && plan.kind !== 'church') {
+          const street = roads.street ??= streetGrid(td.renderRoads), role = (roads.role ??= farmFinder(td.buildings, street))(b);
+          for (const p of planRoofs(plan, floor, street, look, role).parts) lookBlocks(p, blocks);
+        } else for (const p of plan.parts) partBlocks({ ...p, porch: null }, floor, blocks);
       }
     }
   }
@@ -137,24 +160,32 @@ function solidOf(b, world) {
   const solid = blocks.filter(k => !k.canopy);
   // where no block covers a footprint that isn't one of the parts (a planned town footprint, the campus `phys`
   // outline): the lowest roof
-  s = { blocks, low: b.roofBuilding && !b.roofBuilding.phys ? -Infinity : Math.min(...solid.map(k => k.base)),
+  s = { blocks, look, low: b.roofBuilding && !b.roofBuilding.phys ? -Infinity : Math.min(...solid.map(k => k.base)),
     high: Math.max(...solid.map(k => k.base + (k.rise || k.parapet))), walls: solid.length > 1 };
   solids.set(b, s);
   return s;
 }
 
 // the nearest point on a polygon's edges to (x, z), into edge.x / edge.z; returns its distance
-const edge = { x: 0, z: 0 };
+const edge = { x: 0, z: 0, i: 0, s: 0 };     // i, s: which edge, and how far along it
 function nearestEdge(pts, x, z) {
   let best = Infinity;
   for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
     const [x1, z1] = pts[j], [x2, z2] = pts[i], ex = x2 - x1, ez = z2 - z1, L = ex * ex + ez * ez || 1;
     const u = Math.max(0, Math.min(1, ((x - x1) * ex + (z - z1) * ez) / L));
     const d = Math.hypot(x - x1 - ex * u, z - z1 - ez * u);
-    if (d < best) { best = d; edge.x = x1 + ex * u; edge.z = z1 + ez * u; }
+    if (d < best) { best = d; edge.x = x1 + ex * u; edge.z = z1 + ez * u; edge.i = j; edge.s = u * Math.sqrt(L); }
   }
   return best;
 }
+
+// how high block k's parapet stands above its flat roof at the edge nearestEdge() just found
+function rimHere(k) {
+  let h = k.parapet;
+  for (const [a, b, y0, y1] of k.rims[edge.i] || []) if (edge.s >= a && edge.s <= b) h = Math.max(h, y0 + (y1 - y0) * (edge.s - a) / (b - a));
+  return h;
+}
+const parapetAt = (k, x, z) => k.rims ? (nearestEdge(k.pts, x, z), rimHere(k)) : k.parapet;
 
 // the top of block k at (x, z), or -Infinity outside it; its uphill slope goes to grad
 const grad = { x: 0, z: 0 };
@@ -176,7 +207,14 @@ function blockTop(k, x, z) {
     if (out > k.depth) return -Infinity;
     return k.top - k.drop * out / k.depth;
   }
-  if (!k.tris) return inPoly(k.pts, x, z) ? k.base : -Infinity;
+  if (!k.tris) {
+    if (!inPoly(k.pts, x, z)) return -Infinity;
+    if (k.under) {
+      for (const o of k.under) if (blockTop(o, x, z) >= k.base) return -Infinity;
+      grad.x = 0; grad.z = 0;
+    }
+    return k.base;
+  }
   // pitched: the highest drawn face over the point
   let best = -Infinity;
   for (const f of k.tris) {
@@ -210,13 +248,13 @@ export function roofSurfaceAt(b, x, z, world, cap = Infinity) {
 export const buildingRoofAt = (b, x, z, world) => roofSurfaceAt(b, x, z, world);
 
 // how high footprint b's outer wall stands at (x, z) just inside it: the drawn roof there plus its parapet
-function wallTopAt(b, x, z, world) {
+export function wallTopAt(b, x, z, world) {
   const s = solidOf(b, world);
   let best = -Infinity;
   for (const k of s.blocks) {
     if (k.canopy) continue;
     const t = blockTop(k, x, z);
-    if (t > -Infinity) best = Math.max(best, t + k.parapet);
+    if (t > -Infinity) best = Math.max(best, t + parapetAt(k, x, z));
   }
   if (best > -Infinity) return best;
   return s.low > -Infinity && inPoly(b.pts, x, z) ? s.low : s.high;      // a gap between the parts / a reflex corner
@@ -228,7 +266,7 @@ function wallTopAt(b, x, z, world) {
 // foot = the vehicle's centre height above its wheels / skids. Returns the speed it hit the parapet at.
 const CAR_HALF = { x: 1, front: 2.2, back: -2.2 };
 function parapetPush(v, k, foot) {
-  const p = v.pos, top = k.base + k.parapet;
+  const p = v.pos; let top = k.base + (k.rims ? k.rise : k.parapet);
   if (p.y < k.base - 0.3 || p.y - foot * 0.9 > top || !inPoly(k.pts, p.x, p.z)) return 0;
   const h = v.half || CAR_HALF, r = Math.min(h.x, 1.2), q = v.quat;
   let fx = 2 * (q.x * q.z + q.w * q.y), fz = 1 - 2 * (q.x * q.x + q.y * q.y);
@@ -237,6 +275,7 @@ function parapetPush(v, k, foot) {
   for (const off of [Math.max(0, h.front - r), 0, Math.min(0, h.back + r)]) {
     const qx = p.x + fx * off, qz = p.z + fz * off, d = nearestEdge(k.pts, qx, qz), inside = inPoly(k.pts, qx, qz);
     if ((inside && d >= r) || d < 1e-6) continue;
+    if (k.rims && p.y - foot * 0.9 > (top = k.base + rimHere(k))) continue;
     // the way back in, away from the parapet
     let nx = (qx - edge.x) / d, nz = (qz - edge.z) / d;
     if (!inside) { nx = -nx; nz = -nz; }
@@ -308,7 +347,7 @@ export function collideBuilding(v, b, R) {
     const top = (inside, x, z) => {
       if (inside) return blockTop(k, p.x, p.z);
       const t = blockTop(k, x, z);
-      return t > -Infinity ? t + k.parapet : t;
+      return t > -Infinity ? t + parapetAt(k, x, z) : t;
     };
     worst = Math.max(worst, wallPush(v, k.pts, R, top, ease, b.small));
   }
