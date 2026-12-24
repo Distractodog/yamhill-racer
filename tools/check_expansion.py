@@ -101,10 +101,12 @@ def osm_counts(raw, tiles):
     return counts
 
 
-def raster(folder):
+def raster(folder, heights=False):
     dem = np.load(folder / 'dem.npy')
     if dem.dtype != np.float32 or dem.shape != (533, 533) or not np.isfinite(dem).all() or dem.min() < -60 or dem.max() > 2000:
         raise ValueError('invalid DEM')
+    if heights:
+        return dem, None
     with Image.open(folder / 'naip.jpg') as image:
         if image.size != (2128, 2128) or image.mode != 'RGB' or image.format != 'JPEG':
             raise ValueError('invalid NAIP format')
@@ -118,6 +120,8 @@ def compare(new, old, dx, dz):
     # Compare the same ground in both margins (128 m), not neighbouring hills.
     result = {}
     for label, a, b, width in zip(('height_m', 'rgb'), new, old, (33, 128)):
+        if b is None:
+            continue
         if dx:
             a, b = a.swapaxes(0, 1), b.swapaxes(0, 1)
         if dx + dz < 0:
@@ -160,7 +164,8 @@ def audit(old, added, old_roots, output, fallback):
             for dx, dz in ((0, 1), (0, -1), (1, 0), (-1, 0)):
                 if (x+dx, z+dz) in old:
                     other = f'{x+dx}_{z+dz}'
-                    ref = raster(tile_folder(other, old_roots, ('dem.npy', 'naip.jpg')))
+                    side = tile_folder(other, old_roots, ('dem.npy',))
+                    ref = raster(side, not (side / 'naip.jpg').is_file())     # the laptop has only the old heights
                     row['borders'][other] = compare((dem, rgb), ref, dx, dz)
         except (OSError, ValueError, EOFError) as exc:
             row['error'] = str(exc)
@@ -169,8 +174,8 @@ def audit(old, added, old_roots, output, fallback):
     borders = [b for row in report.values() for b in row['borders'].values()]
     print(len(borders), 'shared sides checked')
     for label in ('height_m', 'rgb'):
-        if borders:
-            values = np.array([b[label] for b in borders])
+        values = np.array([b[label] for b in borders if label in b])
+        if len(values):
             print(label, 'mean absolute difference, worst side p95, max:',
                   values[:, 0].mean(), values[:, 1].max(), values[:, 2].max())
     bad = [key for key, row in report.items() if 'error' in row or 'review' in row]
