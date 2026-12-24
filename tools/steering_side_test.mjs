@@ -28,12 +28,15 @@ for (const kind of ['car', 'bike']) for (const { id } of VEHICLE_TYPES[kind]) fo
   const front = ud.wheels?.find(w => w.front);
   if (kind === 'car' && front && id !== 'tank') { const n = at(front.holder, [0, 0, 1], inv).sub(at(front.holder, [0, 0, 0], inv)); assert(n.x * side > .05, `${name}: front wheels (${n.x.toFixed(3)})`); }
   if (kind === 'bike') { const n = at(ud.bars, [0, 0, 1], inv).sub(at(ud.bars, [0, 0, 0], inv)); assert(n.x * side > .05, `${name}: handlebars`); }
-  if (id === 'tank') continue;                                             // its inside view is the gun sight
   const I = ensureGroundInterior(v.mesh, kind, id); I.setVisible(true); I.update(v, { dt: DT, input: input({ steer }) }); v.mesh.updateMatrixWorld(true);
-  if (kind === 'car') {
+  if (id === 'tank') {                                                     // the lever on that side is pulled back, the other one is not
+    for (let i = 0; i < 90; i++) I.update(v, { dt: DT, input: input({ steer }) }); const [l, r] = I.levers.map(o => o.rotation.x), [pulled, other] = steer > 0 ? [r, l] : [l, r]; assert(pulled < -.15 && other > pulled + .15, `${name}: levers ${l.toFixed(2)} ${r.toFixed(2)}`);
+    ud.turret.rotation.y = side * .5; I.update(v, { dt: DT, input: input({ steer }) }); v.mesh.updateMatrixWorld(true); const g = I.group.getObjectByName('gun-pointer'), tip = at(g, [0, .05, 0], inv).sub(at(g, [0, 0, 0], inv)), gun = at(ud.barrel, [0, 0, 1], inv).sub(at(ud.barrel, [0, 0, 0], inv)); assert(tip.x * side > .01 && gun.x * side > .1, `${name}: the gun pointer shows the gun's side`); ud.turret.rotation.y = 0;
+  } else if (kind === 'car') {
     const up = I.controls.localToWorld(new THREE.Vector3(0, .15, 0)), hub = I.controls.localToWorld(new THREE.Vector3()); up.sub(hub).transformDirection(inv);
     assert(up.x * side > .3, `${name}: the wheel's top goes ${steer > 0 ? 'right' : 'left'} (${up.x.toFixed(2)})`);
   }
+  if (kind === 'bike') { v.mesh.updateMatrixWorld(true); const n = at(I.controls, [0, 0, 1], inv).sub(at(I.controls, [0, 0, 0], inv)); assert(n.x * side > .05, `${name}: the bars in your hands`); }
   if (I.hands) { const [l, r] = I.hands.sides.map(h => h.hand.position.y); assert((steer < 0 ? l : r) < (steer < 0 ? r : l) - .05, `${name}: the hand on that side pulls down`); }
   I.setVisible(false);
 }

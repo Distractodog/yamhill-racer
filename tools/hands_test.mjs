@@ -10,7 +10,7 @@ function points(geo, m, step = 4) {
   for (let i = 0; i < n; i += 3) { const [a, b, c] = [at(i), at(i + 1), at(i + 2)]; for (let u = 0; u <= step; u++) for (let w = 0; w <= step - u; w++) out.push(a.clone().multiplyScalar(1 - (u + w) / step).addScaledVector(b, u / step).addScaledVector(c, w / step)); }
   return out;
 }
-for (const type of ['sports', 'race', 'rally', 'hatch', 'suv']) {
+for (const type of ["sports", "race", "rally", "hatch", "suv", "truck"]) {
 const model = buildVehicleTypeModel('car', type), I = ensureGroundInterior(model, 'car', type), { hands, controls } = I; I.setVisible(true);
 // the drawn rim itself: its outermost ring of points gives the middle line
 const W = { b: I.rim?.a, n: 2, ...(I.rim || { a: .168, b: .150, n: 3.2, tube: .0135 }) }, rim = a => 1 / ((Math.abs(Math.cos(a)) / W.a) ** W.n + (Math.abs(Math.sin(a)) / W.b) ** W.n) ** (1 / W.n);

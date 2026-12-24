@@ -715,16 +715,6 @@ function updateCamera(dt) {
   if (vehicles.current.cam?.jet || (camMode === 2 && vehicles.current.mesh?.userData.cockpit)) { updateJetCamera(dt); return; }
   jFollowing = false;
   const tank = isTank(vehicles.current);
-  if (tank && camMode === 2) {
-    camCeiling = Infinity;
-    tankGunRay(car.mesh, tmp, fw);
-    camera.position.copy(tmp).addScaledVector(fw, .25);
-    camLook.copy(tmp).addScaledVector(fw, 100);
-    camera.up.set(0, 1, 0); camera.lookAt(camLook);
-    camYaw = null; camY = null;
-    camera.fov += (66 - camera.fov) * Math.min(1, dt * 3); camera.updateProjectionMatrix();
-    return;
-  }
   if (camMode === 2 && vehicles.current.mesh?.userData.interior) {
     camCeiling = Infinity;
     vehicles.current.mesh.userData.interior.camera(camera);
@@ -942,9 +932,9 @@ function frame(now) {
   garage.update(dt);
   audio.view(camMode === 2, frozen || sessionSpawn.blocked || respawnHold.blocked || challenges.blocked || earth.blocked);
   if (!stage) audio.update(car, input, dt, atmosphere);
-  if (camMode === 2 && !builder.open && !isTank(vehicles.current)) ensureGroundInterior(vehicles.current.mesh, vehicles.current.kind, vehicles.current.type);
+  if (camMode === 2 && !builder.open) ensureGroundInterior(vehicles.current.mesh, vehicles.current.kind, vehicles.current.type);
   seatEnv.dt = dt; seatEnv.night = atmosphere.night; seatEnv.lights = vehicleLights.on; seatEnv.input = input; seatEnv.engine = audio.ctx?.state === 'running' ? audio.engine?.st : null; seatEnv.weapons = weapons.guided ? weapons : null;
-  cockpitView(vehicles.current.mesh, camMode === 2 && !builder.open && !stage && !isTank(vehicles.current), vehicles.current, seatEnv);
+  cockpitView(vehicles.current.mesh, camMode === 2 && !builder.open && !stage, vehicles.current, seatEnv);
   const seat = camMode === 2 && !builder.open && !stage ? vehicles.current.mesh.userData : null;
   const dials = !!seat?.cockpit?.dials && vehicles.current.mode !== 'crashed'; if (dials !== seatDials) { seatDials = dials; document.body.classList.toggle('seat-dials', dials); }   // speed and weapons are on the instruments: small boxes
   { const cabin = seat?.cockpit ?? seat?.interior; shelter.value = cabin?.head && !cabin.open ? 2 : 0; }           // no rain or snow falls in a closed cabin (`head`: AGENTS.md "Closed cabin")

@@ -134,7 +134,7 @@ const GEARS = [' ', '1', '2', '3', '4', '5', '6', '7', '8', '9'], idle = {};
 //   skin(x, y, z): does this inside point follow a dent?
 export function seatView(o) {
   const { ud, model, d, fixed, roof, soft, column, controls, hands, lock } = o, group = new THREE.Group(); group.add(fixed, column);
-  batch(fixed); batch(controls); const solids = [...fixed.children, ...controls.children].filter(c => !c.material.userData.cosmeticRole).map(c => c.material), skins = fixed.children.slice();
+  batch(fixed); batch(controls); const solids = [...fixed.children, ...controls.children].filter(c => c.isMesh && !c.material.userData.cosmeticRole).map(c => c.material), skins = fixed.children.slice();
   const warm = new THREE.Color(); let lining = null; if (roof) { batch(roof); lining = roof.children[0]; lining.material.emissive = new THREE.Color(); warm.copy(o.roofColour); fixed.add(lining); skins.push(lining); }
   if (hands) column.add(hands.group);
   const glow = new THREE.MeshBasicMaterial({ vertexColors: true }), panel = d.build(glow); panel.position.set(...o.panel.at); panel.rotation.x = o.panel.tilt || 0; (o.panel.parent || group).add(panel);

@@ -80,9 +80,10 @@ export function createHands({ rim, elbows, rest = .27, thick = .016, grips = fal
 }
 // One hand closed round a fixed handle (a stick, a throttle), with its forearm and upper arm; adds plain meshes to `g`.
 // size: 1 = a driving glove, more = a bulky one (`thick` stays the handle's own); axis: along the handle toward the thumb; side: 1 the left hand, -1 the right one; elbow and shoulder in g's space.
+// Without a shoulder: the hand alone, for a handle that moves; returns its wrist for reachArms(). colours: hex or a material (the rider's own).
 export function gripHand(g, { at, axis, elbow, shoulder, side, thick, colors, size = 1 }) {
   thick /= size;
-  const m = {}; for (const k of ['glove', 'pad', 'cuff', 'sleeve']) m[k] = material(colors[k]);
+  const m = {}; for (const k of ['glove', 'pad', 'cuff', 'sleeve']) m[k] = colors[k].isMaterial ? colors[k] : material(colors[k]);
   const O = new THREE.Vector3(...at), y = new THREE.Vector3(...axis).normalize(), z = O.clone().sub(new THREE.Vector3(...elbow)); z.addScaledVector(y, -z.dot(y)).normalize();
   const x = y.clone().cross(z).multiplyScalar(side), frame = new THREE.Matrix4().makeBasis(x, y, z).scale(new THREE.Vector3(size, size, size)).setPosition(O), own = new THREE.Group(); shapeHand(own, m, thick);
   for (const part of [...own.children]) {
@@ -91,6 +92,19 @@ export function gripHand(g, { at, axis, elbow, shoulder, side, thick, colors, si
     geo.computeVertexNormals(); mesh(g, geo, part.material);
   }
   const wrist = new THREE.Vector3(WRIST[0] + thick - .016, WRIST[1], WRIST[2]).applyMatrix4(frame), way = new THREE.Vector3(...elbow).sub(wrist), length = way.length();
+  if (!shoulder) return wrist.toArray();
   const arm = sleeveShape(g, m.sleeve, length); arm.position.copy(wrist); arm.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), way.divideScalar(length)); arm.scale.set(size, 1, size);
   limb(g, m.sleeve, elbow, shoulder, .052 * size, .066 * size, 8); mesh(g, new THREE.IcosahedronGeometry(.053 * size, 0), m.sleeve, ...elbow);
+}
+// Forearms between hands on moving handles (handlebars, levers) and elbows that stay with the body. arms: [{ on: the moving
+// group, a child of the view, wrist: in its space, elbow: in the view's space }]
+export function reachArms(sleeve, arms, size = 1) {
+  const group = new THREE.Group(), geo = sleeveShape(group, sleeve).geometry, way = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0); group.clear(); group.name = 'forearms';
+  const list = arms.map(({ on, wrist, elbow }) => ({ on, wrist: new THREE.Vector3(...wrist), elbow: new THREE.Vector3(...elbow), arm: mesh(group, geo, sleeve) }));
+  return { group, update() {
+    for (let i = 0; i < list.length; i++) {
+      const { on, wrist, elbow, arm } = list[i]; on.updateMatrix(); arm.position.copy(wrist).applyMatrix4(on.matrix);
+      const l = way.copy(elbow).sub(arm.position).length(); arm.scale.set(size, l, size); arm.quaternion.setFromUnitVectors(Y, way.divideScalar(l));
+    }
+  } };
 }

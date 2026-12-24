@@ -60,7 +60,7 @@ sends `Cache-Control: no-store` so edits always load.
 | `python tools/footprints_test.py` / `python tools/fetch_buildings_test.py` | no | Supplementary footprint merge and clipping/provenance checks; requires numpy, shapely, pillow. |
 | `node tools/wheel_colour_test.mjs` | no | Clean saved Garage wheel colour on every car/bike type: load, warm-up, cached type changes, vehicle switches, resets, previews and remote models; checks rims, spokes, spare wheels, every wheel-style disc and spinning-rim blur (local and batched remote paint, wet/wash, mixed players). `tools/wheel_colour_preview.html[?speed=0][&remote]`: offline visual sheet plus the real speed-unit CSS. |
 | `node tools/wheel_blur_test.mjs` / `node tools/wheel_blur_shots.mjs --out <dir>` | shots only | Fast-wheel pictures (`wheelblur.js`) of every type, wheel style and remote copy: same light sharp and smeared, no spokes left at speed, spokes restored. Shots: one wheel at chosen speeds with its measured brightness, `--night`, `--snow`, `--mud`, `--wheels`, `--bench`. |
-| `node tools/mirror_angle_test.mjs` | no | Every car's inside mirror points halfway between straight back and the driver's eye, worked out from its corners; side mirrors not turned away; glass in front of its frame. |
+| `node tools/mirror_angle_test.mjs` | no | Every car's inside mirror and both bikes' mirrors point halfway between straight back and the driver's eye, worked out from its corners; side mirrors not turned away; glass in front of its frame. |
 | `node tools/vehicle_types_test.mjs` | no | Car/bike type acceleration and top speed, campus/gravel routes, finite states and zero flips; model, paint, tuning and storage checks. |
 | `node tools/road_spawn_test.mjs` | no | Real-tile road placement for ground vehicle switches, right lane and heading, stationary settling, Garage changes and unloaded-road hold. Use the heavy gate. |
 | `node tools/vehicle_switch_test.mjs` / `node tools/vehicle_switch_matrix.mjs` | matrix only | Fast Node regressions for Garage activation, picker policy and V during H loading; browser switch matrix across saved aircraft, respawns, races, menu, roofs, water and multiplayer (requires a game server and relay; run through the heavy gate). |
@@ -286,7 +286,13 @@ The sports car (`models/sportscar.js`) is the worked example. Each part is separ
   `shell()` lines the outside body from its own sections (`userData.section`, set by the type's model file), `seatView()` moves wheel, hands,
   gauges, lamps, night light and dents. The open race car returns `open: true` (rain falls in) and `cut(point)`: outside faces left out while you
   sit in it. Pictures with the game's displays: `tools/seat_shots.mjs --types race,rally --out <dir> [--bench]`.
-- **Closed cabin** (cars, bikes; finished: `models/sportsinterior.js`, the car insides above): only glass is see-through, wherever the head turns.
+- **Truck, tank, bikes** (`models/truckinterior.js`, `tankinterior.js`; `dirtinterior.js`, `sportbikeinterior.js` on `models/bikeseat.js`): also on
+  `seatView()`. `cut(point, mesh)` leaves out outside faces that are made anew inside. Bikes: `barGroup()` holds everything that turns with the
+  bars, in body space as they stand straight; `riderArms()` puts hands on the grips and forearms to elbows that stay (`gripHand` without a shoulder +
+  `reachArms` in `hands.js`; the tank's levers use them too); `level` = how much of the lean the head takes back. The tank's camera sits in the
+  driver's hatch, not on the gun: the gun is drawn anew without its square root, the dial in the middle shows where it points. Pictures:
+  `tools/seat_shots.mjs --types truck,tank,bike/dirt,bike/sport`.
+- **Closed cabin** (cars, bikes; finished: `models/sportsinterior.js`, the insides above): only glass is see-through, wherever the head turns.
   Build it to true size inside the outside model from its own sections, the eye where the helmet's eyes
   are. `models/cabinkit.js`: `linings` (flat faces toward the eye), `strips`, `limb`, `seatedBody`, `cutOpening` (your own hull with the
   cockpit cut out, live paint). Return `head` (turn limits, lean), `fov` (55–64) and `glass` (the panes).
