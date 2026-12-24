@@ -54,6 +54,11 @@ try {
     console.log('bench', JSON.stringify(await page.evaluate(async () => { const t = [], frame = () => new Promise(requestAnimationFrame); for (let i = 0; i < 60; i++) await frame(); let last = performance.now(); for (let i = 0; i < 500; i++) { await frame(); const n = performance.now(); t.push(n - last); last = n; } t.sort((a, b) => a - b);
       return { median: +t[250].toFixed(2), p95: +t[475].toFixed(2), calls: game.renderer.info.render.calls, triangles: game.renderer.info.render.triangles }; })));
   }
+  if (values.bench) console.log('cabin cost', JSON.stringify(await page.evaluate(async () => {     // the whole inside view on and off by turns: fair on a busy machine
+    const v = game.vehicles.current, root = v.mesh.userData.cockpit?.group || (() => { let o = v.mesh.getObjectByName('driver-hands'); while (o.parent && o.parent !== v.mesh && o.parent.name !== 'bodyPivot' && !o.parent.name.startsWith('car-')) o = o.parent; return o; })(), R = game.renderer, gl = R.getContext(), px = new Uint8Array(4), parent = root.parent, at = { on: [], off: [] };
+    for (let k = 0; k < 80; k++) { const name = k % 2 ? 'off' : 'on'; if (k % 2) parent.remove(root); else parent.add(root); R.render(game.scene, game.camera); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      const from = performance.now(); for (let i = 0; i < 6; i++) R.render(game.scene, game.camera); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); at[name].push((performance.now() - from) / 6); if (k % 8 === 7) await new Promise(requestAnimationFrame); }
+    parent.add(root); const low = a => a.sort((x, y) => x - y)[a.length >> 2], on = low(at.on), off = low(at.off); return { on: +on.toFixed(2), off: +off.toFixed(2), ms: +(on - off).toFixed(2) }; })));
   if (shots.length > 1) {                                                // one sheet, names under the pictures
     const cells = await Promise.all(shots.map(async ([n, f]) => `<figure><img src="data:image/png;base64,${(await readFile(f)).toString('base64')}"><figcaption>${n}</figcaption></figure>`));
     const sheet = await browser.newPage(); await sheet.setViewport({ width: 1920, height: 800 });

@@ -126,8 +126,9 @@ const raw = buildVehicleTypeModel('jet','airliner');
 const totalTriangles=countTriangles(raw), exteriorTriangles=totalTriangles-countTriangles(raw.userData.cockpit.group);
 console.log(`PASS model budget: ${exteriorTriangles} exterior triangles, ${totalTriangles} with cockpit`);
 assert(exteriorTriangles < 3500 && totalTriangles < 4400);
-const fighterModel = buildVehicleTypeModel('jet','fighter');
-assert(exteriorTriangles < 3.2 * (countTriangles(fighterModel)-countTriangles(fighterModel.userData.cockpit.group)));
+const fighterModel = buildVehicleTypeModel('jet','fighter');      // its cabin is only built on the first look from inside
+assert(!fighterModel.userData.cockpit.group);
+assert(exteriorTriangles < 3.2 * countTriangles(fighterModel));
 disposeCosmeticPreview(fighterModel); disposeCosmeticPreview(raw);
 const custom=paintedModel('jet',{...cosmetics.get('jet'),body:'#123456',trim:'#506070'},'airliner');
 const seen = new Set();
