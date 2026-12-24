@@ -357,7 +357,7 @@ export function createWeapons({ scene, world, effects, audio, mp, camera, canvas
           const home = tank ? hud : corner;
           if (ready.parentNode !== home) { home.append(ready); if (tank) hud.after(help); else corner.append(help); }
           const gun = `{cannon} / LMB${padName('cannon')}`, second = `{missile} / RMB${padName('missile')}`;
-          help.textContent = tank ? keyText(`{turretLeft} {turretRight} {gunUp} {gunDown} / Right stick · Aim    ${gun} · Cannon    `) + actionKeys('throttle steerLeft brake steerRight', { tank: true }) + ' / Left stick + triggers · Drive'
+          help.textContent = tank ? keyText(`{turretLeft} {turretRight} {gunUp} {gunDown} / Right stick · Aim\n${gun} · Cannon\n`) + actionKeys('throttle steerLeft brake steerRight', { tank: true }) + ' / Left stick + triggers · Drive'
             : keyText(guidedJet ? `Hold ${gun} · Cannon\n${second} · Missile (guided when LOCKED)\n{flares}${padName('flares')} · Flares` : `Hold ${gun} · Cannon\nPress ${second} · ${label}`);
         }
       }
