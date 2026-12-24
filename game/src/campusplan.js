@@ -20,6 +20,18 @@ export const UPPER = [[-563, 426], [-557, 422], [-549, 420], [-541, 419], [-533,
 export const LOWER = [[-552, 443], [-544, 440], [-536, 438], [-529, 436], [-521, 433], [-514, 430], [-506, 427], [-499, 425], [-491, 423], [-483, 421], [-475, 419], [-468, 417], [-460, 416], [-452, 415], [-444, 413.6], [-436, 411.5]].map(toPlan);
 export const EDGE = 2.95, WALK = 1.75;
 
+// the steps down the bank between the drives, to Larson Hall: straight down the slope, so a tread is level from side to side.
+// [u at the upper drive, u at the lower drive], half their width, and the rise they aim at
+export const BANK_STEPS = { u: [50, 46.6], half: 1, rise: 0.15 };
+// a point s metres down them and o metres to their side; `length` from drive to drive, `end(o, low)` where one side meets a drive
+export const bankSteps = (() => {
+  const [u0, u1] = BANK_STEPS.u, edge = (line, u, d) => between(line, u - 0.01, u)[0][1] + d;
+  const n0 = edge(UPPER, u0, EDGE), n1 = edge(LOWER, u1, -EDGE), length = Math.hypot(u1 - u0, n1 - n0), d = [(u1 - u0) / length, (n1 - n0) / length];
+  const at = (s, o = 0) => [u0 + d[0] * s + d[1] * o, n0 + d[1] * s - d[0] * o];
+  const end = (o, low) => { let s = low ? length : 0; for (let k = 0; k < 8; k++) { const [u, n] = at(s, o); s += edge(low ? LOWER : UPPER, u, low ? -EDGE : EDGE) - n; } return s; };
+  return { length, d, at, end };
+})();
+
 // the brick plaza: half its width, where it starts at the steps and where it meets the walk
 export const PLAZA = { half: 3.62, from: 3.7, to: Math.min(...beside(between(UPPER, -4, 4), -(EDGE + WALK)).map(p => p[1])) + 0.4 };
 

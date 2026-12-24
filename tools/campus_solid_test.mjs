@@ -12,7 +12,7 @@ import { Bike } from '../game/src/bike.js';
 import { Heli } from '../game/src/heli.js';
 import { applyVehicleType } from '../game/src/vehicletypes.js';
 import { CAMPUS, partPts, inPoly } from '../game/src/campus.js';
-import { toWorld, BED, HEDGE, PLAZA, STEPS, CANOPY, PLANTED, ENTRANCE, between, UPPER, LOWER } from '../game/src/campusplan.js';
+import { toWorld, BED, HEDGE, PLAZA, STEPS, CANOPY, PLANTED, ENTRANCE, bankSteps } from '../game/src/campusplan.js';
 const A = 'game/assets/', WJ = JSON.parse(fs.readFileSync(A + 'world.json')), DT = 1 / 120;
 const ab = f => { const b = fs.readFileSync(A + 'tiles/0_0/' + f); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
 const data = await readTileData(async f => ab(f), WJ.packed);
@@ -50,16 +50,16 @@ function report(name, out, v, goals) {
   const [u, n] = plan(v); if (f.length) bad++;
   if (f.length || table) console.log(f.length ? 'FAIL' : 'ok  ', name.padEnd(48), `hit ${out.hit.toFixed(1).padStart(5)} m/s  ends u ${u.toFixed(1)} n ${n.toFixed(1)}`, out.flipped ? '(F)' : '', f.join('; '));
 }
-const edge = (line, u) => between(line, u - 0.01, u)[0][1];
 const gym = ([x, z]) => { const dx = x - ENTRANCE.at[0], dz = z - ENTRANCE.at[1]; return [dx * U[0] + dz * U[1], dx * N[0] + dz * N[1]]; };
 const [firU, firN] = PLANTED[1], [leafU, leafN] = PLANTED[4], mid = (BED.n1 + BED.brick.n0) / 2;
-// name: [from u, n], [to u, n], then: 'stop' = must not get past `to` by more than 1.5 m, 'pass' = must get there, 'any'
+// name: [from u, n], [to u, n], then: 'stop' = must not get past `to` by more than 1.5 m, 'pass' = must get there, 'any',
+// 'over' = may fly over it (the grass bank throws a fast car into the air) or bounce off, but not go through it
 const AT = {
-  'curved wall': [[22, 21], [9.2, 8.6], 'stop'], 'pier': [[BED.pier.u, 26], [BED.pier.u, BED.pier.n], 'stop'], 'brick wall from the plaza': [[-1.5, 13], [4.2, 8], 'stop'],
+  'curved wall': [[22, 21], [9.2, 8.6], 'stop'], 'pier': [[BED.pier.u, BED.pier.n + 8.5], [BED.pier.u, BED.pier.n], 'stop'], 'pier over the bank': [[BED.pier.u, 37], [BED.pier.u, BED.pier.n], 'over'], 'brick wall from the plaza': [[-1.5, 13], [4.2, 8], 'stop'],
   'over the bed': [[24, 1.5], [7.5, 4.7], 'any'], 'hedge': [[34, 9], [34, HEDGE.n], 'any'], 'hedge end': [[8 + HEDGE.u1, HEDGE.n], [HEDGE.u1 - 3, HEDGE.n], 'any'],
   'fir': [[firU - 6, firN + 16], [firU, firN], 'any'], 'leafy tree': [[leafU, leafN + 14], [leafU, leafN], 'any'],
   'steps to the doors': [[0, 19], [0, STEPS.out], 'any'], 'into the plaza': [[0, 19], [0, PLAZA.from + 3.5], 'pass'],
-  'bank steps up': [[48.5, edge(LOWER, 48.5) + 5], [48.5, edge(UPPER, 48.5)], 'pass'], 'bank steps down': [[48.5, edge(UPPER, 48.5)], [48.5, edge(LOWER, 48.5)], 'pass'],
+  'bank steps up': [bankSteps.at(bankSteps.length + 8), bankSteps.at(-3), 'pass'], 'bank steps down': [bankSteps.at(-3), bankSteps.at(bankSteps.length + 3), 'pass'],
   'Gym canopy post': [gym([CANOPY.x + 2.35, CANOPY.z + 15]), gym([CANOPY.x + 2.35, CANOPY.z + 2.95]), 'stop'], 'under the Gym canopy': [gym([CANOPY.x, CANOPY.z + 15]), gym([CANOPY.x, CANOPY.z + 2.4]), 'pass'],
 };
 const want = n => !words.length || words.some(w => n.includes(w));
@@ -68,15 +68,18 @@ for (const [thing, [a, b, rule]] of Object.entries(AT)) for (const kind of ['car
   const v = make(kind, newWorld()), out = { jump: 0, inside: 0, hit: 0 }, yaw = yawOf(b[0] - a[0], b[1] - a[1]), L = Math.hypot(b[0] - a[0], b[1] - a[1]), ms = kmh / 3.6;
   v.reset(...toWorld(...a), yaw); run(v, 0.5, i => { i.handbrake = true; }, { jump: 0, hit: 0, inside: 0 });
   v.vel.set(Math.sin(yaw) * ms, 0, Math.cos(yaw) * ms);
-  let far = -Infinity; const along = () => { const [u, n] = plan(v); far = Math.max(far, ((u - a[0]) * (b[0] - a[0]) + (n - a[1]) * (b[1] - a[1])) / L - L); };
+  let far = -Infinity, struck = null, through = false; const top = Math.max(...solids.filter(s => inPoly(s.pts, ...toWorld(...b))).map(s => s.top));
+  const along = () => { const [u, n] = plan(v), s = ((u - a[0]) * (b[0] - a[0]) + (n - a[1]) * (b[1] - a[1])) / L - L, side = Math.abs((u - a[0]) * (b[1] - a[1]) - (n - a[1]) * (b[0] - a[0])) / L;
+    if (far < 0 && s >= 0 && side < 1.2 && v.pos.y - 0.2 < top) through = true; if (v.hit > 2) struck ??= s; far = Math.max(far, s); };
   const secs = rule === 'pass' ? L / 4 + 6 : L / ms + 1.5; let done = false;
   run(v, secs, i => { along(); done ||= far > -0.3; if (rule === 'pass' && done) i.handbrake = true; else i.throttle = v.vel.length() < ms ? (rule === 'pass' ? 1 : 0.6) : 0; }, out);
-  // `stop`: the centre never gets more than a metre past the middle of the thing
-  report(name, out, v, [[rule !== 'stop' || far < 1, `drives through (${far.toFixed(1)} m past)`], [rule !== 'pass' || done || kind === 'tank' && /under|bank steps up/.test(thing),      // (too wide; too heavy for the bank, steps or lawn)
+  // going through: the centre crosses the middle of the thing, straight on, without being above it
+  // `stop`: it has to hit that very thing, and the centre never gets more than a metre past the middle of the thing
+  report(name, out, v, [[!/stop|over/.test(rule) || !through, 'goes through it'], [rule !== 'stop' || struck > (kind === 'tank' ? -5 : -4) && struck < 1, `first hits something ${struck?.toFixed(1)} m from it`], [rule !== 'stop' || far < 1, `drives through (${far.toFixed(1)} m past)`], [rule !== 'pass' || done || kind === 'tank' && /under|bank steps up/.test(thing),      // (too wide; too heavy for the bank, steps or lawn)
      `does not get there (${(-far).toFixed(1)} m short)`], [leave(v, out), 'cannot drive away']]);
 }
 // set down from 3 m on a grid over everything new, facing two ways; then drive away
-const SPOTS = { plaza: [[0, 5], [0, 9]], steps: [[0, 1.2], [0, 3], [3.5, 2.5]], bed: [[5, 6], [5, 2], [-8, 6.5], [9, 1.5], [12.5, 2.5], [7.5, 4.7], [3.9, 8], [-9.4, 5.2]], hedge: [[24, HEDGE.n], [34, -5.9], [34, -4.6], [HEDGE.u1, -5.2], [26.5, -4]], 'Gym canopy': [gym([CANOPY.x, CANOPY.z + 1.7]), gym([CANOPY.x + 2.4, CANOPY.z + 3.4])], 'bank steps': [[48.5, edge(LOWER, 48.5) - 6]] };
+const SPOTS = { plaza: [[0, 5], [0, 9]], steps: [[0, 1.2], [0, 3], [3.5, 2.5]], bed: [[5, 6], [5, 2], [-8, 6.5], [9, 1.5], [12.5, 2.5], [7.5, 4.7], [3.9, 8], [-9.4, 5.2]], hedge: [[24, HEDGE.n], [34, -5.9], [34, -4.6], [HEDGE.u1, -5.2], [26.5, -4]], 'Gym canopy': [gym([CANOPY.x, CANOPY.z + 1.7]), gym([CANOPY.x + 2.4, CANOPY.z + 3.4])], 'bank steps': [bankSteps.at(bankSteps.length / 2)] };
 for (const [thing, spots] of Object.entries(SPOTS)) spots.forEach(([u, n], k) => { for (const kind of ['car', 'bike', 'tank', 'heli']) for (const turn of kind === 'heli' ? [0.4] : [0, 1.6]) {
   if (kind === 'heli' && !thing.startsWith('Gym') && (n < 5 || Math.hypot(Math.abs(u) - 4.5, n - 9.8) < 3)) continue;      // its rotor would hit the building or a flagpole there
   const name = `${kind} set down: ${thing} ${k + 1}${turn ? ' sideways' : ''}`; if (!want(name)) continue;

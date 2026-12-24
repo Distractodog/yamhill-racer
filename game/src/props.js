@@ -92,7 +92,8 @@ function nearestRoad(grid, x, z) {
 
 // Power poles and wires keep clear of the tile's other roads and of its houses: { pole(x, z), wire(a, b) }.
 // ground(x, z) and topOf(building) give the drawn roofs' heights; without them a house counts as its map height + 3 m.
-function clearOf(tile, ground = () => 0, topOf = b => ground(b.pts[0][0], b.pts[0][1]) + (b.h || 6) + 3) {
+// eaves: how far those roofs stand out over the walls.
+function clearOf(tile, ground = () => 0, topOf = b => ground(b.pts[0][0], b.pts[0][1]) + (b.h || 6) + 3, eaves = 0) {
   const G = 40, roads = new Map(), houses = new Map();
   const add = (grid, x0, x1, z0, z1, item) => {
     for (let i = Math.floor(x0 / G); i <= Math.floor(x1 / G); i++) for (let k = Math.floor(z0 / G); k <= Math.floor(z1 / G); k++) {
@@ -106,7 +107,7 @@ function clearOf(tile, ground = () => 0, topOf = b => ground(b.pts[0][0], b.pts[
       add(roads, Math.min(ax, bx) - hw, Math.max(ax, bx) + hw, Math.min(az, bz) - hw, Math.max(az, bz) + hw, [ax, az, bx, bz, hw]); }
   }
   const box = (grid, pts, m, item) => { const xs = pts.map(q => q[0]), zs = pts.map(q => q[1]); add(grid, Math.min(...xs) - m, Math.max(...xs) + m, Math.min(...zs) - m, Math.max(...zs) + m, item); };
-  for (const b of tile.buildings || []) if (b.pts?.length > 2) box(houses, b.pts, 1, b);
+  for (const b of tile.buildings || []) if (b.pts?.length > 2) box(houses, b.pts, Math.max(1, eaves), b);
   const rings = new Map(); for (const j of tile.junctions || []) if (j.ring?.length > 2) box(rings, j.ring, 0, j.ring);
   const far = (x, z, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(x - ax - dx * t, z - az - dz * t); };
   const within = (R, x, z) => { let c = false; for (let i = 0, j = R.length - 1; i < R.length; j = i++) if ((R[i][1] > z) !== (R[j][1] > z) && x < (R[j][0] - R[i][0]) * (z - R[i][1]) / (R[j][1] - R[i][1]) + R[i][0]) c = !c; return c; };
@@ -116,7 +117,7 @@ function clearOf(tile, ground = () => 0, topOf = b => ground(b.pts[0][0], b.pts[
     wire(a, b) {
       const L = Math.hypot(b.x - a.x, b.z - a.z), n = Math.ceil(L), ya = ground(a.x, a.z) + WIRE, yb = ground(b.x, b.z) + WIRE;
       for (let i = 1; i < n; i++) { const t = i / n, x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t;
-        for (const h of at(houses, x, z)) if (within(h.pts, x, z) && topOf(h) > ya + (yb - ya) * t - Math.sin(Math.PI * t) * SAG - 0.3) return false; }
+        for (const h of at(houses, x, z)) if ((within(h.pts, x, z) || eaves && h.pts.some((q, i) => far(x, z, q[0], q[1], ...h.pts[(i + 1) % h.pts.length]) < eaves)) && topOf(h) > ya + (yb - ya) * t - Math.sin(Math.PI * t) * SAG - 0.3) return false; }
       return true;
     },
   };
@@ -183,10 +184,10 @@ function addFences(fences, buildings, paths) {
 }
 
 // tile: { paths, junctions, buildings } as stored in tile.json (buildings may already be the campus swap).
-// ground, topOf: see clearOf.
-export function placeProps(tile, ground, topOf) {
+// ground, topOf, eaves: see clearOf.
+export function placeProps(tile, ground, topOf, eaves) {
   const lights = [], poles = [], lines = [], stops = [], mailboxes = [], fences = [];
-  const junctions = junctionGrid(tile.junctions), clear = clearOf(tile, ground, topOf);
+  const junctions = junctionGrid(tile.junctions), clear = clearOf(tile, ground, topOf, eaves);
   for (const p of tile.paths || []) {
     if (!town(p) || !p.pts || p.pts.length < 2) continue;
     const total = lengthOf(p.pts);
