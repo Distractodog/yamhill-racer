@@ -12,7 +12,7 @@ import { comfort, signal } from './comfort.js';
 import { drawMapImage, prepareMapImage, mapImageRevision, mapImageReady, warmMapImage } from './mapimage.js';
 import { createMapDetail, mapDetailLevel } from './mapdetail.js';
 import { createMapDetail as createMapImagery } from './minimapdetail.js';
-import { createSettle, snapshotPlace, createQuiet, easeZoom, wheelEases, drawRatio } from './mapview.js';
+import { createSettle, placeNames, snapshotPlace, createQuiet, easeZoom, wheelEases, drawRatio } from './mapview.js';
 import { isKey, keyText, onKeys } from './keys.js';
 // Map: a small north-up corner map that follows the car, and a full map of the whole area (M, or click it).
 // The full map zooms (scroll / pinch / + −, around the pointer) and pans (drag). A click drops a pin
@@ -29,6 +29,11 @@ export const LABELS = [
   { name: 'Perrydale', x: 13830, z: 7900 },
   { name: 'Whiteson', x: 19090, z: -4680 },
 ];
+
+// Which name wins where two would overlap on the full map, most important first; a name not listed here comes last.
+const NAME_ORDER = ['Delphian', 'McMinnville', 'Newberg', 'Keizer', 'West Salem', 'Dallas', 'Sheridan', 'Willamina',
+  'Dundee', 'Dayton', 'Lafayette', 'Carlton', 'Yamhill', 'Amity', 'Grand Ronde', 'Saint Paul', 'Brooks', 'Rickreall'];
+const nameRank = ({ name }) => { const i = NAME_ORDER.indexOf(name); return i < 0 ? NAME_ORDER.length : i; };
 
 export const PIN_COLOR = '#ff2fd6';      // magenta: apart from the challenge colours (cyan / orange / yellow)
 // Earth mode: the corner map is earth/earthmap.js around the player, EARTH_SPAN m across (~500 sq mi), redrawn
@@ -74,7 +79,21 @@ export async function createMinimap(base = './assets/', { lazyTabs = false } = {
   let mapBaseKey = '', mapVecKey = '', vecView = null, moving = false;
   const settle = createSettle();
   const toPx = (x, z) => [(x - ex0) / mpp, (z - ez0) / mpp];   // world metres → map image pixels
-  const towns = meta.towns ? LABELS.concat(meta.towns) : LABELS;
+  const towns = LABELS.concat(meta.towns || []).sort((a, b) => nameRank(a) - nameRank(b));
+  // The names that fit at this scale (CSS px per metre). The view's position plays no part, so dragging never changes
+  // them; kept until the scale does. Widths are measured once per text size.
+  const nameWidths = new Map();
+  let shownNames = [], shownScale = 0, shownSize = 0;
+  function namesAt(scale, size) {
+    if (scale === shownScale && size === shownSize) return shownNames;
+    let widths = nameWidths.get(size);
+    if (!widths) {
+      vecCtx.save(); vecCtx.font = nameFont(size);
+      nameWidths.set(size, widths = towns.map(t => vecCtx.measureText(t.name).width)); vecCtx.restore();
+    }
+    shownScale = scale; shownSize = size;
+    return shownNames = placeNames(towns, widths, scale, size);
+  }
   const rim = meta.rim || null;
   // canvas position of the scenery circle, given the image's top-left and px-per-image-pixel
   const rimAt = (ox, oy, s) => {
@@ -423,8 +442,9 @@ export async function createMinimap(base = './assets/', { lazyTabs = false } = {
     ctx.strokeStyle = PIN_COLOR + '99'; ctx.lineWidth = 2.5 * d; ctx.stroke(); ctx.restore();
   }
 
+  const nameFont = px => `700 ${px}px system-ui, sans-serif`;
   function label(ctx, text, x, y, px) {
-    ctx.font = `700 ${px}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = nameFont(px); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.lineWidth = px * 0.3; ctx.strokeStyle = '#000a'; ctx.lineJoin = 'round';
     ctx.strokeText(text, x, y); ctx.fillStyle = '#fff'; ctx.fillText(text, x, y);
   }
@@ -524,7 +544,11 @@ export async function createMinimap(base = './assets/', { lazyTabs = false } = {
       const fmap = (gx, gz) => { const [a, b] = toPx(gx, gz); return [ox + a * s, oy + b * s]; };
       const ppm=s/mpp,bounds=[ex0+(vx-W/2/s)*mpp,ez0+(vy-H/2/s)*mpp,ex0+(vx+W/2/s)*mpp,ez0+(vy+H/2/s)*mpp];
       const clipRim=ctx=>{if(rim){const[rx,ry,rr]=rimAt(ox,oy,s);ctx.beginPath();ctx.arc(rx,ry,rr,0,Math.PI*2);ctx.clip();}};
-      const labels=ctx=>{if(mapDetailLevel(ppm/d)<3)for(const l of (zoom<2 ? LABELS : towns)){const[lx,ly]=fmap(l.x,l.z);if(lx>-120&&ly>-30&&lx<W+120&&ly<H+30)label(ctx,l.name,lx,ly,(zoom>25?12:15)*d);}};
+      const labels=ctx=>{
+        if(mapDetailLevel(ppm/d)>=3)return;
+        const size=zoom>25?12:15,cssScale=Math.min(fc.clientWidth/mapW,fc.clientHeight/mapH)*zoom/mpp;   // same moving or still
+        for(const l of namesAt(cssScale,size)){const[lx,ly]=fmap(l.x,l.z);if(lx>-120&&ly>-30&&lx<W+120&&ly<H+30)label(ctx,l.name,lx,ly,size*d);}
+      };
       if(!moving){
         detail.update(bounds,ppm/d);
         const baseKey=[W,H,vx,vy,zoom,d,imagery.revision,mapImageRevision(img)].join(':');
@@ -539,8 +563,8 @@ export async function createMinimap(base = './assets/', { lazyTabs = false } = {
         if(vecKey!==mapVecKey){
           mapVec.width=W;mapVec.height=H;mapVecKey=vecKey;vecView={ox,oy,s,w:W,h:H};
           vecCtx.save();clipRim(vecCtx);
-          detail.draw(vecCtx,{bounds,ppm,d,map:fmap,water:c=>imagery.drawWater(c,ox,oy,s)});labels(vecCtx);
-          vecCtx.restore();
+          detail.draw(vecCtx,{bounds,ppm,d,map:fmap,water:c=>imagery.drawWater(c,ox,oy,s)});
+          vecCtx.restore();strokeRim(vecCtx,ox,oy,s,d);labels(vecCtx);   // names lie over the rim, never cut by it
         }
         if(!busyNow())warmMapImage(fctx,img);   // a level tile's first upload now, under the picture, not mid-gesture
         fctx.drawImage(mapBase,0,0);fctx.drawImage(mapVec,0,0);
@@ -548,9 +572,9 @@ export async function createMinimap(base = './assets/', { lazyTabs = false } = {
         fctx.fillStyle='#141816';fctx.fillRect(0,0,W,H);fctx.save();clipRim(fctx);
         fctx.imageSmoothingQuality='high';drawMapImage(fctx,img,ox,oy,s,{load:false});
         imagery.draw(fctx,ox,oy,s,{load:false});
+        fctx.restore();strokeRim(fctx,ox,oy,s,d);
         const at=snapshotPlace(vecView,ox,oy,s);
         if(at)fctx.drawImage(mapVec,...at);else labels(fctx);
-        fctx.restore();
       }
       const stats=detail.stats,level=mapDetailLevel(ppm/d),status=statusEl;
       const statusText=level===0?'County overview':stats.pending?'Loading street detail…':stats.failed||stats.manifestError?'Some detail unavailable · overview remains visible':level===1?'Neighborhood map':level===2?'Streets & buildings':'Street-level detail';
@@ -579,7 +603,6 @@ export async function createMinimap(base = './assets/', { lazyTabs = false } = {
         fctx.strokeStyle = '#122b26'; fctx.lineWidth = 7 * d; fctx.stroke(); fctx.strokeStyle = '#eac17c'; fctx.lineWidth = 4 * d; fctx.stroke();
       }
       fctx.restore();
-      strokeRim(fctx, ox, oy, s, d);
     }
   }
 

@@ -50,3 +50,14 @@ export function snapshotPlace(snap, ox, oy, s, maxUp = SNAPSHOT_MAX_UP, maxDown 
   if (!(k <= maxUp && k >= 1 / maxDown)) return null;
   return [ox - snap.ox * k, oy - snap.oy * k, snap.w * k, snap.h * k];
 }
+
+// Place names that fit without touching: names ({x, z} in metres) in order of importance, widths and size (text height)
+// in px, scale in px per metre. A name whose box would touch one already placed is left out.
+export function placeNames(names, widths, scale, size) {
+  const pad = size * .3 + 4, placed = [];              // both outlines (0.15 of the size each) and a gap
+  names.forEach((n, i) => {
+    if (placed.every(j => Math.abs(names[j].x - n.x) * scale >= (widths[j] + widths[i]) / 2 + pad
+      || Math.abs(names[j].z - n.z) * scale >= size * 1.2 + pad)) placed.push(i);
+  });
+  return placed.map(i => names[i]);
+}

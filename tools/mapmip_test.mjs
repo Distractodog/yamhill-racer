@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { ASSETS } from './lib/disktile.mjs';
 import { drawMapImage, prepareMapImage, mapImageRevision, mapImageReady, warmMapImage, upgradeMapImage, UPGRADE_SCALE, levelTiles, pickMapLevel, LEVEL_FACTORS } from '../game/src/mapimage.js';
-import { createSettle, snapshotPlace, SETTLE_MS, easeZoom, ZOOM_EASE_MS, wheelEases, drawRatio, createQuiet, QUIET_MS, draw3D, BEHIND_MAP_MS } from '../game/src/mapview.js';
+import { createSettle, placeNames, snapshotPlace, SETTLE_MS, easeZoom, ZOOM_EASE_MS, wheelEases, drawRatio, createQuiet, QUIET_MS, draw3D, BEHIND_MAP_MS } from '../game/src/mapview.js';
 import { createMapDetail } from '../game/src/minimapdetail.js';
 // Exercise the square fixtures at the selected overview's actual resolution.
 const { size, mpp } = JSON.parse(readFileSync(new URL('minimap.json', ASSETS)));
@@ -291,6 +291,12 @@ globalThis.createImageBitmap = (...a) => { bitmapCalls.push(a); return new Promi
   assert.equal(draws.length, 0, 'load:false skips a loaded image never drawn yet (its first draw is the slow one)');
   view(4000, 0); assert.equal(draws.length, 1, 'the next normal draw shows it');
 }
+// ---- mapview.js placeNames: the more important name wins, a left-out name blocks nobody, all fit once zoomed in
+{
+  const row = [{ name: 'A', x: 0, z: 0 }, { name: 'B', x: 100, z: 0 }, { name: 'C', x: 200, z: 0 }, { name: 'D', x: 0, z: 100 }];
+  const at = scale => placeNames(row, [60, 60, 60, 60], scale, 15).map(n => n.name).join('');
+  assert.equal(at(.1), 'A'); assert.equal(at(.5), 'ACD', 'B gives way to A and does not hide C'); assert.equal(at(1), 'ABCD');
+}
 // map_lag_test.mjs sends the gesture runner to the page as source text: it must stand alone
 { const { mapGestures } = await import('./lib/maplag.mjs'); assert.equal(typeof new Function(`return (${mapGestures})`)(), 'function'); }
-console.log('PASS: map levels (tiles cover once, level pick, zoomed out never the original, only tiles in view), patches in one worker job with the ½ copy under them, load:false asks nothing, big views stay cached, worker failure → one at a time, failed job → main thread; levels ready promise, moving: no original / no first patch upload, warm-up coarsest first; settle / moved drawing maths, eased zoom, wheel kinds, moving pixel ratio, quiet timer, 3D behind the map (paused, multiplayer ~4 fps); imagery load:false');
+console.log('PASS: map levels (tiles cover once, level pick, zoomed out never the original, only tiles in view), patches in one worker job with the ½ copy under them, load:false asks nothing, big views stay cached, worker failure → one at a time, failed job → main thread; levels ready promise, moving: no original / no first patch upload, warm-up coarsest first; settle / moved drawing maths, eased zoom, wheel kinds, moving pixel ratio, quiet timer, 3D behind the map (paused, multiplayer ~4 fps); imagery load:false; names on the map never touch');
