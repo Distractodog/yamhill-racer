@@ -8,7 +8,7 @@ import { VEHICLE_TYPES, buildVehicleTypeModel } from '../game/src/vehicletypes.j
 import { ensureGroundInterior } from '../game/src/models/interiors.js';
 import { headPose, insideFov } from '../game/src/insideview.js';
 
-const FINISHED = new Set(['jet/fighter', 'jet/stealth', 'jet/blackbird', 'car/sports', 'car/race', 'car/rally', 'car/hatch', 'car/suv']), only = process.argv[2], NEAR = .06, LIMIT = 5000;
+const FINISHED = new Set(['jet/fighter', 'jet/stealth', 'jet/blackbird', 'car/sports', 'car/race', 'car/rally', 'car/hatch', 'car/suv', 'car/truck', 'car/tank', 'bike/dirt', 'bike/sport']), only = process.argv[2], NEAR = .06, LIMIT = 5000;
 const IN = 1, GLASS = 2, OUT = 3;
 const shown = (o, top) => { for (let a = o; a && a !== top.parent; a = a.parent) { if (!a.visible) return false; if (a.parent?.isLOD && a !== a.parent.levels[0].object) return false; } return true; };
 
@@ -72,7 +72,9 @@ for (const kind of ['car', 'bike', 'jet']) for (const { id } of VEHICLE_TYPES[ki
   }
   // inside points out of the hull: upward from there most rays must meet glass or the hull's inner side
   let out = 0, sample = '';
-  if (FINISHED.has(name) && !seat.open) {
+  if (name === 'car/tank') {                                               // the driver's glass blocks stand on the deck, higher than the low hull (hidden from outside): everything stays between the hull's sides and under the gun
+    for (let i = 0; i < T.N; i++) if (T.kind[i] === IN) for (let k = 0; k < 9; k += 3) { const [x, y, z] = [T.p[i * 9 + k], T.p[i * 9 + k + 1], T.p[i * 9 + k + 2]]; if (Math.abs(x) > 1.301 || y < -.25 || y > 1.0 || z > 2.0 || z < -.251) { out++; sample ||= [x, y, z].map(n => n.toFixed(2)).join(); } }
+  } else if (FINISHED.has(name) && !seat.open) {
     const seen = new Set(), c = new THREE.Vector3(), skip = new Set(); seat.group.traverse(o => { if (/mirror-glass/.test(o.name)) skip.add(o); });
     const dirs = [[.009, 1, .012], [.5, .87, .01], [-.5, .87, -.01]], mirrors = []; skip.forEach(o => { const a = o.geometry.attributes.position; for (let i = 0; i < a.count; i++) mirrors.push(new THREE.Vector3().fromBufferAttribute(a, i)); });
     for (let i = 0; i < T.N; i++) if (T.kind[i] === IN && !T.skin[i]) for (let k = 0; k < 9; k += 3) {
