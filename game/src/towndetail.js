@@ -84,6 +84,13 @@ class Wall {
   }
 }
 
+// The street grid samples the wall midpoint and every third road point. A
+// porch end can be much closer on a bend. Stay within the baked setback
+// unless even the nearest wall end plus a full sample interval is clear.
+function projection(w, gap, depth) {
+  return w && gap > w.L / 2 + 4.5 + depth ? depth : Math.min(.95, depth);
+}
+
 function shopFront(w, look, wide, rnd) {
   const f = w.floor, from = (w.L - wide) / 2 + .15, to = from + wide - .3, n = Math.max(1, Math.round((to - from) / 4)), bay = (to - from) / n;
   if (to - from < 2.4 || w.soil(w.L / 2) > f + .5) return;
@@ -94,7 +101,7 @@ function shopFront(w, look, wide, rnd) {
     if (i === entry) { w.pane(s, f + .05, 1.3, 2.3, .1, SHOPGLASS); w.rect(s - .03, s + .03, f + .05, f + 2.35, .12, frame); if (bay > 3) for (const k of [-1, 1]) w.pane(s + k * (bay / 4 + .4), f + .6, bay / 2 - 1.05, 1.75, .08, SHOPGLASS); }
     else for (const k of [-1, 1]) w.pane(s + k * bay / 4, f + .6, bay / 2 - .2, 1.75, .08, SHOPGLASS);
   }
-  const d = Math.min(1.3, look.gap - .25); if (d < .6 || rnd() < .3) return;
+  const d = Math.min(projection(w, look.gap, 1.3), look.gap - .25); if (d < .6 || rnd() < .3) return;
   // awning in two colours
   const strips = Math.min(14, Math.max(3, Math.round((to - from) / 1.1))), step = (to - from) / strips, other = rnd() < .6 ? TRIM : shade(band, 1.25);
   for (let i = 0; i < strips; i++) { const c = i % 2 ? other : band, a = w.at(from + i * step, f + 2.85, .15), b = w.at(from + (i + 1) * step, f + 2.85, .15), p = w.at(from + (i + 1) * step, f + 2.35, d), q = w.at(from + i * step, f + 2.35, d);
@@ -157,14 +164,15 @@ export function dressPart(m, part, pts, floor, top, ground, look) {
   const school = kind === 'school', w0 = school ? 2.1 : kind === 'apartment' ? 1.3 : [1, 1.25, 1.5][Math.floor(r[4] * 3)], h0 = school ? 1.7 : kind === 'apartment' ? 1.3 : [1.45, 1.3, 1.15][Math.floor(r[4] * 3)];
   const every = school ? 2.9 : kind === 'apartment' ? 3.1 : 2.7 + r[5] * .7, shutters = kind === 'house' && r[6] < .35 && w0 < 1.4 ? look.accent : null;
   const rows = part.plan.win?.rows || 1, step = part.plan.win?.sh || part.h, sill = kind === 'apartment';
-  const deep = Math.min(kind === 'house' ? 1.9 : 1.6, look.gap - .5), balconies = kind === 'apartment' && r[7] < .6 && deep > 1.1;
+  const deep = Math.min(projection(front, look.gap, kind === 'house' ? 1.9 : 1.6), look.gap - .5);
+  const balcony = kind === 'apartment' && r[7] < .6 && look.gap > 1.6 ? Math.min(1.1, deep) : 0;
   for (const w of walls) for (let l = 0; l < rows; l++) {
     const y = floor + l * step + .95;
     w.places(every, .8, w0).forEach((s, i) => {
       if (l === 0 && !clear(w, s, w0 / 2 + 1)) return;
-      if (balconies && l > 0 && w === front && i % 2 === 0) {
+      if (balcony && l > 0 && w === front && i % 2 === 0) {
         const f = floor + l * step; w.rect(s - .95, s + .95, f + .05, f + 2.15, .04, TRIM); w.pane(s, f + .1, 1.7, 2, .07, GLASS);
-        w.ledge(s - 1.3, s + 1.3, f - .14, f + .02, 1.1, PATH); w.rect(s - 1.3, s + 1.3, f + .85, f + .97, 1.08, DARK); w.rect(s - 1.3, s + 1.3, f + .2, f + .7, 1.07, look.accent);
+        w.ledge(s - 1.3, s + 1.3, f - .14, f + .02, balcony, PATH); w.rect(s - 1.3, s + 1.3, f + .85, f + .97, balcony - .02, DARK); w.rect(s - 1.3, s + 1.3, f + .2, f + .7, balcony - .03, look.accent);
       } else w.window(s, y, w0, h0, { shutters, sill, bar: !school });
       if (school) w.rect(s - .03, s + .03, y, y + h0, .09, TRIM);
     });

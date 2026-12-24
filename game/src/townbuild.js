@@ -46,7 +46,7 @@ function insideFoot(foot, q) {
   for (const p of q) {
     if (inPoly(foot, p[0], p[1])) continue;
     let near = false;
-    for (let i = 0; i < foot.length; i++) if (edgeDist(p, foot[i], foot[(i + 1) % foot.length]) <= 0.35) { near = true; break; }
+    for (let i = 0; i < foot.length; i++) if (edgeDist(p, foot[i], foot[(i + 1) % foot.length]) <= 0.05) { near = true; break; }
     if (!near) return false;
   }
   return true;
@@ -225,7 +225,9 @@ export function planBuilding(footprint, context = {}) {
   const kind = classify(area, aspect, footprint.h || 0, near.mainD);
   let quads = decompose(src, ang).filter(q => areaOf(q) > 1 && insideFoot(src, q));
   const covered = quads.reduce((s, q) => s + areaOf(q), 0);
-  if (!quads.length || covered > area * 1.05) quads = [src];
+  // A rejected wing must not leave only its neighbour standing. Fall back
+  // to the surveyed outline for both the mesh and roof contacts.
+  if (!quads.length || covered < area * .95 || covered > area * 1.05) quads = [src];
 
   const levels = kind === 'outbuilding' || kind === 'warehouse' || kind === 'church' ? 1
     : kind === 'house' ? (area < 130 || rnd() < 0.45 ? 1 : 2)

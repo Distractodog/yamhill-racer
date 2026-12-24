@@ -203,6 +203,20 @@ game/src/world.js fetches a tile's files → data.js makeTileData → world quer
    └─ rendering (world.js, roads.js, campusmodel.js) builds meshes from the same data
 ```
 
+For a staged expansion, finish the regional join first. Once the joined map has
+`world.json`, places, signs and challenges, run the building pass through the heavy gate
+before final validation and publication. Use a fresh copy of the joined assets for each bake.
+
+```bash
+YR_ASSETS="$stage/game/assets" python tools/clear_buildings.py --report "$stage"
+python tools/clear_buildings_test.py
+node tools/building_clearance_test.mjs
+```
+
+This changes only the buildings array of affected packed tiles. Check `changed-tiles.txt`,
+`buildings.json` and `exceptions.json` in the stage. Review protected or hand-made sites
+against the road before shipping. Run the signs and race checks on the finished tiles.
+
 **`world.json`**: `tile` (2000), `hstep` (4.0 m), `hn` (501 vertices per tile side), `hm` (8 margin vertices),
 `surfN` (2000), `tiles` (list of [tx,tz] that exist — the source of truth for what exists), `extent` (bounding box
 only), `spawn`, `ponds` (levels).
