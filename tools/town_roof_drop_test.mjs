@@ -3,7 +3,7 @@
 //   node tools/town_roof_drop_test.mjs [look words]
 // Never a NaN, a jump over 2 m in a step, or a centre under the drawn roof; wheels on the drawn roof (dormers and
 // chimneys left out: not solid). "now" = the same drops on today's houses, for comparison only.
-// A helicopter hovers with its skids touching on slopes over 20 degrees (heli.js), so it does not "land" on those.
+// A helicopter hovers with its skids touching on slopes over 20 degrees (heli.js), so it is let down astride the ridge.
 // UNDER: a car let down half over the step between two roofs dips this far for a tenth of a second and comes back.
 import { loadTile, W as WJ } from './lib/disktile.mjs';
 import { makeWorld } from '../game/src/data.js';
@@ -94,7 +94,7 @@ for (look of ['now', 'a', 'b']) {
       for (const { o, R } of pickd) {
         const others = all.filter(q => Math.hypot(q.x - o.x, q.z - o.z) < 70); if (!others.includes(o)) others.push(o);
         let x, z, yaw = 0, opt = {};
-        if (R) { [x, , z] = R.at(R.L * .4, R.W * .27, 0); yaw = Math.atan2(R.ux, R.uz); }
+        if (R) { [x, , z] = R.at(R.L * (kind === 'helicopter' ? .25 : .4), R.W * (kind === 'helicopter' ? .5 : .27), 0); yaw = Math.atan2(R.ux, R.uz); }
         else if (o.shape) {               // on the flat roof, driving at the raised front
           const f = o.shape.front, q = o.shape.parts.find(p => p.walls.includes(f)); let d = 5; const at = d => [f.p[0] + f.ux * f.L * .4 - f.ox * d, f.p[1] + f.uz * f.L * .4 - f.oz * d];
           while (d < 12 && inPoly(q.part.pts, ...at(d + 5))) d++; [x, z] = at(d); if (!inPoly(o.b.pts, x, z)) continue; yaw = Math.atan2(f.ox, f.oz); opt = kind === 'glider' ? {} : { speed: AIR.has(kind) ? 3 : 14, above: 1 };
