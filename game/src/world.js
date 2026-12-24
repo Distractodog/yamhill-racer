@@ -197,9 +197,10 @@ export async function loadWorld(renderer, detailIn = {}) {
       td.signs = paint ? { paint: { s: [], ...paint }, texts: known.texts } : null;
       yield 'mesh-request';
     }
-    const request = !job.simple && workers.meshes(td, W, job);
+    const focus = { x: view.aheadX ?? view.x, z: view.aheadZ ?? view.z };
+    const request = !job.simple && workers.meshes(td, W, job, focus);
     const pack = job.simple ? raw.simple || (yield* simpleChunks(W, tx, tz, td.H.buffer))
-      : (request && (yield request)) || (yield* tileMeshes(td, W));
+      : (request && (yield request)) || (yield* tileMeshes(td, W, focus));
     for (const chunk of pack.chunks) {
       const levels = [];
       for (const geo of chunk.levels) {
@@ -392,6 +393,10 @@ export async function loadWorld(renderer, detailIn = {}) {
     if (gap > 0 && gap < 250) frameMs += (gap - frameMs) * 0.1;
     const sp = vel ? Math.hypot(vel.x, vel.z) : 0, la = Math.min(AHEAD_MAX, sp * AHEAD_S) / (sp || 1);
     const ax = cam.x + (vel ? vel.x * la : 0), az = cam.z + (vel ? vel.z * la : 0);
+    // Bias town blocks toward the next second of driving, capped at half a block.
+    const lead = Math.min(1, 100 / (sp || 1));
+    view.aheadX = cam.x + (vel ? vel.x * lead : 0);
+    view.aheadZ = cam.z + (vel ? vel.z * lead : 0);
     const want = new Map();
     const R = LOAD_R * detail.load;
     for (const [tx, tz] of [...wanted(cam.x, cam.z, R), ...(la ? wanted(ax, az, R) : [])]) want.set(world.key(tx, tz), [tx, tz]);
@@ -399,10 +404,11 @@ export async function loadWorld(renderer, detailIn = {}) {
       if (available.has(world.key(tx, tz))) want.set(world.key(tx, tz), [tx, tz]);
     }
     const pinned = new Set([...raceLoadTiles, ...raceReturnTiles].map(([tx, tz]) => world.key(tx, tz)));
-    const nx = (cam.x + ax) / 2, nz = (cam.z + az) / 2, d2 = ([tx, tz]) => (tx * T - nx) ** 2 + (tz * T - nz) ** 2;
+    const [cx, cz] = world.tileIndex(cam.x, cam.z);
+    const nx = (cam.x + ax) / 2, nz = (cam.z + az) / 2;
+    const d2 = ([tx, tz]) => tx === cx && tz === cz ? -1 : (tx * T - nx) ** 2 + (tz * T - nz) ** 2;
     // at most 3 tiles in flight, but the tile under the camera never waits behind look-ahead tiles from before a
     // respawn / teleport
-    const [cx, cz] = world.tileIndex(cam.x, cam.z);
     // Ground vehicles need every obstacle even at top speed, so low down tiles load straight to full.
     const agl = cam.y - world.terrainAt(cam.x, cam.z);
     view.x = cam.x; view.z = cam.z; view.agl = agl; respawning = !!extraMs;

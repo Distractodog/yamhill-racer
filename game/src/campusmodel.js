@@ -14,25 +14,38 @@ const _c = new THREE.Color(), _lin = new Map();
 const lin = col => { const key = col.join(); let v = _lin.get(key); if (!v) { _c.setRGB(col[0], col[1], col[2], THREE.SRGBColorSpace); _lin.set(key, v = [_c.r, _c.g, _c.b]); } return v; };
 
 class Mesh {
-  constructor(seed) { this.p = []; this.c = []; this.n = []; this.seed = seed; this.glow = -1; }
+  constructor(seed, indexed = false) { this.indices = indexed ? [] : null; this.p = []; this.c = []; this.n = []; this.seed = seed; this.glow = -1; }
   pane(a) { this.glow = windowThreshold(this.seed, ...a); }
   // triangle facing `want` (any vector on the side it should face)
   tri(a, b, c, col, want) {
+    const second = b;
     if (want) {
       const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
       const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
       if (nx * want[0] + ny * want[1] + nz * want[2] < 0) { const t = b; b = c; c = t; }
     }
+    const i = this.n.length;
+    if (this.indices) this.indices.push(i, i + 1, i + 2);
     this.n.push(this.glow, this.glow, this.glow);
     const k = lin(col); this.p.push(...a, ...b, ...c); this.c.push(k[0], k[1], k[2], k[0], k[1], k[2], k[0], k[1], k[2]);
+    return b !== second;
   }
-  quad(a, b, c, d, col, want) { this.tri(a, b, c, col, want); this.tri(a, c, d, col, want); }
+  quad(a, b, c, d, col, want) {
+    const i = this.n.length, reversed = this.tri(a, b, c, col, want);
+    if (!this.indices) { this.tri(a, c, d, col, want); return; }
+    // Town quads share two corners within the face only. Keep hard edges between faces.
+    this.p.push(...d); this.n.push(this.glow);
+    this.c.push(this.c.at(-3), this.c.at(-2), this.c.at(-1));
+    if (reversed) this.indices.push(i, i + 3, i + 1);
+    else this.indices.push(i, i + 2, i + 3);
+  }
   geometry() {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
     g.setAttribute('nightStart', new THREE.Float32BufferAttribute(this.n, 1));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
-    g.computeVertexNormals();          // not indexed: every triangle keeps its own face normal (flat shading)
+    if (this.indices) g.setIndex(this.indices);
+    g.computeVertexNormals();
     return g;
   }
 }
@@ -295,10 +308,16 @@ function porch(m, pts, P, floor, ground) {
   }
 }
 
+// The two town levels use the same seed and share corners within each quad.
+export function townMeshes(parts) {
+  const seed = buildingSeed(parts.flatMap(partPts)), near = new Mesh(seed, true);
+  near.distant = new Mesh(seed, true);
+  return near;
+}
+
 // b: a campus.js building with b.floor set (applyCampus); ground(x, z) = terrain height.
 // far = the plain window grid, used past ~250 m.
-export function buildCampusGeometry(b, ground, far = false) {
-  const m = new Mesh(buildingSeed(b.parts.flatMap(partPts)));
+export function buildCampusGeometry(b, ground, far = false, m = new Mesh(buildingSeed(b.parts.flatMap(partPts)))) {
   for (const part of b.parts) {
     const pts = partPts(part), floor = b.floor + (part.dy || 0);
     let lo = Infinity; for (const [x, z] of pts) lo = Math.min(lo, ground(x, z));

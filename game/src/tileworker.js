@@ -44,7 +44,7 @@ self.onmessage = async ({ data: { id, raw, td, W, view } }) => {
       self.postMessage({ id, value }, [...transfer]);
     } else {
       td.terrainAt = meshGround(td);
-      const value = drain(tileMeshes(td, W)), transfer = new Set();
+      const value = drain(tileMeshes(td, W, view)), transfer = new Set();
       buffers(value, transfer);
       self.postMessage({ id, value }, [...transfer]);
     }

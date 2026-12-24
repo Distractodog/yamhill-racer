@@ -55,12 +55,12 @@ export function createTileWorkers() {
   return {
     // view: { tx, tz, simple, ground }, the tile, whether to build the simple terrain, and its ground image (a Blob)
     decode: (raw, view, W, job) => request(decodes, job, () => ({ raw, view, W })),
-    meshes: (td, W, job) => request(meshes, job, () => {
+    meshes: (td, W, job, view) => request(meshes, job, () => {
       const { tx, tz, x0, z0, gx0, gz0, hs, H, NN, trees, treeCount, renderRoads, renderJunctions } = td;
       const roads = td.roads.map(({ hw, n, x, z }) => ({ hw, n, x: Float64Array.from(x), z: Float64Array.from(z) }));
       // hand-made buildings are not planned there; a landmark's footprint still matters to the fences
       const buildings = td.buildings.filter(b => !b.campusPart).map(b => b.landmarkPart ? { pts: b.pts, landmarkPart: true } : b);
-      return { W, td: { tx, tz, x0, z0, gx0, gz0, hs, H, NN, trees, treeCount, renderRoads, renderJunctions, roads, buildings, signs: td.signs, sourcePaths: td.sourcePaths.map(({ kind, cls, w, stop, pts, lanes, sidewalk }) => ({ kind, cls, w, stop, pts, lanes, sidewalk })) } };
+      return { W, view, td: { tx, tz, x0, z0, gx0, gz0, hs, H, NN, trees, treeCount, renderRoads, renderJunctions, roads, buildings, signs: td.signs, sourcePaths: td.sourcePaths.map(({ kind, cls, w, stop, pts, lanes, sidewalk }) => ({ kind, cls, w, stop, pts, lanes, sidewalk })) } };
     }),
   };
 }

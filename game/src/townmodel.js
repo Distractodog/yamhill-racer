@@ -3,14 +3,14 @@
 // colours are converted to linear there. Campus buildings are not handled here.
 import { BufferAttribute } from '../vendor/three/three.module.js';
 import { mergeGeometries } from '../vendor/three/addons/utils/BufferGeometryUtils.js';
-import { buildCampusGeometry } from './campusmodel.js';
+import { townMeshes, buildCampusGeometry } from './campusmodel.js';
 import { floorOf, planBuilding, roadContext } from './townbuild.js';
 import { dressPart, dressPlan, streetGrid } from './towndetail.js';
 export { roadContext, streetGrid };
 
 const CELL = 200;
 
-// Near buildings (windows) out to `near`, simple buildings out to `far`, none past that.
+// Near buildings (trim and porches) out to `near`, simple buildings out to `far`, none past that.
 // Shadows only inside `shadow`. Step 0 is the full range; step 1 is the fallback.
 const STEPS = [
   { near: 300, far: 900, shadow: 100 },
@@ -26,8 +26,7 @@ export function setTownStep(step) {
   townRange.step = step > 0 ? 1 : 0;
 }
 
-export function blockOf(plan) {
-  const pts = plan.parts[0]?.pts || [];
+function blockOf(pts) {
   let sx = 0, sz = 0;
   for (const p of pts) { sx += p[0]; sz += p[1]; }
   const cx = sx / Math.max(1, pts.length), cz = sz / Math.max(1, pts.length);
@@ -38,15 +37,36 @@ export function blockOf(plan) {
   };
 }
 
-// Near mesh (windows, doors, porches: towndetail.js) and a far mesh (walls and roof only), in the same colours.
+// Group before planning so only one block of unmerged geometry lives at a time.
+// Use the source outline: a porch or a split roof must not move a house to a different block.
+export function townBlocks(buildings, focus) {
+  const cells = new Map();
+  for (const b of buildings) {
+    if (b.campusPart || b.landmarkPart || !b.pts || b.pts.length < 3) continue;
+    const block = blockOf(b.pts);
+    let cell = cells.get(block.key);
+    if (!cell) cells.set(block.key, cell = { ...block, buildings: [] });
+    cell.buildings.push(b);
+  }
+  const list = [...cells.values()];
+  if (focus) {
+    const distance = b => (b.cx - focus.x) ** 2 + (b.cz - focus.z) ** 2;
+    list.sort((a, b) => distance(a) - distance(b));
+  }
+  return list;
+}
+
+// Near mesh (windows, doors, porches: towndetail.js) and a far mesh (shell and flat openings), in the same colours.
 export function footprintMeshes(plan, ground, street = streetGrid()) {
   const pts = plan.parts[0]?.pts || [];
   if (pts.length < 3) return null;
   try {
     const floor = floorOf(pts, ground);
     const { look, parts } = dressPlan(plan, street), shell = parts.map(p => ({ ...p, win: null, windows: null, doors: [] }));
-    const near = buildCampusGeometry({ floor, parts: shell, dress: (...at) => dressPart(...at, look) }, ground);
-    const far = buildCampusGeometry({ floor, parts: shell.map(p => ({ ...p, boxes: undefined })) }, ground);
+    // Draw the openings into both buffers in one pass, including their night thresholds.
+    const detail = townMeshes(shell);
+    const near = buildCampusGeometry({ floor, parts: shell, dress: (...at) => dressPart(...at, look) }, ground, false, detail);
+    const far = buildCampusGeometry({ floor, parts: shell.map(p => ({ ...p, boxes: undefined })) }, ground, true, detail.distant);
     if (!near.getAttribute('position')?.count) { near.dispose(); far.dispose(); return null; }
     return { near, far };
   } catch {

@@ -51,7 +51,7 @@ class Wall {
   constructor(m, e, floor, top, ground) { Object.assign(this, { m, e, floor, top, ground, L: e.L }); }
   at(s, y, off) { const e = this.e; return [e.p[0] + e.ux * s + e.ox * off, y, e.p[1] + e.uz * s + e.oz * off]; }
   soil(s, off = 1.2) { const p = this.at(s, 0, off); return this.ground(p[0], p[2]); }
-  rect(s0, s1, y0, y1, off, colour) { this.m.quad(this.at(s0, y0, off), this.at(s1, y0, off), this.at(s1, y1, off), this.at(s0, y1, off), colour, [this.e.ox, 0, this.e.oz]); }
+  rect(s0, s1, y0, y1, off, colour, mesh = this.m) { mesh.quad(this.at(s0, y0, off), this.at(s1, y0, off), this.at(s1, y1, off), this.at(s0, y1, off), colour, [this.e.ox, 0, this.e.oz]); }
   // a slab standing out of the wall: front, top or underside, and ends
   ledge(s0, s1, y0, y1, d, colour, ends = true) {
     const { m, e } = this; this.rect(s0, s1, y0, y1, d, colour);
@@ -59,7 +59,20 @@ class Wall {
     m.quad(this.at(s0, y0, 0), this.at(s1, y0, 0), this.at(s1, y0, d), this.at(s0, y0, d), shade(colour, .6), [0, -1, 0]);
     if (ends) for (const [s, k] of [[s0, -1], [s1, 1]]) m.quad(this.at(s, y0, 0), this.at(s, y0, d), this.at(s, y1, d), this.at(s, y1, 0), shade(colour, .9), [e.ux * k, 0, e.uz * k]);
   }
-  pane(s, y, w, h, off, colour) { this.m.pane(this.at(s, y, off)); this.rect(s - w / 2, s + w / 2, y, y + h, off, colour); this.m.glow = -1; }
+  opening(s0, s1, y0, y1, off, colour) {
+    this.rect(s0, s1, y0, y1, off, colour);
+    const far = this.m.distant;
+    if (!far) return;
+    // One opaque patch, no stacked trim. Allow for depth precision at the outer town range.
+    far.glow = this.m.glow;
+    this.rect(s0, s1, y0, y1, .22, colour, far);
+    far.glow = -1;
+  }
+  pane(s, y, w, h, off, colour) {
+    this.m.pane(this.at(s, y, off));
+    this.opening(s - w / 2, s + w / 2, y, y + h, off, colour);
+    this.m.glow = -1;
+  }
   window(s, y, w, h, { frame = TRIM, bar = true, shutters = null, sill = false } = {}) {
     if (y + h > this.top - .25 || y < this.soil(s) + .3) return;
     this.rect(s - w / 2 - .1, s + w / 2 + .1, y - .1, y + h + .1, .04, frame);
@@ -71,8 +84,12 @@ class Wall {
   // evenly spaced middles, `every` metres apart, `margin` clear at both ends
   places(every, margin, w) { const n = Math.floor((this.L - 2 * margin - w) / every) + 1, out = []; for (let i = 0; i < n; i++) out.push(this.L / 2 + (i - (n - 1) / 2) * every); return out; }
   door(s, w, h, colour, { frame = TRIM, glass = false, leaves = 1 } = {}) {
-    const f = this.floor; this.rect(s - w / 2 - .12, s + w / 2 + .12, f, f + h + .12, .05, frame); this.rect(s - w / 2, s + w / 2, f, f + h, .08, colour);
-    if (glass) this.pane(s, f + h * .55, w * .6, h * .33, .1, GLASS);
+    const f = this.floor; this.rect(s - w / 2 - .12, s + w / 2 + .12, f, f + h + .12, .05, frame); this.opening(s - w / 2, s + w / 2, f, f + h, .08, colour);
+    if (glass) {
+      this.m.pane(this.at(s, f + h * .55, .1));
+      this.rect(s - w * .3, s + w * .3, f + h * .55, f + h * .88, .1, GLASS);
+      this.m.glow = -1;
+    }
     if (leaves === 2) this.rect(s - .02, s + .02, f, f + h, .1, frame);
   }
   // a roof slab on posts in front of a door; d: how far out
@@ -115,7 +132,7 @@ export function dressPart(m, part, pts, floor, top, ground, look) {
   const front = part.first ? walls[(doorPlan?.edge ?? 0) % E.length] : null, levels = Math.max(1, Math.round(part.h / 3)), sh = part.h / levels;
   if (part.garage) {
     const w = walls[1 % walls.length], s = w.L / 2, f = floor;
-    if (w.L > 3) { w.rect(s - 1.45, s + 1.45, f, f + 2.35, .04, TRIM); w.rect(s - 1.3, s + 1.3, f, f + 2.2, .07, [.86, .85, .81]); for (const y of [.55, 1.1, 1.65]) w.rect(s - 1.3, s + 1.3, f + y - .025, f + y + .025, .09, [.62, .61, .58]); }
+    if (w.L > 3) { w.rect(s - 1.45, s + 1.45, f, f + 2.35, .04, TRIM); w.opening(s - 1.3, s + 1.3, f, f + 2.2, .07, [.86, .85, .81]); for (const y of [.55, 1.1, 1.65]) w.rect(s - 1.3, s + 1.3, f + y - .025, f + y + .025, .09, [.62, .61, .58]); }
     return;
   }
   // foundation, where the wall meets the ground
@@ -138,7 +155,7 @@ export function dressPart(m, part, pts, floor, top, ground, look) {
   if (kind === 'warehouse') {
     for (const w of walls) {
       if (w === front) { const n = Math.max(1, Math.min(4, Math.floor(w.L / 12)));
-        for (let i = 0; i < n; i++) { const s = w.L * (i + .5) / n; if (w.L < 5) continue; w.rect(s - 1.95, s + 1.95, floor, floor + 3.75, .04, shade(part.wall, .6)); w.rect(s - 1.75, s + 1.75, floor, floor + 3.55, .07, [.80, .80, .78]); for (const y of [.9, 1.8, 2.7]) w.rect(s - 1.75, s + 1.75, floor + y - .04, floor + y + .04, .09, [.55, .56, .57]); }
+        for (let i = 0; i < n; i++) { const s = w.L * (i + .5) / n; if (w.L < 5) continue; w.rect(s - 1.95, s + 1.95, floor, floor + 3.75, .04, shade(part.wall, .6)); w.opening(s - 1.75, s + 1.75, floor, floor + 3.55, .07, [.80, .80, .78]); for (const y of [.9, 1.8, 2.7]) w.rect(s - 1.75, s + 1.75, floor + y - .04, floor + y + .04, .09, [.55, .56, .57]); }
       } else for (const s of w.places(6, 1.5, 2.4)) w.window(s, floor + 3.9, 2.4, .8, { frame: shade(part.wall, .7), bar: false });
       w.rect(0, w.L, top - .35, top - .02, .05, look.accent);
     }
@@ -147,7 +164,7 @@ export function dressPart(m, part, pts, floor, top, ground, look) {
   if (kind === 'church') {
     for (const w of walls) {
       if (w === front) continue;
-      for (const s of w.places(3, 1.2, 1)) { const y = floor + 2; if (y < w.soil(s) + .3) continue; w.rect(s - .62, s + .62, y - .12, y + 2.8, .04, TRIM); m.pane(w.at(s, y, .07)); w.rect(s - .5, s + .5, y, y + 2.7, .07, [.34, .36, .52]);
+      for (const s of w.places(3, 1.2, 1)) { const y = floor + 2; if (y < w.soil(s) + .3) continue; w.rect(s - .62, s + .62, y - .12, y + 2.8, .04, TRIM); m.pane(w.at(s, y, .07)); w.opening(s - .5, s + .5, y, y + 2.7, .07, [.34, .36, .52]);
         m.tri(w.at(s - .5, y + 2.7, .07), w.at(s + .5, y + 2.7, .07), w.at(s, y + 3.5, .07), [.34, .36, .52], [w.e.ox, 0, w.e.oz]); m.glow = -1; }
     }
     if (doorAt !== null) { front.door(doorAt, 1.9, 2.5, WOOD, { leaves: 2 }); m.tri(front.at(doorAt - .95, floor + 2.62, .06), front.at(doorAt + .95, floor + 2.62, .06), front.at(doorAt, floor + 3.6, .06), TRIM, [front.e.ox, 0, front.e.oz]); }
@@ -157,7 +174,7 @@ export function dressPart(m, part, pts, floor, top, ground, look) {
   }
   if (kind === 'outbuilding') {
     const w = walls.reduce((a, b) => b.L > a.L ? b : a);
-    if (w.L > 2.2 && part.h > 2) { w.rect(w.L / 2 - .75, w.L / 2 + .75, floor - .1, floor + 2.02, .04, TRIM); w.rect(w.L / 2 - .65, w.L / 2 + .65, floor - .1, floor + 1.92, .07, shade(part.wall, .72)); w.rect(w.L / 2 - .03, w.L / 2 + .03, floor - .1, floor + 1.92, .09, TRIM); }
+    if (w.L > 2.2 && part.h > 2) { w.rect(w.L / 2 - .75, w.L / 2 + .75, floor - .1, floor + 2.02, .04, TRIM); w.opening(w.L / 2 - .65, w.L / 2 + .65, floor - .1, floor + 1.92, .07, shade(part.wall, .72)); w.rect(w.L / 2 - .03, w.L / 2 + .03, floor - .1, floor + 1.92, .09, TRIM); }
     return;
   }
   // houses, apartments and schools: rows of framed windows

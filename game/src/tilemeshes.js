@@ -5,7 +5,7 @@ import { roadLODSteps, roadBatches, drawnJunctions, buildJunctions } from './roa
 import { mergeRoadBatches, placeRoadBlockSteps } from './meshmerge.js';
 import { placeProps } from './props.js';
 import { dropProps, signBlocks, stopSigns, tagPaint } from './signs.js';
-import { blockOf, footprintMeshes, mergeBlock, planFootprint, roadContext, streetGrid } from './townmodel.js';
+import { townBlocks, footprintMeshes, mergeBlock, planFootprint, roadContext, streetGrid } from './townmodel.js';
 
 // Plain records keep the transfer list independent of Three's object graph.
 function packGeometry(g) {
@@ -61,7 +61,7 @@ export function* simpleChunks(W, tx, tz, hbuf) {
   return out;
 }
 
-export function* tileMeshes(td, W) {
+export function* tileMeshes(td, W, focus) {
   const { H, NN } = td, T = W.tile, HS = W.hstep;
   const out = { chunks: [], roads: [], treeLods: [], buildingLods: [] };
   // near roads, the coarser terrain levels take the lowest height around each vertex, so a big coarse triangle can
@@ -142,23 +142,17 @@ export function* tileMeshes(td, W) {
     yield 'trees';
   }
   out.treeMats = treeMats;
-  const cells = new Map(), roads = roadContext(td.renderRoads), street = streetGrid(td.renderRoads);
+  const roads = roadContext(td.renderRoads), street = streetGrid(td.renderRoads);
   let planned = 0;
-  for (const b of td.buildings) {
-    if (b.campusPart || b.landmarkPart) continue;
-    if (!b.pts || b.pts.length < 3) continue;
-    const plan = planFootprint(b, roads);
-    const meshes = footprintMeshes(plan, td.terrainAt, street);
-    if (meshes) {
-      const block = blockOf(plan);
-      let cell = cells.get(block.key);
-      if (!cell) cells.set(block.key, cell = { cx: block.cx, cz: block.cz, near: [], far: [] });
-      cell.near.push(meshes.near); cell.far.push(meshes.far);
+  for (const cell of townBlocks(td.buildings, focus)) {
+    const near = [], far = [];
+    for (const b of cell.buildings) {
+      const plan = planFootprint(b, roads);
+      const meshes = footprintMeshes(plan, td.terrainAt, street);
+      if (meshes) { near.push(meshes.near); far.push(meshes.far); }
+      if (++planned % 8 === 0) yield 'buildings';
     }
-    if (++planned % 8 === 0) yield 'buildings';
-  }
-  for (const cell of cells.values()) {
-    const nearG = mergeBlock(cell.near), farG = mergeBlock(cell.far);
+    const nearG = mergeBlock(near), farG = mergeBlock(far);
     if (!nearG || !farG) { nearG?.dispose(); farG?.dispose(); continue; }
     out.buildingLods.push({ near: packGeometry(nearG), far: packGeometry(farG), cx: cell.cx, cz: cell.cz });
     yield 'buildings';
