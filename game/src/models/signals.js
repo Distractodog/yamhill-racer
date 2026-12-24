@@ -38,6 +38,12 @@ export function readDrive(v, input) {
   return _drive;
 }
 
+// A glow is added to the picture, so in fog and cloud it has to fade away: the usual fog would add the fog's own colour.
+export function fadeInFog(material) {
+  material.onBeforeCompile = shader => { shader.fragmentShader = shader.fragmentShader.replace('#include <fog_fragment>', '#ifdef USE_FOG\n  gl_FragColor.rgb *= 1.0 - smoothstep(fogNear, fogFar, vFogDepth);\n#endif'); };
+  material.customProgramCacheKey = () => 'yr-glow'; return material;
+}
+
 const LIFT = .012;
 function lensGeometry(lamps) {
   const p = [], n = new THREE.Vector3(), out = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
@@ -69,7 +75,7 @@ export function createSignalLamps(group, signals, map) {
   for (const key of Object.keys(COLORS)) {
     const list = (signals[key] || []).map(l => ({ face: [0, 0, key === 'brake' || key === 'reverse' ? -1 : l.at[2]], ...l })); if (!list.length) continue;
     const lit = new THREE.MeshLambertMaterial({ color: 0x000000, emissive: COLORS[key], toneMapped: false });
-    const halo = new THREE.MeshBasicMaterial({ map, color: COLORS[key], transparent: true, opacity: GLOW[key], blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+    const halo = fadeInFog(new THREE.MeshBasicMaterial({ map, color: COLORS[key], transparent: true, opacity: GLOW[key], blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
     const lens = new THREE.Mesh(lensGeometry(list), lit), glow = new THREE.Mesh(glowGeometry(list), halo);
     lens.name = `vehicle-signal-${key}`; glow.name = `vehicle-signal-${key}-glow`; glow.renderOrder = 2;
     lens.visible = glow.visible = false; group.add(lens, glow); lamps[key] = [lens, glow]; owned.push(lens.geometry, glow.geometry, lit, halo);

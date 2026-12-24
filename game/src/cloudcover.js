@@ -94,7 +94,7 @@ void main() {
 #endif
   vRel = vec3(p.x - origin.x + shift.x, s.y - eyeY, p.y - origin.y + shift.y); vSolid = s.x; vTone = s.z;
   gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * vRel, 1.0);
-  gl_Position.z = min(gl_Position.z, gl_Position.w * 0.99999);      // drawn even beyond a near far plane
+  gl_Position.z = min(gl_Position.z, gl_Position.w * 0.9999999);      // drawn even beyond a near far plane; behind far hills too, seen from a seat (near plane 6 cm)
 }`;
 const PAINT = `
 uniform vec3 sky, haze, bellyLight, bellyDark, sunColor, sunDir, hemiColor; uniform float fogNear, fogFar, low, white, melt, flash, cover;

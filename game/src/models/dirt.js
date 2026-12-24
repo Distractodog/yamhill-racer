@@ -9,18 +9,19 @@ export const clearSoil = s => { s.dust = s.mud = s.snow = 0; return s; };
 const LOOSE = [.35, .6, 1, 0, .8, 0, 0, .15];
 const FULL_KM = { dust: 2.4, mud: .9, snow: 1.2 };                 // km on a trail until it is as dirty as it gets
 const clamp = x => Math.max(0, Math.min(1, x));
-// where: { surface (class), speed (m/s), grounded, wetness 0..1 (the ground), rain 0..1 (falling now), snow 0..1 (lying) }
+// where: { surface (class), speed (m/s), grounded, wetness 0..1 (the ground), rain 0..1 (falling now), snow 0..1 (lying),
+// snowing: what falls is snow (in winter rain falls on lying snow too) }
 export function stepSoil(s, where, dt) {
-  const { surface, speed = 0, grounded = false, wetness = 0, rain = 0, snow = 0 } = where;
+  const { surface, speed = 0, grounded = false, wetness = 0, rain = 0, snow = 0, snowing = snow > .05 } = where;
   if (surface === 5 && grounded) {                                   // a ford or a skim over a pond
     const k = Math.exp(-dt * (.25 + speed * .05)); s.dust *= k; s.mud *= k; s.snow *= k; return s;
   }
   const km = grounded ? Math.min(speed, 60) * dt / 1000 : 0, loose = LOOSE[surface] || 0, wet = clamp(wetness * 1.6), lying = clamp(snow * 1.4);
   s.dust = clamp(s.dust + km * loose * (1 - wet) * (1 - lying) / FULL_KM.dust);
   s.mud = clamp(s.mud + km * loose * wet * (1 - lying * .7) / FULL_KM.mud);
-  s.snow = clamp(s.snow + km * lying * (.4 + .6 * Math.min(1, loose + .2)) / FULL_KM.snow + (rain > .1 && snow > .05 ? rain * dt / 90 : 0));
+  s.snow = clamp(s.snow + km * lying * (.4 + .6 * Math.min(1, loose + .2)) / FULL_KM.snow + (rain > .1 && snowing ? rain * dt / 90 : 0));
   if (snow < .05) s.snow = clamp(s.snow - dt / 25);                  // melts
-  if (rain > .1 && snow < .05) {                                     // washed by the rain: dust quickly, mud slowly
+  if (rain > .1 && !snowing) {                                     // washed by the rain: dust quickly, mud slowly
     s.dust = clamp(s.dust - rain * dt / 25); s.mud = clamp(s.mud - rain * dt / (loose ? 240 : 70));
   }
   return s;

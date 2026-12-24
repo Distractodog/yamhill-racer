@@ -164,7 +164,7 @@ export function createCosmetics(vehicles, { isUnlocked = () => false, storage = 
   let saved = {}, raw = null; try { raw = storage?.getItem(COSMETIC_KEY); saved = JSON.parse(raw || '{}'); } catch {}
   const configs = {}, custom = {}, bindings = {}, wear = {}, listeners = new Set(); let accumulator = 0, forcedWet = 0;
   // dirt on the models that show it (models/dirt.js), one state per kind; repairs = the car's resets seen so far
-  const soil = {}, weather = { surface: 0, speed: 0, grounded: false, wetness: 0, rain: 0, snow: 0 }; let repairs = 0;
+  const soil = {}, weather = { surface: 0, speed: 0, grounded: false, wetness: 0, rain: 0, snow: 0, snowing: false }; let repairs = 0;
   // one binding per model, made once: type models are kept and reused (vehicletypes.js typeModel), and binding a model
   // twice would add its livery / scuff / hub pieces twice
   const bound = new WeakMap(), previews = new Map(), previewDamage = new WeakMap();
@@ -212,8 +212,8 @@ export function createCosmetics(vehicles, { isUnlocked = () => false, storage = 
       applyBinding(bindings[kind], effective(kind), wear[kind]); notify(kind);
     },
     setWetness(value) { forcedWet = Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0; },
-    // the ground's wetness, the rain falling and the snow lying, 0..1 each
-    setWeather(wetness = 0, rain = 0, snow = 0) { weather.wetness = wetness; weather.rain = rain; weather.snow = snow; },
+    // the ground's wetness, the rain (or snow) falling and the snow lying, 0..1 each; snowing: snow falls, not rain
+    setWeather(wetness = 0, rain = 0, snow = 0, snowing = snow > .05) { weather.wetness = wetness; weather.rain = rain; weather.snow = snow; weather.snowing = snowing; },
     getSoil: kind => ({ ...(soil[kind] || newSoil()) }),
     setSoil(kind, value) { Object.assign(soil[kind] ||= newSoil(), value); if (vehicles.all[kind]) showSoil(vehicles.all[kind].mesh, soil[kind]); },
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },

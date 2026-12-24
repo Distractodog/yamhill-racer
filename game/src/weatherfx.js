@@ -1,6 +1,9 @@
 // Nearby rain, one reusable line buffer and one draw call. Cosmetic only.
 import * as THREE from 'three';
 const WIDTH = 44, HEIGHT = 30, COUNT = 360, OPACITY = .35;
+// m round the eye that stay dry: more than 0 only in the seat of a closed cabin (main.js). Measured from where the picture is
+// really drawn from, which at speed is metres ahead of where the drops were last placed.
+export const shelter = { value: 0 };
 const wrap = (n, span) => ((n % span) + span) % span - span / 2;
 export function createRain({ scene, count = COUNT } = {}) {
   const n = Number.isFinite(count) ? Math.max(1, Math.min(COUNT, Math.floor(count))) : COUNT;
@@ -11,6 +14,11 @@ export function createRain({ scene, count = COUNT } = {}) {
   const geometry = new THREE.BufferGeometry();
   const position = new THREE.BufferAttribute(positions, 3).setUsage(THREE.DynamicDrawUsage); geometry.setAttribute('position', position);
   const material = new THREE.LineBasicMaterial({ color: '#c1d7df', transparent: true, opacity: OPACITY, depthWrite: false, fog: true });
+  material.onBeforeCompile = shader => {
+    shader.uniforms.shelter = shelter;
+    shader.vertexShader = 'varying vec3 vDrop;\n' + shader.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vDrop = mvPosition.xyz;');
+    shader.fragmentShader = 'uniform float shelter; varying vec3 vDrop;\n' + shader.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n  if (length(vDrop) < shelter) discard;');
+  };
   const mesh = new THREE.LineSegments(geometry, material); mesh.name = 'nearby-rain'; mesh.frustumCulled = false; mesh.visible = false; mesh.renderOrder = 2;
   scene.add(mesh);
   // 0..1: a shower fading in / out thins the streaks; none = no buffer work and no draw
@@ -49,15 +57,15 @@ export function createSnowfall({ scene }) {
   let seed = 733, time = 0;
   for (let i = 0; i < seeds.length; i++) seeds[i] = ((seed = (seed * 16807) % 2147483647) / 2147483647) * BOX;
   geometry.setAttribute('position', new THREE.BufferAttribute(seeds, 3));
-  const uniforms = { eye: { value: new THREE.Vector3() }, time: { value: 0 }, amount: { value: 0 }, light: { value: new THREE.Color(1, 1, 1) } };
+  const uniforms = { eye: { value: new THREE.Vector3() }, time: { value: 0 }, amount: { value: 0 }, light: { value: new THREE.Color(1, 1, 1) }, shelter };
   const material = new THREE.ShaderMaterial({ uniforms, transparent: true, depthWrite: false,
-    vertexShader: `uniform vec3 eye; uniform float time, amount; varying float vAlpha;
+    vertexShader: `uniform vec3 eye; uniform float time, amount, shelter; varying float vAlpha;
       void main() {
         vec3 p = position + vec3(time * 1.4 + sin(time * 0.9 + position.y) * 0.7, -time * (2.6 + fract(position.x * 7.0) * 1.6), time * 0.5 + cos(time * 0.7 + position.x) * 0.7);
         p = mod(p - eye, ${BOX}.0) - ${BOX / 2}.0;            // stays put in the world while the box moves with the camera
         float d = length(p);
         vAlpha = step(fract(position.z * 3.7), amount) * smoothstep(${BOX / 2}.0, 11.0, d) * smoothstep(0.8, 2.5, d);
-        vec4 view = viewMatrix * vec4(p + eye, 1.0);
+        vec4 view = viewMatrix * vec4(p + eye, 1.0); if (length(view.xyz) < shelter) vAlpha = 0.0;
         gl_Position = projectionMatrix * view; gl_PointSize = clamp(55.0 / max(0.5, -view.z), 1.5, 9.0);
       }`,
     fragmentShader: `uniform vec3 light; varying float vAlpha;

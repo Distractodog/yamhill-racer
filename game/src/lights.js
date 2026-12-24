@@ -12,7 +12,7 @@ import { splitPanelGeometry } from './models/panelskin.js';
 //   signals  optional: brake, reverse and turn lamps (models/signals.js); driven here for your car and for other players'
 //   mounts: { head } optional: the part the head lamps ride on, if not the lightMount (the dirt bike's bars); head
 //         anchors and outlines are then in its space, beam points stay in the lightMount's
-import { createSignalLamps, readDrive } from './models/signals.js';
+import { createSignalLamps, fadeInFog, readDrive } from './models/signals.js';
 import * as THREE from 'three';
 
 export function lightsEnabled(night, override = null) {
@@ -103,8 +103,8 @@ export function createVehicleLightLenses(mesh, kind = 'car') {
     if (!materials.has(color)) materials.set(color, new THREE.MeshLambertMaterial({ color: 0x000000, emissive: color, toneMapped: false }));
     return materials.get(color);
   };
-  const glowMaterial = new THREE.MeshBasicMaterial({ map: glowMap(), color: GLOW, transparent: true, opacity: .5,
-    blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+  const glowMaterial = fadeInFog(new THREE.MeshBasicMaterial({ map: glowMap(), color: GLOW, transparent: true, opacity: .5,
+    blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
   const glowPlane = new THREE.PlaneGeometry(1, 1); geometries.push(glowPlane);
   function add(position, color, role, outline) {
     let geometry = ball;
@@ -125,7 +125,7 @@ export function createVehicleLightLenses(mesh, kind = 'car') {
   const halos = [];
   if (anchors.halo) for (const { lens, role, color } of lamps) {
     if (role === 'head' || role === 'tail') continue;
-    const m = new THREE.SpriteMaterial({ map: glowMap(), color, transparent: true, opacity: .8, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+    const m = fadeInFog(new THREE.SpriteMaterial({ map: glowMap(), color, transparent: true, opacity: .8, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
     const halo = new THREE.Sprite(m); halo.name = 'vehicle-halo'; halo.scale.setScalar(anchors.halo * (role === 'strobe' ? 1.6 : 1)); halo.renderOrder = 2;
     halos.push(m); lens.add(halo);
   }

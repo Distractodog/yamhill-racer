@@ -83,6 +83,8 @@ body { font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI'
 #tuning-content :is(.atmo-row, .sound-row, .set-row) { display: grid; grid-template-columns: 84px 1fr; align-items: center; gap: 12px; min-height: 42px; margin: 0; }
 #tuning-content .sound-row { grid-template-columns: 100px 1fr 42px; }
 #tuning-content .set-row { grid-template-columns: 1fr 224px; }
+#tuning-content #inside-row { grid-template-columns: max-content 1fr max-content; }
+#inside-row label { white-space: nowrap; }
 #tuning-content #atmo-fixed { padding: 6px 0; }
 .set-switch { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 48px; cursor: pointer; }
 #tuning-content small { display: block; margin-top: 2px; font-size: 12px; line-height: 1.4; color: #b1c1b6; }

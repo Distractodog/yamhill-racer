@@ -54,8 +54,10 @@ try {
     await wait(80); await drives(`${name}, closed with ${way}`);
   }
   if (wants('stage')) {
-    for (const id of ['photo-button', 'replay-button']) { await openItem(page, id); await page.waitForFunction(() => game.stage); await wait(300); await page.keyboard.press('Escape'); await page.waitForFunction(() => !game.stage); await drives(`${id}, closed with Esc`); }
-    await page.evaluate(() => { game.offer = setInterval(() => { document.getElementById('replay-offer').hidden = false; }, 5); }); await page.click('#replay-offer'); await page.waitForFunction(() => game.stage);
+    // a replay needs a few seconds to show, and every reset above starts it again
+    const record = async () => { for (const k of ['KeyW', 'KeyA']) await page.keyboard.down(k); await wait(3000); for (const k of ['KeyA', 'KeyW']) await page.keyboard.up(k); };
+    for (const id of ['photo-button', 'replay-button']) { if (id === 'replay-button') await record(); await openItem(page, id); await page.waitForFunction(() => game.stage); await wait(300); await page.keyboard.press('Escape'); await page.waitForFunction(() => !game.stage); await drives(`${id}, closed with Esc`); }
+    await record(); await page.evaluate(() => { game.offer = setInterval(() => { document.getElementById('replay-offer').hidden = false; }, 5); }); await page.click('#replay-offer'); await page.waitForFunction(() => game.stage);
     await page.evaluate(() => { clearInterval(game.offer); document.getElementById('replay-offer').hidden = true; }); await page.click('.replay-done'); await page.waitForFunction(() => !game.stage); await drives('the replay button, closed with Done');
     // a button left focused by a click that opened nothing
     await page.evaluate(() => { const b = document.createElement('button'); b.id = 'plain'; b.textContent = 'x'; b.style.cssText = 'position:fixed;left:50%;top:80px;z-index:99'; b.onclick = () => { game.plain = (game.plain || 0) + 1; }; document.body.append(b); });

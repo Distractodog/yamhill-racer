@@ -12,6 +12,7 @@ import { createCockpitView } from './models/cockpit.js';
 import { ensureGroundInterior } from './models/interiors.js';
 import { createInsideSetting, setInsideFov } from './insideview.js';
 import { createMirrors } from './models/mirrors.js';
+import { shelter } from './weatherfx.js';
 import { createWind } from './wind.js';
 import { createWindView } from './windview.js';
 import * as THREE from 'three';
@@ -618,7 +619,7 @@ const lookAround = dt => {
   const v = vehicles.current, stick = weaponPad && v.kind !== 'jet' && !isTank(v) && challenges.state !== 'finished' && !look.blocked();
   look.apply(camera, v.renderPos, camMode === 2 && ((v.mesh?.userData.cockpit ?? v.mesh?.userData.interior)?.head ?? true), groundAt, dt, v.vel.length(), stick ? weaponPad.axes[2] : 0, stick ? weaponPad.axes[3] : 0);
 };
-const cockpitView = createCockpitView(camera), mirrors = createMirrors({ renderer, scene });
+const cockpitView = createCockpitView(camera), mirrors = createMirrors({ renderer, scene, clouds: atmosphere.sheet });
 const seatEnv = { dt: 0, night: 0, lights: false, input: null, engine: null };      // what a dashboard shows besides the vehicle
 let camMode = 0;
 let shakeScale = 1;                     // Settings: camera shake
@@ -924,7 +925,7 @@ function frame(now) {
   if (offerT > 0 && (offerT -= dt) <= 0) replayOffer.hidden = true;
   effects.update(frozen || sessionSpawn.blocked ? 0 : dt, stage?.actor || car);
   drivingFX.update(frozen || sessionSpawn.blocked ? 0 : dt, car);
-  cosmetics.setWetness(atmosphere.wetness); cosmetics.setWeather(atmosphere.wetness, atmosphere.rain, atmosphere.snowCover);
+  cosmetics.setWetness(atmosphere.wetness); cosmetics.setWeather(atmosphere.wetness, atmosphere.rain, atmosphere.snowCover, atmosphere.falls === 'snow');
   cosmetics.update(frozen || sessionSpawn.blocked ? 0 : dt, vehicles.current);
   atmosphere.update(stage ? 0 : dt, camera, space.away, { earth: earth.active, low: graphics.level === 'low' });
   const distant = home && !sessionSpawn.blocked && camera.position.y < 14000;
@@ -943,6 +944,8 @@ function frame(now) {
   if (camMode === 2 && !builder.open && !isTank(vehicles.current)) ensureGroundInterior(vehicles.current.mesh, vehicles.current.kind, vehicles.current.type);
   seatEnv.dt = dt; seatEnv.night = atmosphere.night; seatEnv.lights = vehicleLights.on; seatEnv.input = input; seatEnv.engine = audio.ctx?.state === 'running' ? audio.engine?.st : null;
   cockpitView(vehicles.current.mesh, camMode === 2 && !builder.open && !stage && !isTank(vehicles.current), vehicles.current, seatEnv);
+  const seat = camMode === 2 && !builder.open && !stage ? vehicles.current.mesh.userData : null;
+  shelter.value = (seat?.cockpit ?? seat?.interior)?.head ? 2 : 0;           // no rain or snow falls in a closed cabin (`head`: AGENTS.md "Closed cabin")
   if (stage) { stage.frame(dt, weaponPad); camera.updateMatrixWorld(); }
   else if (builder.open) builder.update(dt); else if (!space.updateCamera(camera, camMode, dt)) { updateCamera(dt); lookAround(dt); }
   if (!stage) weapons.shakeCamera(dt, shakeScale);

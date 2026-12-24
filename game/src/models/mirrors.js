@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 
 export const MIRROR_W = 768, MIRROR_H = 128, RATE = 12, SIGHT = 230, WIDE = 74;          // px, px, 1/s, m, degrees across
-const HALF = Math.tan(THREE.MathUtils.degToRad(WIDE / 2));
+const _sky = new THREE.Color(), HALF = Math.tan(THREE.MathUtils.degToRad(WIDE / 2));
 // the surface: that picture (already in screen colours), or `plain` where mirrors are off
 const uniforms = { map: { value: null }, on: { value: 0 }, plain: { value: new THREE.Color('#8b9aa5') } };
 let shared = null;
@@ -24,7 +24,9 @@ export function mirrorGlass(list) {
   const m = new THREE.Mesh(g, mirrorMaterial()); m.name = 'mirror-glass'; return m;
 }
 
-export function createMirrors({ renderer, scene }) {
+// clouds: the closed cloud layer (cloudcover.js). The mirrors see it only low over the land, where it is all haze: that
+// colour stands in for it, so the picture costs no more than under a clear sky.
+export function createMirrors({ renderer, scene, clouds = null }) {
   let target = null, wait = 0, model = null, seat = null;
   const camera = new THREE.PerspectiveCamera(2 * THREE.MathUtils.radToDeg(Math.atan(HALF * MIRROR_H / MIRROR_W)), MIRROR_W / MIRROR_H, .5, SIGHT);
   camera.zoom = .02;                                                     // never put in the projection: THREE.LOD divides distances by it, so roads use their light far mesh here
@@ -50,15 +52,17 @@ export function createMirrors({ renderer, scene }) {
       const mount = seat.mount; mount.updateWorldMatrix(true, false);
       camera.position.copy(seat.mirrorAt).applyMatrix4(mount.matrixWorld); camera.quaternion.setFromRotationMatrix(mount.matrixWorld).multiply(turn);
       camera.updateMatrixWorld();                                        // a camera looks along its -z: with the car's own turn that is backward
-      const fog = scene.fog, far = fog?.far, near = fog?.near, was = renderer.getRenderTarget(), shadow = renderer.shadowMap.autoUpdate, auto = scene.matrixWorldAutoUpdate, shown = model.visible;
+      const fog = scene.fog, far = fog?.far, near = fog?.near, was = renderer.getRenderTarget(), shadow = renderer.shadowMap.autoUpdate, auto = scene.matrixWorldAutoUpdate, shown = model.visible, under = clouds?.under, lid = !!under?.visible;
       try {
         if (fog) { fog.far = Math.min(far, SIGHT * .96); fog.near = Math.min(near, SIGHT * .3); }
         renderer.shadowMap.autoUpdate = false; scene.matrixWorldAutoUpdate = false; model.visible = false;
+        if (lid) { under.visible = false; if (fog && scene.background?.isColor) { _sky.copy(scene.background); scene.background.lerp(fog.color, clouds.cover); } }
         renderer.setRenderTarget(target); renderer.render(scene, camera);
         api.draws = renderer.info.render.calls; api.triangles = renderer.info.render.triangles; api.pictures++;
       } finally {
         renderer.setRenderTarget(was); if (fog) { fog.far = far; fog.near = near; }
         renderer.shadowMap.autoUpdate = shadow; scene.matrixWorldAutoUpdate = auto; model.visible = shown;
+        if (lid) { under.visible = true; if (fog && scene.background?.isColor) scene.background.copy(_sky); }
       }
     },
   };
