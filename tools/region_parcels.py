@@ -97,6 +97,8 @@ def unpack(args):
                 raise SystemExit(f'{path.name}: not the expected files {sorted(set(z.namelist()) ^ expect)[:4]}')
             z.extractall(folder)        # checks the CRC of every file
         (folder/'done').touch()
+        if args.remove:         # the baking computer still has it
+            path.unlink()
     missing = [r for r in want if not (args.regions/r/'done').exists()]
     print(len(want)-len(missing), 'of', len(want), 'regions here; missing', missing)
     return bool(missing)
@@ -109,5 +111,6 @@ if __name__ == '__main__':
     k.add_argument('--old-raw', type=Path, nargs='+', required=True)
     a = sub.add_parser('pack'); a.add_argument('regions', type=Path); a.add_argument('out', type=Path); a.add_argument('--to')
     u = sub.add_parser('unpack'); u.add_argument('folder', type=Path); u.add_argument('regions', type=Path)
+    u.add_argument('--remove', action='store_true', help='delete each zip once it is unpacked (saves about 4 GB)')
     args = p.parse_args()
     sys.exit({'kit': kit, 'pack': pack, 'unpack': unpack}[args.action](args))
