@@ -13,8 +13,8 @@ import { planRoofs } from './townroofs.js';
 const SIDING = [[.88, .86, .80], [.80, .76, .67], [.61, .67, .57], [.50, .58, .64], [.69, .70, .69], [.64, .58, .50], [.85, .79, .64], [.37, .45, .40], [.55, .42, .32], [.68, .74, .76], [.45, .48, .51], [.60, .37, .32]];
 // the bolder look: fuller house colours
 const BOLD = [[.89, .87, .81], [.47, .58, .52], [.42, .54, .63], [.78, .66, .42], [.63, .36, .30], [.36, .45, .52], [.72, .73, .70], [.58, .47, .37], [.70, .75, .62], [.80, .73, .60]];
-const BRICK = [[.64, .39, .31], [.70, .47, .37], [.57, .38, .32], [.62, .50, .41], [.76, .66, .52], [.67, .42, .35], [.51, .41, .37]];
-const RENDER = [[.80, .77, .69], [.66, .67, .62], [.60, .63, .63], [.74, .67, .55], [.86, .84, .78]];
+const BRICK = [[.72, .44, .35], [.77, .52, .41], [.70, .46, .38], [.72, .58, .47], [.82, .71, .56], [.75, .47, .39], [.68, .53, .46]];     // light enough for the shaded side of a street
+const RENDER = [[.82, .78, .69], [.84, .75, .59], [.69, .76, .74], [.80, .71, .57], [.88, .86, .80]];
 const BARN = [[.60, .31, .26], [.84, .83, .78], [.58, .55, .50], [.56, .46, .36], [.65, .38, .30], [.66, .68, .66]];
 const SHINGLE = [[.30, .31, .32], [.42, .34, .28], [.50, .47, .43], [.38, .42, .36], [.34, .38, .43], [.52, .35, .28], [.56, .56, .55]];
 const FLATROOF = [[.50, .50, .48], [.42, .42, .41], [.60, .59, .56]];
@@ -179,7 +179,7 @@ function homes(c) {
     if (!roofs) flatRoof(c, p, upper, trim);
     if (p.garage) {                       // the door goes on the side a car can reach
       const w = walls.slice(0, 3).filter(w => w.L > 3).sort((a, b) => (a.faces ? a.gap : 99) - (b.faces ? b.gap : 99))[0];
-      for (const v of walls) if (v === w) { v.rect(0, v.L, low, top, 0, wall, c.far); v.holed(0, v.L, low, top, wall, [garageDoor(v, v.L / 2, 2.4, bold, r)], trim); } else plain(c, p, v, wall);
+      for (const v of walls) if (v !== w) { plain(c, p, v, wall); if (v.faces && v.L > 4.5) for (const s of v.even(.6, v.L - .6, 3, 1)) if (v.fits(s, floor + 1, 1)) v.flush(s, floor + 1, 1, 1, 'cross', trim); } else { v.rect(0, v.L, low, top, 0, wall, c.far); v.holed(0, v.L, low, top, wall, [garageDoor(v, v.L / 2, 2.4, bold, r)], trim); }
       continue;
     }
     for (const w of walls) {
@@ -206,7 +206,7 @@ function homes(c) {
       // foundation, broken where a door reaches the ground
       let s = -.03; for (const h of (entry?.holes || []).filter(h => h.y0 < floor + .2).sort((a, b) => a.s0 - b.s0)) { w.rect(s, h.s0, low, floor + .22, .04, STONE); s = h.s1; }
       w.rect(s, w.L + .03, low, floor + .22, .04, STONE);
-      if (!masonry && w.L > 2) for (const s of [0, w.L - .14]) w.rect(s, s + .14, floor + .22, top, .03, trim);
+      if (!masonry && w.L > 2) for (const s of [0, w.L - .14]) w.rect(s, s + .14, floor + .22, top - .08, .03, trim);      // under the eaves, not through them
       if (!c.bare) entry?.after();
     }
     if (roofs && house && !c.bare) {
@@ -317,7 +317,7 @@ function shops(c) {
     if (!pitchedRoof) flatRoof(c, p, base, shade(base, .7), own);
     for (const w of walls) {
       const { units } = w.e;
-      if (!units) { plain(c, p, w, base); if (w.L > 8) for (const s of [.25, ...w.even(2, w.L - 2, 4.4, .5), w.L - .25]) w.rect(s - .25, s + .25, low, top, .05, shade(base, .9)); if (levels > 1 && w.L > 6) for (let l = 1; l < levels; l++) for (const s of w.even(.8, w.L - .8, 4, 1)) if (w.fits(s, floor + l * sh + .9, 1.4)) w.flush(s, floor + l * sh + .9, .95, 1.4, 'sash', shade(base, 1.25)); continue; }
+      if (!units) { plain(c, p, w, base); sideWall(w, low, top, levels, sh, base); continue; }
       const n = units.length;
       for (let i = 0; i < n; i++) {
         const { u, a, b, top: crown } = units[i], wide = b - a, wall = i && bold ? pick(u[0] < .8 ? BRICK : RENDER, u[1]) : base, light = wall[0] > .62, stone = light ? shade(wall, .78) : u[2] < .6 ? CAPSTONE : shade(wall, 1.35);
@@ -327,7 +327,7 @@ function shops(c) {
         else if (floor + sh > open) w.rect(a, b, open, floor + sh, 0, wall);
         for (let l = 1; l < levels; l++) {
           const y0 = floor + l * sh, pair = u[3] < .35, every = pair ? 3.1 : 2.1 + u[4] * .6, holes = [];
-          for (const s of w.even(a + .5, b - .5, every, pair ? 1.7 : 1)) holes.push(w.sunk(s, y0 + .85, pair ? 1.8 : .95, 1.65, { deep: .26, trim: light ? shade(wall, .6) : u[5] < .5 ? TRIM : DARK, bars: pair ? 'cross' : 'sash', head: false, sides: false, sill: stone }));
+          for (const s of w.even(a + .5, b - .5, every, pair ? 1.7 : 1)) holes.push(w.sunk(s, y0 + .85, pair ? 1.8 : .95, 1.65, { deep: .26, trim: u[5] < .5 ? TRIM : light ? shade(wall, .6) : DARK, bars: pair ? 'cross' : 'sash', head: false, sides: false, sill: stone }));
           w.holed(a, b, y0, y0 + sh, wall, holes, shade(wall, .75));
           for (const h of holes) w.ledge(h.s0 - .15, h.s1 + .15, h.y1, h.y1 + .26, .07, stone, false);
           if (l > 1) w.rect(a, b, y0 - .06, y0 + .1, .05, stone);
@@ -343,6 +343,13 @@ function shops(c) {
       }
     }
   }
+}
+// A side or back wall: flat strips with a window between each two, on the ground floor too where a road runs past
+function sideWall(w, low, top, levels, sh, wall) {
+  const strips = w.L > 8 ? [.25, ...w.even(2, w.L - 2, 4.4, .5), w.L - .25] : [];
+  for (const s of strips) w.rect(s - .25, s + .25, low, top, .05, shade(wall, .9));
+  const bays = strips.length ? strips.slice(1).map((s, i) => [strips[i], s]) : w.L > 3 ? [[0, w.L]] : [];
+  for (let l = w.faces ? 0 : 1; l < levels; l++) for (const [a, b] of bays) { const s = (a + b) / 2, y = w.floor + l * sh + .9; if (b - a > 2 && w.fits(s, y, 1.4)) w.flush(s, y, .95, 1.4, 'sash', shade(wall, 1.25)); }
 }
 function pilasters(w, a, b, wall, floor, top) { for (const s of [a, b - .42]) { w.rect(s, s + .42, floor + 3, top, .1, shade(wall, 1.06)); for (const [x, k] of [[s, -1], [s + .42, 1]]) w.m.quad(w.at(x, floor + 3, 0), w.at(x, floor + 3, .1), w.at(x, top, .1), w.at(x, top, 0), wall, [w.e.ux * k, 0, w.e.uz * k]); } }
 
@@ -409,7 +416,7 @@ function shed(c) {
       plain(c, p, w, wall); w.rect(-.02, w.L + .02, low, floor + 1.1, .05, lower);
       if (w.L < 4) continue;
       const n = Math.max(1, Math.round(w.L / 6)), bay = w.L / n, seen = w === front || w.faces;
-      if (seen) for (let i = 0; i <= n; i++) { const s = clamp(i * bay - .1, 0, w.L - .2); w.rect(s, s + .2, floor + 1.1, top, .06, shade(wall, .82)); }
+      if (seen) for (let i = 0; i <= n; i++) { const s = clamp(i * bay - .1, 0, w.L - .2); w.rect(s, s + .2, floor + 1.1, top - .06, .06, shade(wall, .82)); }
       for (let i = 0; i < n; i++) {
         const s = (i + .5) * bay;
         if (w === front && i % 3 === Math.floor(r[2] * 3) % Math.min(3, n) && bay > 4.4) { w.ledge(s - 2, s + 2, floor + 3.6, floor + 3.8, .7, trim); w.rect(s - 1.95, s + 1.95, floor, floor + 3.6, .07, trim); w.rect(s - 1.75, s + 1.75, floor, floor + 3.45, .1, [.80, .80, .77]); w.patch(s - 1.75, s + 1.75, floor, floor + 3.45, [.80, .80, .77]); for (const y of [.86, 1.72, 2.58]) w.rect(s - 1.75, s + 1.75, floor + y - .03, floor + y + .03, .12, [.58, .59, .58]); }
@@ -435,7 +442,7 @@ function barn(c) {
   for (const p of c.parts) {
     const { part, walls, top, low } = p, roofs = cover(c, p, { wall, trim: small || r[5] < .6 ? trim : shade(wall, .6) });
     if (!roofs) flatRoof(c, p, wall, trim);
-    for (const w of walls) { plain(c, p, w, wall); if (!small) w.rect(-.02, w.L + .02, low, floor + .45, .04, STONE); if (w.L > 2) for (const s of [0, w.L - .16]) w.rect(s, s + .16, floor + .3, top, .03, trim); }
+    for (const w of walls) { plain(c, p, w, wall); if (!small) w.rect(-.02, w.L + .02, low, floor + .45, .04, STONE); if (w.L > 2) for (const s of [0, w.L - .16]) w.rect(s, s + .16, floor + .3, top - .08, .03, trim); }
     const R = roofs?.[0];
     // the big door stands in the gable end nearest the road, or in the front where there is no gable
     let w = front && walls.includes(front) ? front : walls.reduce((a, b) => b.L > a.L ? b : a), gable = false;
