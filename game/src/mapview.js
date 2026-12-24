@@ -52,12 +52,21 @@ export function snapshotPlace(snap, ox, oy, s, maxUp = SNAPSHOT_MAX_UP, maxDown 
 }
 
 // Place names that fit without touching: names ({x, z} in metres) in order of importance, widths and size (text height)
-// in px, scale in px per metre. A name whose box would touch one already placed is left out.
+// in px, scale in px per metre. A name whose box would touch one already placed is left out;
+// one marked `beside` first tries the right of its spot, as near as it fits: then it comes with dx, its shift in px.
+const BESIDE_MAX = 60;
 export function placeNames(names, widths, scale, size) {
-  const pad = size * .3 + 4, placed = [];              // both outlines (0.15 of the size each) and a gap
+  const pad = size * .3 + 4, placed = [], shift = new Map();        // both outlines (0.15 of the size each) and a gap
+  const x = (i, dx = shift.get(i) || 0) => names[i].x * scale + dx;
+  const fits = (i, dx) => placed.every(j => Math.abs(x(j) - x(i, dx)) >= (widths[j] + widths[i]) / 2 + pad
+    || Math.abs(names[j].z - names[i].z) * scale >= size * 1.2 + pad);
   names.forEach((n, i) => {
-    if (placed.every(j => Math.abs(names[j].x - n.x) * scale >= (widths[j] + widths[i]) / 2 + pad
-      || Math.abs(names[j].z - n.z) * scale >= size * 1.2 + pad)) placed.push(i);
+    if (fits(i, 0)) { placed.push(i); return; }
+    if (!n.beside) return;
+    for (let gap = 8; gap <= BESIDE_MAX; gap += 2) {
+      const dx = gap + widths[i] / 2;
+      if (fits(i, dx)) { shift.set(i, dx); placed.push(i); return; }
+    }
   });
-  return placed.map(i => names[i]);
+  return placed.map(i => shift.has(i) ? { ...names[i], dx: shift.get(i) } : names[i]);
 }

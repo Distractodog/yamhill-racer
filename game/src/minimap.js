@@ -21,7 +21,7 @@ import { isKey, keyText, onKeys } from './keys.js';
 export const LABELS = [
   { name: 'Delphian', x: -560, z: 60 },
   { name: 'Willamina', x: -3640, z: 3330 },
-  { name: 'Sheridan', x: 3800, z: 1400 },
+  { name: 'Sheridan', x: 3800, z: 1400, beside: true },
   { name: 'Bellevue', x: 11860, z: -2110 },
   { name: 'McMinnville', x: 19100, z: -11000 },
   { name: 'Amity', x: 18620, z: -560 },
@@ -31,7 +31,8 @@ export const LABELS = [
 ];
 
 // Which name wins where two would overlap on the full map, most important first; a name not listed here comes last.
-const NAME_ORDER = ['Delphian', 'McMinnville', 'Newberg', 'Keizer', 'West Salem', 'Dallas', 'Sheridan', 'Willamina',
+// Sheridan, the campus's own town, is always there: with no room on its spot, its name stands beside it (`beside`).
+const NAME_ORDER = ['Delphian', 'Sheridan', 'McMinnville', 'Newberg', 'Keizer', 'West Salem', 'Dallas', 'Willamina',
   'Dundee', 'Dayton', 'Lafayette', 'Carlton', 'Yamhill', 'Amity', 'Grand Ronde', 'Saint Paul', 'Brooks', 'Rickreall'];
 const nameRank = ({ name }) => { const i = NAME_ORDER.indexOf(name); return i < 0 ? NAME_ORDER.length : i; };
 
@@ -165,7 +166,8 @@ export async function createMinimap(base = './assets/', { lazyTabs = false } = {
     #fullmap .fm-status { position:absolute; left:calc(3vw + 12px); bottom:calc(3vh + 12px); color:#f2f5e9; background:#14291ed9; border-radius:8px; padding:6px 10px; font:12px system-ui,sans-serif; pointer-events:none; }
     #fullmap .fm-scale { position:absolute; right:calc(3vw + 16px); bottom:calc(3vh + 16px); border:solid #fff; border-width:0 2px 2px; height:18px; color:white; font:11px system-ui,sans-serif; text-align:center; text-shadow:0 1px 3px #000; pointer-events:none; }
     #fullmap.spawn-picker .fm-hint { top: 20px; padding: 12px 20px; border-radius: 12px; background: #10251fee; font-size: 18px; font-weight: 700; text-align: center; width: min(700px, 75vw); }
-    #fullmap.spawn-picker:has(.fm-tabs) .fm-hint { top:auto; bottom:20px; z-index:2; pointer-events:none; }
+    #fullmap.spawn-picker:has(.fm-tabs) .fm-hint { top:auto; bottom:20px; z-index:2; pointer-events:none; box-sizing:border-box; width:max-content; max-width:calc(100% - 40px); }
+    #fullmap.spawn-picker:has(.fm-tabs) .fm-status { bottom:calc(3vh + 64px); } #fullmap.spawn-picker:has(.fm-tabs) .fm-scale { bottom:calc(3vh + 68px); }
     #fullmap .fm-zoom { position: absolute; right: calc(3vw + 12px); top: calc(3vh + 12px); display: flex; flex-direction: column; gap: 6px; }
     #fullmap .fm-zoom button { width: 36px; height: 36px; border: 0; border-radius: 9px; background: #000b; color: #fff;
       font: 700 20px/1 system-ui, sans-serif; cursor: pointer; box-shadow: 0 2px 8px #0005; }
@@ -449,6 +451,10 @@ export async function createMinimap(base = './assets/', { lazyTabs = false } = {
     ctx.strokeText(text, x, y); ctx.fillStyle = '#fff'; ctx.fillText(text, x, y);
   }
 
+  function townDot(ctx, x, y, d) {          // the town's own spot, when its name stands beside it
+    ctx.beginPath(); ctx.arc(x, y, 3 * d, 0, 7); ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000a'; ctx.lineWidth = 2 * d; ctx.stroke(); ctx.fill();
+  }
+
   // challenge route + checkpoints drawn over the map: { route: [[x, z]…], gates: [{x, z}…], next } or null
   let overlay = null;
   let extraMarkers = null;   // (ctx, map, d, 'corner' | 'full') → draws more dots (multiplayer: mp/remotes.js)
@@ -547,7 +553,7 @@ export async function createMinimap(base = './assets/', { lazyTabs = false } = {
       const labels=ctx=>{
         if(mapDetailLevel(ppm/d)>=3)return;
         const size=zoom>25?12:15,cssScale=Math.min(fc.clientWidth/mapW,fc.clientHeight/mapH)*zoom/mpp;   // same moving or still
-        for(const l of namesAt(cssScale,size)){const[lx,ly]=fmap(l.x,l.z);if(lx>-120&&ly>-30&&lx<W+120&&ly<H+30)label(ctx,l.name,lx,ly,size*d);}
+        for(const l of namesAt(cssScale,size)){const[lx,ly]=fmap(l.x,l.z);if(lx>-120&&ly>-30&&lx<W+120&&ly<H+30){if(l.dx)townDot(ctx,lx,ly,d);label(ctx,l.name,lx+(l.dx||0)*d,ly,size*d);}}
       };
       if(!moving){
         detail.update(bounds,ppm/d);

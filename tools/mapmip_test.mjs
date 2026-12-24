@@ -296,6 +296,14 @@ globalThis.createImageBitmap = (...a) => { bitmapCalls.push(a); return new Promi
   const row = [{ name: 'A', x: 0, z: 0 }, { name: 'B', x: 100, z: 0 }, { name: 'C', x: 200, z: 0 }, { name: 'D', x: 0, z: 100 }];
   const at = scale => placeNames(row, [60, 60, 60, 60], scale, 15).map(n => n.name).join('');
   assert.equal(at(.1), 'A'); assert.equal(at(.5), 'ACD', 'B gives way to A and does not hide C'); assert.equal(at(1), 'ABCD');
+  // a name marked `beside` stands to the right of its spot when there is no room on it
+  const near = [{ name: 'A', x: 0, z: 0 }, { name: 'S', x: 40, z: 10, beside: true }, { name: 'C', x: 60, z: 0 }], put = s => placeNames(near, [60, 60, 60], s, 15);
+  assert.deepEqual(put(1).map(n => [n.name, n.dx || 0]), [['A', 0], ['S', 38]], 'beside its spot, clear of A; C gives way');
+  assert.deepEqual(put(4).map(n => [n.name, n.dx || 0]), [['A', 0], ['S', 0], ['C', 0]], 'on its spot once there is room');
+  assert.deepEqual(put(.1).map(n => n.name), ['A', 'S'], 'still there far out'); assert.equal(near[1].dx, undefined);
+  // the real start map, small window to large: Delphian and Sheridan always have their names
+  const { LABELS } = await import('../game/src/minimap.js').catch(() => ({}));
+  if (LABELS) for (let s = .006; s < .05; s += .001) { const shown = placeNames(LABELS, LABELS.map(l => l.name.length * 8.2), s, 15).map(n => n.name); assert(shown.includes('Delphian') && shown.includes('Sheridan'), `names at ${s.toFixed(3)}`); }
 }
 // map_lag_test.mjs sends the gesture runner to the page as source text: it must stand alone
 { const { mapGestures } = await import('./lib/maplag.mjs'); assert.equal(typeof new Function(`return (${mapGestures})`)(), 'function'); }
