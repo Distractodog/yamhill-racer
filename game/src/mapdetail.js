@@ -1,4 +1,5 @@
 import { decodeGeometry } from './geometrycodec_v3.js';
+import { mapRoadKind, mapJunctionKind } from './campusdrive.js';
 import { repairHilltop } from './hilltop.js';
 // Progressive 2D map detail, independent of the 3D world's streaming radius.
 // Only visible tile JSON is requested; heights, textures and tree data are never loaded here.
@@ -29,9 +30,9 @@ export function simplifyMapLine(points,tolerance=1) {
   return points.filter((_,i)=>keep[i]);
 }
 export function prepareMapTile(raw) {
-  const roads=(raw.paths||[]).filter(p=>p.pts?.length>1).map(p=>({kind:p.kind,major:MAJOR.test(p.cls||''),width:Math.max(1,Number(p.w)||4),name:typeof p.name==='string'?p.name:null,pts:simplifyMapLine(p.pts),fine:simplifyMapLine(p.pts,.15),bounds:boundsOf(p.pts)}));
+  const roads=(raw.paths||[]).filter(p=>p.pts?.length>1).map(p=>({kind:mapRoadKind(p),major:MAJOR.test(p.cls||''),width:Math.max(1,Number(p.w)||4),name:typeof p.name==='string'?p.name:null,pts:simplifyMapLine(p.pts),fine:simplifyMapLine(p.pts,.15),bounds:boundsOf(p.pts)}));
   const buildings=(raw.buildings||[]).filter(b=>b.pts?.length>=3).map(b=>({pts:b.pts,bounds:boundsOf(b.pts),name:typeof b.name==='string'?b.name:null}));
-  const junctions=(raw.junctions||[]).filter(j=>j.ring?.length>=3).map(j=>({kind:j.kind,pts:j.ring.map(p=>[p[0],p[1]]),bounds:boundsOf(j.ring)}));
+  const junctions=(raw.junctions||[]).filter(j=>j.ring?.length>=3).map(j=>({kind:mapJunctionKind(j),pts:j.ring.map(p=>[p[0],p[1]]),bounds:boundsOf(j.ring)}));
   return {roads,buildings,junctions};
 }
 const trace=(ctx,points,close=false)=>{ctx.beginPath();for(let i=0;i<points.length;i++){const [x,z]=points[i];i?ctx.lineTo(x,z):ctx.moveTo(x,z);}if(close)ctx.closePath();};

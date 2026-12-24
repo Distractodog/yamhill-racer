@@ -2,24 +2,25 @@
 // Heights are baked by the build (tools/roadnet.py), which also carved the ground just below every road.
 import * as THREE from '../vendor/three/three.module.js';
 import { trackRadius, TRACK } from './campustrack.js';
-import { campusDrive } from './campusdrive.js';
+import { campusDrive, campusRoute } from './campusdrive.js';
 import { roadHalfWidth } from './ramps.js';
 import { laneWedges, rampStripMarks, goreMarks, roadPoint } from './rampmarks.js';
 
-const TOP = { campus: 0x25272a, asphalt: 0x50535c, gravel: 0xb9a888, trail: 0xc98d55 };
-const SIDE = { campus: 0x202225, asphalt: 0x44474f, gravel: 0xa39472, trail: 0xb27a47 };
+const TOP = { asphalt: 0x50535c, gravel: 0xb9a888, trail: 0xc98d55 };
+const SIDE = { asphalt: 0x44474f, gravel: 0xa39472, trail: 0xb27a47 };
 const LINE = 0xf2f2ea, DASH = 0xf3c63c;
 // Developed school drives use town asphalt, without yellow centre markings. Woodland trails stay dirt.
+// The campus approach (campusRoute) also gets one solid white centre line, and no edge lines. Rock Creek Road keeps its own.
 export function campusRoad(x, z, kind) {
   const developed = x >= -900 && x <= -350 && z >= 130 && z <= 650;
   const courtyard = x >= -660 && x <= -470 && z >= 200 && z <= 460;
-  return (developed && (kind !== 'trail' || courtyard)) || (kind !== 'trail' && campusDrive(x, z));
+  return (developed && (kind !== 'trail' || courtyard)) || (kind === 'gravel' && campusDrive(x, z));
 }
 // Road drawing by OSM class (tile.json `cls`, tools/build_tiles.py). A tile without `cls` (older builds) draws
 // exactly as before. With `cls`:
 //  - yellow centre dashes only on two-way main roads (tertiary / unclassified), two lines on secondary and up; white
 //    lane lines where the data counts four lanes, or two on a one-way road
-//  - white edge lines only on main roads out of town (no sidewalk tag) and on the campus drives
+//  - white edge lines only on main roads out of town (no sidewalk tag) and on asphalt campus drives
 //  - residential streets, alleys, driveways plain; flat paving (short driveways, parking aisles) drawn as concrete
 //  - `sidewalk` tag: a low kerb (KERB) and a concrete sidewalk (SIDEWALK wide) beside the road (drivable: data.js)
 //  - `stop`: a stop line + zebra crossing where a town street meets a bigger road
@@ -70,7 +71,7 @@ export function edgeLines(r, school) {
 }
 
 // cross-section columns of a strip: [offset left of centre, height offset, colour key of the quad to the next column]
-function columns(r, school, far) {
+function columns(r, school, far, route = false) {
   const { hw, kind, osm } = r;
   const skirt = r.bridge ? -1.2 : -3, flare = r.bridge ? 0 : 1.2;
   if (osm === undefined) {                       // older tiles: exactly the old layout
@@ -87,9 +88,9 @@ function columns(r, school, far) {
     });
   }
   const [swL, swR] = r.sw, base = osm.split(':')[0];
-  const paint = kind === 'asphalt' && !r.flat;
-  const edges = edgeLines(r, school);
-  const centre = paint && !school && MAIN.has(base) && !r.oneway;
+  const paint = (kind === 'asphalt' || route) && !r.flat;
+  const edges = !route && edgeLines(r, school);
+  const centre = paint && !school && !route && MAIN.has(base) && !r.oneway;
   const top = r.flat ? 'pave' : 'top';
   const cols = [];
   const side = (sw, sgn) => {                    // outer part of one side, listed from the outside in
@@ -103,10 +104,11 @@ function columns(r, school, far) {
   else if (edges) { cols.push([hw - 0.5, 0, 'line'], [hw - 0.85, 0, top]); }
   // between the edges: yellow in the middle (two lines on big roads, one or both unbroken), white between lanes
   const inner = [];
-  if (!far && centre && BIG.test(base) && !r.widen) inner.push([0.3, 'yl'], [0.15, top], [-0.15, 'yr'], [-0.3, top]);
+  if (!far && route && paint) inner.push([0.175, 'line'], [-0.175, top]);       // as wide as the edge lines
+  else if (!far && centre && BIG.test(base) && !r.widen) inner.push([0.3, 'yl'], [0.15, top], [-0.15, 'yr'], [-0.3, top]);
   else if (!far && centre) inner.push([0.12, 'dash'], [-0.12, top]);
   else if (!far && paint && !school && !r.widen && !(r.oneway && r.lanes > 1)) inner.push([0, top]);      // two halves, for the patches
-  if (!far && paint && !school && !r.widen && MAIN.has(base)) {
+  if (!far && paint && !school && !route && !r.widen && MAIN.has(base)) {
     const width = hw - (edges ? 0.85 : 0.4), n = r.oneway ? r.lanes || 1 : r.lanes >= 4 ? 4 : 0;
     for (let k = 1; k < n; k++) { const o = width * (1 - 2 * k / n); if (Math.abs(o) > 0.5 || r.oneway) inner.push([o + 0.08, 'lane'], [o - 0.08, top]); }
   }
@@ -172,12 +174,13 @@ function* stripTriangleSteps(D, batch, far) {
   let work = 0;
   for (const { r, a, b } of batch) {
     const { x, z, y, c, lx, lz } = r;
-    const school0 = campusRoad(x[a], z[a], r.kind);
+    const onRoute = (px, pz) => r.kind !== 'trail' && campusRoute(px, pz);
+    const school0 = campusRoad(x[a], z[a], r.kind), route0 = onRoute(x[a], z[a]);
     const special = !!r.widen || !!r.osm?.split(':')[0].endsWith('_link');
     // Keep columns() independent of ramp geometry (the bridge package also adjusts its skirts).
-    const layout = school => columns(r, school, far).map(q =>
+    const layout = (school, route) => columns(r, school, far, route).map(q =>
       special && (q[2] === 'line' || (q[2] === 'dash' && r.osm?.includes('_link'))) ? [q[0], q[1], 'top'] : q);
-    let cols = layout(school0), K = cols.length;
+    let cols = layout(school0, route0), K = cols.length, was = school0 + 2 * route0;
     const at = (i, k) => { let [o, dy, , uneven] = cols[k];
       if (uneven) o -= Math.sign(o) * uneven * (noise(r.x[i] * 1.7 + r.z[i] + Math.sign(o)) - 0.5);
       if (r.widen && Math.abs(o) >= r.hw) o += Math.sign(o) * (roadHalfWidth(r,i,Math.sign(o))-r.hw);
@@ -197,14 +200,14 @@ function* stripTriangleSteps(D, batch, far) {
       if (++work % STRIP_SLICE === 0) yield 'road-strips';
       const j = Math.min(b, i + (r.widen ? 1 : step));
       const school = campusRoad((x[i] + x[j]) / 2, (z[i] + z[j]) / 2, r.kind);
-      if (r.osm !== undefined && school !== school0) { const next = layout(school); if (next.length !== K || next.some((q, k) => q[0] !== cols[k][0])) rowAt = -1; cols = next; K = cols.length; }
-      const approach = r.kind !== 'trail' && campusDrive((x[i] + x[j]) / 2, (z[i] + z[j]) / 2);
-      const style = approach ? 'campus' : school ? 'asphalt' : r.kind;
+      const route = onRoute((x[i] + x[j]) / 2, (z[i] + z[j]) / 2), now = school + 2 * route;
+      if (r.osm !== undefined && now !== was) { was = now; const next = layout(school, route); if (next.length !== K || next.some((q, k) => q[0] !== cols[k][0])) rowAt = -1; cols = next; K = cols.length; }
+      const style = school || route ? 'asphalt' : r.kind;
       const from = rowAt === i ? row : cols.map((_, k) => at(i, k)), to = cols.map((_, k) => at(j, k)); row = to; rowAt = j;
-      const dashOn = !school && Math.floor(i / 2) % 2 === 0, solid = !far && r.kind === 'asphalt' && noPassing(r, i);
+      const dashOn = !school && !route && Math.floor(i / 2) % 2 === 0, solid = !far && r.kind === 'asphalt' && noPassing(r, i);
       for (let k = 0; k < K - 1; k++) {
         if (r.widen && cols[k][1] === 0 && cols[k+1][1] === 0 && (cols[k][2] !== 'dash' || !dashOn)) continue;
-        const key = cols[k][2], tone = key === 'top' && !far && r.kind === 'asphalt' && !school ? patch(r, i, (cols[k][0] + cols[k + 1][0]) / 2) : 1;
+        const key = cols[k][2], tone = key === 'top' && !far && (route ? !r.flat : r.kind === 'asphalt' && !school) ? patch(r, i, (cols[k][0] + cols[k + 1][0]) / 2) : 1;
         let rgb = colourOf(key === 'dash' && !dashOn ? 'top' : key, style, i, solid), beyond = rgb;       // colours of its two long sides
         if (tone !== 1) rgb = beyond = rgb.map(v => v * tone);
         if (key === 'soil>') rgb = RGB[SOIL[style]] || rgb; else if (key === '>soil') beyond = RGB[SOIL[style]] || rgb;   // the campus drives keep clean edges
@@ -427,7 +430,7 @@ export function buildJunctions(list, groundMat, far) {
     for (const q of pts) { P.push(q[0], q[1], q[2]); Cc.push(col[0], col[1], col[2]); }
   };
   for (const j of list) {
-    const style = j.kind !== 'trail' && campusDrive(j.c[0], j.c[1]) ? 'campus' : campusRoad(j.c[0], j.c[1], j.kind) ? 'asphalt' : j.kind;
+    const style = campusRoad(j.c[0], j.c[1], j.kind) ? 'asphalt' : j.kind;
     const top = RGB[TOP[style]], side = RGB[SIDE[style]], R = j.ring, n = R.length;
     const c = [j.c[0], j.c[2], j.c[1]];
     const v = q => [q[0], q[2], q[1]];

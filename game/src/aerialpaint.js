@@ -6,7 +6,6 @@ import * as THREE from '../vendor/three/three.module.js';
 import { applyCampus, partPts } from './campus.js';
 import { applyLandmarks } from './landmarks.js';
 import { campusRoad, sidewalkSides, ROAD_COLOURS } from './roads.js';
-import { campusDrive } from './campusdrive.js';
 import { planFootprint, roadContext } from './townmodel.js';
 import { TRACK, trackXZ } from './campustrack.js';
 
@@ -35,7 +34,7 @@ function paintRoads(ctx, tile) {
     const [l, r] = sidewalkSides(p.sidewalk); if (!l && !r) continue;
     ctx.strokeStyle = css(WALK); ctx.lineWidth = p.w + l + r; line(ctx, p.pts); ctx.stroke();
   }
-  const style = (x, z, kind) => kind !== 'trail' && campusDrive(x, z) ? 'campus' : campusRoad(x, z, kind) ? 'asphalt' : kind;
+  const style = (x, z, kind) => campusRoad(x, z, kind) ? 'asphalt' : kind;
   for (const kind of ['trail', 'gravel', 'asphalt']) {
     for (const p of paths) {
       if (p.kind !== kind) continue;
