@@ -16,6 +16,7 @@ import { terrainEdgeShader, TERRAIN_CHUNK } from './terrainmesh.js';
 import { buildCampusGateGeometry } from './campusgate.js';
 import { placeCampus } from './campusmodel.js';
 import { plantedGeometries } from './campusgrounds.js';
+import { shareCorners } from './sharedcorners.js';
 import { TRACK } from './campustrack.js';
 import { buildTrackMeshes } from './campustrackmodel.js';
 import { placeLandmarks } from './landmarksmodel.js';
@@ -56,7 +57,7 @@ export async function loadWorld(renderer, detailIn = {}) {
 
   // shared by every tile
   const stripMat = groundMaterial(null);
-  const conifer = coniferGeometry(), broadleaf = broadleafGeometry(), coniferFar = farConifer(), broadFar = farBroadleaf(), plantedTrees = plantedGeometries();
+  const [conifer, broadleaf, coniferFar, broadFar, ...plantedTrees] = [coniferGeometry(), broadleafGeometry(), farConifer(), farBroadleaf(), ...plantedGeometries()].map(shareCorners);
   const treeMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   const windTime = { value: 0 };
   // Sway only the upper canopy. Shader animation avoids rebuilding instance matrices.
