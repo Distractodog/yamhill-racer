@@ -12,7 +12,7 @@ import numpy as np
 from expand_tiles import BASE, OLD, NEW, WORLD, RADIUS, key, region, space
 from expansion_pictures import pictures, sides, source
 from expansion_band import close_ends, contacts, join_tips, settle
-from expansion_roads import fit, seat, grazing
+from expansion_roads import fit, seat, grazing, without_scraps
 from heightcodec_v3 import encode_land
 import tilefmt
 from water_ids import local_water
@@ -91,6 +91,8 @@ def stage(work, t, tiles, ponds, rivers, report):
                 if (p.get('bridge') or p.get('widen') or '_link' in p['cls']) and any(
                         abs(q[1-axis]-cut) < 120 for q in p['pts']):
                     row['review'].append([p['cls'], p['pts'][0], p['pts'][-1]])
+        if n in OLD:
+            other = without_scraps(tile, other, 1-axis, step, cut, row['review'])
         changes += fit(tile, other, 1-axis, step, cut, row['roads'], row['review'], caps)
         changes += grazing(tile, other, 1-axis, step, cut, row['review'], caps)
         changes += contacts(tile, other, 1-axis, step, cut, caps)

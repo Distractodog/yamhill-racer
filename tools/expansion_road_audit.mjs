@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { buildJunctions, buildRoads, drawnJunctions } from '../game/src/roads.js';
-import { loadTile } from './lib/disktile.mjs';
+import { makeTileData } from '../game/src/data.js';
+import { decodeTile, loadTile, W } from './lib/disktile.mjs';
 
 const old = new Set(JSON.parse(fs.readFileSync(new URL('../game/assets/world.json', import.meta.url))).tiles.map(String));
 const cuts = JSON.parse(fs.readFileSync(process.argv[2] || process.env.YR_ASSETS + '.regions/cuts.json'));
@@ -126,8 +127,52 @@ function grazing(t, peer, axis, cut, group) {
   }
 }
 
+// Shipped outer edges can contain tiny loops which never led to another
+// road. Verify their identities in the pack and check that the new ground
+// is clear. Rebuild the reference without just those strips so a missing
+// continuation underneath one would still fail the sweep.
+async function continuing(a, owner, review, axis, cut) {
+  const scraps = review.filter(([tag]) => tag === 'omitted scrap');
+  if (!scraps.length) return owner;
+  const coords = [owner.tx,owner.tz];
+  assert(old.has(String(coords)), 'Only a shipped edge can have retired strips');
+  const data = await decodeTile(coords.join('_'));
+  const phys = new Set(), drawn = new Set();
+  const sign = Math.sign(a['t'+axis]*2000-cut);
+  for (const [,cls,first,last,index,clips] of scraps) {
+    const r = owner.roads[index];
+    assert(!phys.has(index) && r.osm === cls && r.s.at(-1) < 40 && !r.bridge && !r.widen);
+    assert.deepEqual([r.x[0],r.z[0]],first);
+    assert.deepEqual([r.x.at(-1),r.z.at(-1)],last);
+    assert([0,r.n-1].every(i => (r[axis][i]-cut)*sign >= 0));
+    assert(r[axis].every(v => (v-cut)*sign >= -r.hw));
+    phys.add(index);
+    for (const k of clips) {
+      const s = owner.renderRoads[k];
+      assert(!drawn.has(k) && s.osm === cls && s[axis][0] === cut && s[axis].at(-1) === cut);
+      assert(s.x.every((x,i) => r.x.some((v,j) => Math.hypot(x-v,s.z[i]-r.z[j]) < 1)));
+      assert(!a.renderJunctions.some(j => [0,s.n-1].some(i => j.c[0] === s.x[i] && j.c[1] === s.z[i])),
+        'Junction cap on retired strip');
+      drawn.add(k);
+    }
+    for (let i = 0; i < r.n; i++) {
+      if ((r[axis][i]-cut)*sign < 0) continue;
+      const x = r.x[i], z = r.z[i];
+      assert(!Number.isFinite(a.overlayAt(x,z)), 'Collision on retired strip at '+[x,z]);
+      assert(!a.renderRoads.some(s => s.x.some((v,j) => Math.hypot(v-x,s.z[j]-z) < r.hw)),
+        'Drawing on retired strip at '+[x,z]);
+    }
+    console.log('Shipped fragment',cls,first,last,clips.length*2,'fixed ends');
+  }
+  data.tile.physPaths = data.tile.physPaths.filter((_,i) => !phys.has(i));
+  data.tile.paths = data.tile.paths.filter((_,i) => !drawn.has(i));
+  return makeTileData(W,...coords,data);
+}
+
 for (const {tile:coords, neighbour, review} of cuts) {
-  const a = await tile(coords), b = await tile(neighbour);
+  const a = await tile(coords), owner = await tile(neighbour);
+  const axis = a.tx === owner.tx ? 'z' : 'x', cut = (a['t'+axis]+owner['t'+axis])*1000;
+  const b = await continuing(a,owner,review,axis,cut);
   const type = old.has(String(neighbour)) ? 'shipped' : 'region';
   const group = groups[type] ??= { seams:0, crossings:0, grazes:0, unpaired:0, missing:0, gaps:0,
     drawn:0, centre:0, left:0, right:0, surface:0, grazeHeight:0 };
@@ -144,7 +189,6 @@ for (const {tile:coords, neighbour, review} of cuts) {
       if (diff > .02) faults.push(['road end',x,z,diff]);
     }
   }
-  const axis = a.tx === b.tx ? 'z' : 'x', cut = (a['t'+axis]+b['t'+axis])*1000;
   const targets = ends(b,axis,cut);
   for (const e of ends(a,axis,cut)) {
     const {r,i,x,z} = e;
@@ -181,10 +225,16 @@ for (const {tile:coords, neighbour, review} of cuts) {
   // Scan the entire cut at 5 cm, including junctions, sidewalks, road
   // edges at oblique angles and places without centreline crossings.
   const centre = (axis === 'x' ? a.tz : a.tx)*2000;
-  let max = -1, point, gap = false;
+  let max = -1, point, gap = false, fixed = 0, step = 0, where;
   for (let i = -20000; i <= 20000; i++) {
     const u = centre+i/20, x = axis === 'x' ? cut : u, z = axis === 'x' ? u : cut;
     const p = a.overlayAt(x,z), q = b.overlayAt(x,z);
+    if (b !== owner && owner.overlayAt(x,z) !== q) {
+      fixed++;
+      assert(!Number.isFinite(q), 'Retired strip overlaps continuing road at '+[x,z]);
+      const diff = Math.abs(owner.heightAt(x,z)-a.heightAt(x,z));
+      if (diff > step) { step = diff; where = [x,z]; }
+    }
     if (Number.isFinite(p) !== Number.isFinite(q)) {
       if (!gap) { faults.push(['one-sided collision',x,z,p,q]); group.gaps++; }
       gap = true;
@@ -194,6 +244,7 @@ for (const {tile:coords, neighbour, review} of cuts) {
     const d = Math.abs(p-q);
     if (d > max) { max = d; point = [x,z]; }
   }
+  if (b !== owner) console.log(coords,'fixed-only samples at 5 cm',fixed,'max step to ground',step,where);
   group.surface = Math.max(group.surface,max);
   if (point) worst.push([max,...point,type,'surface']);
 }

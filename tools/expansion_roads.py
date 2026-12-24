@@ -1,7 +1,53 @@
 """Join drawn strip ends and their padded collision strips at region cuts."""
 import numpy as np
+from shapely.geometry import LineString, Polygon
 from roadnet import arclen
 from expansion_band import band, compatible, samples, transfer, write
+
+
+def without_scraps(tile, owner, axis, step, cut, review):
+    """Don't extend a folded map-edge fragment into empty ground.
+
+    Inspect the entire padded strip, including the part in the next tile at
+    corners. Both ends must return to the new side. Any contact with a road
+    or junction there (even of another class) keeps the normal fit in charge.
+    Only the join's view of the shipped neighbour is filtered.
+    """
+    centre = tile[('tx', 'tz')[1-axis]]*2000
+    omitted, drawings = set(), set()
+    for index, stub in enumerate(owner['physPaths']):
+        if stub.get('bridge') or stub.get('widen'):
+            continue
+        b = np.asarray(stub['pts'])
+        d = step*(b[:, axis]-cut)
+        radius = stub['w']/2
+        if min(d[0], d[-1]) < 0 or d.max() <= 0 or d.min() < -radius:
+            continue
+        outside = np.maximum(0, abs(b[:, 1-axis]-centre)-1000)
+        if np.hypot(d, outside).min() > radius+1 or arclen(b)[-1] >= 40:
+            continue
+        line = LineString(b)
+        if any(line.distance(LineString(p['pts'])) <= radius+p['w']/2
+               for p in tile['physPaths']):
+            continue
+        if any(line.distance(Polygon([v[:2] for v in j['ring']])) <= radius
+               for j in tile['physJunctions']):
+            continue
+
+        # A small excursion back into the old tile may have two drawn
+        # ends, or none for a graze. Never suppress an unrelated crossing.
+        drawn = [i for i, p in enumerate(owner['paths']) if compatible(p, stub)
+                 and p['pts'][0][axis] == p['pts'][-1][axis] == cut
+                 and line.buffer(.02).covers(LineString(p['pts']))]
+        if drawings.intersection(drawn):
+            raise ValueError(f'Ambiguous map-edge fragment at {b[0]}')
+        omitted.add(index)
+        drawings.update(drawn)
+        review.append(['omitted scrap', stub['cls'], stub['pts'][0], stub['pts'][-1], index, drawn])
+    if not omitted:
+        return owner
+    return dict(owner, physPaths=[p for i, p in enumerate(owner['physPaths']) if i not in omitted],
+                paths=[p for i, p in enumerate(owner['paths']) if i not in drawings])
 
 
 def ends(tile, axis, boundary):

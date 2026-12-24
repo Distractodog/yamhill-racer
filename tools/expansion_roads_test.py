@@ -5,7 +5,7 @@ import unittest
 import numpy as np
 
 from expansion_band import close_ends, contacts, join_tips, settle
-from expansion_roads import ends, fit, grazing
+from expansion_roads import ends, fit, grazing, without_scraps
 
 
 def road(points, y=10, slope=0, **extra):
@@ -22,13 +22,14 @@ def line(lo, hi):
 
 
 class Cuts(unittest.TestCase):
-    def join(self, new, owner):
-        original = copy.deepcopy(owner)
+    def join(self, new, shipped):
+        original = copy.deepcopy(shipped)
         self.notes, self.caps = [], []
+        owner = without_scraps(new, shipped, 0, 1, 0, self.notes)
         fit(new, owner, 0, 1, 0, [], self.notes, self.caps)
         grazing(new, owner, 0, 1, 0, self.notes, self.caps)
         contacts(new, owner, 0, 1, 0, self.caps)
-        self.assertEqual(original, owner)
+        self.assertEqual(original, shipped)
         for t in (new, owner):
             self.assertTrue(all(len(r['pts']) == len(r['yc']) for r in t['paths']+t['physPaths']))
         self.assertEqual(sorted(p['pts'][i] for p, i in ends(new, 0, 0)),
@@ -61,9 +62,28 @@ class Cuts(unittest.TestCase):
             self.assertEqual(new['paths'], [road(pts)])
             self.assertEqual(new['physPaths'], [road(pts)])
 
-    def test_survey_disagreement(self):
+    def test_short_disconnected_fold_and_graze(self):
         for pts in ([[6, 0], [4, 1], [2, 2], [0, 4], [0, 6], [2, 7], [4, 8], [6, 9]],
-                    [[6, 0], [4, 1], [2, 2], [4, 3], [6, 4]]):
+                    [[6, 0], [4, 1], [2, 2], [4, 3], [6, 4]],
+                    [[6, 0], [2, 1], [0, 2], [-1, 3], [0, 4], [2, 5], [6, 6]]):
+            new = tile([], [])
+            fixed = [pt for pt in pts if pt[0] <= 0]
+            clips = [road(fixed)] if fixed else []
+            self.join(new, tile(clips, [road(pts)]))
+            self.assertEqual(new, tile([], []))
+            self.assertEqual(self.caps, [])
+            self.assertEqual(self.notes, [['omitted scrap', 'service', pts[0], pts[-1], 0, [0] if clips else []]])
+
+    def test_keep_connected_and_long_fragments(self):
+        pts = [[6, 0], [4, 1], [2, 2], [4, 3], [6, 4]]
+        owner = tile([], [road(pts)])
+        # Contact in the middle of a segment of another class, or via a fan.
+        arm = dict(road([[9, -10], [9, 10]]), cls='track')
+        fan = dict(c=[9, 0, 10], ring=[[6, -3, 10, 0], [6, 3, 10, 1], [12, 0, 10, 1]])
+        for new in (tile([arm], [arm]), dict(tile([], []), physJunctions=[fan])):
+            self.assertIs(without_scraps(new, owner, 0, 1, 0, []), owner)
+        for pts in ([[6, 0], [4, 1], [2, 2], [0, 4], [0, 46], [2, 47], [4, 48], [6, 49]],
+                    [[6, 0], [4, 1], [2, 2], [4, 43], [6, 44]]):
             new = tile([], [])
             self.join(new, tile([road(pts[3:5])] if len(pts) == 8 else [], [road(pts)]))
             self.assertEqual(self.notes[0][0], 'road end')
