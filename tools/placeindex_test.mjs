@@ -19,7 +19,11 @@ for (const p of index.list) if (p.type !== 'street') assert.equal(top(p.name).na
 for (const p of index.list) if (p.type === 'street') assert(index.find(`${p.name} ${p.where}`, { limit: 3 }).includes(p), label(p));
 // partial words, any order, capitals and short forms
 assert.equal(top('sher').name, 'Sheridan'); assert.equal(top('MCMINN').name, 'McMinnville'); assert.equal(top('hotel ore').name, 'Hotel Oregon');
-assert.equal(top('ne 3rd st').name, 'Northeast 3rd Street'); assert.equal(top('third street mcminnville').name, 'Northeast 3rd Street');
+// Saint Paul has an equally good match when the player's position is unknown.
+const third = 'Northeast 3rd Street|McMinnville';
+assert.equal(label(top('ne 3rd st', { from: { x: 20570, z: -10000 } })), third);
+assert(index.find('ne 3rd st', { limit: 3 }).map(label).includes(third));
+assert.equal(top('third street mcminnville').name, 'Northeast 3rd Street');
 assert.equal(top('hwy 18 sheridan').name, 'Highway 18'); assert.equal(top('hwy 18 sheridan').where, 'Sheridan');
 // one letter wrong, missing, added, swapped
 for (const typo of ['sheredan', 'sherdan', 'sheriddan', 'shreidan']) assert.equal(top(typo).name, 'Sheridan', typo);
