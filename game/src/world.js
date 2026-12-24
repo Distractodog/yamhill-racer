@@ -17,6 +17,7 @@ import { buildCampusGateGeometry } from './campusgate.js';
 import { placeCampus } from './campusmodel.js';
 import { plantedGeometries } from './campusgrounds.js';
 import { shareCorners } from './sharedcorners.js';
+import { holdStill, treeBounds } from './tilerest.js';
 import { TRACK } from './campustrack.js';
 import { buildTrackMeshes } from './campustrackmodel.js';
 import { placeLandmarks } from './landmarksmodel.js';
@@ -227,7 +228,7 @@ export async function loadWorld(renderer, detailIn = {}) {
       near.instanceMatrix.array = matrices;
       far.instanceMatrix = near.instanceMatrix;
       near.instanceColor = far.instanceColor = new THREE.InstancedBufferAttribute(colors, 3);
-      near.computeBoundingSphere(); far.computeBoundingSphere();
+      near.boundingSphere = treeBounds(matrices); far.boundingSphere = near.boundingSphere.clone();
       near.receiveShadow = true; near.castShadow = !!own; near.visible = far.visible = false;
       g.add(near, far); out.treeLods.push({ near, far, cx, cz });
       if (job.previous) yield* upload(far);
@@ -345,6 +346,7 @@ export async function loadWorld(renderer, detailIn = {}) {
         v.textures.push(...old.textures.splice(0));
         dispose(old);
       } else world.add(v.td);
+      holdStill(v.group, v.scenery?.group);
       vis.set(job.k, v); group.add(v.group); version++;
       if (!v.simple) { treeFX.attach(v); joinRoads(v); }
       lastShadowAt = null;

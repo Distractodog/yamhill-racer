@@ -4,6 +4,8 @@
 // model per frame while the player is still on the spawn map; then everything else in the scene, hidden pieces too
 // (glider wings, wreck smoke). After that a switch or type change only swaps meshes that are ready to draw.
 // step() once a frame from main.js; done = finished.
+import * as THREE from 'three';
+import { groundsMaterial } from './campusgrounds.js';
 import { VEHICLE_TYPES, typeModel } from './vehicletypes.js';
 import { wheelLook } from './wheelblur.js';
 
@@ -21,6 +23,14 @@ export function createWarmup({ renderer, scene, camera, vehicles, cosmetics, lig
     return compile(model, scene);
   });
   tasks.push(() => compile(scene));
+  // The campus lawn and walks: their map tile is not there yet, and the first look at them (often in full flight) was a
+  // frame of 150 ms. One small stand-in, never drawn, keeps their shader ready.
+  tasks.push(() => {
+    const geometry = new THREE.BufferGeometry();
+    for (const name of ['position', 'normal', 'color']) geometry.setAttribute(name, new THREE.Float32BufferAttribute(new Float32Array(9), 3));
+    const mesh = new THREE.Mesh(geometry, groundsMaterial(1)); mesh.receiveShadow = true;
+    return compile(mesh, scene);
+  });
   let busy = false;
   function compile(object, target = null) {
     // compileAsync lets the driver compile in the background (KHR_parallel_shader_compile) where it can
