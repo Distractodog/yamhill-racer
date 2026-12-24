@@ -1,28 +1,4 @@
 {
-  "race_low": {
-    "source": "Ferrari_F355_under-hood_exhaust_sound.wav",
-    "sha256": "7eebfd31a63b79b9318c0053e845cc69516deee7bb625142bb390206cf787fb6",
-    "start": 0.4,
-    "end": 1.2,
-    "estimatedRpm": 2670,
-    "highpassHz": 45
-  },
-  "race_med": {
-    "source": "Ferrari_F355_under-hood_exhaust_sound.wav",
-    "sha256": "7eebfd31a63b79b9318c0053e845cc69516deee7bb625142bb390206cf787fb6",
-    "start": 4.7,
-    "end": 5.05,
-    "estimatedRpm": 3105,
-    "highpassHz": 45
-  },
-  "race_high": {
-    "source": "Ferrari_F355_under-hood_exhaust_sound.wav",
-    "sha256": "7eebfd31a63b79b9318c0053e845cc69516deee7bb625142bb390206cf787fb6",
-    "start": 6.5,
-    "end": 6.9,
-    "estimatedRpm": 3570,
-    "highpassHz": 45
-  },
   "hatch": {
     "source": "Open_Corsa_E_model_2014_engine_startup_sound.wav",
     "sha256": "7f962fd37ddd0a8a5133f085832d0800efdbe9f83a082d4eacf6ad5e1e59b4d1",

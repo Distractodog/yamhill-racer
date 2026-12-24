@@ -1,6 +1,11 @@
-// Recorded tyre squeal/impact/rain with procedural fallback. Other effects remain
+// Tyre squeal and stones under the tyres are computed on the audio thread (soundworklet.js), the crash and the rain are
+// recordings; each has a simple made-in-code stand-in until it is ready or if it can't load. Other effects are
 // procedural; all buffers are shared by voices on the same AudioContext.
 import { recordedEffect } from './recordings.js';
+import { soundModule } from './banks.js';
+// crash.webm (tools/make_crash_sound.mjs): the crash from its first impact, then the small knocks
+export const CRASH = { full: 5.055, knocks: [5.155, 5.755, 6.355, 6.955], knock: .6 };
+const TYRES = { squeal: .1, gravel: .1 };                 // output level of each, on the effect bus
 const clamp = (v, max = 1) => Math.min(max, Math.max(0, Number.isFinite(v) ? v : 0));
 const caches = new WeakMap();
 const DRY = Object.freeze({});
@@ -48,6 +53,9 @@ export function effectLevels(v, weather = DRY, out = {}) {
   out.rain = rain * .085; out.drops = rain * (v.kind === 'car' ? .10 : .035);
   out.spray = wet ? clamp(speed / 18) * .22 : 0;
   out.speed = speed; out.wet = wet;
+  // the computed tyres: sliding on hard ground; rolling and sliding on loose ground (full speed sound at 100 km/h)
+  out.slide = hard ? slide : 0; out.skid = loose ? slide : 0;
+  out.stones = Math.max(.06, clamp(speed / 27.8)); out.loose = ground && loose ? clamp(speed / 2) * (v.surface === 4 ? 1 : .6) : 0;
   return out;
 }
 
@@ -64,7 +72,7 @@ export class EffectsAudio {
       ['spray', 'bandpass', 1000, .6], ['pebbles', 'highpass', 1600, .7, 'pebbles'],
     ]) {
       const source = ctx.createBufferSource(), filter = ctx.createBiquadFilter(), gain = ctx.createGain();
-      const fallback = name === 'squeal' || name === 'rain' ? ctx.createGain() : null;
+      const fallback = name === 'rain' ? ctx.createGain() : null;
       source.buffer = effectBuffer(ctx, buffer || 'noise'); source.loop = true;
       filter.type = type; filter.frequency.value = frequency; filter.Q.value = q; gain.gain.value = 0;
       if (fallback) { fallback.gain.value = 1; filter.connect(fallback).connect(gain); this.nodes.push(fallback); }
@@ -74,7 +82,35 @@ export class EffectsAudio {
     }
     this.reset();
   }
-  reset() { this.vehicle = null; this.hit = this.landing = 0; this.wet = false; this.mode = null; this.lastImpact = -Infinity; }
+  // the computed tyres, from the first time any tyre slides or rolls on loose ground
+  startTyres() {
+    if (this.tyresAsked || this.stopped) return; this.tyresAsked = true;
+    soundModule(this.ctx).then(() => {
+      if (this.stopped) return;
+      const node = this.tyres = new AudioWorkletNode(this.ctx, 'yr-tyres', { numberOfInputs: 0, outputChannelCount: [1], processorOptions: { ...TYRES, seed: 1 + Math.random() * 1e6 | 0 } });
+      this.tyreParams = ['slide', 'speed', 'skid', 'loose'].map(k => node.parameters.get(k)); node.connect(this.output); this.nodes.push(node);
+    }).catch(() => {});                                   // no AudioWorklet: the filtered noise below carries on
+  }
+  // strength 0..1: a small knock is a knock; from there on the real crash, longer and brighter the harder the hit. While
+  // one is still sounding, more scrapes and knocks only add knocks (a much harder hit starts it again).
+  crash(strength) {
+    const buffer = recordedEffect(this.ctx, 'crash').buffer, t = this.ctx.currentTime;
+    if (!buffer) return false;
+    const big = strength >= .24 && (t > this.crashEnd || strength > this.crashSize * 1.5 && t > this.crashAt + .5);
+    const at = big ? 0 : CRASH.knocks[Math.random() * CRASH.knocks.length | 0], long = big ? Math.min(CRASH.full, .5 + 6.5 * strength * strength + strength) : CRASH.knock;
+    const source = this.ctx.createBufferSource(), tone = this.ctx.createBiquadFilter(), gain = this.ctx.createGain();
+    source.buffer = buffer; tone.type = 'lowpass'; tone.Q.value = -3; tone.frequency.value = big ? Math.min(20000, 2500 + 25000 * strength) : 5000 + 6000 * Math.random();
+    if (!big) source.playbackRate.value = .85 + .3 * Math.random();
+    const level = big ? .25 + .75 * strength : Math.min(.4, .08 + 1.3 * strength);
+    gain.gain.value = level;
+    if (big && long < CRASH.full) gain.gain.setTargetAtTime(0, t + long * .45, long * .16);
+    source.connect(tone).connect(gain).connect(this.output); this.shots.set(source, gain);
+    source.onended = () => { source.disconnect(); tone.disconnect(); gain.disconnect(); this.shots.delete(source); };
+    source.start(t, at, long);
+    if (big) { this.crashAt = t; this.crashEnd = t + long * .8; this.crashSize = strength; }
+    return true;
+  }
+  reset() { this.crashAt = this.crashEnd = -Infinity; this.crashSize = 0; this.vehicle = null; this.hit = this.landing = 0; this.wet = false; this.mode = null; this.lastImpact = -Infinity; }
   shift() { this.shot('shift', .13); }
   setVolume(volume) { this.output.gain.setTargetAtTime(clamp(volume), this.ctx.currentTime, .04); }
   loadLoop(name) {
@@ -96,9 +132,7 @@ export class EffectsAudio {
   shot(name, level) {
     if (this.stopped || level <= 0 || this.shots.size >= 6) return;
     const source = this.ctx.createBufferSource(), gain = this.ctx.createGain();
-    // First event plays immediately using synthesis while loading. Never replay
-    // an old impact when a download finishes; subsequent events use the sample.
-    source.buffer = recordedEffect(this.ctx, name)?.buffer || effectBuffer(this.ctx, name); gain.gain.value = clamp(level);
+    source.buffer = effectBuffer(this.ctx, name); gain.gain.value = clamp(level);
     source.connect(gain).connect(this.output); this.shots.set(source, gain);
     source.onended = () => { source.disconnect(); gain.disconnect(); this.shots.delete(source); };
     source.start();
@@ -106,9 +140,14 @@ export class EffectsAudio {
   update(v, dt, weather = DRY) {
     if (this.stopped) return;
     const t = this.ctx.currentTime, levels = effectLevels(v, this.remote ? DRY : weather, this.levels);
-    if (levels.squeal > 0) this.loadLoop('squeal');
+    if (levels.squeal > 0 || levels.loose > 0) this.startTyres();
+    recordedEffect(this.ctx, 'crash');                    // with the first vehicle heard, so the first crash has it
     if (levels.rain > 0) this.loadLoop('rain');
     if (this.vehicle !== v || this.type !== v.type) { this.reset(); this.vehicle = v; this.type = v.type; this.wet = levels.wet; this.mode = v.mode; }
+    if (this.tyres) {
+      const { slide, stones, skid, loose } = levels, P = this.tyreParams; levels.squeal = levels.crunch = levels.pebbles = 0;
+      P[0].setTargetAtTime(slide, t, .02); P[1].setTargetAtTime(stones, t, .02); P[2].setTargetAtTime(skid, t, .02); P[3].setTargetAtTime(loose, t, .02);
+    }
     for (const name in this.channels) this.channels[name].gain.gain.setTargetAtTime(levels[name], t, name === 'wind' ? .15 : .05);
     this.channels.squeal.filter.frequency.setTargetAtTime(levels.pitch, t, .05);
     this.channels.pebbles.source.playbackRate.setTargetAtTime(.6 + clamp(levels.speed / 30, 2), t, .1);
@@ -116,7 +155,8 @@ export class EffectsAudio {
     const wreck = v.mode === 'crashed' && this.mode !== 'crashed';
     if ((hit > 3 && hit > this.hit + 1 || wreck) && t - this.lastImpact > .10) {
       const strength = wreck ? Math.max(.6, clamp(hit / 35)) : clamp(hit / 30);
-      this.shot('impact', strength * .7); this.shot('metal', strength * (v.kind === 'jet' ? .65 : .35)); this.lastImpact = t;
+      if (!this.crash(strength)) { this.shot('impact', strength * .7); this.shot('metal', strength * (v.kind === 'jet' ? .65 : .35)); }
+      this.lastImpact = t;
     } else if (landing > .12 && landing > this.landing + .08 && t - this.lastImpact > .10) {
       this.shot('landing', landing * .65); this.lastImpact = t;
     }
@@ -124,7 +164,7 @@ export class EffectsAudio {
     this.hit = hit; this.landing = landing; this.wet = levels.wet; this.mode = v.mode;
   }
   stop() {
-    this.stopped = true;
+    this.stopped = true; this.tyres?.port.postMessage({ stop: true });
     for (const source of [...this.sources, ...this.shots.keys()]) { source.onended = null; try { source.stop(); } catch {} source.disconnect(); }
     for (const gain of this.shots.values()) gain.disconnect();
     for (const node of this.nodes) node.disconnect();

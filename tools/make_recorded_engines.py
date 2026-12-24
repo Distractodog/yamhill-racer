@@ -22,9 +22,6 @@ OUT = ROOT / 'game/assets/audio/recordings'
 RATE = 44100
 # source filename, start/end seconds, estimated source rpm, firing Hz, highpass Hz
 SOURCES = {
-    'race_low': ('Ferrari_F355_under-hood_exhaust_sound.wav', .4, 1.2, 2670, 178, 45),
-    'race_med': ('Ferrari_F355_under-hood_exhaust_sound.wav', 4.7, 5.05, 3105, 207, 45),
-    'race_high': ('Ferrari_F355_under-hood_exhaust_sound.wav', 6.5, 6.9, 3570, 238, 45),
     'hatch': ('Open_Corsa_E_model_2014_engine_startup_sound.wav', 3.68, 3.86, 1215, 40.5, 20),
     'suv': ('5_cylinder_engine_sound.wav', 24, 24.6, 840, 35, 20),
     'suv_med': ('5_cylinder_engine_sound.wav', 4.9, 5.15, 1200, 50, 20),
@@ -34,7 +31,6 @@ SOURCES = {
     'rain': ('Rain_against_the_window.wav', 20, 21.7, None, None, 180),
 }
 LAYERS = {
-    'race': [('race_low', 4000), ('race_med', 7000), ('race_high', 10500)],
     # Match the existing soundRpm mapping, including the hatch's compressed range.
     'hatch': [('hatch', r) for r in [840, 1470, 2040, 2550]],
     'suv': [('suv', 750), ('suv_med', 1500), ('suv_high', 3000), ('suv_high', 5400)],

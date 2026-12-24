@@ -24,19 +24,19 @@ globalThis.fetch = fetchFile;
 
 const ctx = context();
 assert.equal(requests.length, 0);
-const first = loadLoops(ctx, 'race'); assert.equal(first, loadLoops(ctx, 'race'));
-const race = await first;
-assert.deepEqual(race.map(l => l.buf.file), RECORDED_ENGINES.race.map(l => l.file));
-assert.equal(ctx.decodes, 3); assert.equal(requests.length, 3);
-assert.equal(await loadLoops(ctx, 'race'), race);
-await loadLoops(context(), 'race'); assert.equal(requests.length, 6, 'contexts have independent decodes');
+const first = loadLoops(ctx, 'hatch'); assert.equal(first, loadLoops(ctx, 'hatch'));
+const hatch = await first;
+assert.deepEqual(hatch.map(l => l.buf.file), RECORDED_ENGINES.hatch.map(l => l.file));
+assert.equal(ctx.decodes, 4); assert.equal(requests.length, 4);
+assert.equal(await loadLoops(ctx, 'hatch'), hatch);
+await loadLoops(context(), 'hatch'); assert.equal(requests.length, 8, 'contexts have independent decodes');
 
 // Reject one layer: all layers fall back together, rather than mixing timbres.
-failFile = RECORDED_ENGINES.race[1].file;
-const fallbackContext = context(), fallback = await loadLoops(fallbackContext, 'race');
-assert.deepEqual(fallback.map(l => l.buf.file), ENGINE_LOOPS.race.map(l => l.file));
+failFile = RECORDED_ENGINES.hatch[1].file;
+const fallbackContext = context(), fallback = await loadLoops(fallbackContext, 'hatch');
+assert.deepEqual(fallback.map(l => l.buf.file), ENGINE_LOOPS.hatch.map(l => l.file));
 assert(soundLog.some(l => l.file === failFile && l.fallback === 'original audio'));
-const count = requests.length; await loadLoops(fallbackContext, 'race');
+const count = requests.length; await loadLoops(fallbackContext, 'hatch');
 assert.equal(requests.length, count, 'failed recording is not repeatedly fetched');
 
 failFile = null;
@@ -45,18 +45,18 @@ const badDecode = context(); badDecode.decodeAudioData = async bytes => {
   return { duration: 1, sampleRate: 44100, file: bytes.file };
 };
 assert.deepEqual((await loadLoops(badDecode, 'hatch')).map(l => l.buf.file), ENGINE_LOOPS.hatch.map(l => l.file));
-assert.equal(RECORDED_ENGINES.sports, undefined, 'rejected LFA set stays out of the original recordings');
+for (const type of ['race', 'sports', 'sport']) assert(!RECORDED_ENGINES[type] && !FIELD_ENGINES[type], `${type}: replaced by its bank (audio/banks.js)`);
 assert(!fs.readdirSync(new URL('../game/assets/audio/recordings/', import.meta.url)).some(file => /lfa/i.test(file)));
-const sportsFiles = FIELD_ENGINES.sports.map(l => l.file);
-let sportsStart = requests.length;
-assert.deepEqual((await loadLoops(context(), 'sports')).map(l => l.buf.file), sportsFiles);
-assert.deepEqual(requests.slice(sportsStart), sportsFiles, 'Maserati set is requested first');
+const dirtFiles = FIELD_ENGINES.dirt.map(l => l.file);
+let dirtStart = requests.length;
+assert.deepEqual((await loadLoops(context(), 'dirt')).map(l => l.buf.file), dirtFiles);
+assert.deepEqual(requests.slice(dirtStart), dirtFiles, 'TOMOS set is requested first');
 
-failFile = sportsFiles[1];
-sportsStart = requests.length;
-const sportsFallback = ENGINE_LOOPS.sports.map(l => l.file);
-assert.deepEqual((await loadLoops(context(), 'sports')).map(l => l.buf.file), sportsFallback);
-assert.deepEqual(requests.slice(sportsStart), [...sportsFiles, ...sportsFallback], 'a failed Maserati layer falls back to the complete synthetic set');
+failFile = dirtFiles[1];
+dirtStart = requests.length;
+const dirtFallback = ENGINE_LOOPS.dirt.map(l => l.file);
+assert.deepEqual((await loadLoops(context(), 'dirt')).map(l => l.buf.file), dirtFallback);
+assert.deepEqual(requests.slice(dirtStart), [...dirtFiles, ...dirtFallback], 'a failed TOMOS layer falls back to the complete synthetic set');
 failFile = null;
 
 const hctx = context(), heli = new EngineVoice(hctx, hctx.createGain());
@@ -77,7 +77,7 @@ assert.equal(failedHeli.part.rotorFallback.gain.value, 1, 'failed rotor recordin
 failedHeli.stop(); failFile = null;
 
 // Delayed loads must not create sources in a stopped/switched engine voice.
-for (const type of ['race', 'heli']) {
+for (const type of ['hatch', 'heli']) {
   const pending = [];
   globalThis.fetch = url => new Promise(resolve => pending.push(() => resolve(response(String(url).split('/assets/audio/')[1]))));
   const c = context(), voice = new EngineVoice(c, c.createGain()); voice.setEngine(type);

@@ -47,15 +47,15 @@ try {
   for (const [kind, ids] of Object.entries(TYPES)) for (const type of ids) {
     const r = await page.evaluate(async ({ kind, type, start }) => {
       const g = game, sleep = ms => new Promise(res => setTimeout(res, ms)), a = g.audio;
-      const before = (await import('./src/audio/engines.js')).soundLog.length;
+      const { soundLog } = await import('./src/audio/engines.js'), { BANKED, bankLog } = await import('./src/audio/banks.js'), before = soundLog.length, banksBefore = bankLog.length;
       if (!g.vehicles.choose(kind, type)) return { kind, type, error: 'could not choose' };
       g.vehicles.current.reset(...start);
       g.keys.add('KeyW'); await sleep(2500);
       const on = { rpm: a.engine?.st.rpm, gear: a.gear, key: a.engine?.key, sources: a.engine?.part?.sources.length,
-        layers: a.engine?.part?.layers?.length ?? null, recordedRotor: !!a.engine?.part?.recordedRotor };
+        layers: a.engine?.part?.layers?.length ?? null, recordedRotor: !!a.engine?.part?.recordedRotor,
+        bank: BANKED[a.engine?.key]?.bank, playing: !!a.engine?.part?.node };
       g.keys.delete('KeyW'); await sleep(800);
-      const { soundLog } = await import('./src/audio/engines.js');
-      return { kind, type, engine: on.key, on, offRpm: a.engine?.st.rpm, kmh: Math.round(g.vehicles.current.vel.length() * 3.6), loaded: soundLog.slice(before), ctx: a.ctx?.state };
+      return { kind, type, engine: on.key, on, offRpm: a.engine?.st.rpm, kmh: Math.round(g.vehicles.current.vel.length() * 3.6), loaded: [...soundLog.slice(before), ...bankLog.slice(banksBefore).map(b => ({ ...b, type: a.engine?.key, file: `banks/${b.bank}`, rate: 48000 }))], ctx: a.ctx?.state };
     }, { kind, type, start });
     results.push(r);
     const files = (r.loaded || []).map(l => l.error ? `${l.file} ERROR ${l.error}` : `${l.file} ${(l.bytes / 1024).toFixed(0)} KB ${l.seconds?.toFixed(2)} s ${l.rate} Hz ${l.ms} ms`);
@@ -66,19 +66,18 @@ try {
     const own = r.engine && (r.loaded || []).every(l => l.type === r.engine);
     if (!own) { ok = false; console.log('  FAIL: loaded another type\'s loops'); }
     if (r.on?.layers === 0) { ok = false; console.log('  FAIL: loops not playing after 2.5 s'); }
+    if (r.on?.bank && !r.on.playing) { ok = false; console.log('  FAIL: its recording is not playing after 2.5 s'); }
     if (r.engine === 'heli' && !r.on.recordedRotor) { ok = false; console.log('  FAIL: recorded rotor not ready'); }
   }
-  // Exercise recorded effects without moving physics. First impact uses
-  // synthesis during loading; the next uses the decoded sample on the same bus.
+  // Exercise the effects without moving physics: the crash and rain recordings, and the computed tyres.
   effectResults = await page.evaluate(async () => {
-    const { recordedEffect, effectSoundLog } = await import('./src/audio/recordings.js');
-    const fx = game.audio.effects, ctx = game.audio.ctx;
-    fx.loadLoop('squeal'); fx.loadLoop('rain'); fx.shot('impact', .1);
-    await Promise.all(['squeal', 'impact', 'rain'].map(name => recordedEffect(ctx, name).ready));
-    fx.shot('impact', .1);
-    return { loaded: effectSoundLog, ready: ['squeal', 'impact', 'rain'].every(name => !!recordedEffect(ctx, name).buffer) };
+    const { recordedEffect, effectSoundLog } = await import('./src/audio/recordings.js'), { CRASH } = await import('./src/audio/effects.js');
+    const fx = game.audio.effects, ctx = game.audio.ctx, names = ['crash', 'rain'];
+    fx.loadLoop('rain'); fx.startTyres(); await Promise.all(names.map(name => recordedEffect(ctx, name).ready)); await new Promise(r => setTimeout(r, 200));
+    const crash = recordedEffect(ctx, 'crash').buffer;
+    return { loaded: effectSoundLog, tyres: !!fx.tyres, crashed: fx.crash(.2), crashSeconds: crash?.duration, ready: !!fx.tyres && names.every(name => !!recordedEffect(ctx, name).buffer) && crash.duration >= CRASH.knocks.at(-1) + CRASH.knock - .01 };
   });
-  console.log('Recorded effects:', JSON.stringify(effectResults));
+  console.log('Effects:', JSON.stringify(effectResults));
   if (!effectResults.ready || effectResults.loaded.some(l => l.error)) ok = false;
   // Settings → Sound: slider moves the Engines level and is saved
   await page.evaluate(() => { game.vehicles.choose('car', 'race'); document.getElementById('settings-button').click(); document.getElementById('group-sound').click(); });
