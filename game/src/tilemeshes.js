@@ -6,7 +6,7 @@ import { mergeRoadBatches, placeRoadBlockSteps } from './meshmerge.js';
 import { placeProps } from './props.js';
 import { dropProps, signBlocks, stopSigns, tagPaint } from './signs.js';
 import { floorOf } from './townbuild.js';
-import { townBlocks, footprintMeshes, mergeBlock, planFootprint, roadContext, streetGrid } from './townmodel.js';
+import { townBlocks, footprintMeshes, mergeBlock, planFootprint, roadContext, streetGrid, farmFinder, townLook } from './townmodel.js';
 
 // Plain records keep the transfer list independent of Three's object graph.
 function packGeometry(g) {
@@ -156,13 +156,13 @@ export function* tileMeshes(td, W, focus) {
   }
   out.treeMats = treeMats;
   const tops = new Map();                          // planned building → height of its top over its floor
-  const roads = roadContext(td.renderRoads), street = streetGrid(td.renderRoads);
+  const roads = roadContext(td.renderRoads), street = streetGrid(td.renderRoads), roleOf = townLook() && farmFinder(td.buildings, street);
   let planned = 0;
   for (const cell of townBlocks(td.buildings, focus)) {
     const near = [], far = [];
     for (const b of cell.buildings) {
       const plan = planFootprint(b, roads); tops.set(b, plan.top);
-      const meshes = footprintMeshes(plan, td.terrainAt, street);
+      const meshes = footprintMeshes(plan, td.terrainAt, street, roleOf ? roleOf(b) : undefined);
       if (meshes) { near.push(meshes.near); far.push(meshes.far); }
       if (++planned % 8 === 0) yield 'buildings';
     }

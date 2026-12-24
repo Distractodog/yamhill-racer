@@ -3,7 +3,8 @@
 // faces, rooftop units, stairs). One flat-shaded, vertex-coloured BufferGeometry per building.
 import * as THREE from '../vendor/three/three.module.js';
 import { buildingSeed, windowThreshold } from './nightwindows.js';
-import { partPts } from './campus.js';
+import { edges, partPts } from './campus.js';
+export { edges };
 import { placeDetailed } from './campusdeco.js';
 
 const D2R = Math.PI / 180;
@@ -48,24 +49,6 @@ export class Mesh {
   }
 }
 
-const inside = (pts, x, z) => {
-  let c = false;
-  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-    const [x1, z1] = pts[j], [x2, z2] = pts[i];
-    if ((z2 > z) !== (z1 > z) && x < (x1 - x2) * (z - z2) / (z1 - z2) + x2) c = !c;
-  }
-  return c;
-};
-// edges with unit direction, length and outward normal
-export function edges(pts) {
-  return pts.map((p, i) => {
-    const q = pts[(i + 1) % pts.length], dx = q[0] - p[0], dz = q[1] - p[1], L = Math.hypot(dx, dz) || 1;
-    const ux = dx / L, uz = dz / L; let ox = uz, oz = -ux;
-    const mx = (p[0] + q[0]) / 2, mz = (p[1] + q[1]) / 2;
-    if (inside(pts, mx + ox * 0.05, mz + oz * 0.05)) { ox = -ox; oz = -oz; }
-    return { p, q, ux, uz, L, ox, oz };
-  });
-}
 export const shade = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
 
 function walls(m, pts, y0, y1, col, skip = null) {

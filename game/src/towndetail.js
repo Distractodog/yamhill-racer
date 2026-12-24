@@ -1,7 +1,8 @@
 // What a planned town building (townbuild.js) shows up close: window frames, shop fronts, porches, doors, chimneys.
 // Looks only. The roof physics (roofs.js) keeps the plan's walls and roof; nothing here is solid. Everything is
 // written into the block's one mesh by the tile worker, so it costs triangles (about 150 a house) and no draw calls.
-import { hash } from './townbuild.js';
+import { hash, streetGrid } from './townbuild.js';
+export { streetGrid };
 import { box, edges, shade } from './campusmodel.js';
 
 const SIDING = [[.90, .89, .85], [.86, .80, .66], [.66, .72, .62], [.55, .64, .72], [.74, .66, .54], [.80, .74, .66], [.60, .34, .28], [.72, .73, .72], [.84, .76, .56], [.48, .55, .52]];
@@ -10,28 +11,6 @@ const ACCENT = [[.18, .36, .30], [.55, .20, .18], [.18, .28, .45], [.72, .52, .2
 const TRIM = [.94, .93, .89], DARK = [.16, .17, .19], GLASS = [.27, .33, .40], SHOPGLASS = [.33, .42, .48], STONE = [.56, .55, .52], WOOD = [.45, .33, .23], PATH = [.66, .65, .62];
 const DOORS = [[.42, .16, .14], [.17, .27, .38], [.26, .20, .15], [.20, .34, .27], [.90, .88, .82]];
 const pick = (list, r) => list[Math.floor(r * list.length)];
-
-// How far a wall is from the edge of the nearest road (sidewalks count as road), and whether that is a town's main road
-export function streetGrid(roads) {
-  const cells = new Map(), G = 40;
-  for (const r of roads || []) {
-    if (r.kind === 'trail') continue;
-    const main = /^(trunk|primary|secondary|tertiary)$/.test(r.osm || ''), sw = Math.max(r.sw?.[0] || 0, r.sw?.[1] || 0);
-    for (let i = 0; i < r.n; i += 3) {
-      const key = Math.floor(r.x[i] / G) + ',' + Math.floor(r.z[i] / G);
-      let l = cells.get(key); if (!l) cells.set(key, l = []);
-      l.push(r.x[i], r.z[i], r.hw + sw, main && sw ? 1 : 0);
-    }
-  }
-  return (x, z) => {
-    let gap = 60, main = false; const a = Math.floor(x / G), b = Math.floor(z / G);
-    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
-      const l = cells.get((a + i) + ',' + (b + j)); if (!l) continue;
-      for (let k = 0; k < l.length; k += 4) { const d = Math.hypot(l[k] - x, l[k + 1] - z) - l[k + 2]; if (d < gap) { gap = d; main = l[k + 3] === 1; } }
-    }
-    return { gap, main };
-  };
-}
 
 // The plan with its colours and style: the near and the far mesh are both drawn from it.
 export function dressPlan(plan, street) {
@@ -47,7 +26,7 @@ export function dressPlan(plan, street) {
 }
 
 // One wall as a drawing board: s metres along it, y up, off = in front of it
-class Wall {
+export class Wall {
   constructor(m, e, floor, top, ground) { Object.assign(this, { m, e, floor, top, ground, L: e.L }); }
   at(s, y, off) { const e = this.e; return [e.p[0] + e.ux * s + e.ox * off, y, e.p[1] + e.uz * s + e.oz * off]; }
   soil(s, off = 1.2) { const p = this.at(s, 0, off); return this.ground(p[0], p[2]); }
@@ -104,7 +83,7 @@ class Wall {
 // The street grid samples the wall midpoint and every third road point. A
 // porch end can be much closer on a bend. Stay within the baked setback
 // unless even the nearest wall end plus a full sample interval is clear.
-function projection(w, gap, depth) {
+export function projection(w, gap, depth) {
   return w && gap > w.L / 2 + 4.5 + depth ? depth : Math.min(.95, depth);
 }
 

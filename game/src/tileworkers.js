@@ -18,7 +18,7 @@ export function createTileWorkers() {
     for (const r of [...decodes.splice(0), ...meshes.splice(0)]) r.resolve(null);
   }
   function start(lane) {
-    const worker = lane.worker = new Worker(new URL('./tileworker.js', import.meta.url), { type: 'module' });
+    const worker = lane.worker = new Worker(new URL('./tileworker.js' + (globalThis.location?.search || ''), import.meta.url), { type: 'module' });
     worker.onmessage = ({ data: { id, value, error } }) => {
       if (error) return disable(error);
       const r = lane.request;
