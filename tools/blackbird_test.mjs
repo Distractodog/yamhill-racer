@@ -111,16 +111,17 @@ reloadCosmetics.set('jet',{body:'#eef0f2'});
 assert.equal(createCosmetics({all:reloadAll,current:reloadJet,...reloadTypes},{storage}).get('jet').body,'#eef0f2', 'custom white survives reload');
 const preview=cosmetics.createPreview('jet');assert.equal(preview.name,'jet-blackbird');
 assert.deepEqual(jet.cam.eye, jet.mesh.userData.cockpit.eye);
-assert.equal(jet.mesh.userData.cockpit.attitude, null, 'analogue cockpit: no screens');
-assert.equal(jet.mesh.userData.cockpit.needles.count, 5, 'five round instruments');
+const seat = jet.mesh.userData.cockpit.build(); assert.deepEqual(jet.cam.eye, seat.eye);
+assert(seat.needles.count >= 10, 'a wall of round dials'); assert.equal(seat.attitude.geometry.type, 'CircleGeometry', 'a round horizon, no screens');
 const model=paintedModel('jet',cosmetics.get('jet'),'blackbird'), ud=model.userData;
 const countTriangles = root => {
   let n=0; root.traverse(o=>{if(o.isMesh) n+=(o.geometry.index?.count||o.geometry.attributes.position.count)/3*(o.isInstancedMesh?o.count:1);}); return n;
 };
 const raw = buildVehicleTypeModel('jet','blackbird');
-const totalTriangles=countTriangles(raw), exteriorTriangles=totalTriangles-countTriangles(raw.userData.cockpit.group);
+assert.equal(raw.getObjectByName('cockpit'), undefined, 'no cockpit before the first look inside');
+const exteriorTriangles=countTriangles(raw), totalTriangles=exteriorTriangles+countTriangles(raw.userData.cockpit.build().group);
 console.log(`PASS model budget: ${exteriorTriangles} exterior triangles (including flames), ${totalTriangles} with cockpit`);
-assert(exteriorTriangles < 1800 && totalTriangles < 2700); disposeCosmeticPreview(raw);
+assert(exteriorTriangles < 1800 && totalTriangles - exteriorTriangles < 12000); disposeCosmeticPreview(raw);
 const custom=paintedModel('jet',{...cosmetics.get('jet'),body:'#123456',trim:'#506070'},'blackbird');
 const seen = new Set();
 custom.traverse(o=>{

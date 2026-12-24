@@ -1,4 +1,5 @@
 import { addCockpit } from './cockpit.js';
+import { stealthSeat } from './stealthcockpit.js';
 // Compact stealth airframe in the jet's collision envelope: +z nose, +x left wing.
 // Static pieces are merged by paint role; moving parts share the Jet.syncMesh contract.
 import * as THREE from 'three';
@@ -148,6 +149,6 @@ export function buildStealthModel() {
       wheels.forEach((w,i) => { w.spin.rotation.x = vehicle.wheels[i].spin; });
     },
   };
-  addCockpit(root, { style: 'stealth', eye: [.84, 2.3], width: .48, depth: .8, blockers: [cockpitHull, cockpitRim] });
+  addCockpit(root, { blockers: [cockpitHull, cockpitRim], fit: stealthSeat({ hull: cockpitHull, trim }) });
   return root;
 }

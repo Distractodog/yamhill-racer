@@ -23,12 +23,14 @@ for (const { id } of VEHICLE_TYPES.jet) {
   assert.equal(cockpit.group.visible, false, `${id}: no preview/chase clutter`);
   assert.equal(cockpit.group.parent, model);
   const added = triangles(cockpit.group), total = triangles(model);
-  assert(added < (closed ? 5000 : 1000), `${id}: small interior (${added} triangles)`);
-  assert.equal(cockpit.group.children.length, (cockpit.attitude ? 4 : 3) + (closed ? 1 : 0), `${id}: merged fittings and instanced instruments`);
+  const own = !!cockpit.cabin;                                            // brings its own instruments (jetcockpit.js)
+  assert(added < (own ? 12000 : closed ? 5000 : 1000), `${id}: small interior (${added} triangles)`);
+  let draws = 0; cockpit.group.traverse(o => { if (o.isMesh) draws++; });
+  if (own) assert(draws <= 20, `${id}: merged (${draws} draws)`); else assert.equal(cockpit.group.children.length, (cockpit.attitude ? 4 : 3) + (closed ? 1 : 0), `${id}: merged fittings and instanced instruments`);
   cockpit.group.traverse(o => {
     if (!o.geometry) return;
     assert([...o.geometry.attributes.position.array].every(Number.isFinite));
-    if (o.name === 'cabin-hull') assert.equal(o.material.userData.cosmeticRole, 'body', 'your own hull in the live paint'); else assert.equal(o.material.userData.cosmeticRole, undefined);
+    if (o.name === 'cabin-hull') assert.equal(o.material.userData.cosmeticRole, 'body', 'your own hull in the live paint'); else if (o.name === 'cabin-trim') assert.equal(o.material.userData.cosmeticRole, 'trim'); else assert.equal(o.material.userData.cosmeticRole, undefined);
   });
   view(model, true);
   assert.equal(camera.near, .06);
@@ -45,11 +47,11 @@ for (const { id } of VEHICLE_TYPES.jet) {
     renderQuat: new THREE.Quaternion().setFromEuler(new THREE.Euler(.2, .6, -.5)),
     vel: new THREE.Vector3(0, 0, 20), mode: 'air', hit: 0, landing: 0 };
   // Dynamic updates reuse the same matrices, buffers and object graph, with no construction/traversal.
-  const matrices = cockpit.needles.instanceMatrix, geometry = cockpit.needles.geometry;
+  const matrices = cockpit.needles?.instanceMatrix ?? { array: [] }, geometry = cockpit.needles?.geometry;
   const children = [...cockpit.group.children];
   assert.doesNotMatch(cockpit.update.toString(), /\bnew\b|\.clone\(|\.map\(|\.traverse\(/, 'no allocation or traversal in update');
   cockpit.update(v); const before = Array.from(matrices.array);
-  v.vel.set(20, 10, 60); v.renderPos.y = 650; v.throttle = .8; v.rotor = .85;
+  v.vel.set(20, 10, 60); v.renderPos.y = 650; v.throttle = .8; v.rotor = .85; v.gLoad = 4;
   v.renderQuat.setFromEuler(new THREE.Euler(-.15, 1.2, .4));
   const fail = () => { throw Error('allocation or traversal during instrument update'); };
   const prototypes = [THREE.Vector3.prototype, THREE.Quaternion.prototype, THREE.Matrix4.prototype, THREE.BufferGeometry.prototype];
@@ -70,15 +72,22 @@ for (const { id } of VEHICLE_TYPES.jet) {
     prototypes.forEach((p, i) => { p.clone = clones[i]; }); cockpit.group.traverse = traverse;
     THREE.Matrix4.prototype.compose = compose; cockpit.setVisible = setter2; camera.updateProjectionMatrix = projection;
   }
-  for (let i = 0; i < cockpit.needles.count; i++)
+  if (cockpit.needles) for (let i = 0; i < cockpit.needles.count; i++)
     assert.notDeepEqual(Array.from(matrices.array.slice(i * 16, i * 16 + 16)), before.slice(i * 16, i * 16 + 16), `${id}: needle ${i} follows its reading`);
   const start = performance.now();
   for (let i = 0; i < 10000; i++) cockpit.update(v);
   console.log(`${id}: instrument CPU ${((performance.now() - start) / 10000).toFixed(4)} ms/update`);
-  assert.equal(cockpit.needles.instanceMatrix, matrices); assert.equal(cockpit.needles.geometry, geometry);
+  if (cockpit.needles) { assert.equal(cockpit.needles.instanceMatrix, matrices); assert.equal(cockpit.needles.geometry, geometry); }
   assert.deepEqual(cockpit.group.children, children);
   assert([...matrices.array].every(Number.isFinite));
   if (cockpit.attitude) { assert.notEqual(cockpit.attitude.material.uniforms.bank.value, 0); assert.notEqual(cockpit.attitude.material.uniforms.pitch.value, 0); }
+  if (own) {                                                              // each warning lamp lights for its own reason only, its letters still drawn (not black)
+    const sheet = cockpit.cabin.sheet, guided = { stores: { guided: 4, flares: 6 }, lock: { locked: false }, warning: false }, env = { weapons: { core: { cooldown: 0 }, guided } }, at = i => Math.max(...sheet.mesh.geometry.attributes.color.array.slice(i * 3, i * 3 + 3));
+    const on = { STALL: () => { v.stall = true; }, 'PULL UP': () => { v.pullUp = true; }, BRAKE: () => { v.speedBrake = 1; }, FLAPS: () => { v.flaps = 1; }, GEAR: () => { v.gear = 1; }, LOCK: () => { guided.lock.locked = true; }, MISSILE: () => { guided.warning = true; } };
+    const off = () => { Object.assign(v, { stall: false, pullUp: false, speedBrake: 0, flaps: 0, gear: 0 }); guided.lock.locked = guided.warning = false; }, lit = () => { cockpit.update(v, env); return Object.keys(sheet.lamps).filter(k => at(sheet.lamps[k][0]) > .2); };
+    assert(Object.keys(sheet.lamps).length >= 5, `${id}: warning lamps`); off(); assert.deepEqual(lit(), [], `${id}: all lamps dark`);
+    for (const name of Object.keys(sheet.lamps)) { off(); on[name](); assert.deepEqual(lit(), [name], `${id}: ${name} lights alone`); assert(at(sheet.lamps[name].letters[0][0]) > .004, `${id}: ${name} readable while lit`); } off(); cockpit.update(v, env);
+  }
   if (id === 'heli') assert.equal(model.userData.mainRotor.visible, false, 'rotor hidden above cockpit roof');
   const ctx = vm.createContext({ setInsideFov, THREE, vehicles: { current: v }, world: { heightAt: () => 0 }, camera });
   vm.runInContext(cameraCode + '\ncamMode = 2; this.tick = updateJetCamera;', ctx); ctx.tick(1 / 60);
@@ -88,7 +97,7 @@ for (const { id } of VEHICLE_TYPES.jet) {
   assert(camera.getWorldDirection(new THREE.Vector3()).distanceTo(forward) < 1e-8);
   // The glare shield is below the horizon and within the bottom 25–35% at the usual flying FOV.
   camera.fov = 70; camera.updateProjectionMatrix(); camera.updateMatrixWorld();
-  if (id !== 'ship') { const wide = camera.fov; v.vel.set(0, 0, 500); camera.fov = 0; ctx.tick(1 / 60); assert.equal(camera.fov, closed ? 62 : 68, `${id}: a fixed width at any speed`); camera.fov = wide; camera.updateProjectionMatrix(); camera.updateMatrixWorld(); }
+  if (id !== 'ship') { const wide = camera.fov; v.vel.set(0, 0, 500); camera.fov = 0; ctx.tick(1 / 60); assert.equal(camera.fov, own ? cockpit.fov : closed ? 62 : 68, `${id}: a fixed width at any speed`); camera.fov = wide; camera.updateProjectionMatrix(); camera.updateMatrixWorld(); }
   const shield = cockpit.shield ? new THREE.Vector3(0, ...cockpit.shield) : new THREE.Vector3(0, cockpit.eye[0] - .2675, cockpit.eye[1] + (id === 'heli' ? 1 : id === 'stunt' ? .72 : .8));
   shield.applyQuaternion(v.renderQuat).add(v.renderPos).project(camera);
   assert(shield.y < -.35 && shield.y > -.6, `${id}: shield leaves horizon clear (${shield.y})`);

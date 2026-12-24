@@ -280,12 +280,21 @@ The sports car (`models/sportscar.js`) is the worked example. Each part is separ
 - **Dirt** (`models/dirt.js`): call `soilModel(root)` last. `cosmetics.js` feeds it; snow comes from `atmosphere.snowCover`.
 - **Inside view**: a builder like `models/sportsinterior.js`, listed in `OWN` in `models/interiors.js`. Made from `Display`, `setNumber`,
   `createGearbox` (`dashdisplay.js`) and `createHands` (`hands.js`). List what to hide while seated in `hidden`; never cut the body.
-- **Closed cabin** (finished: `models/fightercockpit.js`, `models/sportsinterior.js`): only glass is see-through, wherever the head turns.
-  Build it to true size inside the outside model from its own sections (`HULL`/`GLASS`, `underGlass()`), the eye where the helmet's eyes
+- **Closed cabin** (cars, bikes; finished: `models/sportsinterior.js`): only glass is see-through, wherever the head turns.
+  Build it to true size inside the outside model from its own sections, the eye where the helmet's eyes
   are. `models/cabinkit.js`: `linings` (flat faces toward the eye), `strips`, `limb`, `seatedBody`, `cutOpening` (your own hull with the
-  cockpit cut out, live paint). Return `head` (turn limits, lean), `fov` (55–62) and `glass` (the panes); aircraft pass `fit` to
-  `addCockpit`, which builds it on the first look. Then add the type to `FINISHED` in `tools/cabin_closed_test.mjs` and run it with
+  cockpit cut out, live paint). Return `head` (turn limits, lean), `fov` (55–64) and `glass` (the panes).
+  Then add the type to `FINISHED` in `tools/cabin_closed_test.mjs` and run it with
   `V=1`: it lists every hole and every part that sticks out. Pictures: `tools/cabin_shots.mjs --type <kind/type> --out <dir>`; look at them.
+- **Aircraft cockpit** (finished: `models/fightercockpit.js`, `stealthcockpit.js`, `blackbirdcockpit.js`): one description each, metres from the
+  pilot's eye, handed to `seat()` in `models/jetcockpit.js` (fields are listed above that function). It makes shell, rails, glare shield,
+  seat, pilot, a hand on `stick` and `lever`, your own nose and the dashboard plate, and moves the hands. Give `addCockpit(root, { blockers, fit })` the
+  result; `blockers` = outside meshes hidden while seated. Copy the nearest one: bubble canopy = `glass`, with a front frame = `bow` (stealth),
+  closed roof with windows = `windows` + `nose.roof` (SR-71: every window is a hole in a flat facet). Centre stick: SR-71; yoke, collective or more throttles: `grips`.
+  In `build()` draw instruments on a `Sheet` (`models/flightdials.js`: `dial`, `screen`, `words` for warning lamps, `horizonPane`, `compass`,
+  `speed`, `mach`, `number`; new values go into `flightState`). Head-up symbols: `new Sheet({ weight: .18, outline: true })` + `ladder()`, which draw their own dark edge.
+  Colours darker than about #101010 on a Sheet are not drawn. Nose stripes: same numbers inside and outside (`STRIPE`).
+  Tests: `cockpit_test`, `cabin_closed_test`, `steering_side_test`; pictures `tools/cockpit_shots.mjs --types <id>`, a real flight `tools/cockpit_flight.mjs --type <id>`.
 - **Mirrors** (`models/mirrors.js`): put `mirrorGlass([...])` in the inside view and return `mirrorAt`. One shared picture, High/Ultra only.
 - Then run `vehicle_parts_test`, `interiors_test`, the type's model test and `vehicle_parts_shots --type <type>`, and look at the pictures.
 

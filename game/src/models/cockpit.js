@@ -3,32 +3,28 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-// The jets' panel: two screens and a dial, all above the bottom of the narrowest view (68°, -.50 on the panel) at any
-// screen size. The spaceship keeps its own, deeper panel and no night lighting.
-const JET_PANEL = { y: -.392, box: [.215, .172, -.397], screen: [.192, .15], keys: [.038, .016, .007, -.4775], horizon: .064, bezel: .069,
-  wings: .05, post: [.02, -.402], rings: [.031, .062], axes: [.14, .13], returns: [[.022, .03], [-.033, -.019], [0, 0]], dial: .06, stick: -.462 };
+// The spaceship's panel; it has no night lighting.
 const SHIP_PANEL = { y: -.43, box: [.235, .205, -.43], screen: [.207, .177], keys: [.043, .016, .008, -.535], horizon: .077, bezel: .082,
   wings: .06, post: [.023, -.442], rings: [.036, .071], axes: [.16, .15], returns: [[.026, .035], [-.038, -.022], [0, 0]], dial: .055, stick: -.43 };
 const PANEL_LIGHT = 0xffc27a;                 // warm instrument lighting
-// A finished, closed cabin (fighter): `fit` = { panel, head, fov, shield, build(tools) } (fightercockpit.js) takes the place of
-// everything but the instruments, and nothing is built before the first look from inside: until then userData.cockpit
-// only holds the eye and build().
+// A finished, closed cockpit: `fit` = { eye, head, fov, shield, build() } from jetcockpit.js seat(). It brings everything itself,
+// instruments too, and nothing is built before the first look from inside: until then userData.cockpit only holds the eye and build().
 export function addCockpit(root, spec) {
   if (!spec.fit) return build(root, spec);
-  const wreck = root.userData.wreck, { head, fov, shield } = spec.fit; let wrecked = false;
+  const wreck = root.userData.wreck, { eye, head, fov, shield } = spec.fit; let wrecked = false;
   root.userData.wreck = on => { wreck(on); wrecked = on; };
-  root.userData.cockpit = { eye: spec.eye, head, fov, shield, update() {}, build() { build(root, spec, wrecked); return root.userData.cockpit; } };
+  root.userData.cockpit = { eye, head, fov, shield, update() {}, build() { buildOwn(root, spec, wrecked); return root.userData.cockpit; } };
 }
-function build(root, { style, eye, width = .52, depth = .8, blockers = [], fit = null }, crashed = false) {
+function build(root, { style, eye, width = .52, depth = .8, blockers = [] }) {
   const group = new THREE.Group(); group.name = 'cockpit'; group.visible = false;
   // Optional lateral seat coordinate: translate the first-person deck around the eye.
   // The camera's existing height/forward convention and exterior framing stay unchanged.
   group.position.set(style === 'airliner' ? -(eye[2] ?? 0) : 0, eye[0], eye[1]); root.add(group);
   const solid = [], lit = [], night = [], dials = [];
-  const ship = root.name === 'jet-ship', P = ship ? SHIP_PANEL : fit?.panel ?? JET_PANEL, top = P.top ?? -.31;
+  const ship = root.name === 'jet-ship', P = SHIP_PANEL, top = -.31;
   let attitude = null;
   const dark = 0x30353a, edge = 0x788287, leather = 0x393532, face = style === 'prop' ? 0x59584f : 0x343e44;
-  const jet = style === 'fighter' || style === 'stealth', heli = style === 'heli', airliner = style === 'airliner';
+  const jet = style === 'stealth', heli = style === 'heli', airliner = style === 'airliner';
   function part(g, color, x, y, z, luminous = false) {
     const geo = g.index ? g.toNonIndexed() : g;
     if (geo !== g) g.dispose();
@@ -46,11 +42,9 @@ function build(root, { style, eye, width = .52, depth = .8, blockers = [], fit =
     start.add(end).multiplyScalar(.5); part(geo, color, ...start);
   }
   // Slightly overhanging, warm charcoal coaming with a stitched-looking inset edge.
-  if (!fit) {
-    box(width * 2, .31, .09, 0, -.46, depth, face);
-    box(width * 2 + .06, .035, .10, 0, -.29, depth - .015, leather);
-    box(width * 2 + .04, .012, .018, 0, -.306, depth - .075, 0x696056);
-  }
+  box(width * 2, .31, .09, 0, -.46, depth, face);
+  box(width * 2 + .06, .035, .10, 0, -.29, depth - .015, leather);
+  box(width * 2 + .04, .012, .018, 0, -.306, depth - .075, 0x696056);
   const plane = (w, h, x, y, z, color, angle = 0) =>
     part(new THREE.PlaneGeometry(w, h).rotateZ(angle).rotateY(Math.PI), color, x, y, z, true);
   function ring(x, y, r, color, z = depth - .055, segments = 16) {
@@ -118,10 +112,8 @@ function build(root, { style, eye, width = .52, depth = .8, blockers = [], fit =
       plane(.009, .009, radarX + x, P.y + y, depth - .071, 0xc1e7ac, Math.PI / 4);
     gauge(0, P.y, P.dial);
     // Open HUD combiner frame: clear centre preserves the horizon, etched green reference marks.
-    if (!fit) {
-      for (const s of [-1, 1]) bar([s * .15, -.27, depth], [s * .15, .04, depth + .09], .006);
-      bar([-.15, .04, depth + .09], [.15, .04, depth + .09], .006);
-    }
+    for (const s of [-1, 1]) bar([s * .15, -.27, depth], [s * .15, .04, depth + .09], .006);
+    bar([-.15, .04, depth + .09], [.15, .04, depth + .09], .006);
     box(.10, .004, .004, 0, -.075, depth + .075, 0x68cda2, true);
     box(.004, .026, .004, 0, -.075, depth + .075, 0x68cda2, true);
   } else if (airliner) {
@@ -155,7 +147,7 @@ function build(root, { style, eye, width = .52, depth = .8, blockers = [], fit =
   // floodlight strip under the glare shield, brightest at the top
   pool(new THREE.PlaneGeometry(width * 1.92, .17, 1, 2), (px, py) => py > .05 ? .24 : py > -.01 ? .07 : 0, 0, top - .085, depth - .0505);
   // Sills, side consoles, seat bolsters and the headrest behind the eye.
-  if (!fit) for (const s of [-1, 1]) {
+  for (const s of [-1, 1]) {
     box(.10, .44, depth + .45, s * (width + .035), -.45, depth * .4, face);
     box(.14, .035, depth + .47, s * (width + .035), -.22, depth * .4, leather);
     bar([s * (width - .025), -.20, -.08], [s * (width - .025), -.20, depth + .1], .006);
@@ -170,16 +162,16 @@ function build(root, { style, eye, width = .52, depth = .8, blockers = [], fit =
       bar([s * width, -.20, depth + .05], [s * width * .94, .25, depth * .96], .0065);
       bar([s * width * .94, .25, depth * .96], [0, .25, depth * .96], .0065);
     } else {
-      const top = heli ? .32 : .26, shoulder = (style === 'stealth' || style === 'blackbird') ? .78 : .83;
+      const top = heli ? .32 : .26, shoulder = style === 'stealth' ? .78 : .83;
       bar([s * width, -.20, depth + .05], [s * width * .98, .02, depth * .95], .0065);
       bar([s * width * .98, .02, depth * .95], [s * width * shoulder, top * .6, depth * .83], .0065);
       bar([s * width * shoulder, top * .6, depth * .83], [s * width * .43, top, depth * .63], .0065);
       bar([s * width * .43, top, depth * .63], [0, top + .035, depth * .615], .0065);
     }
   }
-  if (!fit) box(.26, .23, .12, 0, -.12, -.3);
+  box(.26, .23, .12, 0, -.12, -.3);
   // Throttle / collective to the left; central stick or the trainer's forked yoke.
-  if (!airliner && !fit) {
+  if (!airliner) {
     bar([width - .07, -.57, .16], [width - .07, -.34, .30], .016);
     box(.095, .04, .05, width - .07, -.33, .30, heli ? 0x444c50 : 0xb38345);
   }
@@ -194,7 +186,7 @@ function build(root, { style, eye, width = .52, depth = .8, blockers = [], fit =
     bar([0, -.60, depth - .05], [0, -.515, depth - .12], .02);      // yoke low enough to leave the dials clear
     bar([-.15, -.515, depth - .12], [.15, -.515, depth - .12], .018);
     for (const s of [-1, 1]) bar([s * .15, -.515, depth - .12], [s * .15, -.455, depth - .12], .023, dark);
-  } else if (!fit) {
+  } else {
     const top = heli ? -.565 : P.stick;                                // stick grip just below the dials
     bar([0, top - .36, depth - .32], [0, top - .03, depth - .08], .018);
     box(.05, .11, .06, 0, top - .06, depth - .08);
@@ -209,8 +201,6 @@ function build(root, { style, eye, width = .52, depth = .8, blockers = [], fit =
       box(.09, .03, .17, s * (width - .035), -.33, .08, edge); // door handles
     }
   }
-  const cabin = fit?.build({ root, eye, blockers });                    // its own meshes, in model space
-  if (cabin) { cabin.group.position.set(0, -eye[0], -eye[1]); group.add(cabin.group); }
   for (const [parts, material] of [[solid, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, emissive: 0x171c20 })],
     [lit, new THREE.MeshBasicMaterial({ vertexColors: true })]]) {
     const mesh = new THREE.Mesh(mergeGeometries(parts), material); mesh.name = 'cockpit-fittings';
@@ -238,7 +228,7 @@ function build(root, { style, eye, width = .52, depth = .8, blockers = [], fit =
       const dial = dials[i];
       let value = 0;
       switch (dial.signal) {
-        case 'speed': value = v.vel.length() * 3.6 / (style === 'blackbird' ? 3600 : airliner ? 1000 : jet ? 2000 : style === 'stunt' ? 450 : 300); break;
+        case 'speed': value = v.vel.length() * 3.6 / (airliner ? 1000 : jet ? 2000 : style === 'stunt' ? 450 : 300); break;
         case 'rotor': value = v.rotor ?? v.throttle ?? 0; break;
         case 'altitude': value = Math.max(0, v.renderPos.y) % 1000 / 1000; break;
         case 'climb': value = .5 + v.vel.y / 40; break;
@@ -254,15 +244,23 @@ function build(root, { style, eye, width = .52, depth = .8, blockers = [], fit =
       attitude.material.uniforms.bank.value = Math.atan2(2 * (q.x * q.y + q.w * q.z), 1 - 2 * (q.x * q.x + q.z * q.z));
       attitude.material.uniforms.pitch.value = Math.max(-1.4, Math.min(1.4, Math.asin(Math.max(-1, Math.min(1, 2 * (q.y * q.z - q.w * q.x)))) * 2));
     }
-    cabin?.update(v);
   }
   // night 0..1 (atmosphere.night): the panel lights fade in at dusk; the dials' own marks turn warmer
   let dark01 = 0;
   function setNight(night) {
     dark01 = night; glow.visible = night > .01; glow.material.opacity = night;
     marks.material.color.setRGB(1, 1 - .1 * night, 1 - .3 * night).multiplyScalar(1 + .25 * night);
-    needles.material.color.copy(needleDay).lerp(needleNight, night); cabin?.setNight(night);
+    needles.material.color.copy(needleDay).lerp(needleNight, night);
   }
+  root.userData.cockpit = { group, eye, needles, attitude, update, get night() { return dark01; }, setNight: ship ? null : setNight, setVisible: seatVisibility(root, group, blockers) };
+}
+function buildOwn(root, { fit, blockers }, crashed) {
+  const group = new THREE.Group(), { eye } = fit, cabin = fit.build(); group.name = 'cockpit'; group.visible = false; group.position.set(0, eye[0], eye[1]); group.add(cabin.group); root.add(group); let night = 0;
+  root.userData.cockpit = { group, eye, needles: cabin.needles, attitude: cabin.attitude, cabin, head: fit.head, fov: fit.fov, shield: fit.shield, glass: cabin.glass, dials: true,
+    update(v, env) { if (group.visible) cabin.update(v, env); }, get night() { return night; }, setNight(n) { night = n; cabin.setNight(n); }, setVisible: seatVisibility(root, group, blockers, cabin, crashed) };
+}
+// setVisible(on): shows the inside and hides what it replaces outside; a wreck shows neither
+function seatVisibility(root, group, blockers, cabin = null, crashed = false) {
   const hidden = [...new Set([root.userData.canopy, ...blockers].filter(Boolean))];
   let active = false, wrecked = crashed;
   const apply = () => {
@@ -272,7 +270,7 @@ function build(root, { style, eye, width = .52, depth = .8, blockers = [], fit =
   };
   const wreck = root.userData.wreck;
   root.userData.wreck = on => { wreck(on); wrecked = on; apply(); };
-  root.userData.cockpit = { group, eye, needles, attitude, update, cabin, head: fit?.head, fov: fit?.fov, shield: fit?.shield, glass: cabin?.glass, get night() { return dark01; }, setNight: ship ? null : setNight, setVisible(on) { active = on; apply(); } };
+  return on => { active = on; apply(); };
 }
 
 // Called once a frame, but touches visibility/projection only when the model or mode changes.

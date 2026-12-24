@@ -8,7 +8,7 @@ import { VEHICLE_TYPES, buildVehicleTypeModel } from '../game/src/vehicletypes.j
 import { ensureGroundInterior } from '../game/src/models/interiors.js';
 import { headPose, insideFov } from '../game/src/insideview.js';
 
-const FINISHED = new Set(['jet/fighter', 'car/sports']), only = process.argv[2], NEAR = .06, LIMIT = 5000;
+const FINISHED = new Set(['jet/fighter', 'jet/stealth', 'jet/blackbird', 'car/sports']), only = process.argv[2], NEAR = .06, LIMIT = 5000;
 const IN = 1, GLASS = 2, OUT = 3;
 const shown = (o, top) => { for (let a = o; a && a !== top.parent; a = a.parent) { if (!a.visible) return false; if (a.parent?.isLOD && a !== a.parent.levels[0].object) return false; } return true; };
 
@@ -18,7 +18,7 @@ function collect(model, mount, inside, panes) {
   const has = (o, set) => { for (let a = o; a; a = a.parent) if (set.includes(a)) return true; return false; };
   model.traverse(o => {
     if (!o.isMesh || o.isInstancedMesh || o.name === 'cabin-hud') return; const pane = panes.includes(o); if (!pane && !shown(o, model)) return;
-    const mat = o.material, own = has(o, inside) && o.name !== 'cabin-hull', kind = pane || (!own && mat.transparent && mat.opacity < .6) ? GLASS : own ? IN : OUT;
+    const mat = o.material, own = has(o, inside) && !/^cabin-(hull|nose|trim)$/.test(o.name), kind = pane || (!own && mat.transparent && mat.opacity < .6) ? GLASS : own ? IN : OUT;
     if (mat.transparent && kind !== GLASS) return;
     M.multiplyMatrices(inv, o.matrixWorld); const g = o.geometry, a = g.attributes.position, n = g.index?.count ?? a.count, flip = M.determinant() < 0;
     for (let i = 0; i < n; i += 3) {
@@ -84,7 +84,7 @@ for (const kind of ['car', 'bike', 'jet']) for (const { id } of VEHICLE_TYPES[ki
   }
   const list = Object.entries(holes).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${(n / rays * 100).toFixed(1)}%`).join(', '), added = triangles(seat.group) - (seat.group.getObjectByName?.('cabin-hull') ? triangles(seat.group.getObjectByName('cabin-hull')) : 0);
   console.log(`${FINISHED.has(name) ? bad || close || out ? 'FAIL' : 'PASS' : 'open'} ${name}: ${(bad / rays * 100).toFixed(1)}% open${list ? ` (${list})` : ''}${close ? `, ${close} rays cut by the near plane` : ''}${out ? `, ${out} inside points out of the hull, first ${sample}` : ''}, ${Math.round(added)} triangles`);
-  if (FINISHED.has(name)) { if (bad) console.log('   first hole:', worst); assert(head && seat.fov && glass.length, `${name}: head limits, width and panes`); if (bad || close || out || added > LIMIT + 1500) failed++; }
+  if (FINISHED.has(name)) { if (bad) console.log('   first hole:', worst); assert(head && seat.fov && glass.length, `${name}: head limits, width and panes`); if (bad || close || out || added > (seat.dials ? 12000 : LIMIT + 1500)) failed++; }
   seat.setVisible(false);
 }
 if (failed) { console.log(`FAIL: ${failed} finished cabin(s) not closed`); process.exit(1); }
