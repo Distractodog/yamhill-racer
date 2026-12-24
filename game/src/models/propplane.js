@@ -28,7 +28,7 @@ const BOX = 0.75;     // loft sides: a boxy cabin
 export function buildPropPlaneModel() {
   const root = new THREE.Group(), inked = []; root.name = 'jet-prop';
   const white = material(0xf3f3ef, 'body'), stripe = material(0x1f5fae, 'trim'), dark = material(0x2a2e36), metal = material(0x9aa0a8);
-  const glass = material(0x24425a, null, { emissive: 0x0a1a28 }), tyre = material(0x1d1e22);
+  const glass = material(0x24425a, null, { emissive: 0x0a1a28, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: 2 }), tyre = material(0x1d1e22);
   // fuselage, cabin glass, cheat line and the window frames
   const cockpitHull = put(root, loft(BODY, BOX), white);
   const canopy = put(root, loft(CABIN, BOX), glass);
@@ -69,7 +69,7 @@ export function buildPropPlaneModel() {
   const RUD = [[0, 0, -0.33, 0.04, 0.25], [1.06, 0, -0.33, 0.032, 0.25], [1.38, 0, -0.33, 0.028, 0.25]];
   put(rudder, upright(wing(RUD.slice(0, 2), { symmetric: true }).geometry), white);
   put(rudder, upright(wing(RUD.slice(1), { symmetric: true }).geometry), stripe);
-  addLines(root, [...inked, hoops(loftRing(BODY, BOX), [2.62, -2.05, -3.3], 0.022, { skip: (x, y) => y > 0.6 }),
+  addLines(root, [...inked, hoops(loftRing(BODY, BOX), [2.62, -2.05, -3.3], 0.022, { skip: (x, y) => y > 0.6, sections: BODY }),
     upright(FIN.lines({ ribs: [], spars: [0.35], from: 0.8, to: 1.38, width: 0.02 }))], lines);
   // propeller (two blades, painted tips) on the cowl
   const prop = propeller(root, { y: -0.07, z: 3.82, radius: 0.95, blades: 2, chord: 0.13, blade: dark, tip: stripe, spinner: stripe, spinnerR: 0.17, spinnerL: 0.38, idle: 14, max: 92 });

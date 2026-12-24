@@ -79,7 +79,7 @@ function airNudge(ang, axis, accel, dt) {
 export class Car extends Vehicle {
   constructor(world, tuning) {
     super(world, 'car');
-    this.name = 'Car'; this.t = tuning;
+    this.name = 'Race car'; this.t = tuning;
     this.pos = new THREE.Vector3(); this.quat = new THREE.Quaternion();
     this.vel = new THREE.Vector3(); this.ang = new THREE.Vector3();
     this.steer = 0; this.drifting = false; this.driftDir = 0; this.slip = 0; this.slipSigned = 0;

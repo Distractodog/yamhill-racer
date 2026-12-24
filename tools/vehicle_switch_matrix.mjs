@@ -37,9 +37,9 @@ async function choose(page, route, type) {
     await page.waitForSelector('#veh-menu', { visible: true, timeout: 2000 });
     if (route === 'key') await page.keyboard.press('Digit3');
     else if (route === 'chip') {
-      await page.hover('#veh-menu .vp-card[data-kind="jet"]');
+      await page.click('#veh-menu .vp-card[data-kind="jet"]');
       await page.click(`#veh-menu .vp-chip[data-kind="jet"][data-type="${type}"]`);
-    } else await page.click('#veh-menu .vp-card[data-kind="jet"]');
+    } else for (let i = 0; i < 2 && await page.evaluate(() => game.vehicles.open); i++) await page.click('#veh-menu .vp-card[data-kind="jet"]');      // its types first, then the card itself
   }
 }
 async function run(page, state, from, route, type = 'fighter') {

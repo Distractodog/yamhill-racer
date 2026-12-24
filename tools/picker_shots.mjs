@@ -1,12 +1,14 @@
 // Director: serve game/ at YR_URL (default http://127.0.0.1:8173), then run through the heavy gate:
 //   node tools/picker_shots.mjs --out /tmp/yr-picker
+//   ... --only mouse    just the real-mouse and size checks (section 0), --text 1.5 with a text size, --only game the rest;
+//                      --size 1280x640 one window size (about 35 s each, so they can go side by side)
 // The V picker in the real game (start-up: tools/lib/startgame.mjs). Screenshots (review them):
 //   picker-car.png            open on the car (current card highlighted, car types row under it)
 //   picker-aircraft-types.png keyboard → Aircraft card, ↓ into its type row
 //   picker-new-type-paint.png after choosing the Prop plane with Enter and a blue body paint: its card and chip
-//   picker-mouse-bike.png     opened from ☰ Menu → Vehicles, Bike card hovered (bike types)
+//   picker-mouse-bike.png     opened from ☰ Menu → Vehicles, Bike card (bike types)
+//   picker-<w>x<h>-<kind>.png  the three kinds at the three window sizes
 //   picker-race-locked.png    during a car race: type chips locked with the race message
-//   picker-mobile.png         390 px wide
 // Checks: pictures drawn in idle time after start-up (none drawn while opening) and repainted after a paint change,
 // the frame time around opening, game keys held off and physics paused while open (single-player), ←/→ ↓ Enter, 1–3,
 // V / Esc / click outside close, mouse-only choose from the menu, V never opens the ☰ Menu (nor leaves focus on it for
@@ -18,19 +20,19 @@ import { parseArgs } from 'node:util';
 import puppeteer from 'puppeteer-core';
 import { startGame, openMenu, watchErrors } from './lib/startgame.mjs';
 
-const { values, positionals } = parseArgs({ options: { out: { type: 'string' } }, allowPositionals: true });
+const { values, positionals } = parseArgs({ options: { out: { type: 'string' }, only: { type: 'string' }, text: { type: 'string', default: '1' }, size: { type: 'string', default: '1280x640,1440x790,1920x1080' } }, allowPositionals: true });
 const out = values.out || positionals[0] || '/tmp/yr-picker';
 await mkdir(out, { recursive: true });
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true,
   args: ['--enable-gpu', '--ignore-gpu-blocklist', '--use-angle=metal'] });
-const errors = [];
+const errors = [], limit = setTimeout(() => { console.log('TIME LIMIT'); browser.process()?.kill('SIGKILL'); process.exit(1); }, 540000);
 const wait = ms => new Promise(r => setTimeout(r, ms));
 try {
   const page = await browser.newPage();
   await page.setViewport({ width: 1280, height: 800 });
   watchErrors(page, 'picker', errors);
   page.on('console', m => { if (/thumbnail|vehicle thumbnails/.test(m.text())) console.log('CONSOLE', m.text()); });
-  await startGame(page, { storage: { 'yr-vtype-1': JSON.stringify({ car: 'race', bike: 'dirt', jet: 'fighter' }) } });
+  await startGame(page, { storage: { 'yr-vtype-1': JSON.stringify({ car: 'race', bike: 'dirt', jet: 'fighter' }), 'yr-comfort-1': JSON.stringify({ text: +values.text }) } });
   const shot = name => page.screenshot({ path: `${out}/${name}.png` });
   const state = () => page.evaluate(() => {
     const m = document.getElementById('veh-menu'), v = game.vehicles.current;
@@ -49,6 +51,86 @@ try {
   await page.waitForFunction(() => game.vehicleThumbs.started && game.vehicleThumbs.pending === 0, { timeout: 120000, polling: 200 });
   console.log(`pictures drawn ${(Date.now() - t0) / 1000}s after start-up${await page.evaluate(() => game.vehicleThumbs.failed) ? ' (WEBGL FAILED: icons only)' : ''}`);
 
+  // 0. with a real mouse, at three window sizes. Every problem is counted, so an old copy of the game shows them all.
+  if (values.only !== 'game') {
+    const bad = {}, note = (what, ok, detail) => { bad[what] ??= []; if (!ok) bad[what].push(detail); };
+    const ALL = { car: ['race', 'sports', 'hatch', 'rally', 'tank', 'suv', 'truck'], bike: ['dirt', 'sport'], jet: ['fighter', 'stealth', 'blackbird', 'airliner', 'prop', 'stunt', 'heli'] };
+    const KINDS = Object.keys(ALL), card = k => `#veh-menu .vp-card[data-kind="${k}"]`, chip = (k, t) => `#veh-menu .vp-chip[data-kind="${k}"][data-type="${t}"]`;
+    // middle of a button (or a spot in it) on screen
+    const at = (sel, fx = .5, fy = .5) => page.$eval(sel, (el, fx, fy) => { const b = el.getBoundingClientRect(); return [b.x + b.width * fx, b.y + b.height * fy]; }, fx, fy);
+    const drive = (k, t) => page.evaluate((k, t) => { game.vehicles.close(); game.vehicles.choose(k, t); }, k, t);
+    const driving = () => page.evaluate(() => `${game.vehicles.current.kind}/${game.vehicles.getType(game.vehicles.current.kind)}`);
+    const away = async () => { await page.mouse.move(3, 300); await wait(30); };
+    for (const [w, h] of values.size.split(',').map(s => s.split('x').map(Number))) {
+      const size = `${w}x${h}`; await page.setViewport({ width: w, height: h }); await wait(400);
+      await drive('car', 'race'); await away(); await press('KeyV');
+      const spots = Object.fromEntries(await Promise.all(KINDS.map(async k => [k, await at(card(k))]))); await press('Escape');
+      // bug 1: opens on what you drive, wherever the pointer rests; then a real move, a hover and an arrow key
+      for (const k of KINDS) for (const rest of [...KINDS, 'away']) for (const how of ['V', 'menu']) {
+        const t = ALL[k].at(-1); await drive(k, t);
+        if (how === 'V') { await page.mouse.move(...(rest === 'away' ? [3, 300] : spots[rest])); await wait(40); await press('KeyV'); }
+        else { await openMenu(page); if (rest !== 'away') await page.$eval('#vehicles-button', (b, x, y) => { b.style.cssText = `position:fixed;left:${x - 40}px;top:${y - 15}px;width:80px;height:30px;transform:none;zoom:1`; }, ...spots[rest]);
+          await page.click('#vehicles-button'); await page.$eval('#vehicles-button', b => { b.style.cssText = ''; }); }
+        await wait(160); const s = await state();
+        note('1 opens on what you drive', s.cur === k && s.sel === k && s.row === k && s.chips.at(-1).startsWith(`${t}*`), `${size} ${how} driving ${k}/${t}, pointer on ${rest}: shows ${s.sel}`);
+        await press('Escape');
+      }
+      // bug 2: from a card's picture straight to each of its types, in small steps and slowly enough to be a hand
+      const heights = [];
+      for (const k of KINDS) for (const t of ALL[k]) {
+        await drive(k === 'car' ? 'bike' : 'car', k === 'car' ? 'dirt' : 'race'); await away(); await press('KeyV');
+        await page.mouse.move(...await at(card(k), .5, .3)); await wait(40);
+        if ((await state()).row !== k) { await page.mouse.down(); await wait(40); await page.mouse.up(); await wait(60); }
+        const to = await at(chip(k, t)), from = await at(card(k), .5, .3);
+        for (let i = 1; i <= 12; i++) { await page.mouse.move(from[0] + (to[0] - from[0]) * i / 12, from[1] + (to[1] - from[1]) * i / 12); await wait(12); }
+        const row = (await state()).row; note('2 card to type keeps the row', row === k, `${size} ${k} → ${t}: row became ${row}`);
+        // bug 3: seen and clickable where it is
+        const seen = row === k && await page.$eval(chip(k, t), el => { const b = el.getBoundingClientRect();
+          return [[.1, .1], [.9, .1], [.5, .5], [.1, .9], [.9, .9]].every(([x, y]) => el.contains(document.elementFromPoint(b.x + b.width * x, b.y + b.height * y))); });
+        if (row === k) note('3 every type can be seen', seen, `${size} ${k}/${t} hidden`);
+        await page.mouse.down(); await wait(30); await page.mouse.up(); await wait(120);
+        const got = await driving(); note('mouse picks all 16', got === `${k}/${t}` && !(await state()).open, `${size} clicked ${k}/${t}, driving ${got}`);
+        if ((await state()).open) await press('Escape');
+      }
+      // keyboard: every vehicle by arrows and Enter
+      for (const k of KINDS) for (const t of ALL[k]) {
+        await drive(k === 'bike' ? 'car' : 'bike', null); await away(); await press('KeyV');
+        for (let i = 0; i < 3 && (await state()).sel !== k; i++) await press('ArrowRight');
+        await press('ArrowDown'); for (let i = 0; i < 7 && !(await state()).chips.some(c => c.replace('*', '') === t + '<'); i++) await press('ArrowRight');
+        await press('Enter'); await wait(60); const got = await driving(); note('keyboard picks all 16', got === `${k}/${t}`, `${size} ${k}/${t}, driving ${got}`);
+        if ((await state()).open) await press('Escape');
+      }
+      // the whole panel: no scrolling, one row, one height whatever is shown (every type's own text too), pictures
+      for (const k of KINDS) {
+        await drive(k, ALL[k][0]); await away(); await press('KeyV', 'ArrowDown');
+        for (let i = 0; i < ALL[k].length; i++) {
+          const m = await page.evaluate(() => { const p = document.querySelector('#veh-menu .vp-panel'), chips = [...document.querySelectorAll('#veh-menu .vp-row:not([hidden]) .vp-chip')], b = p.getBoundingClientRect();
+            return { h: Math.round(b.height), top: Math.round(b.top), fits: b.top >= 0 && b.bottom <= innerHeight, scroll: [p, ...p.querySelectorAll('div')].some(d => d.scrollHeight > d.clientHeight + 1 && getComputedStyle(d).overflowY !== 'visible'), rows: new Set(chips.map(c => Math.round(c.getBoundingClientRect().top))).size,
+              cut: [...p.querySelectorAll('.vp-row:not([hidden]) .vp-name, .vp-card .vp-name, .vp-row:not([hidden]) .vp-stat')].filter(n => n.scrollWidth > n.clientWidth).map(n => n.textContent) }; });
+          heights.push(`${m.h}@${m.top}`); note('3 no scrolling, one row', m.fits && !m.scroll && m.rows === 1, `${size} ${k}: ${JSON.stringify(m)}`); note('names not cut', !m.cut.length, `${size} ${k}: ${m.cut}`);
+          await press('ArrowRight');
+        }
+        await shot(`picker-${size}-${k}`); await press('Escape');
+      }
+      note('4 steady panel', new Set(heights).size === 1, `${size}: ${[...new Set(heights)]}`); console.log(size, 'panel', [...new Set(heights)].join(' '));
+      // hover, focus and keys together: a press on a card's bars counts, a hover does not steal Enter, number keys and wheel
+      await drive('bike', 'dirt'); await away(); await press('KeyV'); await page.mouse.click(...await at(card('jet'), .7, .93)); await wait(80);
+      note('press anywhere on a card', (await state()).row === 'jet' && (await state()).open, `${size}: row ${(await state()).row}`);
+      await page.mouse.click(...await at(card('jet'), .7, .93)); await wait(150); note('second click drives it', (await driving()).startsWith('jet/') && !(await state()).open, `${size}: ${await driving()}`);
+      if ((await state()).open) await press('Escape');
+      await drive('bike', 'dirt'); await away(); await press('KeyV'); await page.mouse.move(...spots.car, { steps: 4 }); await page.mouse.wheel({ deltaY: 300 }); await wait(60); await press('ArrowRight');
+      note('arrow key after a hover', (await state()).sel === 'jet', `${size}: bike + → with the pointer on the car gave ${(await state()).sel}`);
+      await press('Digit1'); await wait(120); note('number key switches at once', (await driving()).startsWith('car/') && !(await state()).open, `${size}: ${await driving()}`);
+      // to the Garage and back, with the pointer resting where a card will be
+      await drive('jet', 'prop'); await away(); await press('KeyV'); await page.click('#garage-button'); await wait(500); await page.mouse.move(...spots.car); await press('Escape'); await wait(300);
+      { const s = await state(); note('back from the Garage', s.open && s.sel === 'jet' && s.chips.includes('prop*'), `${size}: ${JSON.stringify(s)}`); if (s.open) await press('Escape'); }
+    }
+    await page.setViewport({ width: 1280, height: 800 }); await drive('car', 'race'); await away(); await wait(300);
+    for (const [what, list] of Object.entries(bad)) console.log(list.length ? `FAIL ${what} (${list.length})\n     ${list.slice(0, 4).join('\n     ')}` : `ok   ${what}`);
+    assert(Object.values(bad).every(l => !l.length), 'mouse and size checks');
+  }
+
+  if (values.only !== 'mouse') {
   // 2. open on the car: frame times around opening (nothing is drawn in 3D on open)
   const frames = await page.evaluate(async () => {
     const d = []; let last = performance.now();
@@ -120,8 +202,10 @@ try {
   await openMenu(page); await page.click('#vehicles-button'); await wait(200);
   s = await state(); assert(s.visible && s.cur === 'bike', 'opened from the menu');
   await page.hover('#veh-menu .vp-card[data-kind="car"]'); await wait(100);
-  assert.equal((await state()).row, 'car', 'hovering a card shows its types');
-  await page.hover('#veh-menu .vp-card[data-kind="bike"]'); await wait(100);
+  assert.equal((await state()).row, 'bike', 'hovering a card leaves the types alone');
+  await page.click('#veh-menu .vp-card[data-kind="car"]'); await wait(100);
+  s = await state(); assert(s.open && s.row === 'car', 'clicking a card shows its types');
+  await page.click('#veh-menu .vp-card[data-kind="bike"]'); await wait(100);
   await shot('picker-mouse-bike');
   await page.click('#veh-menu .vp-chip[data-type="sport"]'); await wait(300);
   s = await state(); assert(!s.visible && s.driving === 'bike/sport', `clicked Sport bike (${s.driving})`);
@@ -156,13 +240,10 @@ try {
   console.log('in flight:', before.toFixed(1), '→', JSON.stringify(after));
   assert(after.type === 'stunt' && after.mode === 'air' && Math.abs(after.y - before) < 30, 'stunt plane takes over in the air');
 
-  // 8. small screen
-  await page.setViewport({ width: 390, height: 844 }); await press('KeyV'); await wait(200);
-  assert.equal(await page.$eval('#veh-menu .vp-panel', el => el.getBoundingClientRect().right <= innerWidth), true, 'fits 390 px');
-  await shot('picker-mobile'); await press('Escape');
-
+  }
   assert.deepEqual(errors, [], 'no page errors');
   console.log(`PASS picker shots → ${out}`);
+} catch (e) { console.error(e.message); process.exitCode = 1;
 } finally {
-  await browser.close();
+  clearTimeout(limit); await browser.close(); process.exit();
 }

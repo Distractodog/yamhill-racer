@@ -17,6 +17,7 @@ import { groundWreckLook, disposeCombatLook } from '../combatlook.js';
 import { comfort } from '../comfort.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { LAYER } from '../models/airparts.js';
 import { paintedModel, sanitizeCosmetics } from '../cosmetics.js';
 import { Glider, buildGliderModel, BIKE_GLIDER } from '../glider.js';
 import { setGliderColors } from '../glidercolors.js';
@@ -232,6 +233,13 @@ export function animate(pz, a, r, V, F, dt, moving = true) {
 // ---------------------------------------------------------------- meshes
 const BODY_MAT = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
 const SAIL_MAT = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide });
+// Aircraft paint stays on top of the skin far away (models/airparts.js LAYER) without a draw call of its own: vertices
+// with `layer` 1 get the same small step toward the camera. Meshes without the attribute read 0.
+BODY_MAT.onBeforeCompile = shader => {
+  shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float layer;')
+    .replace('#include <project_vertex>', `#include <project_vertex>\ngl_Position.z += layer * ${(LAYER.polygonOffsetUnits * 2 ** -23).toExponential(8)} * gl_Position.w;`);
+};
+BODY_MAT.customProgramCacheKey = () => 'remote-body';
 const SHARED = new Set([BODY_MAT, SAIL_MAT]);
 const _m = new THREE.Matrix4(), _inv = new THREE.Matrix4(), _c = new THREE.Color();
 
@@ -291,7 +299,8 @@ export function bakeParts(model, material = BODY_MAT, { keep = new Set(), recolo
     const merged = g.children.filter(o => plain(o) && o.visible && !o.children.length && !keep.has(o));
     if (!merged.length) continue;
     merged.forEach(o => o.updateMatrix());
-    const parts = merged.map(o => coloured(o, o.matrix));
+    const parts = merged.map(o => coloured(o, o.matrix)), onTop = merged.map(o => o.material.polygonOffset && o.material.polygonOffsetUnits < 0 && !o.userData.inset);
+    if (onTop.includes(true)) parts.forEach((g, i) => g.setAttribute('layer', new THREE.BufferAttribute(new Uint8Array(g.attributes.position.count).fill(onTop[i] ? 1 : 0), 1)));
     const mesh = new THREE.Mesh(mergeGeometries(parts), material); mesh.castShadow = merged.some(o => o.castShadow);
     if (recolor && merged.some(o => recolor.mats.has(o.material))) {
       const normal = mesh.geometry.attributes.color.array.slice(), alt = normal.slice();

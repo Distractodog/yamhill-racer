@@ -385,6 +385,7 @@ export function makeWorld(W) {
     treeBreaks, breakTree: (id, impact, remote) => treeBreaks.break(id, impact, remote),
     W, tiles, knownRoadTiles, extent: W.extent, spawn: W.spawn, tileIndex, tileAt, key, mapContains,
     wetness: 0, snowCover: 0,                             // atmosphere.js: wet roads and lying snow, 0..1
+    rainWetness: 0, racing: () => false,                  // wet from rain alone (atmosphere.js); is a race on (challenges.js): see wetgrip.js
     setWetness(value) { this.wetness = Math.max(0, Math.min(1, Number(value) || 0)); },
     add(t) {
       // Retain only placement metadata after a streamed tile's physics/render data is released.

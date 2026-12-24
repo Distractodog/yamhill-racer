@@ -1,6 +1,6 @@
 // Playable half-scale jumbo: 36 m long, 32 m span. +z nose, +x left.
 import * as THREE from 'three';
-import { wing, upright, mirrored, pair, merge, tube as skinTube, hoops, sectionAt, ink, addLines, lampGlass } from './airparts.js';
+import { wing, upright, mirrored, pair, merge, tube as skinTube, hoops, crease, sectionAt, clip, fan, geometry, SOFT, LAYER, ink, addLines, lampGlass } from './airparts.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { addCockpit } from './cockpit.js';
 import { airlinerSeat } from './airlinercockpit.js';
@@ -21,11 +21,11 @@ export const AIRLINER_AIRFRAME = {
 export function buildAirlinerModel() {
   const root = new THREE.Group(); root.name = 'jet-airliner';
   const mat = (color, role) => {
-    const m = new THREE.MeshLambertMaterial({ color, flatShading: true });
-    if (role) m.userData.cosmeticRole = role;
+    const m = new THREE.MeshLambertMaterial({ color, flatShading: true, ...(role === 'trim' || role === 'glass' ? LAYER : null) });
+    if (role && role !== 'glass') m.userData.cosmeticRole = role;
     return m;
   };
-  const body = mat('#f2f2ee','body'), trim = mat('#1f5fae','trim'), dark = mat('#202a32'), glass = mat('#263e50'), metal = mat('#899298','wheels');
+  const body = mat('#f2f2ee','body'), trim = mat('#1f5fae','trim'), dark = mat('#202a32'), mouth = mat('#202a32','glass'), glass = mat('#263e50','glass'), metal = mat('#899298','wheels');
   const add = (p,g,m,x=0,y=0,z=0) => { const o = new THREE.Mesh(g,m); o.position.set(x,y,z); o.castShadow=true; p.add(o); return o; };
   const box = (p,m,w,h,d,x,y,z) => add(p,new THREE.BoxGeometry(w,h,d),m,x,y,z);
   const pivot = (x=0,y=0,z=0,p=root) => { const g=new THREE.Group();g.position.set(x,y,z);p.add(g);return g; };
@@ -43,14 +43,22 @@ export function buildAirlinerModel() {
   const shell = pivot();
   add(shell,skinTube(BODY.map(ring)),body);
   // Glass and paint lying on the skin: side face k (0 = just above the widest line, on the left), across it from u0 to
-  // u1, between z0 (front) and z1, split at the sections so it follows the skin; both sides of the aircraft.
-  const panel = (k,u0,u1,z0,z1,lift=.012) => {
-    const zs=[z0,...BODY.map(s=>s[0]).filter(z=>z<z0-.01&&z>z1+.01),z1], pos=[];
-    const at=(z,u) => { const r=ringAt(z),a=r[(k+SIDES)%SIDES],b=r[(k+1+SIDES)%SIDES],n=(k+.5)/SIDES*Math.PI*2;
-      return [a[0]+(b[0]-a[0])*u+Math.cos(n)*lift, a[1]+(b[1]-a[1])*u+Math.sin(n)*lift, z]; };
-    for (let i=1;i<zs.length;i++) { const F0=at(zs[i-1],u0),F1=at(zs[i-1],u1),B0=at(zs[i],u0),B1=at(zs[i],u1); pos.push(...F0,...B0,...B1,...F0,...B1,...F1); }
-    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.computeVertexNormals();return pair(g);
+  // u1, between z0 (front) and z1, cut at the sections and where the face bends so it follows the skin; both sides of the
+  // aircraft. A panel line also says how far each point lies from its middle (airparts.js ink).
+  const STOPS=BODY.map(s=>s[0]);
+  const panel = (k,u0,u1,z0,z1,lift=.012,across=null) => {
+    const zs=[z0,...STOPS.filter(z=>z<z0-.01&&z>z1+.01),z1], pos=[], ink=[], i=(k+SIDES)%SIDES, n=(k+.5)/SIDES*Math.PI*2;
+    for (let j=1;j<zs.length;j++) {
+      const mid=(zs[j-1]+zs[j])/2, bend=z=>crease(ringAt,STOPS,i,mid+(z-mid)*.99999);
+      const at=([z,u]) => { const r=ringAt(z),{t,p}=bend(z),[a,b,s]=u<t?[r[i],p,u/t]:[p,r[(i+1)%SIDES],(u-t)/(1-t||1)];
+        return [a[0]+(b[0]-a[0])*s+Math.cos(n)*lift, a[1]+(b[1]-a[1])*s+Math.sin(n)*lift, z]; };
+      const box=[[zs[j-1],u0],[zs[j],u0],[zs[j],u1],[zs[j-1],u1]], side=([z,u])=>u-bend(z).t;
+      for (const part of bend(mid).deepest<.003?[box]:[clip(box,side),clip(box,p=>-side(p))]) fan(part,(...t)=>{ for (const p of t) { pos.push(...at(p)); if (across) ink.push(...across(p)); } });
+    }
+    return pair(geometry(pos,across&&ink));
   };
+  const hoopLine=(k,u0,u1,z,w)=>panel(k,u0,u1,z+w/2+SOFT,z-w/2-SOFT,.02,p=>[p[0]-z,w/2]);
+  const longLine=(k,u,z0,z1,w)=>{ const r=ringAt((z0+z1)/2),a=r[k],b=r[k+1],m=Math.hypot(b[0]-a[0],b[1]-a[1]),s=(w/2+SOFT)/m; return panel(k,u-s,u+s,z0,z1,.02,p=>[(p[1]-u)*m,w/2]); };
   const doors=[12.6,3.4,-8.6], deck=[];
   for (let z=11.6;z>-10.4;z-=.98) if (doors.every(d=>Math.abs(z-d)>.75)) deck.push(panel(0,.42,.84,z+.17,z-.17));
   for (let z=12;z>7.6;z-=.8) deck.push(panel(1,.55,.8,z+.15,z-.15));
@@ -58,8 +66,8 @@ export function buildAirlinerModel() {
   add(shell,panel(-1,.45,.95,15.1,-13.1,.01),trim); add(shell,panel(0,.03,.2,14.9,-13.1,.01),trim);     // cheat lines under the windows
   const lines=ink(0x39424a,{opacity:.6,near:34,far:75});
   // doors as outlines, and the fuselage joints
-  const doorLines=doors.flatMap(z=>[panel(0,.1,1,z+.42,z+.37,.02),panel(0,.1,1,z-.37,z-.42,.02),panel(0,.95,1,z+.42,z-.42,.02),panel(0,.1,.15,z+.42,z-.42,.02)]);
-  addLines(shell,[...doorLines,hoops(ringAt,[15.9,6.9,-1.2,-9.6,-14.2],.05,{lift:.014})],lines);
+  const doorLines=doors.flatMap(z=>[hoopLine(0,.1,1,z+.395,.05),hoopLine(0,.1,1,z-.395,.05),longLine(0,.975,z+.42,z-.42,.031),longLine(0,.125,z+.42,z-.42,.031)]);
+  addLines(shell,[...doorLines,hoops(ringAt,[15.9,6.9,-1.2,-9.6,-14.2],.05,{lift:.014,sections:BODY})],lines);
   // Flight-deck windows: two panes ahead and two round each side, on the slope between nose and upper deck.
   const canopy = pivot();
   add(canopy,merge([panel(3,.08,.93,15.12,14.52,.02),panel(2,.06,.94,15.1,14.52,.02),panel(2,.12,.94,14.4,13.86,.02),panel(1,.62,.96,15.02,14.5,.02)]),glass);
@@ -75,10 +83,10 @@ export function buildAirlinerModel() {
     add(root,half(W.geometry),body);add(elevator,half(T.geometry),body);
     add(s>0?aileronL:aileronR,half(A.geometry),trim);
     for (const [x,z] of [[5.3,2],[10.3,-.6]]) {
-      box(root,trim,.2,1.1,1.9,s*x,-.6,z-.45);
+      box(root,trim,.2,1.1,1.86,s*x,-.6,z-.45);
       tube(root,body,.8,.72,2.8,s*x,-1.35,z);
-      tube(root,metal,.8,.8,.18,s*x,-1.35,z+1.42);
-      tube(root,dark,.68,.68,.02,s*x,-1.35,z+1.52);
+      tube(root,metal,.815,.815,.18,s*x,-1.35,z+1.42);
+      tube(root,mouth,.68,.68,.02,s*x,-1.35,z+1.52);
       tube(root,metal,.42,.28,.65,s*x,-1.35,z-1.6);
       tube(root,dark,.26,.26,.02,s*x,-1.35,z-1.94);
       add(root,new THREE.ConeGeometry(.22,.45,8).rotateX(Math.PI/2),metal,s*x,-1.35,z+1.6);

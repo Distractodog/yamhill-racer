@@ -64,7 +64,7 @@ export function buildStuntPlaneModel() {
   put(root, upright(FIN.skin({ xa: 0.62, xb: 1.0 })), stripe);
   const rudder = pivot(root, 0, 0.3, -4.76);
   put(rudder, upright(wing([[0, 0, -0.44, 0.036, 0.25], [1.05, 0, -0.38, 0.028, 0.25]], sym).geometry), stripe);
-  addLines(root, [...inked, hoops(loftRing(BODY, K), [1.35, -2.75], 0.018)], lines);
+  addLines(root, [...inked, hoops(loftRing(BODY, K), [1.35, -2.75], 0.018, { sections: BODY })], lines);
   // big three-blade propeller
   const prop = propeller(root, { y: -0.02, z: 2.66, radius: 1.0, blades: 3, chord: 0.16, blade: dark, tip: stripe, spinner: stripe, spinnerR: 0.2, spinnerL: 0.42, idle: 16, max: 110 });
   // gear: tail wheel (steers), left main, right main
