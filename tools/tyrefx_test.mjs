@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { PuffRing, ChipRing, MarkStrip, TrackStrip, TRACK_OFF, puffAt, chipAt, fly, PUFF_A, RING, DROP, STRIDE, CHIP_G } from '../game/src/fxpool.js';
 import { Effects, FX_CAPS } from '../game/src/effects.js';
+import { addDrawnLayer, drawnLift } from '../game/src/drawnlayers.js';
 import { lookUniforms } from '../game/src/groundlook.js';
 import { Car, TUNING_DEFAULTS } from '../game/src/car.js';
 import { Bike, BIKE } from '../game/src/bike.js';
@@ -281,5 +282,12 @@ const drift = (t, i) => { i.throttle = 1; i.steer = 0.8; i.handbrake = t < 0.6; 
   for (let k = 0; k < 120; k++) fx.advance(FRAME);
   assert.ok(!fx.points.visible, 'nothing drawn once all have faded');
   console.log('GPU data: instanced interleaved slots, only new ones uploaded, octagon sprites, hidden when empty');
+}
+{ // a field drawn 4 cm and a sloping sheet 10 to 50 cm over the ground: marks and tracks lie on them, not under them
+  const sheet = (x0, x1, y0, y1) => [x0, y0, -20, x1, y1, -20, x1, y1, 20, x0, y0, -20, x1, y1, 20, x0, y0, 20], near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `${a} is ${b}`);
+  addDrawnLayer('test', [...sheet(0, 20, 0.04, 0.04), ...sheet(30, 50, 0.1, 0.5), 5, 0, 0, 5, 2, 0, 5, 2, 3]);       // (and something upright)
+  near(drawnLift(5, 1, 0), 0.04); near(drawnLift(40, -7, 0), 0.3); near(drawnLift(20, 20, 0), 0.04); near(drawnLift(25, 0, 0), 0); near(drawnLift(5, 1, 0.04), 0); near(drawnLift(5, 1, -3), 0);
+  addDrawnLayer('test', []); near(drawnLift(5, 1, 0), 0);
+  console.log('drawn layers: flat, sloping, edges, below and above, removed');
 }
 console.log('PASS tyrefx: pools capped with lifetimes, joined marks, drift / burnout / dirt / gravel / grass / water, snow tracks and powder, wheel blur, 4-car cost');

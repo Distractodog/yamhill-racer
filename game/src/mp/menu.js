@@ -190,7 +190,7 @@ export function createMPMenu({ mp, settings, tuning, atmosphere, wind, gui, befo
     }
     names = new Map([...names, ...mp.players]);
   }
-  function close() { clearInterval(pollTimer); pollTimer = null; listing.close(); panel.hidden = true; document.body.append(requests); button.setAttribute('aria-expanded', 'false'); (document.getElementById('menu-button') || button).focus({ preventScroll: true }); }
+  function close() { clearInterval(pollTimer); pollTimer = null; listing.close(); panel.hidden = true; document.body.append(requests); button.setAttribute('aria-expanded', 'false'); }
   button.disabled = false;
   button.addEventListener('click', () => {
     if (!panel.hidden) { settings.close(); return; }

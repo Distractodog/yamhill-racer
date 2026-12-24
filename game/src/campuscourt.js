@@ -3,6 +3,7 @@
 // them and the drive routes stay put. No name on the fountain.
 import * as THREE from '../vendor/three/three.module.js';
 import { snowed } from './groundlook.js';
+import { addDrawnLayer } from './drawnlayers.js';
 import { ENTRANCE } from './campus.js';
 
 const PAVER = [0.72, 0.66, 0.52];
@@ -32,6 +33,8 @@ export function addCourtyardDressing(group, ground) {
   const slab = (n0, n1, u0, u1, col, lift) => quad(P, C, corner(n0, u0, lift), corner(n1, u0, lift), corner(n1, u1, lift), corner(n0, u1, lift), col);
   slab(-16, 12, 11, 24, PAVER);
   slab(-4, 4, 14, 20, INSET, 0.14);
+  slab(-1.6, 1.8, 15.2, 18.6, [0.28, 0.36, 0.38], 0.16);      // the fountain's wet disc
+  addDrawnLayer('courtyard', P);                               // the floor only: what follows stands on it
   // three-tier seat-wall, then a single planter arc, east of the pavers
   for (let i = 0; i < 14; i++) {
     const a0 = -0.4 + i / 14 * 2.2, a1 = -0.4 + (i + 1) / 14 * 2.2;
@@ -57,7 +60,7 @@ export function addCourtyardDressing(group, ground) {
     quad(P, C, p(a0, 1.15, 0.1), p(a1, 1.15, 0.1), p(a1, 1.15, 0.7), p(a0, 1.15, 0.7), CREAM);
     quad(P, C, p(a0, 0.2, 0.72), p(a1, 0.2, 0.72), p(a1, 1.0, 0.72), p(a0, 1.0, 0.72), PIT);
   }
-  // fountain: three rough stones and a wet disc. No lettering.
+  // fountain: three rough stones. No lettering.
   const stone = (n, u, w, h, col, faceU) => {
     const q = at(n, u), y = ground(q[0], q[1]);
     const dx = faceU ? U[0] : N[0], dz = faceU ? U[1] : N[1];
@@ -69,7 +72,6 @@ export function addCourtyardDressing(group, ground) {
   stone(0.4, 16.6, 0.7, 1.5, STONE, false);
   stone(-0.5, 17.4, 0.55, 1.15, RUST, true);
   stone(0.9, 17.2, 0.8, 0.45, STONE, false);
-  slab(-1.6, 1.8, 15.2, 18.6, [0.28, 0.36, 0.38], 0.16);
   // planters on the lawn side of the wall
   for (const [n, u] of [[-10, 22], [-2, 23], [6, 22.5]]) {
     stone(n, u, 1.3, 0.7, GRASS, true);

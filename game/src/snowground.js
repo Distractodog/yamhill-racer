@@ -1,6 +1,7 @@
 // Where snow is drawn under a tyre, and what it covers: the same choice of material world.js makes when it draws the
 // place. Only read by the tyre effects (effects.js); physics never asks.
 import { TRACK_KINDS, snowLies } from './groundlook.js';
+import { drawnLift } from './drawnlayers.js';
 import { campusRoad, ROAD_COLOURS } from './roads.js';
 import { Color, Vector3 } from '../vendor/three/three.module.js';
 
@@ -20,6 +21,7 @@ export function snowUnder(W, x, y, z, surf, out) {
   // a roof takes snow like paving; a ramp or a builder piece (above the ground, no roof) has none
   if (roof > ground + 0.02) out.kind = 2;
   else if (y > ground + 0.15) return out;
+  else if (drawnLift(x, z, y) > 0) out.kind = 2;     // a field, court or plaza drawn over the ground
   else out.kind = surf === 7 ? 2 : tile?.overlayAt ? tile.overlayAt(x, z, y + 0.5) >= tile.terrainAt(x, z) - 0.02 ? 1 : 0 : [3, 6].includes(surf) ? 1 : 0;
   W.normalAt?.(x, z, _n, y + 0.5);
   out.gx = -_n.x / _n.y; out.gz = -_n.z / _n.y;

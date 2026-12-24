@@ -11,6 +11,7 @@ class Element {
   emit(type, event = {}) { this.listeners.get(type)?.(event); }
   setAttribute(key, value) { this.attributes.set(key, value); }
   focus() { document.activeElement = this; }
+  blur() { if (document.activeElement === this) document.activeElement = document.body; }
   contains(el) { return el === this || this.children.some(child => child.contains(el)); }
   closest() { return this.disabled ? null : this; }
   querySelectorAll() { return this.children.filter(el => !el.disabled); }
@@ -27,7 +28,7 @@ bar.children = [button, panel]; panel.children = [main, photos]; main.children =
 const nodes = new Map([bar, button, panel, main, photos, photosButton, photosBack].map(el => [el.id, el]));
 const documentListeners = new Map(), windowListeners = new Map();
 globalThis.document = {
-  activeElement: null, getElementById: id => nodes.get(id),
+  body: new Element('body'), activeElement: null, getElementById: id => nodes.get(id),
   addEventListener: (type, fn) => documentListeners.set(type, fn),
 };
 globalThis.addEventListener = (type, fn) => windowListeners.set(type, fn);
@@ -50,8 +51,7 @@ assert.equal(menu.open, true); assert.equal(main.hidden, true); assert.equal(pho
 assert.equal(key('Escape').stopped, true); assert.equal(menu.open, true); assert.equal(photos.hidden, true); assert.equal(document.activeElement, photosButton);
 photosButton.emit('click'); photosBack.emit('click'); assert.equal(main.hidden, false); assert.equal(document.activeElement, photosButton);
 const escape = key('Escape'); assert.equal(escape.stopped, true); assert.equal(menu.open, false);
-assert.equal(button.attributes.get('aria-expanded'), 'false'); assert.equal(document.activeElement, button);
-assert.equal(key('Space').gameUI, true); // native button activation never brakes the car
+assert.equal(button.attributes.get('aria-expanded'), 'false'); assert.equal(document.activeElement, document.body); // the game has the keys
 assert.equal(key('KeyM').gameUI, undefined); // map shortcut remains available when closed
 for (const code of ['KeyV', 'KeyJ', 'KeyM', 'KeyT', 'KeyP', 'KeyR', 'KeyF', 'KeyH', 'KeyC', 'KeyG', 'KeyL', 'KeyU', 'F8', 'Backspace']) {
   button.emit('click');
@@ -64,10 +64,10 @@ button.emit('click'); documentListeners.get('pointerdown')({ target: races }); a
 documentListeners.get('pointerdown')({ target: outside }); assert.equal(menu.open, false);
 button.emit('click'); documentListeners.get('focusin')({ target: outside }); assert.equal(menu.open, false);
 button.emit('click'); panel.emit('click', { target: help }); assert.equal(menu.open, false);
-assert.equal(document.activeElement, button); // subsequent item handlers can focus their own dialog
+assert.equal(document.activeElement, document.body); // subsequent item handlers can focus their own dialog
 button.emit('click'); button.emit('click'); assert.equal(menu.open, false);
 assert.equal(changes, opens * 2);
-console.log('PASS: disclosure state/ARIA, disabled items, focus return, Tab wrap, input isolation, game shortcut passthrough, outside pointer/focus, item activation, toggle, second page');
+console.log('PASS: disclosure state/ARIA, disabled items, focus released, Tab wrap, input isolation, game shortcut passthrough, outside pointer/focus, item activation, toggle, second page');
 
 // Settings: saved unit selection stays in sync with U, and every open resets tuning disclosures.
 const saved = new Map();
@@ -101,10 +101,22 @@ folders.forEach(folder => { folder.closed = false; });
 settings.close(); nodes.get('settings-button').emit('click');
 assert(folders.every(folder => folder.closed), 'reopening Settings collapses previously opened folders');
 assert(world.hidden && !sound.hidden, 'opens on the group used last'); assert.equal(fold.hidden, true);
-// layout b: a list, a group in its place, one level back
-const { createSettingsGroups } = await import('../game/src/settingsgroups.js');
-const list = createSettingsGroups(nodes.get('settings-groups'), { list: true });
-list.open(); assert.equal(list.title, 'group-sound'); assert.equal(nodes.get('settings-groups').hidden, true);
-assert.equal(list.back(), true); assert.equal(list.title, ''); assert(world.hidden && sound.hidden && !nodes.get('settings-groups').hidden); assert.equal(document.activeElement, groups[1]);
-assert.equal(list.back(), false); groups[0].emit('click'); assert(!world.hidden); assert.equal(document.activeElement, nodes.get('settings-back')); assert.equal(list.title, 'group-world');
-console.log('PASS: Settings unit selection/storage/U synchronization, tuning folders collapsed initially and on reopen, groups in both layouts');
+assert(world.hidden && !sound.hidden);
+settings.close(); assert.equal(document.activeElement, document.body, 'Settings closed: the game has the keys');
+
+// Space and Enter while nothing is open: the game's, unless Tab reached the button (gamefocus.js)
+const heard = new Map(); globalThis.addEventListener = (type, fn) => heard.set(type, fn);
+const { createGameFocus } = await import('../game/src/gamefocus.js');
+Element.prototype.matches = () => true;
+const gameFocus = createGameFocus(); let playing = true; gameFocus.playing = () => playing;
+const press = code => { const e = { code, preventDefault() { this.prevented = true; } }; heard.get('keydown')(e); return e; };
+button.focus = function () { document.activeElement = this; heard.get('focusin')({ target: this }); };
+for (const code of ['Space', 'Enter', 'NumpadEnter']) {
+  heard.get('pointerdown')(); button.focus(); const e = press(code);
+  assert(e.prevented && !e.gameUI, `${code} after a click is the game's`); assert.equal(document.activeElement, document.body);
+  document.activeElement = null; assert(press('Tab').prevented); assert.equal(document.activeElement, button, 'Tab from the game reaches the Menu');
+  heard.get('keyup')({ code: 'Tab' }); const own = press(code); assert(own.gameUI && !own.prevented, `${code} after Tab is the button's`); document.activeElement = document.body;
+}
+playing = false; button.focus(); const inPanel = press('Space'); assert(!inPanel.prevented && !inPanel.gameUI, 'an open panel handles its own keys');
+console.log('PASS: Space / Enter belong to the game after a click and to the button after Tab');
+console.log('PASS: Settings unit selection/storage/U synchronization, tuning folders collapsed initially and on reopen, one group at a time');

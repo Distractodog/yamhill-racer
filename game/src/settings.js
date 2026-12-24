@@ -1,6 +1,7 @@
 import { realism } from './realism.js';
 import { getSwitchPlacement, setSwitchPlacement } from './switchplacement.js';
 import { createGameMenu } from './gamemenu.js';
+import { releaseFocus } from './gamefocus.js';
 import { createSettingsGroups } from './settingsgroups.js';
 import { lazy, ignoreLoadError } from './lazy.js';
 import { createHelp } from './help.js';
@@ -26,9 +27,9 @@ export function createSettings() {
   let look = null, capture = null, controlsPage = null, pad = null;             // capture: the page is waiting for a key, and gets every one
   const loadControls = lazy(async () => { controlsPage = (await import('./controlspage.js')).createControlsPage(controls, { capture: fn => { capture = fn; }, pad, look }); });
   const closeButton = document.getElementById('settings-close'), backButton = document.getElementById('settings-back');
-  const groups = createSettingsGroups(document.getElementById('settings-groups'), { onChange: () => heading() });
+  const groups = createSettingsGroups(document.getElementById('settings-groups'));
   const unitsSelect = document.getElementById('units-select');
-  let current = null, ready = false, changed = () => {}, beforeOpen = () => {}, returnFocus = null;
+  let current = null, ready = false, changed = () => {}, beforeOpen = () => {};
   let external = null, refreshAtmosphere = () => {}, closeTuning = () => {}, refreshHelp = () => {};
   if (unitsSelect) {
     unitsSelect.value = getUnits();
@@ -45,13 +46,12 @@ export function createSettings() {
   const unfold = open => { fold.hidden = !open; foldButton.setAttribute('aria-expanded', String(open)); };
   foldButton.addEventListener('click', () => unfold(fold.hidden));
   function heading() {
-    const up = current === 'controls' ? (controlsFrom?.id === 'help-controls' ? 'Help' : 'Settings') : current === 'tuning' && groups.title ? 'Settings' : '';
-    title.textContent = current === 'tuning' && groups.title || { tuning: 'Settings', controls: 'Controls', help: 'Help' }[current] || '';
+    const up = current === 'controls' ? (controlsFrom?.id === 'help-controls' ? 'Help' : 'Settings') : '';
+    title.textContent = { tuning: 'Settings', controls: 'Controls', help: 'Help' }[current] || '';
     backButton.hidden = !up; backButton.setAttribute('aria-label', `Back to ${up}`);
   }
-  // one level up: Controls → where it was opened; a group → the list (layout b). False at the top
+  // one level up: Controls → where it was opened. False at the top
   function back() {
-    if (current === 'tuning') return groups.back();
     if (current !== 'controls') return false;
     const from = controlsFrom; show(from?.id === 'help-controls' ? 'help' : 'tuning'); from?.focus({ preventScroll: true });
     return true;
@@ -60,25 +60,25 @@ export function createSettings() {
     onOpen: () => { close(); closeExternal(); beforeOpen(); },
     onChange: () => changed(),
   });
-  function closeExternal() { if (external) { const previous = external; external = null; previous.close(); changed(); } }
+  function closeExternal() { if (external) { const previous = external; external = null; previous.close(); releaseFocus(); changed(); } }
   function close() {
     if (!current) return;
     if (current === 'controls') controlsPage?.leave();
     current = null; panel.hidden = true;
     settingsButton.setAttribute('aria-expanded', 'false'); helpButton.setAttribute('aria-expanded', 'false');
-    changed(); returnFocus?.focus({ preventScroll: true });
+    releaseFocus(); changed();
   }
-  function show(view, trigger = view === 'help' ? helpButton : settingsButton) {
+  function show(view) {
     if (!ready) return;
     closeExternal();
     if (current === view) { close(); return; }
-    if (view === 'controls' && !controlsPage) { loadControls().then(() => show(view, trigger)).catch(ignoreLoadError); return; }
+    if (view === 'controls' && !controlsPage) { loadControls().then(() => show(view)).catch(ignoreLoadError); return; }
     if (current === 'controls') controlsPage.leave();
     if (view === 'tuning') {
       closeTuning();
       import('./sharing.js').then(m => m.preferences(more)).catch(ignoreLoadError);
     }
-    menu.close(); beforeOpen(); returnFocus = trigger?.closest('#menu-panel') ? document.getElementById('menu-button') : trigger; current = view;
+    menu.close(); beforeOpen(); current = view;
     if (view === 'tuning') groups.open();
     heading();
     tuning.hidden = view !== 'tuning'; help.hidden = view !== 'help'; controls.hidden = view !== 'controls'; panel.hidden = false; panel.scrollTop = 0;
@@ -135,7 +135,7 @@ export function createSettings() {
     bindFirstDrive(canStart, start) {
       const button = document.getElementById('help-first-drive');
       refreshHelp = () => { button.disabled = !canStart(); };
-      button.addEventListener('click', () => { close(); document.activeElement?.blur?.(); start(); });
+      button.addEventListener('click', () => { close(); start(); });
     },
     bindBuilder(builder) {
       const section = document.createElement('section');

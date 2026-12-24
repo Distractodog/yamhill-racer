@@ -3,6 +3,7 @@
 // still drives and the drive numbers stay put. No kerbs.
 import * as THREE from '../vendor/three/three.module.js';
 import { snowed } from './groundlook.js';
+import { addDrawnLayer } from './drawnlayers.js';
 import { ENTRANCE } from './campus.js';
 
 const RED = [0.62, 0.16, 0.14];
@@ -32,7 +33,8 @@ export function addCampusPaint(group, ground) {
     const a = [origin[0] + U[0] * u + N[0] * 5, origin[1] + U[1] * u + N[1] * 5];
     const b = [origin[0] + U[0] * u + N[0] * 10, origin[1] + U[1] * u + N[1] * 10];
     const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1, px = -dz / L * 0.07, pz = dx / L * 0.07;
-    quad(P, C, y(a[0] - px, a[1] - pz, 0.1), y(b[0] - px, b[1] - pz, 0.1), y(b[0] + px, b[1] + pz, 0.1), y(a[0] + px, a[1] + pz, 0.1), WHITE);
+    // (low: tyre tracks lie 3 cm over the ground)
+    quad(P, C, y(a[0] - px, a[1] - pz, 0.025), y(b[0] - px, b[1] - pz, 0.025), y(b[0] + px, b[1] + pz, 0.025), y(a[0] + px, a[1] + pz, 0.025), WHITE);
   }
 
   // east lawn: a small pad and one key, not a full-size court
@@ -47,6 +49,6 @@ export function addCampusPaint(group, ground) {
   g.computeVertexNormals();
   const mat = snowed(new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
   const mesh = new THREE.Mesh(g, mat);
-  mesh.name = 'campus-paint'; mesh.renderOrder = 2; mesh.receiveShadow = true;
+  addDrawnLayer('campus-paint', P); mesh.name = 'campus-paint'; mesh.renderOrder = 2; mesh.receiveShadow = true;
   group.add(mesh);
 }

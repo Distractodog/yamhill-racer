@@ -1,4 +1,5 @@
 import { shortcut } from './keys.js';
+import { releaseFocus } from './gamefocus.js';
 // ↑ / ↓ in a list of buttons; true when it moved
 export function stepFocus(items, code) {
   const step = { ArrowUp: -1, ArrowDown: 1 }[code], at = items.indexOf(document.activeElement);
@@ -18,10 +19,11 @@ export function createGameMenu({ onOpen = () => {}, onChange = () => {} } = {}) 
   photosButton.addEventListener('click', () => { page(true); (itemsOf(photos)[1] || photosBack).focus({ preventScroll: true }); });
   const back = () => { page(false); photosButton.focus({ preventScroll: true }); };
   photosBack.addEventListener('click', back);
-  function close(focus = false) {
+  // release: the game gets the keys back (not when a click or a focus elsewhere closed it)
+  function close(release = false) {
     if (panel.hidden) return;
     panel.hidden = true; button.setAttribute('aria-expanded', 'false');
-    if (focus) button.focus({ preventScroll: true });
+    if (release) releaseFocus();
     onChange();
   }
   button.addEventListener('click', () => {
@@ -37,11 +39,7 @@ export function createGameMenu({ onOpen = () => {}, onChange = () => {} } = {}) 
   document.addEventListener('pointerdown', e => { if (!bar.contains(e.target)) close(); }, true);
   document.addEventListener('focusin', e => { if (!bar.contains(e.target)) close(); });
   addEventListener('keydown', e => {
-    if (panel.hidden) {
-      // Keep native keyboard activation; Space must not become the handbrake.
-      if (e.target === button && /^(Enter|NumpadEnter|Space)$/.test(e.code)) e.gameUI = true;
-      return;
-    }
+    if (panel.hidden) return;
     // Dismiss for game actions and let the existing settings/game handlers use the key.
     if (e.code === 'F8' || shortcut(e, 'vehicles races map settings removePin reset upright home camera glider lights units raceRestart photo replay')) { close(true); return; }
     e.gameUI = true;

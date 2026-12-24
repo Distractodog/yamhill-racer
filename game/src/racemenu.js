@@ -197,13 +197,14 @@ export function createRaceMenu({ list, best, medals, rewards = null, fmtTime, ba
   }
 
   // opts.from: the button that opened it (☰ Menu → Races); dismissing the menu (Esc, ✕, a click outside) gives focus
-  // back to the ☰ Menu button, as the V picker does. Opened with J or a start ring, focus is left on nothing.
+  // back to the button it came from (the finish screen's), if that is still there. From the ☰ Menu, J or a start ring:
+  // the game, focus on nothing.
   let returnFocus = null;
   function show(i = sel, opts = {}) {
     if (opts.filter) filter = opts.filter;
     if (i != null && list[i]) sel = i;
     if (!filterRaces(list, filter).includes(sel)) filter = 'all';
-    if (!open) returnFocus = opts.from ? (opts.from.closest?.('#menu-panel') ? document.getElementById('menu-button') : opts.from) : null;
+    if (!open) returnFocus = opts.from ? (opts.from.closest?.('#menu-panel') ? null : opts.from) : null;
     open = true; root.hidden = false;
     refresh(); focusSel(); cards[sel]?.scrollIntoView?.({ block: 'nearest' });
     paintPreviews();

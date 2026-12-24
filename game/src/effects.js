@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { PuffRing, ChipRing, MarkStrip, TrackStrip, PUFF_A, RING, DROP, STRIDE, CHIP_G, fly, smooth } from './fxpool.js';
 import { lookUniforms, snowTrackMaterial } from './groundlook.js';
 import { bare, snowUnder } from './snowground.js';
+import { drawnLift } from './drawnlayers.js';
 
 export const FX_CAPS = { puffs: 900, chips: 420, marks: 12000, discs: 64 };
 const lin = c => (c / 255) ** 2.2, rgb = (r, g, b) => [lin(r), lin(g), lin(b)];
@@ -336,7 +337,7 @@ export class Effects {
 
   placeBlob(m, x, z, yaw, above, world, y) {
     const h = world.heightAt(x, z, y);
-    m.position.set(x, h + 0.03, z);
+    m.position.set(x, h + 0.03 + drawnLift(x, z, h), z);
     const n = world.normalAt(x, z, this._n ||= new THREE.Vector3(), y);   // roof-aware worlds need an out vector
     m.quaternion.setFromUnitVectors(UP, n);
     m.rotateY(yaw);
@@ -419,7 +420,7 @@ export class Effects {
       t.a += (target - t.a) * Math.min(1, dt * (target > t.a ? 10 : 6));
       if (wh.contact && !S.water && (target > 0 || t.a > 0.03)) {
         const c = loose ? S.rut : RUBBER, w = wheelInfo(g).mark * (1 + (rear ? 0.4 * slide : 0));
-        this.marksBuf.add(t.trail, cp.x, cp.y + 0.04, cp.z, w, Math.min(1, t.a), c[0], c[1], c[2], this.time, loose ? 1 : 0, 0.35, maxLen);
+        this.marksBuf.add(t.trail, cp.x, cp.y + 0.04 + drawnLift(cp.x, cp.z, cp.y), cp.z, w, Math.min(1, t.a), c[0], c[1], c[2], this.time, loose ? 1 : 0, 0.35, maxLen);
       } else t.trail.has = false;
       // on snow: a track all the time, wider and ragged while the tyre slides
       if (snow > 0) this.track(t, cp, wheelInfo(g).hw * 0.95, t.skidT > 0.03 ? scrub : 0, sp * dt * 2.5 + 0.7, W);
@@ -502,9 +503,9 @@ export class Effects {
     const x0 = T.x, z0 = T.z, dx = cp.x - x0, dz = cp.z - z0, step = Math.hypot(dx, dz), n = T.has && step < maxStep ? Math.min(8, Math.ceil(step / 1.5)) : 1;
     for (let k = 1; k < n; k++) {
       const x = x0 + dx * k / n, z = z0 + dz * k / n, y = W.heightAt(x, z, cp.y + 0.5);
-      K.lay(T, x, y + 0.03, z, s.gx, s.gz, half, c[0], c[1], c[2], laid, s.kind, scrub, maxStep);
+      K.lay(T, x, y + 0.03 + drawnLift(x, z, y), z, s.gx, s.gz, half, c[0], c[1], c[2], laid, s.kind, scrub, maxStep);
     }
-    K.lay(T, cp.x, cp.y + 0.03, cp.z, s.gx, s.gz, half, c[0], c[1], c[2], laid, s.kind, scrub, maxStep);
+    K.lay(T, cp.x, cp.y + 0.03 + drawnLift(cp.x, cp.z, cp.y), cp.z, s.gx, s.gz, half, c[0], c[1], c[2], laid, s.kind, scrub, maxStep);
   }
   chip(cp, car, fwd, fwdSpeed, S, burn) {
     const O = this.C, r = Math.random, v = car.vel, col = S.chips[(r() * S.chips.length) | 0], grass = S.flat < 0.3;

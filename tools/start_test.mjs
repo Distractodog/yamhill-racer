@@ -146,12 +146,13 @@ const parts = {
     console.log('keys: Tab order after Drive:', JSON.stringify(order)); assert(!order.includes('Menu'), 'nothing hidden is reached'); assert(order.includes('Earth'));
     await page.keyboard.press('KeyW'); assert(await page.evaluate(() => game.sessionSpawn.blocked && game.keys.size === 0));
     await page.focus('#start-drive'); await page.keyboard.press('Space'); await driving(page); await hold(page, 'KeyW', 900); assert((await state(page)).speed > 3, 'W drives straight after');
-    await page.focus('#menu-button'); await page.keyboard.press('Enter'); await page.waitForSelector('#menu-panel', { visible: true });
+    await page.keyboard.press('Tab'); assert.equal(await focus(), 'menu-button'); await page.keyboard.press('Enter'); await page.waitForSelector('#menu-panel', { visible: true });
     await page.focus('#help-button'); await page.keyboard.press('Enter'); await page.waitForSelector('#help-driving', { visible: true });
     await page.keyboard.press('Tab'); assert.equal(await focus(), 'help-tab-driving');
     for (const id of ['flying', 'races', 'multiplayer', 'building', 'driving']) { await page.keyboard.press('ArrowRight'); assert.equal(await focus(), 'help-tab-' + id); assert(await visible(page, '#help-' + id)); }
     await page.keyboard.press('Tab'); assert.equal(await focus(), 'help-first-drive'); await page.keyboard.press('Enter'); await wait(300); assert(await visible(page, '#first-drive'));
-    await page.focus('#first-drive button'); await page.keyboard.press('Space'); await wait(200); assert(!await visible(page, '#first-drive'));
+    for (let i = 0; i < 15 && !await page.evaluate(() => document.activeElement?.matches('#first-drive button')); i++) await page.keyboard.press('Tab');
+    await page.keyboard.press('Space'); await wait(200); assert(!await visible(page, '#first-drive'));
     await hold(page, 'KeyW', 700); assert((await state(page)).speed > 2);
   },
   async help() {

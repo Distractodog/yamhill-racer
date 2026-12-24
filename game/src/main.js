@@ -45,6 +45,7 @@ import { nearestRoadSpawn } from './roadspawn.js';
 import { createRespawnHold } from './respawnhold.js';
 import { createWarmup } from './warmup.js';
 import { createSettings } from './settings.js';
+import { createGameFocus } from './gamefocus.js';
 import { createLastPlace, takePlace } from './lastplace.js';
 import { createLoadProgress } from './loadprogress.js';
 import { createStartScreen } from './startscreen.js';
@@ -59,6 +60,7 @@ const booted = part => globalThis.yrBoot?.(part);     // the loading bar in inde
 booted(.3);
 const loadProgress = createLoadProgress();            // counts map bytes for the start screen; before anything fetches
 addEventListener('keydown', protectChatKeys, true);
+const gameFocus = createGameFocus();
 let space, earth = null, builder, mpCollisions, chat, mpMenu;
 addEventListener('keydown', e => builder?.keyboardHandler?.(e), true);
 // Photo mode (photomode.js) or the replay: while one is open the game stands still and every key is its own
@@ -549,6 +551,8 @@ const fullScreenMenu = () => {
   if (challenges.blocked) return document.getElementById('race-loading');
   return challenges.state === 'finished' ? document.getElementById('ch-done') : null;
 };
+// nothing is open over the game: Space and Enter are the game's, not the last button's
+gameFocus.playing = () => !fullScreenMenu() && !sessionSpawn.blocked && !builder.open && !document.querySelector('dialog[open]');
 const pad = createPad({
   menu: fullScreenMenu,
   key(code) {

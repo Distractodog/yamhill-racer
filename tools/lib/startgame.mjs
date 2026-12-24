@@ -76,10 +76,9 @@ export async function openItem(page, id) {
   await page.click('#' + id);
 }
 
-// Settings on one of its groups (world, sound, graphics, driving, more), in either layout
+// Settings on one of its groups (world, sound, graphics, driving, more)
 export async function openSettings(page, group) {
   await openMenu(page); await page.click('#settings-button'); await page.waitForSelector('#tuning-content', { visible: true });
-  if (await page.$eval('#settings-groups', el => el.hidden)) await page.click('#settings-back');
   await page.click('#group-' + group);
 }
 // The Controls page, from Settings → Driving

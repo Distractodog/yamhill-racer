@@ -142,7 +142,7 @@ export function createVehicles({ scene, world, tuning, bikeTuning = { ...BIKE },
     vehicleFor: (kind, id) => kind === 'jet' ? jetFor(id) : all[kind],     // the vehicle that drives a type
     get current() { return cur; },
     onSwitch(f) { listeners.push(f); },
-    show(from) { picker?.show(from); }, close() { picker?.close(); }, get open() { return !!picker?.open; },
+    show() { picker?.show(); }, close() { picker?.close(); }, get open() { return !!picker?.open; },
     setPicker(p) { picker = p; },
   };
   return api;

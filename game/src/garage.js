@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { releaseFocus } from './gamefocus.js';
 import { VEHICLE_TYPES, typeInfo } from './vehicletypes.js';
 import { LIVERIES, sanitizeCosmetics } from './cosmetics.js';
 
@@ -24,7 +25,7 @@ export function createGarage({ cosmetics, vehicles, gliderColors = null, onOpen 
   document.body.append(dialog);
   const canvasHost = dialog.querySelector('.garage-canvas'), status = dialog.querySelector('.garage-status');
   let open = false, kind = vehicles.current.kind, renderer = null, scene = null, camera = null, model = null, platform = null;
-  let rotation = .65, zoom = 1, pitch = .27, drag = null, previousFocus = null, goBack = null, presets = {}, modelRadius = 1, modelHeight = 1;
+  let rotation = .65, zoom = 1, pitch = .27, drag = null, goBack = null, presets = {}, modelRadius = 1, modelHeight = 1;
   try { const saved = JSON.parse(localStorage.getItem(PRESET_KEY) || '{}'); if (saved && typeof saved === 'object' && !Array.isArray(saved)) presets = Object.fromEntries(Object.keys(NAMES).filter(k => Array.isArray(saved[k])).map(k => [k, saved[k]])); } catch {}
   const message = text => { status.textContent = text; };
   function preview() {
@@ -100,10 +101,10 @@ export function createGarage({ cosmetics, vehicles, gliderColors = null, onOpen 
   // back(): where Esc goes, one level up; ✕ and Done go to the game
   function show(which = vehicles.current.kind, back = null) {
     if(open||!canOpen())return;
-    onOpen();previousFocus=document.activeElement;goBack=back;open=true;kind=which;dialog.hidden=false;
+    onOpen();goBack=back;open=true;kind=which;dialog.hidden=false;
     initRenderer();refresh();dialog.querySelector('.garage-close').focus();update(0);
   }
-  function close() { if(!open)return;open=false;dialog.hidden=true;onClose();previousFocus?.focus?.(); }
+  function close() { if(!open)return;open=false;dialog.hidden=true;releaseFocus();onClose(); }
   function update() {
     if(!open||!renderer||!model)return;
     const r={width:canvasHost.clientWidth,height:canvasHost.clientHeight};if(r.width<1||r.height<1)return;

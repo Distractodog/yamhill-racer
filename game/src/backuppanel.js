@@ -21,7 +21,7 @@ export function createBackupPanel({ settings, problem = () => null, ranges, rest
   document.body.append(panel);
   const about = panel.querySelector('p'), body = panel.querySelector('tbody'), cancel = panel.querySelector('.backup-cancel'), go = panel.querySelector('.start-main'), status = panel.querySelector('[role=status]');
   let chosen = null;
-  function close() { panel.hidden = true; chosen = null; document.getElementById('menu-button').focus({ preventScroll: true }); }
+  function close() { panel.hidden = true; chosen = null; }
   cancel.addEventListener('click', () => settings.close());
   go.addEventListener('click', () => {
     const why = problem(); if (why || !chosen) { status.textContent = why || ''; return; }

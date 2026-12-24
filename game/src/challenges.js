@@ -528,7 +528,7 @@ export async function createChallenges({ scene, world, car, minimap, vehicles = 
 
   // ---- menu (racemenu.js); i: a race to select (a start ring); none (J, ☰ Menu, Choose race): the card and filter you
   // last had in the menu (the first time: the race you last started). opts.filter: 'car' | 'bike' | 'jet' | 'all';
-  // opts.from: the button that opened it (☰ Menu → Races): Esc / ✕ / a click outside give focus back there
+  // opts.from: the button that opened it (the finish screen's): Esc / ✕ / a click outside give focus back there
   function openMenu(i = null, opts = {}) {
     if (state === 'placing') return;
     if (!menuOpen) { if (!canOpenMenu()) return; onMenuOpen(); }

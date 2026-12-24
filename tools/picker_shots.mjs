@@ -106,17 +106,17 @@ try {
   s = await state(); assert(!s.visible && s.driving === 'bike/dirt', `2 switches to the bike (${s.driving})`);
   // V with the ☰ Menu button focused (after using the menu): opens only the picker, and closing leaves focus off the
   // menu button so Space stays the handbrake
-  await page.focus('#menu-button');
+  await page.keyboard.press('Tab'); assert.equal(await page.evaluate(() => document.activeElement.id), 'menu-button', 'Tab reaches the menu button');
   await press('KeyV'); assert(((await state()).visible) && !(await menuOpen()), 'V with the menu button focused: picker only');
   await press('KeyV');
   assert.notEqual(await page.evaluate(() => document.activeElement?.id), 'menu-button', 'V close: focus not left on the menu button');
   await press('Space'); assert.equal(await menuOpen(), false, 'Space after the picker does not open the ☰ Menu');
 
-  // 6. mouse only: ☰ Menu → Vehicles (Esc gives focus back to the menu button), then hover the Bike card, click Sport bike
+  // 6. mouse only: ☰ Menu → Vehicles (Esc goes back to the game), then hover the Bike card, click Sport bike
   await openMenu(page); await page.click('#vehicles-button'); await wait(200);
   assert((await state()).visible && !(await menuOpen()), 'menu item opens the picker, menu closed');
   await press('Escape');
-  assert.equal(await page.evaluate(() => document.activeElement?.id), 'menu-button', 'Esc: focus back on the menu button');
+  assert(await page.evaluate(() => document.activeElement === document.body), 'Esc: focus on nothing');
   await openMenu(page); await page.click('#vehicles-button'); await wait(200);
   s = await state(); assert(s.visible && s.cur === 'bike', 'opened from the menu');
   await page.hover('#veh-menu .vp-card[data-kind="car"]'); await wait(100);

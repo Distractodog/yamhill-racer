@@ -60,7 +60,7 @@ export function createVehiclePicker({ vehicles, thumbs, onOpen = () => {}, onClo
   const chipsOf = kind => [...root.querySelectorAll(`.vp-chip[data-kind="${kind}"]`)];
   const garage = root.querySelector('.vp-garage'); garage.hidden = !onGarage;
   const lockNote = root.querySelector('.vp-lock');
-  let open = false, sel = 0, row = 'cards', tsel = 0, returnFocus = null, touch = false, downSel = 0;
+  let open = false, sel = 0, row = 'cards', tsel = 0, touch = false, downSel = 0;
 
   const kindAt = i => KINDS[i];
   const typeIndex = kind => Math.max(0, types(kind).findIndex(t => t.id === vehicles.getType(kind)));
@@ -131,31 +131,27 @@ export function createVehiclePicker({ vehicles, thumbs, onOpen = () => {}, onClo
     lockNote.classList.remove('flash'); void lockNote.offsetWidth; lockNote.classList.add('flash');
   }
   function choose(kind, id = null) {
-    close({ restore: false });                // back to driving: focus leaves the page's buttons (Space = handbrake)
+    close();                // back to driving: focus leaves the page's buttons (Space = handbrake)
     vehicles.choose(kind, id);
   }
   function openGarage() {
     if (garage.disabled) return;
-    const kind = kindAt(sel), from = returnFocus;
-    onGarage(kind, () => { show(from); if (open) select(KINDS.indexOf(kind), { r: 'garage' }); });
+    const kind = kindAt(sel);
+    onGarage(kind, () => { show(); if (open) select(KINDS.indexOf(kind), { r: 'garage' }); });
   }
-  // from: the button that opened it (☰ Menu → Vehicles); Esc / ✕ / a click outside give focus back to the menu. Opened
-  // with V, focus is left on nothing, so the next Space can't press a menu button.
-  function show(from = null) {
+  // Closed, it leaves focus on nothing, however it was opened: the next Space is the handbrake.
+  function show() {
     if (open || !canOpen()) return;
     onOpen();
     rows.forEach(r => { r.innerHTML = chipsHTML(r.dataset.kind); });
-    returnFocus = from ? (from.closest?.('#menu-panel') ? document.getElementById('menu-button') : from) : null;
     open = true; root.hidden = false;
     sel = Math.max(0, KINDS.indexOf(vehicles.current.kind)); row = 'cards'; tsel = typeIndex(kindAt(sel));
     refresh(); paintAll(); focusSel();
   }
-  function close({ restore = true } = {}) {
+  function close() {
     if (!open) return;
     open = false; root.hidden = true;
-    const back = restore ? returnFocus : null; returnFocus = null;
-    if (back?.isConnected && !back.closest('[hidden]')) back.focus({ preventScroll: true });
-    else if (root.contains(document.activeElement)) document.activeElement.blur();
+    if (root.contains(document.activeElement)) document.activeElement.blur();
     onClose();
   }
 
@@ -188,11 +184,11 @@ export function createVehiclePicker({ vehicles, thumbs, onOpen = () => {}, onClo
   // ---- keys (vehicles.js calls this from its capture listener)
   function keydown(e) {
     if (e.gameUI) return;
-    if (open ? shortcut(e, 'vehicles') : isKey(e, 'vehicles')) { if (!e.repeat) open ? close({ restore: false }) : show(); e.preventDefault(); e.stopImmediatePropagation(); return; }
+    if (open ? shortcut(e, 'vehicles') : isKey(e, 'vehicles')) { if (!e.repeat) open ? close() : show(); e.preventDefault(); e.stopImmediatePropagation(); return; }
     if (!open) return;
     // another panel's key (J races, M map, T settings, B builder): close the picker and hand the key on, so that panel
     // opens (vehicles.js's listener runs before theirs)
-    if (shortcut(e, 'races map settings build')) { if (!e.repeat) close({ restore: false }); return; }
+    if (shortcut(e, 'races map settings build')) { if (!e.repeat) close(); return; }
     const letter = e.key?.length === 1 ? e.key.toLowerCase() : '';     // (A/D/W/S by the printed letter too)
     e.gameUI = true; e.stopImmediatePropagation();
     const is = (code, l) => e.code === code || letter === l;

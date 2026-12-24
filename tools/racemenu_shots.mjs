@@ -105,8 +105,7 @@ try {
   await page.click('#menu-button'); await page.waitForSelector('#races-button', { visible: true }); await page.click('#races-button'); await wait(300);
   check('☰ Menu → Races opens the race menu', (await menu()).open);
   await page.click('#ch-menu .rm-close'); await wait(200);
-  check('✕ gives focus back to the ☰ Menu button', await page.evaluate(() => document.activeElement?.id === 'menu-button'));
-  await page.evaluate(() => document.activeElement?.blur());
+  check('✕ gives the keys back to the game', await page.evaluate(() => document.activeElement === document.body));
   await press('KeyJ'); await wait(300);
 
   // 5. small screen

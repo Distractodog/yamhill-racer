@@ -3,6 +3,7 @@
 // layer, and the painted lines + goals just above it.
 import * as THREE from 'three';
 import { snowed } from './groundlook.js';
+import { addDrawnLayer } from './drawnlayers.js';
 import { addSatelliteSurfaces } from './campussatmodel.js';
 import { TRACK, trackXZ } from './campustrack.js';
 
@@ -160,5 +161,6 @@ export function buildTrackMeshes(ground) {
   // finish line across the lanes at the north end of the east straight
   rectUP(top, -S + 0.5, -S + 0.8, R, RO, Y, WHITE);
 
+  addDrawnLayer('track', base.P);
   return [mesh(base, 'track', -2), mesh(top, 'track-lines', -4)];
 }

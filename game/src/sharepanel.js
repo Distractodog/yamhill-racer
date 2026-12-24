@@ -16,7 +16,7 @@ export function createSharePanel({ settings, spot, address = () => location.orig
     <p></p><input readonly aria-label="Link to this spot"><button type="button" class="start-main">Copy the link</button><p role="status" style="margin:12px 0 0"></p>`;
   document.body.append(panel);
   const text = panel.querySelector('p'), field = panel.querySelector('input'), copy = panel.querySelector('.start-main'), status = panel.querySelector('[role=status]');
-  function close() { panel.hidden = true; document.getElementById('menu-button').focus({ preventScroll: true }); }
+  function close() { panel.hidden = true; }
   panel.querySelector('header button').addEventListener('click', () => settings.close());
   field.addEventListener('focus', () => field.select());
   copy.addEventListener('click', async () => {
