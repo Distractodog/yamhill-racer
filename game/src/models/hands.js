@@ -78,17 +78,18 @@ export function createHands({ rim, elbows, rest = .27, thick = .016, colors = {}
   };
 }
 // One hand closed round a fixed handle (a stick, a throttle), with its forearm and upper arm; adds plain meshes to `g`.
-// axis: along the handle toward the thumb; side: 1 the left hand, -1 the right one; elbow and shoulder in g's space.
-export function gripHand(g, { at, axis, elbow, shoulder, side, thick, colors }) {
+// size: 1 = a driving glove, more = a bulky one (`thick` stays the handle's own); axis: along the handle toward the thumb; side: 1 the left hand, -1 the right one; elbow and shoulder in g's space.
+export function gripHand(g, { at, axis, elbow, shoulder, side, thick, colors, size = 1 }) {
+  thick /= size;
   const m = {}; for (const k of ['glove', 'pad', 'cuff', 'sleeve']) m[k] = material(colors[k]);
   const O = new THREE.Vector3(...at), y = new THREE.Vector3(...axis).normalize(), z = O.clone().sub(new THREE.Vector3(...elbow)); z.addScaledVector(y, -z.dot(y)).normalize();
-  const x = y.clone().cross(z).multiplyScalar(side), frame = new THREE.Matrix4().makeBasis(x, y, z).setPosition(O), own = new THREE.Group(); shapeHand(own, m, thick);
+  const x = y.clone().cross(z).multiplyScalar(side), frame = new THREE.Matrix4().makeBasis(x, y, z).scale(new THREE.Vector3(size, size, size)).setPosition(O), own = new THREE.Group(); shapeHand(own, m, thick);
   for (const part of [...own.children]) {
     part.updateMatrix(); const geo = (part.geometry.index ? part.geometry.toNonIndexed() : part.geometry).applyMatrix4(part.matrix).applyMatrix4(frame), p = geo.attributes.position;
     if (side < 0) for (let i = 0; i < p.count; i += 3) { const b = [p.getX(i + 1), p.getY(i + 1), p.getZ(i + 1)]; p.setXYZ(i + 1, p.getX(i + 2), p.getY(i + 2), p.getZ(i + 2)); p.setXYZ(i + 2, ...b); }   // mirrored: turn the faces back out
     geo.computeVertexNormals(); mesh(g, geo, part.material);
   }
   const wrist = new THREE.Vector3(WRIST[0] + thick - .016, WRIST[1], WRIST[2]).applyMatrix4(frame), way = new THREE.Vector3(...elbow).sub(wrist), length = way.length();
-  const arm = sleeveShape(g, m.sleeve, length); arm.position.copy(wrist); arm.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), way.divideScalar(length));
-  limb(g, m.sleeve, elbow, shoulder, .052, .066, 8); mesh(g, new THREE.IcosahedronGeometry(.053, 0), m.sleeve, ...elbow);
+  const arm = sleeveShape(g, m.sleeve, length); arm.position.copy(wrist); arm.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), way.divideScalar(length)); arm.scale.set(size, 1, size);
+  limb(g, m.sleeve, elbow, shoulder, .052 * size, .066 * size, 8); mesh(g, new THREE.IcosahedronGeometry(.053 * size, 0), m.sleeve, ...elbow);
 }

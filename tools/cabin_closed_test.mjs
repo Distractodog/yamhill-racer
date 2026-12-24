@@ -1,15 +1,14 @@
 // Is a vehicle closed when you sit in it? From the driver's eye, for every way the head can turn (with its lean) and out to
 // the edges of a 16:9 screen, each ray must first meet an inside surface or a glass pane: never the hull from outside, never
 // nothing. Also: no inside part sticks more than 2.5 cm out of the hull, and nothing is so close that the near plane cuts it open.
-// Lists the holes by direction for all vehicles; only the FINISHED ones must pass.   node tools/cabin_closed_test.mjs [jet/fighter]   (COCKPIT=a|b|c: that fighter cockpit)
+// Lists the holes by direction for all vehicles; only the FINISHED ones must pass.   node tools/cabin_closed_test.mjs [jet/fighter]
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { VEHICLE_TYPES, buildVehicleTypeModel } from '../game/src/vehicletypes.js';
 import { ensureGroundInterior } from '../game/src/models/interiors.js';
 import { headPose, insideFov } from '../game/src/insideview.js';
 
-if (process.env.COCKPIT) globalThis.YR_COCKPIT = process.env.COCKPIT;
-const FINISHED = new Set(['jet/fighter', 'car/sports']), only = process.argv[2], NEAR = .06, LIMIT = 5000;
+const FINISHED = new Set(['jet/fighter', 'jet/stealth', 'jet/blackbird', 'car/sports']), only = process.argv[2], NEAR = .06, LIMIT = 5000;
 const IN = 1, GLASS = 2, OUT = 3;
 const shown = (o, top) => { for (let a = o; a && a !== top.parent; a = a.parent) { if (!a.visible) return false; if (a.parent?.isLOD && a !== a.parent.levels[0].object) return false; } return true; };
 
@@ -85,7 +84,7 @@ for (const kind of ['car', 'bike', 'jet']) for (const { id } of VEHICLE_TYPES[ki
   }
   const list = Object.entries(holes).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${(n / rays * 100).toFixed(1)}%`).join(', '), added = triangles(seat.group) - (seat.group.getObjectByName?.('cabin-hull') ? triangles(seat.group.getObjectByName('cabin-hull')) : 0);
   console.log(`${FINISHED.has(name) ? bad || close || out ? 'FAIL' : 'PASS' : 'open'} ${name}: ${(bad / rays * 100).toFixed(1)}% open${list ? ` (${list})` : ''}${close ? `, ${close} rays cut by the near plane` : ''}${out ? `, ${out} inside points out of the hull, first ${sample}` : ''}, ${Math.round(added)} triangles`);
-  if (FINISHED.has(name)) { if (bad) console.log('   first hole:', worst); assert(head && seat.fov && glass.length, `${name}: head limits, width and panes`); if (bad || close || out || added > (seat.version ? 12000 : LIMIT + 1500)) failed++; }
+  if (FINISHED.has(name)) { if (bad) console.log('   first hole:', worst); assert(head && seat.fov && glass.length, `${name}: head limits, width and panes`); if (bad || close || out || added > (seat.dials ? 12000 : LIMIT + 1500)) failed++; }
   seat.setVisible(false);
 }
 if (failed) { console.log(`FAIL: ${failed} finished cabin(s) not closed`); process.exit(1); }

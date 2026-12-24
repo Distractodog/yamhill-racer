@@ -2,8 +2,8 @@
 // origin = the centre of mass jet.js flies. The airframe (gear, collision points) comes from FIGHTER_AIRFRAME.
 import * as THREE from 'three';
 import { addCockpit } from './cockpit.js';
-import { FIGHTER_EYE, fighterCabin } from './fightercockpit.js';
-import { cockpitVersion, fighterSeat } from './fighterseats.js';
+import { STRIPE, fighterSeat } from './fightercockpit.js';
+import { linings } from './cabinkit.js';
 import { speedBrakePanels } from '../speedbrakes.js';
 import { flapPanels } from '../flaps.js';
 import { material, put, pivot, batch, loft, ribbon } from './planekit.js';
@@ -31,6 +31,9 @@ export function buildFighterModel(air) {
   put(root, loft(SPINE), white);
   put(root, loft([[1.1, .1, .9, 1.045], [.2, .09, .9, 1.0], [-1, .06, .8, .885], [-1.5, .03, .7, .785]]), orange);      // spine stripe
   put(root, ribbon(NOSE, .1, .045), orange);
+  // two bands along the nose's flat top, the ones you see from the seat
+  const deck = [...NOSE].map(([z, w,, t]) => [z, w * Math.tan(Math.PI / 8), t + .006]), bands = [1, -1].flatMap(s => deck.slice(1).map((b, i) => { const a = deck[i], at = ([z, w, y], k) => [s * w * STRIPE[k], y, z]; return [at(a, 0), at(b, 0), at(b, 1), at(a, 1)]; }));
+  put(root, linings(new THREE.Group(), orange, [0, 9, 5], bands).geometry, orange);
   for (const s of [1, -1]) {
     // ---- side intakes: raked lips a hand's width off the body, dark ducts, splitter plates
     const rake = g => { const p = g.attributes.position; for (let i = 0; i < p.count; i++) if (p.getZ(i) > 2) p.setZ(i, p.getZ(i) + (p.getY(i) + .1) * .5); g.computeVertexNormals(); return g; };
@@ -143,8 +146,6 @@ export function buildFighterModel(air) {
     // Garage livery and scuffs on the flat part of the wing tops (cosmetics.js)
     decalSpots: [1, -1].map(s => [1.3, 1, s * 2.65, .112, -.78, -Math.PI / 2]),
     lights: { head: [], tail: [], nav, halo: 1 } };
-  const seat = cockpitVersion();                                    // ?cockpit=a|b|c: the new ones to choose from
-  if (seat) { const fit = fighterSeat(seat, { hull: cockpitHull, trim: orange }); addCockpit(root, { style: 'fighter', eye: fit.eye, blockers: [cockpitHull], fit }); }
-  else addCockpit(root, { style: 'fighter', eye: FIGHTER_EYE, width: .277, depth: .74, blockers: [cockpitHull], fit: fighterCabin({ HULL, GLASS, hull: cockpitHull }) });
+  addCockpit(root, { blockers: [cockpitHull], fit: fighterSeat({ hull: cockpitHull, trim: orange }) });
   return root;
 }

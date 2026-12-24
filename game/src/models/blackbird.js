@@ -1,4 +1,5 @@
 import { addCockpit } from './cockpit.js';
+import { blackbirdSeat } from './blackbirdcockpit.js';
 // SR-71 at 0.6 scale: 19.6 m long, 10.14 m span. +z nose, +x left wing.
 // Static pieces are merged by paint role; moving parts share the Jet.syncMesh contract.
 import * as THREE from 'three';
@@ -14,7 +15,7 @@ export const BLACKBIRD_AIRFRAME = {
     [2.4, 2.4, -6.5], [-2.4, 2.4, -6.5]],
   half: { x: 5.07, front: 11.5, back: -8.1 }, rotMax: .18, scrapeZ: -6,
   treeR: 1.5, treeZ: [-7, -4, -1, 2, 5, 8, 10], wing: 5.07, authV: 110,
-  eye: [.98, 7.1], buildingR: 5.07, maxStepDistance: 2,
+  eye: [1.14, 7.1], buildingR: 5.07, maxStepDistance: 2,
 };
 
 export function buildBlackbirdModel() {
@@ -160,6 +161,6 @@ export function buildBlackbirdModel() {
       for (let i = 0; i < wheels.length; i++) wheels[i].spin.rotation.x = vehicle.wheels[i].spin;
     },
   };
-  addCockpit(root, { style: 'blackbird', eye: BLACKBIRD_AIRFRAME.eye, width: .48, depth: .8, blockers: [cockpitHull, cockpitRim] });
+  addCockpit(root, { blockers: [cockpitHull, cockpitRim], fit: blackbirdSeat({ hull: cockpitHull, trim }, BLACKBIRD_AIRFRAME.eye) });
   return root;
 }

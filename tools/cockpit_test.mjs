@@ -7,7 +7,6 @@ import { VEHICLE_TYPES, buildVehicleTypeModel } from '../game/src/vehicletypes.j
 import { createCockpitView } from '../game/src/models/cockpit.js';
 import { setInsideFov } from '../game/src/insideview.js';
 
-if (process.env.COCKPIT) globalThis.YR_COCKPIT = process.env.COCKPIT;      // a|b|c: that fighter cockpit
 const triangles = root => {
   let n = 0;
   root.traverse(o => { if (o.geometry) n += (o.geometry.index?.count ?? o.geometry.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1); });
@@ -24,7 +23,7 @@ for (const { id } of VEHICLE_TYPES.jet) {
   assert.equal(cockpit.group.visible, false, `${id}: no preview/chase clutter`);
   assert.equal(cockpit.group.parent, model);
   const added = triangles(cockpit.group), total = triangles(model);
-  const own = !!cockpit.version;                                          // brings its own instruments (fighterseats.js)
+  const own = !!cockpit.cabin;                                            // brings its own instruments (jetcockpit.js)
   assert(added < (own ? 12000 : closed ? 5000 : 1000), `${id}: small interior (${added} triangles)`);
   let draws = 0; cockpit.group.traverse(o => { if (o.isMesh) draws++; });
   if (own) assert(draws <= 20, `${id}: merged (${draws} draws)`); else assert.equal(cockpit.group.children.length, (cockpit.attitude ? 4 : 3) + (closed ? 1 : 0), `${id}: merged fittings and instanced instruments`);
@@ -82,6 +81,13 @@ for (const { id } of VEHICLE_TYPES.jet) {
   assert.deepEqual(cockpit.group.children, children);
   assert([...matrices.array].every(Number.isFinite));
   if (cockpit.attitude) { assert.notEqual(cockpit.attitude.material.uniforms.bank.value, 0); assert.notEqual(cockpit.attitude.material.uniforms.pitch.value, 0); }
+  if (own) {                                                              // each warning lamp lights for its own reason only, its letters still drawn (not black)
+    const sheet = cockpit.cabin.sheet, guided = { stores: { guided: 4, flares: 6 }, lock: { locked: false }, warning: false }, env = { weapons: { core: { cooldown: 0 }, guided } }, at = i => Math.max(...sheet.mesh.geometry.attributes.color.array.slice(i * 3, i * 3 + 3));
+    const on = { STALL: () => { v.stall = true; }, 'PULL UP': () => { v.pullUp = true; }, BRAKE: () => { v.speedBrake = 1; }, FLAPS: () => { v.flaps = 1; }, GEAR: () => { v.gear = 1; }, LOCK: () => { guided.lock.locked = true; }, MISSILE: () => { guided.warning = true; } };
+    const off = () => { Object.assign(v, { stall: false, pullUp: false, speedBrake: 0, flaps: 0, gear: 0 }); guided.lock.locked = guided.warning = false; }, lit = () => { cockpit.update(v, env); return Object.keys(sheet.lamps).filter(k => at(sheet.lamps[k][0]) > .2); };
+    assert(Object.keys(sheet.lamps).length >= 5, `${id}: warning lamps`); off(); assert.deepEqual(lit(), [], `${id}: all lamps dark`);
+    for (const name of Object.keys(sheet.lamps)) { off(); on[name](); assert.deepEqual(lit(), [name], `${id}: ${name} lights alone`); assert(at(sheet.lamps[name].letters[0][0]) > .004, `${id}: ${name} readable while lit`); } off(); cockpit.update(v, env);
+  }
   if (id === 'heli') assert.equal(model.userData.mainRotor.visible, false, 'rotor hidden above cockpit roof');
   const ctx = vm.createContext({ setInsideFov, THREE, vehicles: { current: v }, world: { heightAt: () => 0 }, camera });
   vm.runInContext(cameraCode + '\ncamMode = 2; this.tick = updateJetCamera;', ctx); ctx.tick(1 / 60);

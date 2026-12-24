@@ -1,4 +1,4 @@
-// Building blocks for a closed cabin seen from the seat (fightercockpit.js, sportsinterior.js). Model space: +x left, +y up,
+// Building blocks for a closed cabin seen from the seat (jetcockpit.js, sportsinterior.js). Model space: +x left, +y up,
 // +z forward, metres. Everything is a mesh in a plain Group; truckbikeparts.js batch() merges a group into one draw.
 import * as THREE from 'three';
 import { mesh, box } from './truckbikeparts.js';
