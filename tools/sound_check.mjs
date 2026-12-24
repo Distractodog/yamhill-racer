@@ -52,7 +52,7 @@ try {
       g.vehicles.current.reset(...start);
       g.keys.add('KeyW'); await sleep(2500);
       const on = { rpm: a.engine?.st.rpm, gear: a.gear, key: a.engine?.key, sources: a.engine?.part?.sources.length,
-        layers: a.engine?.part?.layers?.length ?? null, recordedRotor: !!a.engine?.part?.recordedRotor,
+        layers: a.engine?.part?.layers?.length ?? null,
         bank: BANKED[a.engine?.key]?.bank, playing: !!a.engine?.part?.node };
       g.keys.delete('KeyW'); await sleep(800);
       return { kind, type, engine: on.key, on, offRpm: a.engine?.st.rpm, kmh: Math.round(g.vehicles.current.vel.length() * 3.6), loaded: [...soundLog.slice(before), ...bankLog.slice(banksBefore).map(b => ({ ...b, type: a.engine?.key, file: `banks/${b.bank}`, rate: 48000 }))], ctx: a.ctx?.state };
@@ -66,8 +66,7 @@ try {
     const own = r.engine && (r.loaded || []).every(l => l.type === r.engine);
     if (!own) { ok = false; console.log('  FAIL: loaded another type\'s loops'); }
     if (r.on?.layers === 0) { ok = false; console.log('  FAIL: loops not playing after 2.5 s'); }
-    if (r.on?.bank && !r.on.playing) { ok = false; console.log('  FAIL: its recording is not playing after 2.5 s'); }
-    if (r.engine === 'heli' && !r.on.recordedRotor) { ok = false; console.log('  FAIL: recorded rotor not ready'); }
+    if (!r.on?.bank || !r.on.playing) { ok = false; console.log('  FAIL: its recording is not playing after 2.5 s'); }
   }
   // Exercise the effects without moving physics: the crash and rain recordings, and the computed tyres.
   effectResults = await page.evaluate(async () => {
