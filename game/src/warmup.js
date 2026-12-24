@@ -5,6 +5,7 @@
 // (glider wings, wreck smoke). After that a switch or type change only swaps meshes that are ready to draw.
 // step() once a frame from main.js; done = finished.
 import { VEHICLE_TYPES, typeModel } from './vehicletypes.js';
+import { wheelLook } from './wheelblur.js';
 
 export function createWarmup({ renderer, scene, camera, vehicles, cosmetics, lights }) {
   const tasks = [];
@@ -16,6 +17,7 @@ export function createWarmup({ renderer, scene, camera, vehicles, cosmetics, lig
     lights?.prepare(model, vehicle.kind);
     if (kind === 'car') vehicle.damage?.prepare(model);
     model.updateMatrixWorld(true);
+    if (kind !== 'jet') model.userData.wheels?.forEach(w => wheelLook(w));      // what its wheels look like when they are fast
     return compile(model, scene);
   });
   tasks.push(() => compile(scene));

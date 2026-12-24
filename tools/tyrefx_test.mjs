@@ -155,7 +155,7 @@ const drift = (t, i) => { i.throttle = 1; i.steer = 0.8; i.handbrake = t < 0.6; 
   assert.ok(speed < 7, `held nearly still (${speed.toFixed(1)} m/s)`);
   assert.ok(smoke > 120, `burnout smoke (${smoke} puffs in 1.5 s)`);
   frame(fx, v, (t, i) => { i.throttle = 1; i.brake = 1; }, 2);
-  assert.ok(fx.discN >= 4, `spinning rear wheels blur (${fx.discN} discs)`); fx.advance(FRAME);
+  assert.ok(fx.discN >= 2, `spinning rear wheels blur (${fx.discN} discs)`); fx.advance(FRAME);
   console.log(`burnout: ${smoke} puffs in 1.5 s at ${speed.toFixed(1)} m/s, ${fx.discs.count} blur discs`);
 }
 
@@ -193,20 +193,20 @@ const drift = (t, i) => { i.throttle = 1; i.steer = 0.8; i.handbrake = t < 0.6; 
   console.log(`water: ${drops} drops, ${rings} rings`);
 }
 
-{ // wheel blur: none at 30 km/h, all wheels (two sides each) at 200 km/h; a bike too
+{ // wheel blur: none at 15 km/h, all wheels (each face with spokes) at 200 km/h; a bike too
   const fx = new Effects(new THREE.Scene(), { shadows: false }), v = vehicle('car', 3);
-  run(fx, v, 1.5, speedUp(30 / 3.6));
-  frame(fx, v, speedUp(30 / 3.6), 0); const slow = fx.discN; fx.advance(FRAME);
+  run(fx, v, 1.5, speedUp(15 / 3.6));
+  frame(fx, v, speedUp(15 / 3.6), 0); const slow = fx.discN; fx.advance(FRAME);
   run(fx, v, 12, speedUp(200 / 3.6));
   frame(fx, v, speedUp(200 / 3.6), 0); const fast = fx.discN, alpha = fx.discA.array[0]; fx.advance(FRAME);
-  assert.equal(slow, 0, 'no blur at 30 km/h'); assert.equal(fast, 8, `4 wheels × 2 sides blurred at ${(v.vel.length() * 3.6).toFixed(0)} km/h`);
-  assert.ok(alpha > 0.8, `nearly opaque (${alpha.toFixed(2)})`); assert.equal(fx.discs.count, 8);
+  assert.equal(slow, 0, 'no blur at 15 km/h'); assert.equal(fast, 4, `4 wheels' outer faces blurred at ${(v.vel.length() * 3.6).toFixed(0)} km/h`);
+  assert.ok(alpha > 0.8, `nearly opaque (${alpha.toFixed(2)})`); assert.equal(fx.discs.count, 4);
   const b = vehicle('bike', 3), fb = new Effects(new THREE.Scene(), { shadows: false });
   run(fb, b, 10, speedUp(200 / 3.6)); frame(fb, b, speedUp(200 / 3.6), 0);
   assert.equal(fb.discN, 4, `bike: 2 wheels × 2 sides (${(b.vel.length() * 3.6).toFixed(0)} km/h)`); fb.advance(FRAME);
   run(fb, b, 1, drift);
   assert.ok(fb.stats().marks > 5 && kind(fb, PUFF_A) > 5, `bike rear slide: marks ${fb.stats().marks}, smoke ${kind(fb, PUFF_A)}`);
-  console.log(`wheel blur: ${slow} discs at 30 km/h, ${fast} at 200 (alpha ${alpha.toFixed(2)}); bike ${fb.discs.count}`);
+  console.log(`wheel blur: ${slow} discs at 15 km/h, ${fast} at 200 (alpha ${alpha.toFixed(2)}); bike ${fb.discs.count}`);
 }
 
 { // tracks in snow: few quads on a straight, as many as a bend or a bump needs, joined, on the ground on both sides

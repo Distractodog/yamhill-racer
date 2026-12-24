@@ -101,11 +101,14 @@ export function buildSportsInterior(ud, paint, model) {
   dashboard(fixed, m, paint); const roof = new THREE.Group(); finish(fixed, roof, m, ud.cabin.rings);
   // the roof and pillars look down: they only get light from the ground, so they glow a little of their own
   mesh(fixed, cabinLining(), Object.assign(material('#ffffff'), { vertexColors: true, emissive: new THREE.Color('#33363a') })).name = 'lining';
-  // inside mirror on a stalk from the windscreen's top, turned toward the driver
-  const M = [.0, .655, .105], yaw = .32, across = [Math.cos(yaw), 0, -Math.sin(yaw)], corner = (x, y, back) => [M[0] + across[0] * x - Math.sin(yaw) * back * -1, M[1] + y, M[2] + across[2] * x - Math.cos(yaw) * back];
-  const frame = box(fixed, m.black, .218, .062, .016, M[0], M[1], M[2] + .004); frame.rotation.y = yaw; rod(fixed, m.black, [0, .665, .11], [0, .705, .085], .007, 5);
+  // inside mirror on a stalk from the windscreen's top: it faces halfway between straight back and the driver's eye
+  const M = new THREE.Vector3(0, .655, .105), out = new THREE.Vector3(...EYE).sub(M).normalize(); out.z -= 1; out.normalize();
+  const across = new THREE.Vector3(-out.z, 0, out.x).normalize(), up = new THREE.Vector3().crossVectors(across, out);      // across: to the driver's left
+  const corner = (x, y, back) => M.clone().addScaledVector(across, x).addScaledVector(up, y).addScaledVector(out, back).toArray();
+  const frame = box(fixed, m.black, .194, .062, .016, ...corner(0, 0, -.004)); frame.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(across, up, out.clone().negate()));
+  rod(fixed, m.black, corner(0, .010, -.006), [0, .705, .085], .007, 5);
   const [sx0, sx1] = [.940, 1.050], side = s => { const a = [s * (s > 0 ? sx1 : sx0), .5555, .682], b = [s * (s > 0 ? sx0 : sx1), .5555, .682], c = [b[0], .4935, .651], d = [a[0], .4935, .651]; return [a, b, c, d]; };
-  const glass = mirrorGlass([{ corners: [corner(.102, .025, .008), corner(-.102, .025, .008), corner(-.102, -.025, .008), corner(.102, -.025, .008)], at: 0, half: 17, v: [.16, .86] },
+  const glass = mirrorGlass([{ corners: [corner(.090, .025, .008), corner(-.090, .025, .008), corner(-.090, -.025, .008), corner(.090, -.025, .008)], at: 0, half: 15, v: [.16, .86] },
     { corners: side(1), at: -25, half: 10 }, { corners: side(-1), at: 25, half: 10 }]); group.add(glass);
   // the side glasses (all but the first six corners) go with a dented door mirror
   const glassAt = glass.geometry.attributes.position, rest = glassAt.array.slice(), corner_ = new THREE.Vector3(); let dents = 0;

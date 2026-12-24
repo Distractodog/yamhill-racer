@@ -9,6 +9,7 @@ import { PuffRing, ChipRing, MarkStrip, TrackStrip, PUFF_A, RING, DROP, STRIDE, 
 import { lookUniforms, snowTrackMaterial } from './groundlook.js';
 import { bare, snowUnder } from './snowground.js';
 import { drawnLift } from './drawnlayers.js';
+import { smearLevel, slotOf, wheelDiscs, wheelLook } from './wheelblur.js';
 
 export const FX_CAPS = { puffs: 900, chips: 420, marks: 12000, discs: 64 };
 const lin = c => (c / 255) ** 2.2, rgb = (r, g, b) => [lin(r), lin(g), lin(b)];
@@ -131,28 +132,6 @@ void main() {
   #include <colorspace_fragment>
   #include <fog_fragment>
 }`;
-const DISC_VS = `attribute float aAlpha; attribute vec3 aColor; varying vec2 vUv; varying float vA; varying vec3 vColor;
-#include <fog_pars_vertex>
-void main() {
-  vUv = uv; vA = aAlpha; vColor = aColor;
-  vec4 mvPosition = viewMatrix * modelMatrix * instanceMatrix * vec4(position, 1.0);
-  gl_Position = projectionMatrix * mvPosition;
-  #include <fog_vertex>
-}`;
-const DISC_FS = `uniform vec3 uLight; varying vec2 vUv; varying float vA; varying vec3 vColor;
-#include <fog_pars_fragment>
-void main() {
-  float r = length(vUv - 0.5) * 2.0;                       // a spinning rim seen as a blur: hub, smeared spokes, lip
-  float shade = mix(0.35, 1.0, smoothstep(0.2, 0.36, r)) * (0.9 + 0.1 * sin(r * 46.0));
-  vec3 c = vColor * mix(shade, 0.2, smoothstep(0.8, 0.9, r));
-  float a = vA * (1.0 - smoothstep(0.92, 1.0, r));
-  if (a < 0.004) discard;
-  gl_FragColor = vec4(c * uLight, a);
-  #include <tonemapping_fragment>
-  #include <colorspace_fragment>
-  #include <fog_fragment>
-}`;
-
 // 2×2 sprite cells, 128 px each: two lumpy smoke puffs, a splash ring, a water drop (shape in alpha, lumps in grey)
 function spriteTexture() {
   const N = 128, S = N * 2, data = new Uint8Array(S * S * 4);
@@ -280,17 +259,9 @@ export class Effects {
     this.chipMesh.frustumCulled = false; this.chipMesh.visible = false;
     scene.add(this.chipMesh);
 
-    // ---------------- wheel blur: a soft disc over each side of a fast-turning wheel (hides the spokes)
-    const dg = new THREE.CircleGeometry(1, 20).rotateY(Math.PI / 2);
-    this.discA = new THREE.InstancedBufferAttribute(new Float32Array(caps.discs), 1).setUsage(THREE.DynamicDrawUsage);
-    this.discColor = new THREE.InstancedBufferAttribute(new Float32Array(caps.discs * 3), 3).setUsage(THREE.DynamicDrawUsage);
-    dg.setAttribute('aAlpha', this.discA);
-    dg.setAttribute('aColor', this.discColor);
-    this.discs = new THREE.InstancedMesh(dg, new THREE.ShaderMaterial({
-      uniforms: { ...fog(), uLight }, vertexShader: DISC_VS, fragmentShader: DISC_FS, fog: true, transparent: true,
-      depthWrite: false, side: THREE.DoubleSide }), caps.discs);
-    this.discs.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    this.discs.count = 0; this.discs.frustumCulled = false; this.discs.visible = false; this.discN = 0; this.discCap = caps.discs;
+    // ---------------- wheel blur: fast wheels as their own spokes smeared round (wheelblur.js)
+    const D = wheelDiscs(caps.discs); this.discs = D.mesh; this.discA = D.alpha; this.discColor = D.color; this.discWheel = D.wheel; this.discSoil = D.soil;
+    this.discN = 0; this.discCap = caps.discs;
     scene.add(this.discs);
 
     this.objects = [this.marks, this.tracks, this.points, this.chipMesh, this.discs];   // what the effects draw (benchmarks hide them)
@@ -541,25 +512,35 @@ export class Effects {
     this.puffs.spawn(O, this.time);
   }
 
-  // the motion-blur discs: from each wheel's drawn spin rate (blurred above ~60 km/h, fully by ~110)
+  // fast wheels, from each one's drawn spin rate: at 20-25 km/h its own sharp picture takes the wheel's place (nothing to
+  // see), then smears a little further than it turns in a frame, so by ~50 km/h no spokes are left to flicker
   blur(dt, car, mw) {
+    let made = false;
     (car.wheels || []).forEach((wh, i) => {
       const g = mw[i], t = this.tyres[i];
       if (!g?.spin || !g.holder || !t) return;
       if (dt > 0) {
         if (Number.isFinite(t.spin) && Number.isFinite(wh.spin)) t.w += (Math.min(400, Math.abs(wh.spin - t.spin) / dt + t.xrate) - t.w) * Math.min(1, dt * 12);
         t.spin = wh.spin;
-        t.blur += (smooth(16, 30, t.w * g.r) * 0.92 - t.blur) * Math.min(1, dt * 8);
+        t.blur += (smooth(5.5, 7, t.w * g.r) - t.blur) * Math.min(1, dt * 20);
+        if (t.blur > 0.995) t.blur = 1;
       }
       if (t.extra && (car.kind === 'car' || car.kind === 'bike')) g.spin.rotation.x = wh.spin + t.extra;
-      if (t.blur < 0.02 || this.discN + 2 > this.discCap) return;
+      const look = wheelLook(g, made); if (!look) return; if (look !== t.look) { made = true; t.look = look; }     // at most one new wheel a frame
+      const pics = look.sides, two = pics[0] && pics[1] ? 2 : 1;
+      if (t.blur < 0.02 || !(pics[0] || pics[1]) || this.discN + two > this.discCap) return look.hide(false);
+      const slot = pics.map(p => p ? slotOf(p) : 0);
+      if (slot[0] < 0 || slot[1] < 0) return look.hide(false);
+      look.hide(t.blur === 1);                                 // open wheels: their own spokes would show through
       g.holder.updateWorldMatrix(true, false);
-      const info = wheelInfo(g), rd = g.r * 0.72;
-      const color = g.rimColor || g.spin.children[1]?.material?.color || UNPAINTED_RIM;
-      for (const s of [-1, 1]) {
-        _m.makeScale(rd, rd, rd).setPosition(s * (info.hw + 0.006), 0, 0).premultiply(g.holder.matrixWorld);
-        this.discColor.setXYZ(this.discN, color.r, color.g, color.b);
-        this.discs.setMatrixAt(this.discN, _m); this.discA.array[this.discN++] = t.blur;
+      const color = g.rimColor || g.spin.children[1]?.material?.color || UNPAINTED_RIM, soil = car.mesh?.userData.soil?.value;
+      const turned = g.spin.rotation.x / TAU, smear = smearLevel(1.5 * smooth(5.5, 12.5, t.w * g.r) * t.w / 60 / TAU);
+      for (const k of [0, 1]) {
+        const p = pics[k], s = k ? 1 : -1, n = this.discN; if (!p) continue;
+        _m.makeRotationY(k ? 0 : Math.PI).scale(_v.setScalar(p.R)).premultiply(g.holder.matrixWorld);
+        this.discColor.setXYZ(n, color.r, color.g, color.b); this.discWheel.setXYZW(n, slot[k], (s * turned) % 1, smear, s * p.R);
+        this.discSoil.setXYZW(n, soil?.x || 0, soil?.y || 0, soil?.z || 0, p.dark);
+        this.discs.setMatrixAt(n, _m); this.discA.array[this.discN++] = t.blur;
       }
     });
   }
@@ -605,7 +586,7 @@ export class Effects {
     if (dn) {
       this.discs.instanceMatrix.clearUpdateRanges(); this.discs.instanceMatrix.addUpdateRange(0, dn * 16); this.discs.instanceMatrix.needsUpdate = true;
       this.discA.clearUpdateRanges(); this.discA.addUpdateRange(0, dn); this.discA.needsUpdate = true;
-      this.discColor.clearUpdateRanges(); this.discColor.addUpdateRange(0, dn * 3); this.discColor.needsUpdate = true;
+      for (const [a, w] of [[this.discColor, 3], [this.discWheel, 4], [this.discSoil, 4]]) { a.clearUpdateRanges(); a.addUpdateRange(0, dn * w); a.needsUpdate = true; }
     }
     this.discN = 0;
   }

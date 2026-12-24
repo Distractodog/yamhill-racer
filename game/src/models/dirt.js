@@ -28,14 +28,21 @@ export function stepSoil(s, where, dt) {
 }
 
 const lin = hex => { const c = new THREE.Color(hex); return `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`; };
-const HEAD = /* glsl */`
-uniform vec3 uSoil; varying vec3 vSoilAt; varying vec3 vSoilUp;
+const NOISE = /* glsl */`
 float soilHash(vec3 p) { p = fract(p * .3183099 + vec3(.1, .2, .3)); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float soilNoise(vec3 x) {
   vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
   return mix(mix(mix(soilHash(i), soilHash(i + vec3(1,0,0)), f.x), mix(soilHash(i + vec3(0,1,0)), soilHash(i + vec3(1,1,0)), f.x), f.y),
     mix(mix(soilHash(i + vec3(0,0,1)), soilHash(i + vec3(1,0,1)), f.x), mix(soilHash(i + vec3(0,1,1)), soilHash(i + vec3(1,1,1)), f.x), f.y), f.z);
 }`;
+const HEAD = `\nuniform vec3 uSoil; varying vec3 vSoilAt; varying vec3 vSoilUp;${NOISE}`;
+// the wheel version of PAINT below for wheels drawn as a blur (wheelblur.js): the same amounts from ready-made noise;
+// \`soft\` widens the edges, as smeared patches have none
+export const soilGLSL = { noise: NOISE, wheel: (soil, n1, n2, soft) => `
+  float n1 = ${n1}, n2 = ${n2}, soft = ${soft};
+  diffuseColor.rgb = mix(diffuseColor.rgb, ${lin('#b39a72')} * (.86 + .28 * n2), ${soil}.x * clamp(.767 + (n1 - .5) * .35, 0., .88));
+  diffuseColor.rgb = mix(diffuseColor.rgb, ${lin('#4a3522')} * (.75 + .5 * n2), .94 * smoothstep(1.02 - ${soil}.y * .72 - soft, 1.1 - ${soil}.y * .72 + soft, .8925 + (n1 - .5) * .7 + (n2 - .5) * .45) * smoothstep(0., .15, ${soil}.y));
+  diffuseColor.rgb = mix(diffuseColor.rgb, ${lin('#eef3f8')}, .95 * smoothstep(.86 - ${soil}.z * .62 - soft, 1.02 - ${soil}.z * .62 + soft, .25 + n1 * .5 + n2 * .16) * smoothstep(0., .1, ${soil}.z));` };
 // low and to the back is dirtiest; a wheel (uv-less, spinning) is dirty all over
 const PAINT = wheel => /* glsl */`
 if (uSoil.x + uSoil.y + uSoil.z > .004) {
