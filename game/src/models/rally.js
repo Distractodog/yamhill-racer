@@ -70,7 +70,8 @@ function body(far, arches) {
   for (const side of [1, -1]) {
     // Block digits 27; fixed ink stays distinct from Garage paint.
     const x = side * (car.at(0).xMax + .016);
-    const digit = (z, y, dz, dy) => s.box(x, y, z, .006, dy, dz, BLACK);
+    // read from outside: on the car's right the digits run the other way along z
+    const digit = (z, y, dz, dy) => s.box(x, y, side > 0 ? z : .06 - z, .006, dy, dz, BLACK);
     for (const y of [.32, .25, .18]) digit(.16, y, .14, .024);
     digit(.10, .285, .024, .07); digit(.22, .215, .024, .07);
     digit(-.10, .32, .14, .024); digit(-.15, .25, .024, .14);
@@ -123,7 +124,7 @@ export function buildRallyModel(type, p, suspension) {
   const arches = [wheels[0], wheels[2]].map(w => ({ z: w.holder.position.z, y: w.holder.position.y, r: p.radius + .10 }));
   const near = body(false, arches), far = body(true, arches);
   lodBody(bodyPivot, near.shape.meshes(mats, near.car.panels), far.shape.meshes(mats, far.car.panels));
-  root.userData = { bodyPivot, damagePanels: near.car.panels, wheels, lightMount: bodyPivot, blob: [2.4 * p.width, 4.6 * p.length],
+  root.userData = { bodyPivot, section: near.car.at, damagePanels: near.car.panels, wheels, lightMount: bodyPivot, blob: [2.4 * p.width, 4.6 * p.length],
     // lit lenses over the headlight, and the tail lamp above its reversing light
     lights: panelLights(near.car, { at: [.645, .175], pts: [[.38, .10], [.91, .10], [.91, .21], [.86, .25], [.44, .25]] },
       { at: [.77, .345], pts: [[.548, .275], [.955, .275], [.955, .415], [.60, .415]] }, [4, 3]),

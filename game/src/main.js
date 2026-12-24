@@ -945,7 +945,7 @@ function frame(now) {
   seatEnv.dt = dt; seatEnv.night = atmosphere.night; seatEnv.lights = vehicleLights.on; seatEnv.input = input; seatEnv.engine = audio.ctx?.state === 'running' ? audio.engine?.st : null;
   cockpitView(vehicles.current.mesh, camMode === 2 && !builder.open && !stage && !isTank(vehicles.current), vehicles.current, seatEnv);
   const seat = camMode === 2 && !builder.open && !stage ? vehicles.current.mesh.userData : null;
-  shelter.value = (seat?.cockpit ?? seat?.interior)?.head ? 2 : 0;           // no rain or snow falls in a closed cabin (`head`: AGENTS.md "Closed cabin")
+  { const cabin = seat?.cockpit ?? seat?.interior; shelter.value = cabin?.head && !cabin.open ? 2 : 0; }           // no rain or snow falls in a closed cabin (`head`: AGENTS.md "Closed cabin")
   if (stage) { stage.frame(dt, weaponPad); camera.updateMatrixWorld(); }
   else if (builder.open) builder.update(dt); else if (!space.updateCamera(camera, camMode, dt)) { updateCamera(dt); lookAround(dt); }
   if (!stage) weapons.shakeCamera(dt, shakeScale);

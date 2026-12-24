@@ -11,7 +11,7 @@ const facing = (c, eye) => {                                                // c
 };
 let inside = 0;
 for (const { id } of VEHICLE_TYPES.car) {
-  if (id === 'tank' || id === 'race') continue;                              // a gun sight, and an open car: no inside mirror
+  if (id === 'tank') continue;                                               // a gun sight
   const model = buildVehicleTypeModel('car', id), I = ensureGroundInterior(model, 'car', id); I.setVisible(true); model.updateMatrixWorld(true);
   const list = [], glass = I.group.getObjectByName('mirror-glass'), eye = I.eye.clone(), v = (a, i) => new THREE.Vector3().fromBufferAttribute(a, i);
   if (glass) {
@@ -32,8 +32,8 @@ for (const { id } of VEHICLE_TYPES.car) {
     list.push(null); assert(best.n.angleTo(half) < .03, `${id}: inside mirror ${yaw(best.n).toFixed(1)}° / ${pitch(best.n).toFixed(1)}°, wanted ${yaw(half).toFixed(1)}° / ${pitch(half).toFixed(1)}°`); console.log(id, 'inside', yaw(best.n).toFixed(1), pitch(best.n).toFixed(1)); inside++;
   }
   list.forEach((c, i) => {
-    if (!c) return; const { n, to, half } = facing(c, eye), name = i ? `side ${i}` : 'inside', want = yaw(to); console.log(id, name, yaw(n).toFixed(1), pitch(n).toFixed(1), 'eye at', want.toFixed(1), pitch(to).toFixed(1));
-    if (!i) { assert(n.angleTo(half) < .03, `${id}: inside mirror ${yaw(n).toFixed(1)}° / ${pitch(n).toFixed(1)}°, wanted ${yaw(half).toFixed(1)}° / ${pitch(half).toFixed(1)}°`); inside++; }
+    if (!c) return; const { n, to, half } = facing(c, eye), own = !i || id === 'race', name = i ? `side ${i}` : 'inside', want = yaw(to); console.log(id, name, yaw(n).toFixed(1), pitch(n).toFixed(1), 'eye at', want.toFixed(1), pitch(to).toFixed(1));
+    if (own) { assert(n.angleTo(half) < .03, `${id}: inside mirror ${yaw(n).toFixed(1)}° / ${pitch(n).toFixed(1)}°, wanted ${yaw(half).toFixed(1)}° / ${pitch(half).toFixed(1)}°`); if (!i) inside++; }      // (both of the race car's are its own)
     else assert(yaw(n) * Math.sign(want) > -1 && Math.abs(yaw(n)) < Math.abs(want), `${id}: ${name} mirror is not turned away from the driver`);     // these lie flat on the door mirrors' backs
   });
 }

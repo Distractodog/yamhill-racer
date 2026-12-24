@@ -8,16 +8,17 @@ import { VEHICLE_TYPES, buildVehicleTypeModel } from '../game/src/vehicletypes.j
 import { ensureGroundInterior } from '../game/src/models/interiors.js';
 import { headPose, insideFov } from '../game/src/insideview.js';
 
-const FINISHED = new Set(['jet/fighter', 'car/sports']), only = process.argv[2], NEAR = .06, LIMIT = 5000;
+const FINISHED = new Set(['jet/fighter', 'car/sports', 'car/race', 'car/rally', 'car/hatch', 'car/suv']), only = process.argv[2], NEAR = .06, LIMIT = 5000;
 const IN = 1, GLASS = 2, OUT = 3;
 const shown = (o, top) => { for (let a = o; a && a !== top.parent; a = a.parent) { if (!a.visible) return false; if (a.parent?.isLOD && a !== a.parent.levels[0].object) return false; } return true; };
 
 // all drawn triangles in the frame of the camera's mount, by class
-function collect(model, mount, inside, panes) {
+function collect(model, mount, inside, panes, open = false) {
+  const wheels = (model.userData.wheels || []).map(w => w.holder);           // an open car's wheels stand clear of the tub
   model.updateMatrixWorld(true); const inv = mount.matrixWorld.clone().invert(), M = new THREE.Matrix4(), v = new THREE.Vector3(), tris = { p: [], kind: [], two: [], skin: [] };
   const has = (o, set) => { for (let a = o; a; a = a.parent) if (set.includes(a)) return true; return false; };
   model.traverse(o => {
-    if (!o.isMesh || o.isInstancedMesh || o.name === 'cabin-hud') return; const pane = panes.includes(o); if (!pane && !shown(o, model)) return;
+    if (!o.isMesh || o.isInstancedMesh || o.name === 'cabin-hud' || open && has(o, wheels)) return; const pane = panes.includes(o); if (!pane && !shown(o, model)) return;
     const mat = o.material, own = has(o, inside) && o.name !== 'cabin-hull', kind = pane || (!own && mat.transparent && mat.opacity < .6) ? GLASS : own ? IN : OUT;
     if (mat.transparent && kind !== GLASS) return;
     M.multiplyMatrices(inv, o.matrixWorld); const g = o.geometry, a = g.attributes.position, n = g.index?.count ?? a.count, flip = M.determinant() < 0;
@@ -54,21 +55,24 @@ for (const kind of ['car', 'bike', 'jet']) for (const { id } of VEHICLE_TYPES[ki
   if (kind === 'jet') { seat = model.userData.cockpit; if (seat.build) { assert.equal(model.getObjectByName('cockpit'), undefined, 'nothing built before the first look'); seat = seat.build(); } } else { seat = ensureGroundInterior(model, kind, id); }
   seat.setVisible(true); const v = { vel: new THREE.Vector3(0, 0, 30), steer: 0, t: { topSpeed: 300 }, throttle: .5, mesh: model, renderPos: new THREE.Vector3(), renderQuat: new THREE.Quaternion() }; seat.update(v, {});
   const mount = seat.mount || model, eye = seat.mount ? seat.eye : new THREE.Vector3(kind === 'jet' ? 0 : 0, seat.eye[0], seat.eye[1]), glass = seat.glass || [];
-  const T = collect(model, mount, [seat.group, ...(seat.shell || [])], glass), fov = insideFov(kind, seat), tan = Math.tan(THREE.MathUtils.degToRad(fov / 2)), head = seat.head, H = head || { yaw: 2.6, up: .96, down: .96 };
+  const T = collect(model, mount, [seat.group, ...(seat.shell || [])], glass, !!seat.open), fov = insideFov(kind, seat), tan = Math.tan(THREE.MathUtils.degToRad(fov / 2)), head = seat.head, H = head || { yaw: 2.6, up: .96, down: .96 };
   const holes = {}, pose = {}, q = new THREE.Quaternion(), turn = new THREE.Quaternion(), d = new THREE.Vector3(), f = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), RIGHT = new THREE.Vector3(1, 0, 0); let rays = 0, bad = 0, close = 0, worst = '';
   for (let a = -9; a <= 9; a++) for (const up of [-1, -.45, 0, .5, 1]) {
     headPose(a / 9 * H.yaw, up * (up < 0 ? H.down : H.up), head, pose);
     const ox = eye.x + pose.side, oy = eye.y, oz = eye.z + pose.forward;
     q.setFromAxisAngle(UP, pose.yaw).multiply(turn.setFromAxisAngle(RIGHT, -pose.pitch + (seat.pitch || 0))); f.set(0, 0, 1).applyQuaternion(q);
     for (let i = -5; i <= 5; i++) for (let j = -3; j <= 3; j++) {
-      d.set(i / 5 * tan * 16 / 9, j / 3 * tan, 1).normalize().applyQuaternion(q); const h = cast(T, ox, oy, oz, d.x, d.y, d.z); rays++;
+      d.set(i / 5 * tan * 16 / 9, j / 3 * tan, 1).normalize().applyQuaternion(q); let h = cast(T, ox, oy, oz, d.x, d.y, d.z); rays++;
+      if (seat.open) { h = cast(T, ox, oy, oz, d.x, d.y, d.z, false); if (!(h.kind === OUT && h.back)) { if (h.kind === IN && h.t * d.dot(f) < NEAR * 1.05) close++; continue; } }      // an open car: the sky and its own outside are fine, a look out through its skin from within is a hole
+      // a part of the outside that stands a little way in (a wiper on the glass): what matters is the glass right behind it
+      if (h.kind === OUT) { const t = h.t, g = cast(T, ox, oy, oz, d.x, d.y, d.z, true, OUT); if (g.kind === GLASS && g.t - t < .06) continue; h = cast(T, ox, oy, oz, d.x, d.y, d.z); }
       if (h.kind !== IN && h.kind !== GLASS) { bad++; const at = place(d.x, d.y, d.z); holes[at] = (holes[at] || 0) + 1; if (process.env.V) console.log('  hole', d.toArray().map(n => n.toFixed(1)).join(), 'at', [ox + d.x * h.t, oy + d.y * h.t, oz + d.z * h.t].map(n => n.toFixed(3)).join()); worst ||= `yaw ${pose.yaw.toFixed(2)} pitch ${pose.pitch.toFixed(2)} toward ${d.toArray().map(n => n.toFixed(2))} ${h.kind ? 'hull at ' + h.t.toFixed(2) : 'nothing'}`; }
       else if (h.kind === IN && h.t * d.dot(f) < NEAR * 1.05) { close++; }
     }
   }
   // inside points out of the hull: upward from there most rays must meet glass or the hull's inner side
   let out = 0, sample = '';
-  if (FINISHED.has(name)) {
+  if (FINISHED.has(name) && !seat.open) {
     const seen = new Set(), c = new THREE.Vector3(), skip = new Set(); seat.group.traverse(o => { if (/mirror-glass/.test(o.name)) skip.add(o); });
     const dirs = [[.009, 1, .012], [.5, .87, .01], [-.5, .87, -.01]], mirrors = []; skip.forEach(o => { const a = o.geometry.attributes.position; for (let i = 0; i < a.count; i++) mirrors.push(new THREE.Vector3().fromBufferAttribute(a, i)); });
     for (let i = 0; i < T.N; i++) if (T.kind[i] === IN && !T.skin[i]) for (let k = 0; k < 9; k += 3) {
@@ -76,7 +80,8 @@ for (const kind of ['car', 'bike', 'jet']) for (const { id } of VEHICLE_TYPES[ki
       seen.add(key);
       let inner = 0;                                                    // as it is, or 2.5 cm down or toward the eye
       for (const [k, to] of [[0, eye], [.025, eye], [.025, d.set(c.x, -9, c.z)]]) {
-        f.copy(to).sub(c).normalize().multiplyScalar(k).add(c); let n = 0; for (const [x, y, z] of dirs) { const h = cast(T, f.x, f.y, f.z, x, y, z, false, IN); if (h.i >= 0 && (h.kind === GLASS || h.back)) n++; } inner = Math.max(inner, n);
+        f.copy(to).sub(c).normalize().multiplyScalar(k).add(c); let n = 0; for (const [x, y, z] of dirs) { let h = cast(T, f.x, f.y, f.z, x, y, z, false, IN); if (h.kind === OUT && !h.back) { const t = h.t + 1e-4; h = cast(T, f.x + x * t, f.y + y * t, f.z + z * t, x, y, z, false, IN); if (h.t > .03) continue; }      // (the underside of a roof scoop set into the skin, then the skin)
+          if (h.i >= 0 && (h.kind === GLASS || h.back)) n++; } inner = Math.max(inner, n);
       }
       if (inner < 2) { out++; if (process.env.V) console.log('  out', key); sample ||= key; }
       if (inner < 2) { out++; if (process.env.V) console.log('  out', key, dirs.map(([x, y, z]) => { const h = cast(T, c.x, c.y, c.z, x, y, z, false, IN); return h.kind + (h.back ? 'b' : 'f') + h.t.toFixed(2); }).join(' ')); sample ||= key; }
@@ -84,7 +89,7 @@ for (const kind of ['car', 'bike', 'jet']) for (const { id } of VEHICLE_TYPES[ki
   }
   const list = Object.entries(holes).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${(n / rays * 100).toFixed(1)}%`).join(', '), added = triangles(seat.group) - (seat.group.getObjectByName?.('cabin-hull') ? triangles(seat.group.getObjectByName('cabin-hull')) : 0);
   console.log(`${FINISHED.has(name) ? bad || close || out ? 'FAIL' : 'PASS' : 'open'} ${name}: ${(bad / rays * 100).toFixed(1)}% open${list ? ` (${list})` : ''}${close ? `, ${close} rays cut by the near plane` : ''}${out ? `, ${out} inside points out of the hull, first ${sample}` : ''}, ${Math.round(added)} triangles`);
-  if (FINISHED.has(name)) { if (bad) console.log('   first hole:', worst); assert(head && seat.fov && glass.length, `${name}: head limits, width and panes`); if (bad || close || out || added > LIMIT + 1500) failed++; }
+  if (FINISHED.has(name)) { if (bad) console.log('   first hole:', worst); assert(head && seat.fov && (seat.open || glass.length), `${name}: head limits, width and panes`); if (bad || close || out || added > LIMIT + 1500) failed++; }
   seat.setVisible(false);
 }
 if (failed) { console.log(`FAIL: ${failed} finished cabin(s) not closed`); process.exit(1); }
