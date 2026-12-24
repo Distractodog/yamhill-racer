@@ -61,14 +61,17 @@ export function createWeapons({ scene, world, effects, audio, mp, camera, canvas
   const hud = document.createElement('div'); hud.className = 'weapons-hud'; hud.hidden = true;
   hud.innerHTML = '<span class="weapons-reticle" aria-hidden="true">+</span><span class="weapons-ready"></span>';
   const help = document.createElement('div'); help.className = 'weapons-help'; help.hidden = true;
+  // Aircraft: what is ready and the key hints sit in the bottom right corner, clear of the view ahead and the instruments.
+  const corner = document.createElement('div'); corner.className = 'weapons-corner'; corner.hidden = true;
   // Lock box over the target (dashed while acquiring, solid red when LOCKED), practice drone markers, missile warning.
   const lockBox = document.createElement('div'); lockBox.className = 'weapons-lock'; lockBox.hidden = true; lockBox.innerHTML = '<span>LOCK</span>';
   const warn = document.createElement('div'); warn.className = 'weapons-warning'; warn.hidden = true; warn.textContent = 'MISSILE WARNING';
   const markers = Array.from({ length: 3 }, () => { const m = document.createElement('div'); m.className = 'weapons-drone'; m.hidden = true; m.textContent = '◇'; m.x = NaN; m.y = NaN; return m; });
   const style = document.createElement('style'); style.textContent = '.weapons-hud,.weapons-help,.weapons-lock,.weapons-warning,.weapons-drone{position:fixed;pointer-events:none;color:#ddffe9;font:11px system-ui;text-shadow:0 1px 3px #000;z-index:4}.weapons-hud,.weapons-lock,.weapons-drone{transform:translate(-50%,-50%)}.weapons-hud[hidden],.weapons-help[hidden],.weapons-lock[hidden],.weapons-warning[hidden],.weapons-drone[hidden]{display:none}.weapons-reticle{display:block;font:28px monospace;line-height:28px}.weapons-ready{position:absolute;top:8px;left:25px;white-space:nowrap}.weapons-help{bottom:24px;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:clamp(8px,1.5vw,11px)}' +
+    '.weapons-corner{position:fixed;right:16px;bottom:14px;max-width:min(290px,22vw);box-sizing:border-box;padding:9px 13px;border-radius:11px;background:#102a25c8;color:#ddffe9;font:600 12px/1.45 system-ui;text-align:right;pointer-events:none;z-index:4}.weapons-corner[hidden]{display:none}.weapons-corner .weapons-ready,.weapons-corner .weapons-help{position:static;transform:none;white-space:normal;max-width:none;text-shadow:none}.weapons-corner .weapons-ready{display:block}.weapons-corner .weapons-help{margin-top:4px;font:11px/1.45 system-ui;opacity:.85;white-space:pre-line}' +
     '.weapons-lock{width:40px;height:40px;border:2px dashed #ffd23f;box-sizing:border-box}.weapons-lock span{display:none;position:absolute;top:100%;left:50%;transform:translateX(-50%);margin-top:3px;font-weight:700;color:#ff4a3d}.weapons-lock.locked{border:2px solid #ff4a3d}.weapons-lock.locked span{display:block}' +
     '.weapons-warning{top:18%;left:50%;transform:translateX(-50%);font:700 18px system-ui;color:#ff3b30;letter-spacing:.08em;animation:weapons-blink .5s steps(2) infinite}@keyframes weapons-blink{50%{opacity:.25}}.weapons-drone{font:16px monospace;color:#ffb35c}';
-  document.head.append(style); document.body.append(hud, help, lockBox, warn, ...markers);
+  document.head.append(style); document.body.append(hud, help, corner, lockBox, warn, ...markers);
   const ready = hud.querySelector('.weapons-ready');
   let hudTick = -1, hudType = '', hudStock = -1, hintVehicle = null, hintType = '', hintTime = 0, hudVisible = false, aimX = NaN, aimY = NaN;
   const renamed = () => { hudType = ''; hudTick = -1; };
@@ -336,6 +339,7 @@ export function createWeapons({ scene, world, effects, audio, mp, camera, canvas
       if (balls) fireballs.instanceColor.needsUpdate = true;
       hudVisible = visible;
       if (!visible) hud.hidden = true;
+      if (corner.hidden !== !(visible && !isTank(v))) corner.hidden = !corner.hidden;
       if (hintVehicle !== v || hintType !== v.type) {
         hintVehicle = v; hintType = v.type; hintTime = armed(v) ? 8 : 0;
       }
@@ -350,9 +354,11 @@ export function createWeapons({ scene, world, effects, audio, mp, camera, canvas
         }
         if (label !== hudType) {
           hudType = label;
+          const home = tank ? hud : corner;
+          if (ready.parentNode !== home) { home.append(ready); if (tank) hud.after(help); else corner.append(help); }
           const gun = `{cannon} / LMB${padName('cannon')}`, second = `{missile} / RMB${padName('missile')}`;
           help.textContent = tank ? keyText(`{turretLeft} {turretRight} {gunUp} {gunDown} / Right stick · Aim    ${gun} · Cannon    `) + actionKeys('throttle steerLeft brake steerRight', { tank: true }) + ' / Left stick + triggers · Drive'
-            : keyText(guidedJet ? `Hold ${gun} · Cannon    ${second} · Missile (guided when LOCKED)    {flares}${padName('flares')} · Flares` : `Hold ${gun} · Cannon    Press ${second} · ${label}`);
+            : keyText(guidedJet ? `Hold ${gun} · Cannon\n${second} · Missile (guided when LOCKED)\n{flares}${padName('flares')} · Flares` : `Hold ${gun} · Cannon\nPress ${second} · ${label}`);
         }
       }
     },
@@ -380,7 +386,7 @@ export function createWeapons({ scene, world, effects, audio, mp, camera, canvas
     dispose() {
       off?.(); canvas.removeEventListener('pointerdown', down); canvas.removeEventListener('contextmenu', context);
       removeEventListener('pointerup', up); removeEventListener('pointercancel', clearInput); removeEventListener('blur', clearInput); removeEventListener('visibilitychange', clearInput);
-      hud.remove(); help.remove(); lockBox.remove(); warn.remove(); for (const m of markers) m.remove(); style.remove();
+      hud.remove(); help.remove(); corner.remove(); lockBox.remove(); warn.remove(); for (const m of markers) m.remove(); style.remove();
       for (const m of meshes) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); }
       scene.remove(droneGroup); droneBody.dispose(); droneTrim.dispose(); for (const m of droneMaterials) m.dispose();
     },

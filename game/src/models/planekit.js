@@ -64,25 +64,6 @@ export function ribbon(sections, f, h, from = 0, to = sections.length - 1, k = O
   return g;
 }
 
-// A flat panel from a planform [[x, z], …] with a thickness, centred on y = 0 (wings, tailplanes, stripes on them)
-export function plate(pts, thick) {
-  const sh = new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, z)));
-  return new THREE.ExtrudeGeometry(sh, { depth: thick, bevelEnabled: false }).rotateX(Math.PI / 2).translate(0, thick / 2, 0);
-}
-// A vertical panel from a side outline [[z, y], …] (fins), centred on x = 0
-export function fin(pts, thick) {
-  const sh = new THREE.Shape(pts.map(([z, y]) => new THREE.Vector2(z, y)));
-  return new THREE.ExtrudeGeometry(sh, { depth: thick, bevelEnabled: false }).rotateY(-Math.PI / 2).translate(thick / 2, 0, 0);
-}
-// mirror left ↔ right, keeping the faces facing out
-export function mirrorX(g) {
-  g = (g.index ? g.toNonIndexed() : g.clone()).scale(-1, 1, 1);
-  for (const a of Object.values(g.attributes)) for (let i = 0; i < a.count; i += 3) for (let c = 0; c < a.itemSize; c++) {
-    const t = a.getComponent(i + 1, c); a.setComponent(i + 1, c, a.getComponent(i + 2, c)); a.setComponent(i + 2, c, t);
-  }
-  g.computeVertexNormals();
-  return g;
-}
 // a thin strut from a to b (low-poly, 4 sides)
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
 export function rod(parent, mat, a, b, r = 0.04, sides = 4) {
@@ -92,14 +73,6 @@ export function rod(parent, mat, a, b, r = 0.04, sides = 4) {
   m.quaternion.setFromUnitVectors(_up, _b.sub(_a).normalize());
   return m;
 }
-// a wing half with dihedral: plate() pts for the left (+x) side, mirrored for the right; returns both meshes
-export function wingPair(parent, mat, pts, thick, y, dihedral) {
-  const g = plate(pts, thick);
-  const left = put(parent, g, mat, 0, y, 0); left.rotation.z = dihedral;
-  const right = put(parent, mirrorX(g), mat, 0, y, 0); right.rotation.z = -dihedral;
-  return [left, right];
-}
-
 // Wheel for physics wheel i: holder (steers) → spin (rolls; children[0] = tyre for the Garage paint) + optional pant.
 export function wheel(parent, tyre, hubMat, x, y, z, r, width, front) {
   const holder = pivot(parent, x, y, z), spin = pivot(holder, 0, 0, 0);

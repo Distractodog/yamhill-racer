@@ -5,6 +5,7 @@ import vm from 'node:vm';
 import * as THREE from 'three';
 import { VEHICLE_TYPES, buildVehicleTypeModel } from '../game/src/vehicletypes.js';
 import { createCockpitView } from '../game/src/models/cockpit.js';
+import { setInsideFov } from '../game/src/insideview.js';
 
 const triangles = root => {
   let n = 0;
@@ -16,17 +17,18 @@ const cameraCode = source.slice(source.indexOf('let camMode = 0;'), source.index
 const camera = new THREE.PerspectiveCamera(70, 16 / 9, .3, 2200), view = createCockpitView(camera);
 let previous;
 for (const { id } of VEHICLE_TYPES.jet) {
-  const model = buildVehicleTypeModel('jet', id), { cockpit, canopy } = model.userData;
+  const model = buildVehicleTypeModel('jet', id), canopy = model.userData.canopy; let cockpit = model.userData.cockpit;
+  const closed = !!cockpit.build; if (closed) { assert.equal(model.getObjectByName('cockpit'), undefined, `${id}: built on the first look only`); cockpit = cockpit.build(); assert.equal(cockpit, model.userData.cockpit); }
   assert(cockpit, `${id}: cockpit exists`);
   assert.equal(cockpit.group.visible, false, `${id}: no preview/chase clutter`);
   assert.equal(cockpit.group.parent, model);
   const added = triangles(cockpit.group), total = triangles(model);
-  assert(added < 900, `${id}: small interior (${added} triangles)`);
-  assert.equal(cockpit.group.children.length, cockpit.attitude ? 4 : 3, `${id}: merged fittings and instanced instruments`);
+  assert(added < (closed ? 5000 : 1000), `${id}: small interior (${added} triangles)`);
+  assert.equal(cockpit.group.children.length, (cockpit.attitude ? 4 : 3) + (closed ? 1 : 0), `${id}: merged fittings and instanced instruments`);
   cockpit.group.traverse(o => {
     if (!o.geometry) return;
     assert([...o.geometry.attributes.position.array].every(Number.isFinite));
-    assert.equal(o.material.userData.cosmeticRole, undefined);
+    if (o.name === 'cabin-hull') assert.equal(o.material.userData.cosmeticRole, 'body', 'your own hull in the live paint'); else assert.equal(o.material.userData.cosmeticRole, undefined);
   });
   view(model, true);
   assert.equal(camera.near, .06);
@@ -78,7 +80,7 @@ for (const { id } of VEHICLE_TYPES.jet) {
   assert([...matrices.array].every(Number.isFinite));
   if (cockpit.attitude) { assert.notEqual(cockpit.attitude.material.uniforms.bank.value, 0); assert.notEqual(cockpit.attitude.material.uniforms.pitch.value, 0); }
   if (id === 'heli') assert.equal(model.userData.mainRotor.visible, false, 'rotor hidden above cockpit roof');
-  const ctx = vm.createContext({ THREE, vehicles: { current: v }, world: { heightAt: () => 0 }, camera });
+  const ctx = vm.createContext({ setInsideFov, THREE, vehicles: { current: v }, world: { heightAt: () => 0 }, camera });
   vm.runInContext(cameraCode + '\ncamMode = 2; this.tick = updateJetCamera;', ctx); ctx.tick(1 / 60);
   const expected = new THREE.Vector3(0, ...cockpit.eye).applyQuaternion(v.renderQuat).add(v.renderPos);
   assert(camera.position.distanceTo(expected) < 1e-8, `${id}: camera matches interior eye while banked`);
@@ -86,7 +88,8 @@ for (const { id } of VEHICLE_TYPES.jet) {
   assert(camera.getWorldDirection(new THREE.Vector3()).distanceTo(forward) < 1e-8);
   // The glare shield is below the horizon and within the bottom 25–35% at the usual flying FOV.
   camera.fov = 70; camera.updateProjectionMatrix(); camera.updateMatrixWorld();
-  const shield = new THREE.Vector3(0, cockpit.eye[0] - .2675, cockpit.eye[1] + (id === 'heli' ? 1 : id === 'stunt' ? .72 : .8));
+  if (id !== 'ship') { const wide = camera.fov; v.vel.set(0, 0, 500); camera.fov = 0; ctx.tick(1 / 60); assert.equal(camera.fov, closed ? 62 : 68, `${id}: a fixed width at any speed`); camera.fov = wide; camera.updateProjectionMatrix(); camera.updateMatrixWorld(); }
+  const shield = cockpit.shield ? new THREE.Vector3(0, ...cockpit.shield) : new THREE.Vector3(0, cockpit.eye[0] - .2675, cockpit.eye[1] + (id === 'heli' ? 1 : id === 'stunt' ? .72 : .8));
   shield.applyQuaternion(v.renderQuat).add(v.renderPos).project(camera);
   assert(shield.y < -.35 && shield.y > -.6, `${id}: shield leaves horizon clear (${shield.y})`);
   console.log(`${id}: exterior before ${total - added}; model after ${total}; interior +${added} triangles / ${cockpit.group.children.length} draws (0 in chase)`);

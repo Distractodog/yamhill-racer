@@ -2,6 +2,7 @@
 // the mouse to the view. It only turns the finished camera of this frame, so driving and the chase camera are untouched.
 // Saved as `yr-look-1` { mode: 'hold' | 'lock' | 'off', speed: 0.2..3 }.
 import * as THREE from 'three';
+import { headPose } from './insideview.js';
 const KEY = 'yr-look-1', MODES = ['hold', 'lock', 'off'];
 const clamp = THREE.MathUtils.clamp;
 
@@ -15,7 +16,7 @@ export function readLook(storage) {
 export function createMouseLook({ canvas, blocked, fires, storage = null }) {
   const settings = readLook(storage), doc = canvas.ownerDocument || document;
   let yaw = 0, pitch = 0, holding = null, idle = 0;
-  const turn = new THREE.Quaternion(), side = new THREE.Vector3(), offset = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), RIGHT = new THREE.Vector3(1, 0, 0), local = new THREE.Quaternion();
+  const turn = new THREE.Quaternion(), side = new THREE.Vector3(), offset = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), RIGHT = new THREE.Vector3(1, 0, 0), local = new THREE.Quaternion(), pose = { yaw: 0, pitch: 0, side: 0, forward: 0 };
   const locked = () => doc.pointerLockElement === canvas;
   function move(dx, dy) {
     yaw = clamp(yaw - dx * .0045 * settings.speed, -Math.PI, Math.PI); pitch = clamp(pitch - dy * .0035 * settings.speed, -1.2, 1.2); idle = 0;
@@ -32,7 +33,8 @@ export function createMouseLook({ canvas, blocked, fires, storage = null }) {
   return {
     settings, blocked, get yaw() { return yaw; }, get pitch() { return pitch; }, get active() { return !!yaw || !!pitch; },
     set(next) { Object.assign(settings, next); if (settings.mode !== 'lock' && locked()) doc.exitPointerLock(); try { storage?.setItem(KEY, JSON.stringify(settings)); } catch {} },
-    // after the camera is placed: at = what it looks at, inside = a view from the vehicle, groundAt(x, z), sx/sy = the
+    // after the camera is placed: at = what it looks at, inside = a view from the vehicle (its
+    // head limits, insideview.js, or true), groundAt(x, z), sx/sy = the
     // controller's right stick, moving = the vehicle's speed
     apply(camera, at, inside, groundAt, dt, moving = 0, sx = 0, sy = 0) {
       if (blocked()) { holding = null; if (locked()) doc.exitPointerLock(); }
@@ -42,7 +44,9 @@ export function createMouseLook({ canvas, blocked, fires, storage = null }) {
       else if (holding === null && !(locked() && (idle < 2.5 || moving < 3))) { const k = Math.exp(-dt * 6); yaw *= k; pitch *= k; if (Math.abs(yaw) + Math.abs(pitch) < .002) yaw = pitch = 0; }
       if (!yaw && !pitch) return;
       if (inside) {
-        camera.quaternion.multiply(local.setFromAxisAngle(UP, clamp(yaw, -2.6, 2.6))).multiply(local.setFromAxisAngle(RIGHT, pitch * .8));
+        headPose(yaw, pitch * .8, inside === true ? null : inside, pose); yaw = pose.yaw; pitch = pose.pitch / .8;
+        if (pose.side || pose.forward) camera.position.add(offset.set(-pose.side, 0, -pose.forward).applyQuaternion(camera.quaternion));   // a camera looks along -z
+        camera.quaternion.multiply(local.setFromAxisAngle(UP, yaw)).multiply(local.setFromAxisAngle(RIGHT, pose.pitch));
         return;
       }
       offset.subVectors(camera.position, at);

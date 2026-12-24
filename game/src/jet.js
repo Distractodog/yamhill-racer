@@ -1,4 +1,4 @@
-import { addCockpit } from './models/cockpit.js';
+import { buildFighterModel } from './models/fighter.js';
 import { driftAir } from './wind.js';
 import { realism } from './realism.js';
 import { flapCl, flapCd, flapPitch, flapLimitKmh, FLAP_NAMES } from './flaps.js';
@@ -18,8 +18,7 @@ import { flapCl, flapCd, flapPitch, flapLimitKmh, FLAP_NAMES } from './flaps.js'
 // World queries only: heightAt / surfaceAt / normalAt / treesNear / buildingsNear / waterLevelAt (+ terrainAt).
 import * as THREE from 'three';
 import { breakTreeClip } from './treebreak.js';
-import { speedBrakePanels, speedBrakeDrag } from './speedbrakes.js';
-import { flapPanels } from './flaps.js';
+import { speedBrakeDrag } from './speedbrakes.js';
 import { Vehicle } from './vehicle.js';
 import { wetBraking } from './wetgrip.js';
 import { LEDGE, onRoofAt, roofLedge } from './roofs.js';
@@ -597,89 +596,5 @@ export class Jet extends Vehicle {
   }
 }
 
-// ---------------------------------------------------------------- model: a small swept-wing jet, white with orange
-export function buildJetModel() {
-  const root = new THREE.Group(); root.name = 'jet';
-  const M = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, flatShading: true, ...o });
-  const white = M(0xeef0f2), orange = M(0xff6a1a), dark = M(0x2a2e36), glass = M(0x1b3550, { emissive: 0x0a1a2a });
-  white.userData.cosmeticRole = 'body'; orange.userData.cosmeticRole = 'trim';
-  const add = (geo, mat, x = 0, y = 0, z = 0, parent = root) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m; };
-  // fuselage: an 8-sided tube, tapered nose and tail
-  const fus = new THREE.CylinderGeometry(0.75, 0.6, 9, 8).rotateX(Math.PI / 2); const cockpitHull = add(fus, white, 0, 0, -0.4);
-  add(new THREE.ConeGeometry(0.75, 3.2, 8).rotateX(Math.PI / 2), white, 0, 0, 5.7);
-  add(new THREE.ConeGeometry(0.22, 0.6, 8).rotateX(Math.PI / 2), dark, 0, 0, 7.4);
-  add(new THREE.CylinderGeometry(0.62, 0.5, 1.0, 8).rotateX(Math.PI / 2), dark, 0, 0, -5.3);   // nozzle
-  const canopy = add(new THREE.SphereGeometry(0.55, 8, 6, 0, Math.PI * 2, 0, Math.PI / 2), glass, 0, 0.45, 2.6);
-  canopy.scale.set(0.9, 0.9, 2.6);
-  add(new THREE.BoxGeometry(0.25, 0.05, 6), orange, 0, 0.74, -0.6);                          // spine stripe
-  // swept wings (flat plates with a little thickness)
-  const plate = (pts, thick) => {
-    const sh = new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, z)));
-    return new THREE.ExtrudeGeometry(sh, { depth: thick, bevelEnabled: false }).rotateX(Math.PI / 2).translate(0, thick / 2, 0);
-  };
-  const wing = plate([[0.6, 1.6], [4.9, -1.2], [4.9, -2.0], [0.6, -2.6]], 0.12);
-  add(wing, white); add(wing.clone().scale(-1, 1, 1), white);
-  add(new THREE.BoxGeometry(0.5, 0.13, 0.9), orange, 4.75, 0, -1.6); add(new THREE.BoxGeometry(0.5, 0.13, 0.9), orange, -4.75, 0, -1.6);
-  const pivot = (x, y, z) => { const g = new THREE.Group(); g.position.set(x, y, z); root.add(g); return g; };
-  const aileronL = pivot(3.2, 0, -2.2), aileronR = pivot(-3.2, 0, -2.2);
-  add(new THREE.BoxGeometry(2.4, 0.08, 0.45), orange, 0, 0, -0.22, aileronL); add(new THREE.BoxGeometry(2.4, 0.08, 0.45), orange, 0, 0, -0.22, aileronR);
-  const elevator = pivot(0, 0.1, -5.0);
-  const tail = plate([[0.4, 0.8], [2.4, -0.6], [2.4, -1.1], [0.4, -1.0]], 0.08);
-  add(tail, white, 0, 0, 0, elevator); add(tail.clone().scale(-1, 1, 1), white, 0, 0, 0, elevator);
-  // fin + rudder
-  const fin = new THREE.ExtrudeGeometry(new THREE.Shape([[0, 0], [-1.9, 0], [-2.4, 2.6], [-1.6, 2.6]].map(([z, y]) => new THREE.Vector2(z, y))), { depth: 0.1, bevelEnabled: false })
-    .rotateY(Math.PI / 2).translate(-0.05, 0.4, -3.6);
-  add(fin, white);
-  const rudder = pivot(0, 0.5, -5.95);
-  add(new THREE.BoxGeometry(0.1, 2.2, 0.5), orange, 0, 1.1, -0.2, rudder);
-  // intakes
-  for (const s of [1, -1]) add(new THREE.BoxGeometry(0.45, 0.7, 2.2), dark, s * 0.85, -0.15, 0.6);
-  // exhaust flame
-  const flame = add(new THREE.ConeGeometry(0.45, 2.2, 10, 1, true).rotateX(-Math.PI / 2).translate(0, 0, -1.1),
-    new THREE.MeshBasicMaterial({ color: 0xffa040, transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending }), 0, 0, -5.8);
-  flame.castShadow = false;
-  // landing gear: legs + wheels, folded away in flight
-  const gearGroup = new THREE.Group(); root.add(gearGroup);
-  const wheels = [];
-  let noseWheel = null;
-  for (const [i, [x, z]] of GEAR.entries()) {
-    const leg = new THREE.Group(); leg.position.set(x, -0.3, z); gearGroup.add(leg);
-    add(new THREE.CylinderGeometry(0.07, 0.07, 1.0, 6), dark, 0, -0.5, 0, leg);
-    const holder = new THREE.Group(); holder.position.set(0, -GEAR_H + 0.35 + 0.3, 0); leg.add(holder);
-    const spin = new THREE.Group(); holder.add(spin);
-    add(new THREE.CylinderGeometry(0.35, 0.35, 0.25, 10).rotateZ(Math.PI / 2), dark, 0, 0, 0, spin);
-    if (i === 0) noseWheel = holder;
-    wheels.push({ holder, spin, r: 0.35, front: i === 0, leg });
-  }
-  const setGear = k => {
-    for (const w of wheels) { w.leg.scale.y = Math.max(0.05, k); w.leg.visible = k > 0.06; }
-  };
-  const setFlaps = flapPanels(root, orange, [{ x: 0.9, y: 0, z: -2.56, w: 1.1, d: 0.34, k: 0.14 }]);
-  const setSpeedBrake = speedBrakePanels(root, orange, [
-    { x: 0, y: 0.78, z: -1.8, w: 1.05, d: 1.8 },
-    { x: 1.25, y: 0.14, z: -4.9, w: 0.85, d: 0.7 },
-    { x: -1.25, y: 0.14, z: -4.9, w: 0.85, d: 0.7 },
-  ]);
-  // wreck look: blackened and the flame out
-  const mats = [white, orange], WRECK = 0x3a3a3a;
-  let wrecked = false, base = [];          // paint is snapshotted on entering the wreck (Garage colours), restored on leaving
-  const wreck = on => {
-    if (on && !wrecked) base = mats.map(m => m.color.getHex());
-    if (on || wrecked) mats.forEach((m, i) => m.color.setHex(on ? WRECK : base[i]));
-    wrecked = on;
-    // Crumpled airframe, bent controls and shattered canopy remain attached while tumbling.
-    root.scale.set(on ? 1.15 : 1, on ? 0.65 : 1, on ? 0.78 : 1);
-    canopy.visible = !on;
-    elevator.rotation.z = on ? 0.65 : 0;
-    rudder.rotation.z = on ? -0.8 : 0;
-    aileronL.rotation.z = on ? 1.1 : 0;
-    aileronR.rotation.z = on ? -0.7 : 0;
-  };
-  // wreckMats / wreckColor / canopy: what wreck() changes, for copies with merged paint (mp/remotes.js)
-  root.userData = { guns: [new THREE.Vector3(0, -.15, 7.8)], missiles: [new THREE.Vector3(2, -.4, 1)], wheels, setGear, setSpeedBrake, setFlaps, flame, noseWheel, elevator, rudder, aileronL, aileronR, wreck, canopy, wreckMats: mats, wreckColor: WRECK, blob: [9.8, 13], lights: { head: [], tail: [], nav: {
-    left: new THREE.Vector3(5.02, 0, -1.6), right: new THREE.Vector3(-5.02, 0, -1.6),     // on the tip caps' ends
-    tail: new THREE.Vector3(0, .58, -5.82), strobe: new THREE.Vector3(0, .82, -.6),
-  } } };
-  addCockpit(root, { style: 'fighter', eye: [.94, 2.5], width: .48, depth: .8, blockers: [cockpitHull] });
-  return root;
-}
+// ---------------------------------------------------------------- model: models/fighter.js
+export const buildJetModel = () => buildFighterModel(FIGHTER_AIRFRAME);

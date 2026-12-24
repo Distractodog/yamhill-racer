@@ -4,6 +4,7 @@ import { addCockpit } from './cockpit.js';
 import * as THREE from 'three';
 import { speedBrakePanels } from '../speedbrakes.js';
 import { flapPanels } from '../flaps.js';
+import { wing, upright, mirrored, pair, hoops, sectionAt, ink, addLines, lampGlass } from './airparts.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export function buildStealthModel() {
@@ -24,11 +25,12 @@ export function buildStealthModel() {
     const p = new THREE.Group(); p.position.set(x, y, z); parent.add(p); return p;
   };
   // Six-sided sections: the lateral chine stays sharp from the pointed nose to the engines.
+  const ring = ([z, w, low, high]) => [
+    [-w, 0, z], [-w * .58, low, z], [w * .58, low, z],
+    [w, 0, z], [w * .48, high, z], [-w * .48, high, z],
+  ];
   const hull = (parent, material, sections) => {
-    const rings = sections.map(([z, w, low, high]) => [
-      [-w, 0, z], [-w * .58, low, z], [w * .58, low, z],
-      [w, 0, z], [w * .48, high, z], [-w * .48, high, z],
-    ]);
+    const rings = sections.map(ring);
     const positions = [], tri = (a, b, c) => positions.push(...a, ...b, ...c);
     for (let i = 1; i < rings.length; i++) for (let k = 0; k < 6; k++) {
       const a = rings[i-1][k], b = rings[i-1][(k+1)%6], c = rings[i][(k+1)%6], d = rings[i][k];
@@ -45,32 +47,34 @@ export function buildStealthModel() {
     g.rotateX(Math.PI / 2).translate(0, thickness / 2, 0);
     return add(parent, g, material);
   };
-  const cockpitHull = hull(root, body, [[6.6,.035,-.02,.025],[4.3,.66,-.30,.34],[1.8,1.35,-.55,.55],[-1.7,1.70,-.52,.60],[-4.7,1.56,-.34,.36],[-5.4,1.38,-.23,.22]]);
+  const HULL = [[6.6,.035,-.02,.025],[4.3,.66,-.30,.34],[1.8,1.35,-.55,.55],[-1.7,1.70,-.52,.60],[-4.7,1.56,-.34,.36],[-5.4,1.38,-.23,.22]];
+  const cockpitHull = hull(root, body, HULL);
   // Gold smoked, faceted canopy and its raised rim.
   const cockpitRim = hull(root, trim, [[4.05,.16,0,.04],[2.85,.55,0,.57],[1.25,.50,0,.44],[.7,.16,0,.04]]); cockpitRim.position.y = .34;
   const canopy = hull(root, glass, [[3.95,.12,.035,.06],[2.85,.49,.05,.61],[1.30,.44,.05,.48],[.82,.12,.035,.06]]);
   canopy.position.y = .34;
   const elevator = pivot(0, .05, -4.35), rudder = pivot();
   const aileronL = pivot(3.3, 0, -2.2), aileronR = pivot(-3.3, 0, -2.2);
-  const rudders = [];
+  const rudders = [], lines = ink(0x0b0e12, { opacity: .5 }), sym = { symmetric: true };
+  // Thin wings with a real section, a paint band on the leading edge and all-moving tailplanes.
+  const W = wing([[.8,2.3,-2.8,.115,.3],[1.05,2.08,-2.8,.11,.3],[3.9,-.384,-2.2,.05,.4],[4.9,-1.25,-1.32,.018]]);
+  const T = wing([[1.1,.50,-1.18,.06],[1.2,.45,-1.2,.06],[2.45,-.207,-1.65,.035],[3.1,-.55,-.62,.014]], sym);
+  const A = wing([[-1.35,.13,-.40,.034,.3],[-.95,.1,-.45,.034,.3],[.2,.06,-.65,.026,.3],[.6,0,-.06,.02,.3]], sym);
   for (const s of [-1, 1]) {
     const points = ps => ps.map(([x, z]) => [s*x, z]);
-    plate(root, body, points([[.8,2.3],[4.9,-1.25],[3.9,-2.2],[1.05,-2.8]]));
-    plate(root, trim, points([[1.1,2.06],[4.9,-1.25],[4.66,-1.38],[1.05,1.84]]), .115);
-    plate(s > 0 ? aileronL : aileronR, body, points([[-.95,0],[.60,0],[.20,-.65],[-1.35,-.40]]), .075);
-    plate(elevator, body, points([[1.1,.50],[3.1,-.55],[2.45,-1.65],[1.2,-1.2]]), .09);
+    const half = g => s > 0 ? g.clone() : mirrored(g);
+    add(root, half(W.geometry), body); add(root, half(W.skin({ c1: .075, xa: 1.1, xb: 4.86 })), trim);
+    add(s > 0 ? aileronL : aileronR, half(A.geometry), body); add(elevator, half(T.geometry), body);
     // Shoulder intakes with inset dark mouths, no external stores.
     const intake = pivot(s*1.14, -.12, 1.25);
     hull(intake, trim, [[1.05,.36,-.35,.19],[.75,.45,-.38,.21],[-1.8,.42,-.30,.20]]);
     const mouth = box(intake, dark, .54, .43, .035, 0, -.06, 1.07); mouth.rotation.z = s*.12;
     // Twin outward-canted fins: their rudders rotate about each fin's own hinge.
     const fin = pivot(s*1.32, .24, -3.45); fin.rotation.z = -s*.39;
-    const finGeo = new THREE.ExtrudeGeometry(new THREE.Shape([
-      [0,.0],[-1.65,0],[-1.8,2.25],[-.95,2.25],
-    ].map(([z,y]) => new THREE.Vector2(z,y))), { depth: .09, bevelEnabled: false }).rotateY(-Math.PI/2).translate(.045,0,0);
+    const finGeo = upright(wing([[0,0,-1.65,.075,.6],[1.95,-.823,-1.78,.045,.6],[2.25,-1.05,-1.8,.025,.6]], sym).geometry);
     add(fin, finGeo, body);
     const hinge = pivot(0, .1, -1.65, fin); rudders.push(hinge);
-    box(hinge, trim, .095, 1.82, .27, 0, .91, -.12);
+    add(hinge, upright(wing([[0,.02,-.27,.036,.3],[1.82,-.11,-.36,.026,.3]], sym).geometry), trim);
     // Broad rectangular exhausts, with upper/lower serrated-looking petals.
     box(root, dark, 1.04, .46, .70, s*.73, -.02, -5.28);
     for (const y of [-.27,.23]) box(root, trim, 1.12, .055, .80, s*.73, y, -5.28);
@@ -78,6 +82,9 @@ export function buildStealthModel() {
     plate(root, dark, points([[.12,1.55],[.75,1.15],[.9,-1.5],[.55,-2.0],[.12,-1.6]]), .025).position.y = -.535;
     plate(root, body, points([[.18,1.4],[.69,1.06],[.83,-1.45],[.53,-1.88],[.18,-1.52]]), .025).position.y = -.55;
   }
+  // Panel lines: hull joints clear of the canopy, spars and ribs, saw-toothed bay edges on the wing roots
+  addLines(root, [hoops(z => ring(sectionAt(HULL, z)), [4.6, .2, -3.15], .026),
+    pair(W.lines({ ribs: [2.05, 3.2], spars: [.3, .72], from: 1.75, to: 3.88, width: .026 }))], lines);
   const flameMaterial = new THREE.MeshBasicMaterial({ color: '#ff9a48', transparent: true, opacity: .6,
     depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
   const flames = [-1,1].map(s => {
@@ -111,7 +118,7 @@ export function buildStealthModel() {
   for (const group of groups) {
     if (wheels.some(w => w.spin === group)) continue;
     const batches = new Map();
-    for (const m of [...group.children]) if (m.isMesh && m !== canopy && m !== flame && m !== cockpitHull && m !== cockpitRim) {
+    for (const m of [...group.children]) if (m.isMesh && !m.material.transparent && m !== canopy && m !== flame && m !== cockpitHull && m !== cockpitRim) {
       m.updateMatrix();
       const g = (m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()).applyMatrix4(m.matrix);
       g.deleteAttribute('uv');
@@ -125,13 +132,15 @@ export function buildStealthModel() {
   const setSpeedBrake = speedBrakePanels(root, trim, [-1, 1].map(s => ({
     x: s * .72, y: .61, z: -1.9, w: .69, d: 1.5, axis: 'z', side: -s, angle: -s * 1.15,
   })));
+  const nav = {
+    left: new THREE.Vector3(4.87,.03,-1.27), right: new THREE.Vector3(-4.87,.03,-1.27),
+    tail: new THREE.Vector3(0,.1,-5.45), strobe: new THREE.Vector3(0,.65,-1),
+  };
+  lampGlass(root, nav, .055);
   root.userData = { guns: [new THREE.Vector3(.5, -.1, 6.4)], missiles: [new THREE.Vector3(1.8, -.4, .5)], setSpeedBrake, setFlaps, wheels, noseWheel: wheels[0].holder, setGear, flame, elevator, rudder, aileronL, aileronR,
     canopy, wreck, wreckMats, wreckColor, blob: [9.8,13],
-    decalPanels: [[.9,.65,2.4,.065,-.9,-Math.PI/2],[.9,.65,-2.4,.065,-.9,-Math.PI/2]],
-    lights: { head: [], tail: [], nav: {
-      left: new THREE.Vector3(4.87,.1,-1.25), right: new THREE.Vector3(-4.87,.1,-1.25),
-      tail: new THREE.Vector3(0,.1,-5.55), strobe: new THREE.Vector3(0,.65,-1),
-    } },
+    decalPanels: [[.9,.65,2.4,.095,-.8,-Math.PI/2],[.9,.65,-2.4,.095,-.8,-Math.PI/2]],
+    lights: { head: [], tail: [], nav, halo: 1 },
     animate(vehicle) {
       const J = vehicle.input?.jet;
       rudder.rotation.y = 0;

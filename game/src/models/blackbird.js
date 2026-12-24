@@ -4,6 +4,7 @@ import { addCockpit } from './cockpit.js';
 import * as THREE from 'three';
 import { speedBrakePanels } from '../speedbrakes.js';
 import { flapPanels } from '../flaps.js';
+import { wing, upright, mirrored, pair, hoops, sectionAt, ink, addLines, lampGlass } from './airparts.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const BLACKBIRD_AIRFRAME = {
@@ -34,11 +35,12 @@ export function buildBlackbirdModel() {
     const p = new THREE.Group(); p.position.set(x, y, z); parent.add(p); return p;
   };
   // Six-sided sections: the lateral chine stays sharp from the pointed nose to the engines.
+  const ring = ([z, w, low, high]) => [
+    [-w, 0, z], [-w * .58, low, z], [w * .58, low, z],
+    [w, 0, z], [w * .48, high, z], [-w * .48, high, z],
+  ];
   const hull = (parent, material, sections) => {
-    const rings = sections.map(([z, w, low, high]) => [
-      [-w, 0, z], [-w * .58, low, z], [w * .58, low, z],
-      [w, 0, z], [w * .48, high, z], [-w * .48, high, z],
-    ]);
+    const rings = sections.map(ring);
     const positions = [], tri = (a, b, c) => positions.push(...a, ...b, ...c);
     for (let i = 1; i < rings.length; i++) for (let k = 0; k < 6; k++) {
       const a = rings[i-1][k], b = rings[i-1][(k+1)%6], c = rings[i][(k+1)%6], d = rings[i][k];
@@ -48,21 +50,15 @@ export function buildBlackbirdModel() {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3)); g.computeVertexNormals();
     return add(parent, g, material);
   };
-  const plate = (parent, material, points, thickness = .10) => {
-    // Shape's second coordinate becomes +z after rotation.
-    const shape = new THREE.Shape(points.map(([x, z]) => new THREE.Vector2(x, z)));
-    const g = new THREE.ExtrudeGeometry(shape, { depth: thickness, bevelEnabled: false, curveSegments: 1 });
-    g.rotateX(Math.PI / 2).translate(0, thickness / 2, 0);
-    return add(parent, g, material);
-  };
-  const cockpitHull = hull(root, body, [[11.5,.025,-.015,.015],[9.2,.38,-.23,.24],
-    [6.3,.66,-.46,.48],[2.8,.85,-.55,.52],[-3.5,.9,-.5,.45],[-7.4,.55,-.22,.18],[-8.1,.03,-.02,.02]]);
-  // Continuous flat chines widen the long nose into the delta wing.
-  for (const side of [-1, 1]) {
-    const ps = points => points.map(([x,z]) => [side*x,z]);
-    plate(root, body, ps([[.02,11.4],[.7,7.8],[1.3,3.8],[5.07,-5.4],[4.5,-6.5],[.5,-7.5]]), .10);
-    plate(root, trim, ps([[.7,7.8],[1.3,3.8],[4.92,-5.1],[4.8,-5.1],[1.2,3.7]]), .115);
-  }
+  const HULL = [[11.5,.025,-.015,.015],[9.2,.38,-.23,.24],
+    [6.3,.66,-.46,.48],[2.8,.85,-.55,.52],[-3.5,.9,-.5,.45],[-7.4,.55,-.22,.18],[-8.1,.03,-.02,.02]];
+  const cockpitHull = hull(root, body, HULL);
+  // Continuous chines widen the long nose into the delta wing: one thin section from the tip of the nose to the wing
+  // tips, sharp-edged, with a slightly lighter band round the leading edge.
+  const sym = { symmetric: true };
+  const W = wing([[.02,11.4,-7.6,.03],[.7,7.8,-7.45,.085],[1.3,3.8,-7.3,.095,.2],[4.5,-4.01,-6.5,.066,.2],[5.07,-5.4,-5.5,.02]]);
+  add(root, pair(W.geometry), body);
+  add(root, pair(W.skin({ c1: .028, xa: .7, xb: 4.95 })), trim);
   const cockpitRim = hull(root, trim, [[8.65,.12,0,.04],[7.6,.49,0,.58],[5.3,.48,0,.58],[4.7,.14,0,.04]]);
   cockpitRim.position.y = .42;
   // Two separate glazing humps with a solid divider: front pilot, rear reconnaissance officer.
@@ -75,9 +71,9 @@ export function buildBlackbirdModel() {
   const aileronL = pivot(4.3, 0, -5.7), aileronR = pivot(-4.3, 0, -5.7);
   const rudders = [];
   for (const s of [-1, 1]) {
-    const points = ps => ps.map(([x,z]) => [s*x,z]);
-    plate(elevator, body, points([[.6,0],[2.3,.3],[2.3,-.55],[.6,-.85]]), .09);
-    plate(s > 0 ? aileronL : aileronR, body, points([[-.35,0],[.68,.2],[.25,-.7],[-.35,-.7]]), .09);
+    const half = g => s > 0 ? g : mirrored(g);
+    add(elevator, half(wing([[.6,0,-.85,.045,.2],[2.3,.3,-.55,.045,.2]], sym).geometry), body);
+    add(s > 0 ? aileronL : aileronR, half(wing([[-.35,0,-.7,.045,.2],[.25,.117,-.7,.036,.2],[.68,.2,0,.02,.2]], sym).geometry), body);
     // Eight-sided nacelles, black intake mouths and long pointed inlet spikes.
     const tube = (front, back, length, material, z) => add(root,
       new THREE.CylinderGeometry(front, back, length, 8).rotateX(Math.PI/2), material, s*3.1, 0, z);
@@ -90,14 +86,17 @@ export function buildBlackbirdModel() {
     // The entire fin turns; inward cant is on a parent so yaw never erases it.
     const cant = pivot(s*3.1,.45,-4.9); cant.rotation.z = s*.28;
     const fin = pivot(0,0,0,cant); rudders.push(fin);
-    const finGeo = new THREE.ExtrudeGeometry(new THREE.Shape([
-      [.3,0],[-2.4,0],[-2.05,2.1],[-1.15,2.1],
-    ].map(([z,y]) => new THREE.Vector2(z,y))), { depth: .09, bevelEnabled: false }).rotateY(-Math.PI/2).translate(.045,0,0);
+    const finGeo = upright(wing([[0,.3,-2.4,.075],[1.75,-.91,-2.108,.045],[2.1,-1.25,-2.05,.02]], sym).geometry);
     add(fin, finGeo, body);
     // Restrained white/red fin stripes, offset above each fin's face to avoid z-fighting.
     box(fin, mat('#d7d9dc'), .10,.12,.7,0,1.55,-1.55);
     box(fin, mat('#b53232'), .102,.08,.7,0,1.35,-1.55);
   }
+  // Panel lines a shade lighter than the black skin
+  const pod = (x, z) => { const r = .66 + .08 * (2.1 - z) / 7.8; return Array.from({ length: 8 }, (_, i) => [r * Math.sin(-i * Math.PI / 4) + x, r * Math.cos(i * Math.PI / 4), z]); };
+  const podLines = hoops(z => pod(0, z), [.9, -1.8, -4.4], .03).translate(3.1, 0, 0);
+  addLines(root, [hoops(z => ring(sectionAt(HULL, z)), [9.3, 3.9, .6, -2.6, -5.4], .03, { lift: .01 }), pair(podLines),
+    pair(W.lines({ ribs: [1.75, 4.05], spars: [.45, .8], from: 1.3, to: 4.5, width: .035, c0: .03 }))], ink(0x7c8792, { opacity: .5, near: 24, far: 52 }));
   const flameMaterial = new THREE.MeshBasicMaterial({ color: '#ff9a48', transparent: true, opacity: .6,
     depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
   const flames = [-1,1].map(s => {
@@ -131,7 +130,7 @@ export function buildBlackbirdModel() {
   for (const group of groups) {
     if (wheels.some(w => w.spin === group)) continue;
     const batches = new Map();
-    for (const m of [...group.children]) if (m.isMesh && m !== canopy && m !== flame && m !== cockpitHull && m !== cockpitRim) {
+    for (const m of [...group.children]) if (m.isMesh && !m.material.transparent && m !== canopy && m !== flame && m !== cockpitHull && m !== cockpitRim) {
       m.updateMatrix();
       const g = (m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()).applyMatrix4(m.matrix);
       g.deleteAttribute('uv');
@@ -145,13 +144,15 @@ export function buildBlackbirdModel() {
   const setSpeedBrake = speedBrakePanels(root, trim, [-1, 1].map(s => ({
     x: s * .65, y: .50, z: -3.9, w: .55, d: 1.5, axis: 'z', side: -s, angle: -s * 1.15,
   })));
+  const nav = {
+    left: new THREE.Vector3(5.05,.03,-5.43), right: new THREE.Vector3(-5.05,.03,-5.43),
+    tail: new THREE.Vector3(0,.05,-8.1), strobe: new THREE.Vector3(0,.55,-1),
+  };
+  lampGlass(root, nav, .055);
   root.userData = { setSpeedBrake, setFlaps, wheels, noseWheel: wheels[0].holder, setGear, flame, elevator, rudder, aileronL, aileronR,
     canopy, wreck, wreckMats, wreckColor, blob: [10.14,19.6],
-    decalPanels: [[.8,.6,4.1,.065,-4.9,-Math.PI/2],[.8,.6,-4.1,.065,-4.9,-Math.PI/2]],
-    lights: { head: [], tail: [], nav: {
-      left: new THREE.Vector3(5.03,.1,-5.4), right: new THREE.Vector3(-5.03,.1,-5.4),
-      tail: new THREE.Vector3(0,.1,-8.05), strobe: new THREE.Vector3(0,.6,-1),
-    } },
+    decalPanels: [[.8,.6,4.1,.09,-4.6,-Math.PI/2],[.8,.6,-4.1,.09,-4.6,-Math.PI/2]],
+    lights: { head: [], tail: [], nav, halo: 1.2 },
     animate(vehicle) {
       const J = vehicle.input?.jet;
       rudder.rotation.y = 0;

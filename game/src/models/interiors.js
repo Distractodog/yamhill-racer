@@ -1,16 +1,43 @@
 // Local-player fittings only. Lazily built per cached model; never added to Garage/thumbnail models.
 import * as THREE from 'three';
 import { material, mesh, box, rod, batch } from './truckbikeparts.js';
+import { buildSportsInterior } from './sportsinterior.js';
+
+// types with a dashboard of their own (AGENTS.md "Fitting a vehicle"): builder(model.userData, body paint, model) → the parts below
+const OWN = { 'car/sports': buildSportsInterior };
 
 const SEATS = {
   race:   { eye: [0, .40, -.06], width: .23, depth: .48, drop: .16, cowl: .24, front: .68 },
-  sports: { eye: [.34, .64, -.38], width: .80, depth: .86, drop: .28, cowl: .34, front: 1.04 },
   hatch:  { eye: [.39, .80, -.25], width: .87, depth: .82, drop: .28, cowl: .43, front: .82 },
   rally:  { eye: [.39, .80, -.25], width: .87, depth: .82, drop: .28, cowl: .43, front: .82 },
   tank:   { eye: [.46, 1.64, -.67], width: .48, depth: .65, drop: .24, cowl: 1.12, front: 1.15 },
   suv:    { eye: [.48, .94, -.18], width: 1.05, depth: .92, drop: .31, cowl: .50, front: 1.00 },
   truck:  { eye: [.48, 1.48, -.12], width: 1.02, depth: .86, drop: .29, cowl: .82, front: .89 },
 };
+
+// A type's own inside view: nothing of the body is cut away (its faces look outward, so the shell can't be seen from
+// inside); only the parts it names (the driver figure) are hidden while you sit there.
+function ownInterior(model, build) {
+  const ud = model.userData, mount = ud.bodyPivot; let paint = null;
+  mount.traverse(o => { if (!paint && o.material?.userData.cosmeticRole === 'body') paint = o.material; });
+  const part = build(ud, paint, model), { group, eye, hidden, update, pitch } = part, look = new THREE.Vector3(); let active = false;
+  group.name = 'ground-interior'; group.userData.damageRigid = true; group.visible = false;
+  group.traverse(o => { o.castShadow = false; });
+  return Object.assign(part, {
+    mount, masks: [],
+    setVisible(on) {
+      if (on === active) return; active = on; group.visible = on;
+      if (on) mount.add(group); else group.removeFromParent();
+      for (const o of hidden) o.visible = !on;
+    },
+    update(v, env) { if (active) update(v, env); },
+    camera(camera) {
+      camera.position.copy(eye).applyMatrix4(mount.matrixWorld);
+      look.set(0, -Math.sin(pitch), Math.cos(pitch)).transformDirection(mount.matrixWorld).add(camera.position);
+      camera.up.set(0, 1, 0).transformDirection(mount.matrixWorld); camera.lookAt(look);
+    },
+  });
+}
 
 // The exteriors batch glass/roof/helmet faces with other parts. Swap only the triangle index;
 // positions, paint bindings and damage buffers stay owned by the exterior. Restore on exit.
@@ -37,6 +64,8 @@ function faceMasks(parent, frame, remove) {
 export function ensureGroundInterior(model, kind, type) {
   if (kind !== 'car' && kind !== 'bike') return null;
   if (model.userData.interior) return model.userData.interior;
+  const own = OWN[`${kind}/${type}`];
+  if (own && model.userData.bodyPivot) return model.userData.interior = ownInterior(model, own);
   const bike = kind === 'bike', race = type === 'race', sport = type === 'sport';
   const ud = model.userData, mount = bike ? ud.bars.parent : ud.bodyPivot;
   const spec = SEATS[type] || SEATS.race;
@@ -70,9 +99,9 @@ export function ensureGroundInterior(model, kind, type) {
   const group = new THREE.Group(); group.name = 'ground-interior'; group.userData.damageRigid = true;
   group.visible = false;
   const dark = material('#2b2f33'), trim = material('#a6afb5'), rubber = material('#24272b');
-  const lower = material(type === 'truck' ? '#a88c69' : type === 'suv' ? '#9c9384' : type === 'sports' ? '#545861' : '#7b8186');
+  const lower = material(type === 'truck' ? '#a88c69' : type === 'suv' ? '#9c9384' : '#7b8186');
   const headliner = material(type === 'truck' || type === 'suv' ? '#c7bca6' : '#b0b3b6');
-  const accent = material(type === 'sports' ? '#b84b41' : '#a6afb5');
+  const accent = material('#a6afb5');
   // Reuse the live body material, rather than a baked colour: Garage paint/wetness
   // updates reach the sills even though interiors are built after cosmetic binding.
   let bodyPaint = null;
@@ -214,7 +243,7 @@ export function ensureGroundInterior(model, kind, type) {
     update(v) {
       if (!active) return;
       if (bike) controls.quaternion.copy(ud.bars.quaternion);
-      else controls.rotation.z = -(v.steer || 0) * 1.8;
+      else controls.rotation.z = (v.steer || 0) * 1.8;                      // + = right: x is the driver's left, so the top goes to -x
       const speed = v.vel.length() * 3.6;
       for (let i = 0; i < needles.length; i++) needles[i].rotation.z = (Math.min(1, speed / (i ? 160 : (v.t?.topSpeed || 300))) - .5) * Math.PI * 1.5;
     },

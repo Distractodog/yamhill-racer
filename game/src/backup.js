@@ -31,7 +31,7 @@ const KEYS = {
   'yr-medals-1': json(each(m => MEDALS.includes(m))),
   'yr-rewards-1': json(v => v?.version === 1 && each(t => t > 0 && seconds(t))(v.completed)),
   'yr-builder-1': json(v => { validateLayout(v.current); return each(l => !!validateLayout(l))(v.named ?? {}); }),
-  'yr-units-1': word, 'yr-graphics-2': settings, 'yr-sound-1': settings, 'yr-keys-1': settings, 'yr-pad-1': settings, 'yr-look-1': settings,
+  'yr-units-1': word, 'yr-graphics-2': settings, 'yr-sound-1': settings, 'yr-keys-1': settings, 'yr-pad-1': settings, 'yr-look-1': settings, 'yr-inside-1': word,
   'yr-comfort-1': settings, 'yr-atmo-2': settings, 'yr-atmosphere-1': word, 'yr-realism-1': word, 'yr-switch-placement-1': word,
   'yr-tuning-2': settings, 'yr-tuning-bike-1': settings, 'yr-tuning-jet-1': settings, 'yr-first-drive-1': word, 'yr-welcome-hidden-1': word,
 };

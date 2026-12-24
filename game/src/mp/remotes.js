@@ -25,6 +25,7 @@ import { Bike, BIKE } from '../bike.js';
 import { Jet } from '../jet.js';
 import { VEHICLE_TYPES, typeInfo } from '../vehicletypes.js';
 import { createVehicleLightLenses } from '../lights.js';
+import { readDrive } from '../models/signals.js';
 import { Effects } from '../effects.js';
 import { DrivingFX } from '../drivingfx.js';
 import { CarAudio } from '../audio.js';
@@ -577,7 +578,8 @@ export function makeRemotes({ scene, camera, minimap, mp = null, world = null, a
     const dark = night() || 0;
     const braking = kind !== 'jet' && s.grounded && !s.glide
       ? Math.max(pz.input.brake || 0, pz.input.handbrake ? 1 : 0) : 0;
-    b.lenses.update({ night: dark, on: dark > 0, brake: braking, time: clock, distance: r.dist });
+    b.lenses.update({ night: dark, on: dark > 0, brake: braking, time: clock, distance: r.dist, dt,
+      drive: b.lenses.signals ? readDrive(pz, pz.input) : null });          // worked out from their pedals, steering and speed
     if (r.dist > FX_RANGE || !fxReady()) return false;
     // where the tyres touch: under each wheel holder along the body's up (the ground, if we have it)
     U.set(0, 1, 0).applyQuaternion(Q);

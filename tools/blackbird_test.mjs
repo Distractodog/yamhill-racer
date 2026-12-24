@@ -120,7 +120,7 @@ const countTriangles = root => {
 const raw = buildVehicleTypeModel('jet','blackbird');
 const totalTriangles=countTriangles(raw), exteriorTriangles=totalTriangles-countTriangles(raw.userData.cockpit.group);
 console.log(`PASS model budget: ${exteriorTriangles} exterior triangles (including flames), ${totalTriangles} with cockpit`);
-assert(exteriorTriangles < 1300 && totalTriangles < 2200); disposeCosmeticPreview(raw);
+assert(exteriorTriangles < 1800 && totalTriangles < 2700); disposeCosmeticPreview(raw);
 const custom=paintedModel('jet',{...cosmetics.get('jet'),body:'#123456',trim:'#506070'},'blackbird');
 const seen = new Set();
 custom.traverse(o=>{
@@ -144,7 +144,7 @@ Jet.prototype.syncMesh.call(puppet,dt);assert(ud.flame.visible);assert(!ud.wheel
 assert(ud.elevator.rotation.x<0 && ud.aileronL.rotation.x>0);
 ud.wreck(true);assert(!ud.canopy.visible);ud.wreck(false);assert(ud.canopy.visible);
 let triangles=0;model.traverse(o=>{if(o.isMesh)triangles+=(o.geometry.index?.count||o.geometry.attributes.position?.count||0)/3;});
-assert(triangles<3000);console.log(`PASS Garage/save/reload/paint/tuning and merged remote controls, gear, glow, lights (${triangles} triangles)`);
+assert(triangles<3400);console.log(`PASS Garage/save/reload/paint/tuning and merged remote controls, gear, glow, lights (${triangles} triangles)`);
 lenses.dispose();for(const m of [model,preview,j.mesh,stock.mesh,switched.mesh,jet.mesh,reloadJet.mesh])disposeCosmeticPreview(m);
 
 // Exercise the actual multiplayer skin -> puppet -> near/far lifecycle (no relay needed).
