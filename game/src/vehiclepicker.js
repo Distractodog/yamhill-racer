@@ -3,8 +3,9 @@
 // pictures and 1–5 stat bars (vehiclestats.js), so vehicle and type are picked in one go. Choosing goes through
 // vehicles.choose (vehicles.js: the Garage's setType, then switchTo).
 // Keys (read by vehicles.js's listener): V / Esc close · J / M / T / B close it and open their panel · 1–3 switch at once · ←/→ or A/D move · ↓/S into the types,
-// ↑/W back · Enter chooses · Tab cycles inside. Mouse: hover a card to see its types, click to choose, click outside
-// to close. Game keys are held off while it's open (main.js readInput; single-player also pauses physics there).
+// ↑/W back · Enter chooses · Tab cycles inside. Mouse and touch: a click on a card shows its types, a click on the card
+// already shown drives it, a click on a type drives that, a click outside closes. Hovering only lights a button up: it
+// never changes the row, so the way from a card to its types may cross another card. Game keys are held off while it's open (main.js readInput; single-player also pauses physics there).
 // During a race the type chips are locked, as the Garage is (switching vehicle still ends the race, like before).
 import { vehicleTypes, typeInfo } from './vehicletypes.js';
 import { VEHICLES } from './vehicles.js';
@@ -42,7 +43,7 @@ export function createVehiclePicker({ vehicles, thumbs, onOpen = () => {}, onClo
   root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true'); root.setAttribute('aria-labelledby', 'vp-title');
   root.innerHTML = `<div class="vp-panel">
     <header class="vp-head"><h2 id="vp-title">Vehicles</h2><button type="button" class="vp-close" aria-label="Close vehicles">✕</button></header>
-    <div class="vp-cards" role="group" aria-label="Vehicle">${KINDS.map((kind, i) => `
+    <div class="vp-body"><div class="vp-cards" role="group" aria-label="Vehicle">${KINDS.map((kind, i) => `
       <button type="button" class="vp-card" data-kind="${kind}" data-row="cards" aria-describedby="vp-desc">
         <span class="vp-key" aria-hidden="true">${i + 1}</span><span class="vp-now" aria-hidden="true">Driving</span>
         <span class="vp-pic"><span class="vp-icon" aria-hidden="true"></span><canvas width="${THUMB_W}" height="${THUMB_H}" aria-hidden="true"></canvas></span>
@@ -50,7 +51,7 @@ export function createVehiclePicker({ vehicles, thumbs, onOpen = () => {}, onClo
       </button>`).join('')}</div>
     <div class="vp-types">${KINDS.map(kind => `
       <div class="vp-row" data-kind="${kind}" role="group" aria-label="${LABEL[kind]} types" hidden>${chipsHTML(kind)}</div>`).join('')}
-      <p class="vp-lock" id="vp-lock" role="status" hidden>🔒 ${RACE_LOCKED}</p></div>
+      <p class="vp-lock" id="vp-lock" role="status" hidden>🔒 ${RACE_LOCKED}</p></div></div>
     <div class="vp-foot"><div><p class="vp-desc" id="vp-desc"></p><p class="vp-help"></p></div>
       <button type="button" id="garage-button" class="vp-garage" data-row="garage" aria-haspopup="dialog"><strong>Garage</strong> Paint and parts</button></div>
     <p class="vp-hint"></p>
@@ -60,7 +61,7 @@ export function createVehiclePicker({ vehicles, thumbs, onOpen = () => {}, onClo
   const chipsOf = kind => [...root.querySelectorAll(`.vp-chip[data-kind="${kind}"]`)];
   const garage = root.querySelector('.vp-garage'); garage.hidden = !onGarage;
   const lockNote = root.querySelector('.vp-lock');
-  let open = false, sel = 0, row = 'cards', tsel = 0, touch = false, downSel = 0;
+  let open = false, sel = 0, row = 'cards', tsel = 0, downSel = 0, mouseAt = null;
 
   const kindAt = i => KINDS[i];
   const typeIndex = kind => Math.max(0, types(kind).findIndex(t => t.id === vehicles.getType(kind)));
@@ -113,11 +114,14 @@ export function createVehiclePicker({ vehicles, thumbs, onOpen = () => {}, onClo
     root.querySelector('.vp-desc').innerHTML = `<strong>${esc(shown.name)}</strong> ${esc(shown.description)}`;
     root.querySelector('.vp-help').textContent = keyText(helpFor(kind, shown.id));
     garage.disabled = !canGarage(); garage.title = garage.disabled ? 'Finish or leave your race first' : '';
-    root.querySelector('.vp-hint').textContent = `1–3 switch · ←/→ vehicle · ↓ types · Enter or click to choose · ${actionKeys('vehicles')} or Esc to close` +
+    root.querySelector('.vp-hint').textContent = `1–3 switch · ←/→ vehicle · ↓ types · Enter to choose · click a vehicle for its types, again to drive it · ${actionKeys('vehicles')} or Esc to close` +
       (race ? ' · switching vehicle ends the race you\'re in' : '');
     thumbs?.want([...KINDS.map(k => [k, vehicles.getType(k)]), ...types(kind).map(t => [kind, t.id])]);
   }
-  const focusSel = () => (row === 'garage' ? garage : row === 'types' ? chipsOf(kindAt(sel))[tsel] : cards[sel])?.focus({ preventScroll: true });
+  function focusSel() {
+    const b = row === 'garage' ? garage : row === 'types' ? chipsOf(kindAt(sel))[tsel] : cards[sel];
+    b?.focus({ preventScroll: true }); b?.scrollIntoView?.({ block: 'nearest' });      // (only the largest text on a low window scrolls)
+  }
   function select(i, { r = row, t = null, focus = true } = {}) {
     const changed = i !== sel;
     sel = (i + KINDS.length) % KINDS.length; row = r;
@@ -144,7 +148,7 @@ export function createVehiclePicker({ vehicles, thumbs, onOpen = () => {}, onClo
     if (open || !canOpen()) return;
     onOpen();
     rows.forEach(r => { r.innerHTML = chipsHTML(r.dataset.kind); });
-    open = true; root.hidden = false;
+    open = true; root.hidden = false; mouseAt = null; root.classList.remove('vp-mouse');
     sel = Math.max(0, KINDS.indexOf(vehicles.current.kind)); row = 'cards'; tsel = typeIndex(kindAt(sel));
     refresh(); paintAll(); focusSel();
   }
@@ -156,16 +160,20 @@ export function createVehiclePicker({ vehicles, thumbs, onOpen = () => {}, onClo
   }
 
   // ---- mouse / touch
-  // (pointerdown focuses the card, which selects it, so the tap rule below looks at the selection from before)
-  root.addEventListener('pointerdown', e => { touch = e.pointerType === 'touch'; downSel = sel; }, true);
+  // Buttons light up under the mouse only once it has really moved (.vp-mouse): the browser also reports a resting
+  // pointer when the panel appears under it. A key puts the light out again until the next move.
+  root.addEventListener('pointermove', e => {
+    if (mouseAt && (e.clientX !== mouseAt[0] || e.clientY !== mouseAt[1])) root.classList.add('vp-mouse');
+    mouseAt = [e.clientX, e.clientY];
+  });
+  // (pointerdown focuses the card, which selects it, so the click below looks at the selection from before)
+  root.addEventListener('pointerdown', () => { downSel = sel; }, true);
   root.addEventListener('click', e => { if (e.target === root) close(); });
   root.querySelector('.vp-close').addEventListener('click', () => close());
   garage.addEventListener('click', openGarage);
   cards.forEach((c, i) => {
-    c.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse' && i !== sel) select(i, { r: 'cards', focus: false }); });
-    // a tap on another card first shows its types (no hover on touch); a click or second tap chooses
-    c.addEventListener('click', e => {
-      if (touch && i !== downSel && e.detail) { select(i, { r: 'cards', focus: false }); return; }
+    c.addEventListener('click', e => {      // (detail 0: Space or a controller, on the card already selected)
+      if (i !== downSel && e.detail) { select(i, { r: 'cards' }); return; }
       choose(c.dataset.kind);
     });
   });
@@ -186,6 +194,7 @@ export function createVehiclePicker({ vehicles, thumbs, onOpen = () => {}, onClo
     if (e.gameUI) return;
     if (open ? shortcut(e, 'vehicles') : isKey(e, 'vehicles')) { if (!e.repeat) open ? close() : show(); e.preventDefault(); e.stopImmediatePropagation(); return; }
     if (!open) return;
+    root.classList.remove('vp-mouse');
     // another panel's key (J races, M map, T settings, B builder): close the picker and hand the key on, so that panel
     // opens (vehicles.js's listener runs before theirs)
     if (shortcut(e, 'races map settings build')) { if (!e.repeat) close(); return; }
