@@ -6,7 +6,19 @@ import { mergeRoadBatches, placeRoadBlockSteps } from './meshmerge.js';
 import { placeProps } from './props.js';
 import { dropProps, signBlocks, stopSigns, tagPaint } from './signs.js';
 import { floorOf } from './townbuild.js';
+import { drawnTop, planRoofs } from './townroofs.js';
 import { townBlocks, footprintMeshes, mergeBlock, planFootprint, roadContext, streetGrid, farmFinder, townLook } from './townmodel.js';
+
+// How high the buildings of a tile are drawn, for the power lines over them: add(building, its plan), then of(building).
+// A trial town look (?town=a|b) has roofs of its own; they are worked out only for a house that a wire passes.
+export function roofTops(td, street, roleOf) {
+  const plans = new Map(), known = new Map(), look = townLook();
+  const top = b => {
+    const plan = plans.get(b), floor = floorOf(b.pts, td.terrainAt); if (!plan) return floor + 12;
+    return look && plan.kind !== 'church' && plan.parts[0].pts.length > 2 ? Math.max(floor + plan.top, drawnTop(planRoofs(plan, floorOf(plan.parts[0].pts, td.terrainAt), street, look, roleOf?.(b)))) : floor + plan.top;
+  };
+  return { eaves: look ? 0.8 : 0, add: (b, plan) => plans.set(b, plan), of: b => { let y = known.get(b); if (y === undefined) known.set(b, y = top(b)); return y; } };
+}
 
 // Plain records keep the transfer list independent of Three's object graph.
 function packGeometry(g) {
@@ -155,13 +167,12 @@ export function* tileMeshes(td, W, focus) {
     out.treeLods.push({ planted: true, broad: leafy === 1, matrices, colors: new Float32Array(list.length * 3).fill(1), cx: mean(0), cz: mean(1) });
   }
   out.treeMats = treeMats;
-  const tops = new Map();                          // planned building → height of its top over its floor
-  const roads = roadContext(td.renderRoads), street = streetGrid(td.renderRoads), roleOf = townLook() && farmFinder(td.buildings, street);
+  const roads = roadContext(td.renderRoads), street = streetGrid(td.renderRoads), roleOf = townLook() && farmFinder(td.buildings, street), tops = roofTops(td, street, roleOf);
   let planned = 0;
   for (const cell of townBlocks(td.buildings, focus)) {
     const near = [], far = [];
     for (const b of cell.buildings) {
-      const plan = planFootprint(b, roads); tops.set(b, plan.top);
+      const plan = planFootprint(b, roads); tops.add(b, plan);
       const meshes = footprintMeshes(plan, td.terrainAt, street, roleOf ? roleOf(b) : undefined);
       if (meshes) { near.push(meshes.near); far.push(meshes.far); }
       if (++planned % 8 === 0) yield 'buildings';
@@ -172,7 +183,7 @@ export function* tileMeshes(td, W, focus) {
     yield 'buildings';
   }
   out.props = dropProps(placeProps({ paths: td.sourcePaths, junctions: td.renderJunctions, buildings: td.buildings },
-    td.terrainAt, b => floorOf(b.pts, td.terrainAt) + (tops.get(b) ?? 12)), td.signs?.paint.off);
+    td.terrainAt, tops.of, tops.eaves), td.signs?.paint.off);
   out.props.stops.push(...stopSigns(td.signs?.paint.s));
   yield 'props';
   out.signs = signBlocks(td.signs?.paint.s, td.signs?.texts, td.terrainAt).map(b => ({ ...b, geometry: packGeometry(b.geometry) }));

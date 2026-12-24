@@ -181,3 +181,15 @@ export function planRoofs(plan, floor, street, look, role) {
   }
   return { sort, small, gambrel, bold, r, front, parts };
 }
+
+// the highest point of a planned building: ridges, what stands on them (a home's chimney: townlooks.js), raised fronts and signs
+export function drawnTop({ parts, sort, r }) {
+  const chimney = sort === 'homes' && r[13] < .45 ? .9 : 0;
+  let y = -Infinity; const up = v => { if (v > y) y = v; };
+  for (const p of parts) {
+    up(p.top + p.parapet); for (const R of p.roofs || []) up(R.ridge + chimney);
+    for (const t of p.tops) for (const f of t.faces) for (const v of f) up(v[1]);
+    for (const w of p.walls) for (const [, , a, b = a] of w.rim || []) { up(a); up(b); }
+  }
+  return y;
+}
