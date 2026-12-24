@@ -1,4 +1,5 @@
 // Tank integration and reproducible measurements. Run through the heavy gate.
+import { raceRefuses } from '../game/src/racevehicles.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
@@ -87,6 +88,8 @@ for (const degrees of [45, 50, 55]) {
 const manifest = JSON.parse(fs.readFileSync('game/assets/world.json')), world = makeWorld(manifest);
 const race = JSON.parse(fs.readFileSync('game/assets/challenges.json')).find(r => r.id === 'long-walk');
 assert.equal(race.vehicle, 'car', 'a course the game lets cars race');
+assert.equal(raceRefuses(race, 'tank')?.instead, 'rally', 'the tank itself is out of this race (too narrow further on): here it only shows its trail driving');
+assert(!raceRefuses(race, 'truck') && !raceRefuses({ id: 'sheridan' }, 'tank'), 'other cars, and the tank elsewhere, race on');
 for (const id of new Set(race.track.map(([x, z]) => `${Math.round(x / manifest.tile)}_${Math.round(z / manifest.tile)}`))) {
   const bytes = async f => { const b = fs.readFileSync(`game/assets/tiles/${id}/${f}`); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
   world.add(makeTileData(manifest, ...id.split('_').map(Number), await readTileData(bytes, manifest.packed)));

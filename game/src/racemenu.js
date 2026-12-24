@@ -86,9 +86,10 @@ export function drawRoutePreview(canvas, c, pic, cut = null) {
 
 // list: challenges.json; best(): { raceId: { time, splits } }; medals: medals.js createMedals(); rewards: rewards.js;
 // fmtTime: challenges.js's; onStart(i) / onInvite(i): race i; canInvite(): show "Invite players"; racing(): a run is on;
-// onClose(): the menu closed by itself (Esc, ✕, a click outside, Start)
+// refuses(race): why the player's vehicle type cannot drive it (or nothing); others(race): the types that can { id, name };
+// onStart(i, run, type): with that type; onClose(): the menu closed by itself (Esc, ✕, a click outside, Start)
 export function createRaceMenu({ list, best, medals, rewards = null, fmtTime, base = './assets/', onStart = () => {}, onInvite = () => false,
-  canInvite = () => false, racing = () => false, onClose = () => {} }) {
+  canInvite = () => false, racing = () => false, refuses = () => '', others = () => [], onClose = () => {} }) {
   const link = document.createElement('link'); link.rel = 'stylesheet'; link.href = new URL('./racemenu.css', import.meta.url).href; document.head.append(link);
   const root = document.createElement('section');
   root.id = 'ch-menu'; root.className = 'rm'; root.hidden = true;
@@ -130,19 +131,21 @@ export function createRaceMenu({ list, best, medals, rewards = null, fmtTime, ba
       card.querySelector('.rm-badge').textContent = `${f.icon} ${f.vehicle}`;
       card.querySelector('.rm-facts').textContent = `${f.dist} · ${f.extra}`;
       card.querySelector('.rm-won').textContent = won ? MEDAL_ICON[won] : '';
-      card.querySelector('.rm-best').innerHTML = t != null ? `Best <b>${fmtTime(t)}</b>${won ? ` · ${MEDAL_NAME[won]}` : ''}` : 'No time yet';
-      card.setAttribute('aria-label', `${c.name}. ${f.vehicle}, ${f.dist}, ${f.extra}. ${t != null ? `Best ${fmtTime(t)}` : 'No time yet'}${won ? `, ${MEDAL_NAME[won]} medal` : ''}.`);
+      const no = refuses(c);
+      card.querySelector('.rm-best').innerHTML = no ? `<b class="rm-no">${esc(no)}</b>` : t != null ? `Best <b>${fmtTime(t)}</b>${won ? ` · ${MEDAL_NAME[won]}` : ''}` : 'No time yet';
+      card.setAttribute('aria-label', `${c.name}. ${f.vehicle}, ${f.dist}, ${f.extra}. ${t != null ? `Best ${fmtTime(t)}` : 'No time yet'}${won ? `, ${MEDAL_NAME[won]} medal` : ''}.${no ? ` ${no}.` : ''}`);
     });
     root.querySelector('.rm-empty').hidden = shown.size > 0;
-    const c = list[sel], won = medals.get(c?.id), t = c && timeOf(c.id);
+    const c = list[sel], won = medals.get(c?.id), t = c && timeOf(c.id), no = c && refuses(c);
     detail.innerHTML = c ? `<strong>${esc(c.name)}</strong> ${esc(c.desc || '')}${medalChips(c, won)}
       ${c.pace === 'top' ? '<div class="rm-you">Medal times are set for the race car flat out.</div>' : ''}
-      <div class="rm-you">${t != null ? `Your best <b>${fmtTime(t)}</b>${won ? ` · ${MEDAL_ICON[won]} ${MEDAL_NAME[won]}` : ' · no medal yet'}` : 'No time yet — set one!'}</div>` : '';
+      <div class="rm-you">${t != null ? `Your best <b>${fmtTime(t)}</b>${won ? ` · ${MEDAL_ICON[won]} ${MEDAL_NAME[won]}` : ' · no medal yet'}` : 'No time yet — set one!'}</div>
+      ${no ? `<div class="rm-refused"><b class="rm-no">${esc(no)}.</b> Start in another one: ${others(c).map(o => `<button type="button" class="rm-other" data-type="${esc(o.id)}">${esc(o.name)}</button>`).join('')}</div>` : ''}` : '';
     const tally = medals.tally();
     root.querySelector('.rm-tally').innerHTML = MEDALS.map(m => `<span title="${MEDAL_NAME[m]} medals">${MEDAL_ICON[m]} ${tally[m]}</span>`).join('');
     if (rewards) root.querySelector('.reward-collection').innerHTML = rewards.list().map(r => `<span class="reward-chip${r.unlocked ? ' unlocked' : ''}" title="${esc(r.description)}">${r.unlocked ? '✓' : r.completed + '/' + r.total} ${esc(r.name)}</span>`).join('');
     inviteBtn.hidden = !canInvite();
-    root.querySelector('.rm-start').disabled = !c;
+    root.querySelector('.rm-start').disabled = !c || !!no;
     root.querySelector('.rm-hint').textContent = '←/→/↑/↓ choose · 1–4 filter · Enter or click again to start · ' + actionKeys('races') + ' or Esc to close' +
       (racing() ? ` · ${actionKeys('raceRestart')} restarts your run` : '');
   }
@@ -220,7 +223,11 @@ export function createRaceMenu({ list, best, medals, rewards = null, fmtTime, ba
     onClose();
   }
   const dismiss = () => close({ restore: true });
-  const startSel = () => { if (list[sel]) onStart(sel); };
+  const startSel = () => {
+    if (!list[sel]) return;
+    if (refuses(list[sel])) detail.querySelector('.rm-other')?.focus(); else onStart(sel);      // refused: on to the ones that can
+  };
+  detail.addEventListener('click', e => { const b = e.target.closest?.('.rm-other'); if (b) onStart(sel, undefined, b.dataset.type); });
 
   // ---- mouse
   root.addEventListener('click', e => { if (e.target === root) dismiss(); });
