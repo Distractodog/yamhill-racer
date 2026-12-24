@@ -1,5 +1,6 @@
 // Engine sounds per vehicle type (game/src/audio/*.js, audio.js) on a fake AudioContext: gears / rpm per type, loop
 // crossfade, the loop files themselves, lazy loading and buffers shared by every voice on a context, volume sliders,
+// the real recordings that follow the revs (banks, what they are told, the grain engine and the computed tyres themselves),
 // shift clunk / dip, lift-off crackle, turbo, jets (whine, afterburner), propellers, helicopter, per-frame cost.
 // node tools/engine_sound_test.mjs        (no server, no browser; ~1 s)
 import assert from 'node:assert/strict';
@@ -7,6 +8,8 @@ import fs from 'node:fs';
 import { ENGINES, engineKey, gearTops, newEngineState, stepEngine, loopMix, soundRpm, soundLog, RECORDINGS, FIELD } from '../game/src/audio/engines.js';
 import { ENGINE_LOOPS } from '../game/src/audio/engineloops.js';
 import { FIELD_ENGINES } from '../game/src/audio/fieldengines.js';
+import { BANKED, bankLog } from '../game/src/audio/banks.js';
+import { prepareBank, GrainEngine, EngineSound, Squeal, Gravel } from '../game/src/audio/soundworklet.js';
 import { SOUND_KEY, SOUND_DEFAULTS, sanitizeSound, loadSound, saveSound, sliderGain, mixerFor } from '../game/src/audio/mixer.js';
 import { CarAudio } from '../game/src/audio.js';
 
@@ -39,6 +42,21 @@ function fakeAudio() {
 }
 const fetches = [];
 globalThis.fetch = async url => { const s = String(url); fetches.push(s); return { ok: true, arrayBuffer: async () => new ArrayBuffer(16) }; };
+const engineFetches = () => fetches.filter(u => !u.endsWith('/crash.webm'));      // (the crash comes with the first vehicle heard)
+// a context that has the audio thread: the banked engines get a (fake) worklet node
+const nodes = [];
+function withWorklet(a) {
+  a.ctx.modules = 0; a.ctx.audioWorklet = { addModule: async () => { a.ctx.modules++; } }; return a;
+}
+globalThis.AudioWorkletNode = class {
+  constructor(ctx, name, o = {}) {
+    const P = {}; Object.assign(this, { ctx, name, o: o.processorOptions, posted: [], outs: [], P, port: { postMessage: m => this.posted.push(m) } }); nodes.push(this);
+    this.parameters = { get: k => P[k] ||= { value: 0, last: null, setTargetAtTime(v) { assert(Number.isFinite(v), k); this.last = v; } } };
+  }
+  connect(n) { this.outs.push(n); return n; } disconnect() { this.outs = []; this.off = true; }
+};
+const bankMeta = name => JSON.parse(fs.readFileSync(new URL(`../game/assets/audio/banks/${name}.json`, import.meta.url), 'utf8'));
+globalThis.OfflineAudioContext = class { async decodeAudioData(b) { const n = b.samples; return { length: n, duration: n / 48000, getChannelData: () => new Float32Array(8) }; } };
 const settle = () => new Promise(r => setTimeout(r, 0));
 const vec = (kmh = 0) => ({ length: () => kmh / 3.6 });
 const ground = (kind, type, extra = {}) => ({ kind, type, vel: vec(0), grounded: true, airTime: 0, slip: 0, surface: 3, hit: 0, landing: 0, t: {}, ...extra });
@@ -187,31 +205,142 @@ await check('loop files: on disk, sizes as listed, mono 16-bit 44.1 kHz WAV, ≤
 });
 
 // ---------------------------------------------------------------- lazy loading, shared buffers
-await check('lazy per type, decoded once per audio context, buffers shared by your voice and other players\'', async () => {
+await check('without the audio thread: loops lazy per type, decoded once per audio context, buffers shared by your voice and other players\'', async () => {
   const { ctx, stats } = fakeAudio(); fetches.length = 0;
   const me = new CarAudio({}); me.opts.ctx = ctx; me.start();
   const other = new CarAudio({ ctx, out: ctx.createGain() }); other.start();
   assert.equal(fetches.length, 0, 'nothing fetched before an engine is heard');
   me.update(ground('car', 'race'), { throttle: 0 }, 1 / 60); other.update(ground('car', 'race'), { throttle: 0 }, 1 / 60);
   await settle();
-  assert.equal(fetches.length, ENGINE_LOOPS.race.length, `race loops fetched once: ${fetches.length}`);
-  assert(fetches.every(u => RECORDINGS.race.some(l => u.endsWith(l.file))), 'only the race car\'s recordings');
-  assert.equal(stats.decodes, ENGINE_LOOPS.race.length);
+  assert.equal(fetches.length - engineFetches().length, 1, 'the crash sound fetched once for both voices');
+  assert.equal(engineFetches().length, ENGINE_LOOPS.race.length, `race loops fetched once: ${engineFetches().length}`);
+  assert(engineFetches().every(u => ENGINE_LOOPS.race.some(l => u.endsWith(l.file))), 'only the race car\'s loops');
+  assert.equal(stats.decodes, ENGINE_LOOPS.race.length + 1);
   const a = me.engine.part.layers.map(l => l.src.buffer), b = other.engine.part.layers.map(l => l.src.buffer);
   assert.equal(a.length, ENGINE_LOOPS.race.length); a.forEach((buf, i) => assert.equal(buf, b[i], 'same AudioBuffer'));
   other.update(ground('bike', 'sport'), { throttle: 0 }, 1 / 60); await settle();
-  assert.equal(fetches.length, ENGINE_LOOPS.race.length + RECORDINGS.sport.length, 'switching type loads that type');
+  assert.equal(engineFetches().length, ENGINE_LOOPS.race.length + ENGINE_LOOPS.sport.length, 'switching type loads that type');
   other.update(ground('car', 'race'), { throttle: 0 }, 1 / 60); await settle();
-  assert.equal(fetches.length, ENGINE_LOOPS.race.length + RECORDINGS.sport.length, 'back to a heard type: no new fetch');
+  assert.equal(engineFetches().length, ENGINE_LOOPS.race.length + ENGINE_LOOPS.sport.length, 'back to a heard type: no new fetch');
   for (const v of [air('fighter'), air('heli')]) me.update(v, { throttle: 0 }, 1 / 60);
   await settle();
-  assert.equal(fetches.length, ENGINE_LOOPS.race.length + RECORDINGS.sport.length + RECORDINGS.jet.length + 1, 'jet loads its set, helicopter one rotor recording');
+  assert.equal(engineFetches().length, ENGINE_LOOPS.race.length + ENGINE_LOOPS.sport.length + RECORDINGS.jet.length + 1, 'jet loads its set, helicopter one rotor recording');
   const second = fakeAudio(), v3 = new CarAudio({ ctx: second.ctx, out: second.ctx.createGain() }); v3.start();
   v3.update(ground('car', 'race'), { throttle: 0 }, 1 / 60); await settle();
-  assert.equal(second.stats.decodes, ENGINE_LOOPS.race.length, 'another context decodes its own');
-  assert(soundLog.length >= fetches.length && soundLog.every(l => !l.error), 'loads logged without errors');
+  assert.equal(second.stats.decodes, ENGINE_LOOPS.race.length + 1, 'another context decodes its own');
+  assert(soundLog.length >= engineFetches().length && soundLog.every(l => !l.error), 'loads logged without errors');
   return `${fetches.length} fetches for race + sport; ${stats.decodes} decodes shared by 2 voices`;
 });
+
+// ---------------------------------------------------------------- real recordings that follow the revs
+await check('banks: at most 1.2 MB per vehicle and 6 MB in all, whole pitch tracks, every rev within a small stretch', () => {
+  const out = []; let total = fs.statSync(new URL('../game/assets/audio/crash.webm', import.meta.url)).size;
+  for (const name of new Set(Object.values(BANKED).map(b => b.bank))) {
+    const m = bankMeta(name), webm = fs.readFileSync(new URL(`../game/assets/audio/banks/${name}.webm`, import.meta.url)), size = webm.length + JSON.stringify(m).length;
+    assert(size <= 1.2e6, `${name} ${size} bytes`); total += size;
+    assert.equal(webm.readUInt32BE(0), 0x1a45dfa3, 'WebM'); assert(webm.includes('A_OPUS'), 'Opus');
+    let end = 0; for (const s of m.segs) {
+      assert.equal(s.start, end, 'stretches end to end'); end += s.len;
+      assert(Math.abs(s.f.length - s.len / m.hop) <= 2 && s.f.every(f => f > 0), `${name}: a pitch for every ${m.hop} samples`);
+    }
+    assert.equal(end, m.samples);
+    for (let n = 0; n <= 1.1; n += .02) {                // the nearest recorded pitch to these revs
+      const f = m.f0 + (m.f1 - m.f0) * n, near = Math.min(...m.segs.flatMap(s => s.f.map(g => Math.abs(Math.log(f / g)))));
+      // (no recording of the race car between idle and 6900 rpm: the picked clip passes the same gap in a moment)
+      assert(near < Math.log(name === 'race' && n < .25 ? 1.22 : 1.12), `${name} at ${n.toFixed(2)}: stretched x${Math.exp(near).toFixed(2)}`);
+    }
+    out.push(`${name} ${(size / 1024).toFixed(0)} KB, ${(m.samples / 48000).toFixed(0)} s`);
+  }
+  assert(total <= 6e6, `${total} bytes added`); return `${out.join('; ')}; ${(total / 1e6).toFixed(1)} MB with the crash`;
+});
+const bankFetch = globalThis.fetch;
+globalThis.fetch = async url => {
+  const u = String(url), name = u.match(/banks\/(\w+)\./)?.[1]; if (!name) return bankFetch(url);
+  fetches.push(u); return { ok: true, json: async () => bankMeta(name), arrayBuffer: async () => Object.assign(new ArrayBuffer(16), { samples: bankMeta(name).samples }) };
+};
+const tick = async () => { for (let i = 0; i < 8; i++) await settle(); };
+const bankVoice = async (v, a = withWorklet(fakeAudio())) => { const c = new CarAudio({ ctx: a.ctx, out: a.ctx.createGain() }); c.start(); c.update(v, { throttle: 0 }, 1 / 60); await tick(); return { a: c, ctx: a.ctx, stats: a.stats, node: c.engine.part.node, P: c.engine.part.node?.P }; };
+await check('banks load on first use, once per context, shared by every voice; the fighter and the stealth share one', async () => {
+  const w = withWorklet(fakeAudio()); fetches.length = 0; nodes.length = 0;
+  const idle = new CarAudio({ ctx: w.ctx, out: w.ctx.createGain() }); idle.start(); await tick();
+  assert.equal(fetches.length + w.ctx.modules, 0, 'nothing before a vehicle is heard');
+  const one = await bankVoice(ground('car', 'race'), w), two = await bankVoice(ground('car', 'race'), w);
+  assert(one.node && two.node && one.node !== two.node); assert.equal(w.ctx.modules, 1);
+  assert.deepEqual(engineFetches().map(u => u.split('/').pop()).sort(), ['race.json', 'race.webm']);
+  await bankVoice(air('fighter'), w); await bankVoice(air('stealth'), w);
+  assert.equal(engineFetches().length, 4, 'one F-16 bank for both');
+  assert.equal(nodes.flatMap(n => n.posted).filter(m => m.bank).length, 2, 'each bank handed over once');
+  assert.equal(w.stats.list.filter(s => s.buffer?.duration === .6).length, 0, 'no loops beside it');
+  one.a.stop(); assert(one.node.off && one.node.posted.some(m => m.stop), 'stopped for good');
+});
+await check('what the recordings are told: revs, lift-off, gear cut, blip down, wheelspin, air, on the spot', async () => {
+  for (const [kind, key] of [['car', 'race'], ['car', 'sports'], ['bike', 'sport']]) {
+    const v = ground(kind, key), { a, ctx, stats, P } = await bankVoice(v), p = ENGINES[key];
+    const go = (th, n, each = () => {}) => { for (let i = 0; i < n; i++) { ctx.currentTime += 1 / 60; each(i); a.update(v, { throttle: th }, 1 / 60); } };
+    const before = stats.list.length;
+    go(0, 60); assert(P.revs.last < .012 && P.throttle.last === 0, 'idle'); go(1, 60); const spot = P.revs.last; assert(spot > .25 && spot < .6, `${key} on the spot ${spot}`);
+    let cuts = 0, kmh = 0; go(1, 60 * 25, () => { kmh += .36; v.vel = vec(kmh); if (P.cut.last < 1) { cuts++; assert(P.throttle.last === 0); } });
+    assert(cuts >= 3 * (p.gears - 2), `${key}: ${cuts} frames of gear cut`); assert.equal(P.throttle.last, 1);
+    go(0, 5); assert(P.throttle.last === 0 && P.cut.last === 1, 'lift-off');
+    let blips = 0; go(0, 60 * 20, () => { kmh = Math.max(0, kmh - .4); v.vel = vec(kmh); if (P.throttle.last > .5) blips++; }); assert(blips > 5, `${key}: blips on the way down`);
+    v.vel = vec(20); go(1, 40); const grip = P.revs.last; v.slip = .8; go(1, 40); assert(P.revs.last > grip + .2, 'wheelspin'); v.slip = 0;
+    v.grounded = false; v.airTime = 1; go(1, 60); assert(P.revs.last > .97, 'free revs in the air');
+    assert.equal(stats.list.length, before, 'no made-up clunks or pops over a recording');
+  }
+  for (const key of ['fighter', 'stealth']) {
+    const v = air(key, { mode: 'air' }), { a, ctx, P } = await bankVoice(v), at = th => { v.throttle = th; for (let i = 0; i < 600; i++) { ctx.currentTime += 1 / 60; a.update(v, {}, 1 / 60); } return [P.revs.last, P.burner.last, P.on.last]; };
+    assert(at(0)[0] < .01); assert(at(.8)[1] < .01); const full = at(1); assert(full[0] > .98 && full[1] > .98 && full[2] === 1); v.mode = 'crashed'; assert.equal(at(0)[2], 0, 'silent after a crash');
+  }
+});
+await check('a bank that can\'t load: the loops take over, gear kept, not fetched again', async () => {
+  const warn = console.warn, online = globalThis.fetch; console.warn = () => {}; let asked = 0;
+  globalThis.fetch = async url => /banks/.test(url) ? (asked++, { ok: false, status: 404 }) : online(url);
+  try {
+    const v = ground('car', 'sports'), { a, ctx } = await bankVoice(v); assert(!a.engine.part.node && a.engine.part.layers.length === ENGINE_LOOPS.sports.length);
+    a.update(ground('car', 'suv'), {}, 1 / 60); a.update(v, {}, 1 / 60); await tick(); await bankVoice(v, { ctx, stats: {} }); assert.equal(asked, 2, 'json and webm asked for once'); assert(bankLog.at(-1).error);
+  } finally { globalThis.fetch = online; console.warn = warn; }
+});
+// a bank made here: pulses at a known, changing pitch, throttle open and shut told apart by their tone
+function madeBank() {
+  const segs = [], pcm = []; let start = 0;
+  for (const [load, f0, f1, s] of [[.3, 10, 10, 2], [1, 10, 60, 3], [1, 40, 62, 2], [0, 60, 10, 3], [0, 50, 30, 2]]) {
+    const n = s * 48000, f = []; let ph = 0;
+    for (let i = 0; i < n; i++) { const g = f0 * (f1 / f0) ** (i / n); if (i % 480 === 0) f.push(g); ph += g / 48000; pcm.push(.1 * Math.sin(2 * Math.PI * ph * 4) + (load === 0 ? .05 * Math.sin(2 * Math.PI * ph * 12) : 0)); }
+    segs.push({ load, start, len: n, f }); start += n;
+  }
+  return prepareBank({ hop: 480, f0: 10, f1: 60, segs }, Float32Array.from(pcm));
+}
+const tone = (x, f, rate) => { let a = 0, b = 0; for (let i = 0; i < x.length; i++) { const w = .5 - .5 * Math.cos(2 * Math.PI * i / x.length); a += x[i] * w * Math.cos(2 * Math.PI * f * i / rate); b += x[i] * w * Math.sin(2 * Math.PI * f * i / rate); } return Math.hypot(a, b) * 4 / x.length; };
+await check('grain engine: plays exactly the wanted pitch at any revs and sample rate, no gaps, clicks or loops of its own', () => {
+  const bank = madeBank(); let joins = 0;
+  for (const rate of [44100, 48000, 96000]) for (const f of [10, 18, 27, 41, 59]) {
+    const g = new GrainEngine(bank, rate, { seed: 3 }), x = new Float32Array(rate * 2); for (let i = 0; i < x.length; i++) x[i] = g.step(f, 1, 0);
+    const y = x.subarray(rate); let best = 0, bf = 0; for (let q = .9; q < 1.1; q += .002) { const t = tone(y, f * 4 * q, rate); if (t > best) { best = t; bf = q; } }
+    assert(Math.abs(bf - 1) < .015, `${f} at ${rate} Hz: x${bf.toFixed(3)}`); assert(best > .04, `level ${best}`);
+    let jump = 0, quiet = 0, run = 0; for (let i = 1; i < x.length; i++) { jump = Math.max(jump, Math.abs(x[i] - x[i - 1])); run = Math.abs(x[i]) < .004 ? run + 1 : 0; quiet = Math.max(quiet, run); }
+    assert(jump < .2 * 2 * Math.PI * f * 4 * 1.2 / rate, `step ${jump}`); assert(quiet < rate / f / 4, `gap ${quiet}`); joins += g.joins;
+  }
+  const load = th => { const e = new EngineSound(bank, 48000, { level: [-11, -8, 8, 7], cruise: .3 }, 4), o = new Float32Array(128), x = []; for (let i = 0; i < 750; i++) { e.render(o, .6, th, 1, 0, 1); x.push(...o); } const y = Float32Array.from(x.slice(48000)); return tone(y, 40 * 12, 48000) + tone(y, 40.2 * 12, 48000) + tone(y, 39.8 * 12, 48000); };
+  assert(load(0) > 3 * load(1), 'throttle shut plays the shut-throttle recordings');
+  const e = new EngineSound(bank, 48000, { level: [-11, -8, 8, 7] }, 4), o = new Float32Array(128), lev = (...a) => { let s = 0; for (let i = 0; i < 400; i++) { e.render(o, ...a); if (i > 200) for (const v of o) s += v * v; } return Math.sqrt(s / 199 / 128); };
+  const on = lev(.8, 1, 1, 0, 1), off = lev(.8, 0, 1, 0, 1), cut = lev(.8, 0, .4, 0, 1), gone = lev(.8, 0, 1, 0, 0); assert(on > off * 1.8 && Math.abs(cut / off - .4) < .08 && gone < 1e-3, `${on} ${off} ${cut} ${gone}`);
+  return `${joins} joins over 30 s`;
+});
+await check('squeal and gravel: silent at rest, grow with sliding and speed, no steps when either changes', () => {
+  const run = (g, args, blocks) => { const all = new Float32Array(blocks * 128); for (let i = 0; i < blocks; i++) g.add(all.subarray(i * 128, i * 128 + 128), ...args(i / blocks)); return all; };
+  const rms = (x, a, b) => Math.sqrt(x.subarray(a * x.length | 0, b * x.length | 0).reduce((s, v) => s + v * v, 0) / ((b - a) * x.length));
+  assert.equal(rms(run(new Squeal(48000), () => [0, 1], 50), 0, 1), 0); assert.equal(rms(run(new Gravel(48000), () => [.5, 0, 0], 50), 0, 1), 0);
+  const s = run(new Squeal(48000), t => [t, 1], 1500), g = run(new Gravel(48000), t => [t, 0, 1], 1500), k = run(new Gravel(48000), () => [.8, 1, 1], 750), still = run(new Gravel(48000), () => [.8, 0, 1], 750);
+  assert(rms(s, .8, 1) > 2 * rms(s, .15, .35) && rms(g, .8, 1) > 2 * rms(g, .1, .3) && rms(k, .3, 1) > 1.2 * rms(still, .3, 1));
+  const on = run(new Squeal(48000), t => [t > .5 ? 1 : 0, 1], 200), first = on.subarray(100 * 128, 101 * 128); assert(first.every(v => Math.abs(v) < .12), 'fades in, no step');
+  for (const x of [s, g, k]) assert(x.every(v => Number.isFinite(v) && Math.abs(v) < 4));
+});
+await check('audio thread: an engine voice under 1.5 % of one core, tyres under 5 %', () => {
+  const e = new EngineSound(madeBank(), 48000, { level: [-11, -8, 8, 7] }, 1), o = new Float32Array(128), s = new Squeal(48000), g = new Gravel(48000), time = f => { for (let i = 0; i < 400; i++) f(i); const t = performance.now(); for (let i = 0; i < 1500; i++) f(i); return (performance.now() - t) / 40; };
+  const a = time(i => e.render(o, .5 + .5 * Math.sin(i / 60), i % 300 < 200 ? 1 : 0, 1, 0, 1)), b = time(() => s.add(o, .8, 1)), c = time(() => g.add(o, .9, .5, 1)); assert(a < 1.5 && b + c < 5, `${a} ${b} ${c}`);
+  return `engine ${a.toFixed(2)} %, squeal ${b.toFixed(2)} %, gravel ${c.toFixed(2)} %`;
+});
+globalThis.fetch = bankFetch;
 
 // ---------------------------------------------------------------- volumes
 await check('volume sliders: saved, sanitised, squared, buses in the right places', async () => {
@@ -294,7 +423,7 @@ const offline = async fn => {                             // every download fail
   try { return await fn(); } finally { globalThis.fetch = online; console.warn = warn; }
 };
 await check('field recordings: failed downloads keep the original sound, tables and level', () => offline(async () => {
-  for (const key of ['sports', 'truck', 'tank', 'dirt', 'sport']) {
+  for (const key of ['truck', 'tank', 'dirt']) {
     const { a } = await voice(ground(/dirt|sport$/.test(key) ? 'bike' : 'car', key));
     assert(!a.engine.part.field && !a.engine.part.layers.length, `${key}: no recording`);
   }

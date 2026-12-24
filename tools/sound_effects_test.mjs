@@ -60,7 +60,33 @@ remote.setVolume(0); assert.equal(remote.output.gain.value, 0);
 const sources = [...ctx.sources]; local.stop(); remote.stop();
 assert(sources.every(s => s.stopped && s.disconnected), 'all sources disposed');
 assert.equal(remote.shots.size, 0);
-console.log('PASS: surface/slip, weather, wind, water, impact onset/scaling, landing, wreck, buffer sharing, volume and disposal');
+// computed tyres: only on the matching ground, growing with slide and speed, taking over from the filtered noise
+for (const [v, slide, loose, skid] of [[vehicle(), 1, 0, 0], [vehicle({ surface: 4 }), 0, 1, 1], [vehicle({ surface: 0 }), 0, 0, 0], [vehicle({ surface: 4, grounded: false }), 0, 0, 0], [vehicle({ surface: 3, onWater: true }), 0, 0, 0]]) {
+  const l = effectLevels(v); assert.deepEqual([l.slide > 0, l.loose > 0, l.skid > 0], [slide, loose, skid].map(Boolean));
+}
+assert(effectLevels(vehicle({ surface: 2 })).loose < gravel.loose); assert(effectLevels(vehicle({ surface: 4, vel: { length: () => 8 } })).stones < gravel.stones);
+{
+  const c = new Context(), nodes = []; let modules = 0; c.audioWorklet = { addModule: async () => { modules++; } };
+  globalThis.AudioWorkletNode = class extends Node { constructor(x, name) { super(); this.name = name; this.P = {}; this.parameters = { get: k => this.P[k] ||= new Param() }; this.port = { postMessage: m => { this.said = m; } }; nodes.push(this); } };
+  const fx = new EffectsAudio(c, new Node()), v = vehicle({ slip: 0 }); fx.update(v, .016); assert.equal(modules, 0, 'nothing until a tyre slides');
+  v.slip = .4; fx.update(v, .016); assert(fx.channels.squeal.gain.gain.value > 0, 'filtered noise meanwhile'); await new Promise(r => setTimeout(r, 0)); fx.update(v, .016);
+  assert.equal(nodes.length, 1); assert(nodes[0].P.slide.value > .6 && fx.channels.squeal.gain.gain.value === 0, 'the computed squeal takes over');
+  v.surface = 4; fx.update(v, .016); assert(nodes[0].P.slide.value === 0 && nodes[0].P.loose.value === 1 && nodes[0].P.skid.value > .6 && fx.channels.crunch.gain.gain.value === 0);
+  fx.stop(); assert(nodes[0].said.stop && nodes[0].disconnected);
+}
+// crash recording: strength follows the hit, scrapes stay small, the long one is not restarted by them
+{
+  const { recordedEffect } = await import('../game/src/audio/recordings.js'), { CRASH } = await import('../game/src/audio/effects.js');
+  const c = new Context(), starts = []; globalThis.fetch = async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(4) }); c.decodeAudioData = async () => ({ duration: 7.55 });
+  await recordedEffect(c, 'crash').ready; const make = c.createBufferSource.bind(c);
+  c.createBufferSource = () => { const n = make(); n.start = (t, at, long) => starts.push({ t, at, long }); return n; };
+  const fx = new EffectsAudio(c, new Node()), v = vehicle({ slip: 0 }), hit = (at, size) => { v.hit = 0; c.currentTime = at - .02; fx.update(v, .016); starts.length = 0; v.hit = size; c.currentTime = at; fx.update(v, .016); return starts[0]; };
+  assert(hit(1, 5).at >= CRASH.full && hit(2, 5).long === CRASH.knock, 'a small knock is only a knock');
+  const mid = hit(3, 10), full = hit(8, 40); assert(mid.at === 0 && mid.long < 2.5 && full.at === 0 && full.long === CRASH.full, 'longer the harder');
+  for (let i = 0; i < 12; i++) assert(hit(8.3 + i * .25, 12).at >= CRASH.full, 'scraping on does not restart the crash'); assert.equal(hit(14, 40).at, 0);
+  assert(CRASH.knocks.every(k => k + CRASH.knock <= 7.56)); fx.stop();
+}
+console.log('PASS: surface/slip, computed tyres, crash strength, weather, wind, water, impact onset/scaling, landing, wreck, buffer sharing, volume and disposal');
 
 // Exercise the integration paths that return early for aircraft, using a real facade and fake audio graph.
 const { CarAudio } = await import('../game/src/audio.js');

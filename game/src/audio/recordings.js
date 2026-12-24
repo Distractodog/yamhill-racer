@@ -1,8 +1,7 @@
 // Optional recordings. Failed loads retain procedural audio; each file is fetched
 // and decoded at most once per context, shared by local and remote voices.
 export const EFFECT_RECORDINGS = {
-  squeal: 'recordings/tyre_squeal.wav',
-  impact: 'recordings/impact.wav',
+  crash: 'crash.webm',
   rain: 'recordings/rain.wav',
 };
 export const effectSoundLog = [];

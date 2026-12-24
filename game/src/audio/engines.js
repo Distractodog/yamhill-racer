@@ -1,5 +1,6 @@
 // Engine sounds per vehicle type (audio.js plays one EngineVoice for your vehicle and one per nearby other player).
-// Cars, bikes and jets: recorded loops where available (recordedengines.js, fieldengines.js), otherwise
+// Race car, sports car, sport bike, fighter and stealth jet: real recordings that follow the revs (banks.js,
+// soundworklet.js); if those can't play, and for the other vehicles: recorded loops where available (recordedengines.js, fieldengines.js), otherwise
 // engineloops.js (synthesis / original BMW set), loaded on first use and shared by every
 // voice; the two loops either side of the rpm play pitch-shifted and crossfaded. The rpm comes from the speed through
 // each type's gearbox (stepEngine), with shifts you hear (a short dip and a clunk), lift-off crackle (sports car,
@@ -9,6 +10,7 @@
 import { ENGINE_LOOPS } from './engineloops.js';
 import { RECORDED_ENGINES } from './recordedengines.js';
 import { FIELD_ENGINES } from './fieldengines.js';
+import { BANKED, loadBank } from './banks.js';
 
 // every recorded set by loop name; a set that fails to load falls back to ENGINE_LOOPS (jets: the made-in-code turbine)
 export const RECORDINGS = { ...RECORDED_ENGINES, ...FIELD_ENGINES };
@@ -16,11 +18,9 @@ export const RECORDINGS = { ...RECORDED_ENGINES, ...FIELD_ENGINES };
 // (the originals keep their own tables). trim: output level with the recording. Jets: set, whine: idle -> power pitch
 // ratio of the two recordings, rate: this aircraft's pitch.
 export const FIELD = {
-  sports: { trim: .85, pitch: [[1000, 850], [9350, 6300]] },
   truck: { trim: .69, pitch: [[650, 840], [4180, 2600]] },
   tank: { trim: .72, pitch: [[550, 700], [3080, 1900]] },
   dirt: { trim: 1.11, pitch: [[1600, 2600], [12100, 14000]] },
-  sport: { trim: .95, pitch: [[1300, 1750], [15400, 8200]] },
   stunt: { trim: .82 },
   fighter: { trim: 1.17, set: 'jet', whine: 1.283, rate: 1 },
   stealth: { trim: 1.16, set: 'jet', whine: 1.283, rate: 1.12 },
@@ -72,7 +72,7 @@ export function gearTops(p, topKmh) {
   return Array.from({ length: n }, (_, i) => top / p.spread ** ((n - 1 - i) / (n - 1)));
 }
 
-export const newEngineState = () => ({ gear: 0, rpm: 0, shiftT: 0, since: 9, crackle: 0, boost: 0, spool: 0, ab: 0, lastThrottle: 0 });
+export const newEngineState = () => ({ gear: 0, rpm: 0, shiftT: 0, since: 9, crackle: 0, boost: 0, blip: 0, spool: 0, ab: 0, lastThrottle: 0 });
 
 // One step of a car / bike engine. s: { kmh, throttle, grounded, slip (0..1 wheelspin), topKmh }.
 // Changes st.gear / st.rpm; returns 'up' / 'down' on a gear change, else null.
@@ -201,7 +201,7 @@ const DRIVE = {
 };
 
 export class EngineVoice {
-  constructor(ctx, out) { this.ctx = ctx; this.out = out; this.key = null; this.part = null; this.st = newEngineState(); }
+  constructor(ctx, out) { this.ctx = ctx; this.out = out; this.key = null; this.part = null; this.st = newEngineState(); this.noBank = new Set(); }
 
   // build the nodes for an engine (the old one fades out and stops)
   setEngine(key) {
@@ -213,6 +213,22 @@ export class EngineVoice {
     const src = (node, start = true) => { if (start) node.start(); part.sources.push(node); return node; };
     const gain = (v = 0) => { const g = ctx.createGain(); g.gain.value = v; return g; };
     const filter = (type, f, q) => { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; return b; };
+    const real = !this.noBank.has(key) && ctx.audioWorklet && BANKED[key];
+    if (real) {
+      part.real = real; part.out.gain.value = real.trim;
+      loadBank(ctx, real.bank).then(() => {
+        if (this.part !== part) return;                  // switched away meanwhile
+        const node = part.node = new AudioWorkletNode(ctx, 'yr-engine', { numberOfInputs: 0, outputChannelCount: [1], processorOptions: { bank: real.bank, voice: real.voice, seed: 1 + Math.random() * 1e6 | 0 } });
+        const P = part.params = Object.fromEntries(['revs', 'throttle', 'cut', 'burner', 'on'].map(k => [k, node.parameters.get(k)]));
+        if (part.last) for (const k in P) P[k].value = part.last[k];
+        if (real.shelf) { const f = filter('highshelf', real.shelf[0], .7); f.gain.value = real.shelf[1]; node.connect(f).connect(part.out); } else node.connect(part.out);
+        part.sources.push({ stop: t => { const end = () => { node.port.postMessage({ stop: true }); node.disconnect(); part.out.disconnect(); }; if (t > ctx.currentTime) setTimeout(end, 200); else end(); } });
+      }).catch(e => {                                    // no AudioWorklet or no download: the loops below
+        console.warn('engine recording', key, e); this.noBank.add(key);
+        if (this.part === part) { const st = this.st; this.dropPart(); this.setEngine(key); this.st = st; }
+      });
+      return part;
+    }
     let noise = null;
     const noiseNode = () => { if (!noise) { noise = ctx.createBufferSource(); noise.buffer = noiseBuf(ctx); noise.loop = true; src(noise); } return noise; };
     if (p.loops) {
@@ -335,6 +351,7 @@ export class EngineVoice {
 
   update(v, input, dt, kmh) {
     const part = this.setEngine(engineKey(v)), p = part.p, t = this.ctx.currentTime;
+    if (part.real) return this.updateReal(v, input, part, t, kmh, dt);
     if (p.turbine) return this.updateTurbine(v, part, t, kmh, dt);
     if (p.rotor) return this.updateRotor(v, part, t);
     if (p.piston) return this.updatePiston(v, part, t, kmh, dt);
@@ -373,6 +390,22 @@ export class EngineVoice {
     st.lastThrottle = th;
   }
 
+  // A real recording: the audio thread gets the revs (0 idle .. 1 redline), the throttle, and the cut of a gear change,
+  // and does the rest. No made-up clunks, pops or whistles over it.
+  updateReal(v, input, part, t, kmh, dt) {
+    const p = part.p, st = this.st, w = part.last ||= { revs: 0, throttle: 0, cut: 1, burner: 0, on: 1 };
+    if (p.turbine) { this.spool(v, p, dt); w.revs = st.spool; w.burner = st.ab; w.on = v.mode === 'crashed' ? 0 : 1; }
+    else {
+      const th = Math.max(0, Math.min(1, input?.throttle || 0));
+      const ev = stepEngine(st, p, { kmh, throttle: th, grounded: v.grounded || (v.airTime || 0) < 0.2, slip: Math.max(v.slip || 0, v.wheelie ? 0.5 : 0), topKmh: v.t?.topSpeed }, dt);
+      if (ev) st.blip = ev === 'down' ? .15 : 0;         // a dab of throttle on the way down the gears
+      const up = st.shiftT > 0 && !(st.blip > 0); st.blip = Math.max(0, st.blip - dt);
+      w.revs = Math.max(0, (st.rpm - p.idle) / (p.redline - p.idle)); w.throttle = up ? 0 : st.blip > 0 ? Math.max(th, .55) : th; w.cut = up ? .4 : 1;
+      st.lastThrottle = th;
+    }
+    if (part.params) for (const k in part.params) ease(part.params[k], w[k], t, k === 'cut' ? .002 : .012);
+  }
+
   mix(part, rpm, t, on = 1) {
     const L = part.layers; if (!L.length) return;
     const w = loopMix(L, rpm);
@@ -402,12 +435,17 @@ export class EngineVoice {
   }
 
   // jets: the spool follows the lever with a lag; afterburner at full throttle (lights with a boom)
-  updateTurbine(jet, part, t, kmh, dt) {
-    const p = part.p, st = this.st, on = jet.mode === 'crashed' ? 0 : 1, th = Math.max(0, Math.min(1, jet.throttle || 0)) * on;
+  spool(jet, p, dt) {
+    const st = this.st, on = jet.mode === 'crashed' ? 0 : 1, th = Math.max(0, Math.min(1, jet.throttle || 0)) * on;
     st.spool += (th - st.spool) * Math.min(1, dt / (th > st.spool ? 1.4 : 1.0));
-    const N = st.spool, ab = p.afterburner !== false && on && th > 0.97 && N > 0.85 ? 1 : 0;
-    if (ab && st.ab < 0.2) this.oneShot(boomBuf(this.ctx), 0.56);
+    const ab = p.afterburner !== false && on && th > 0.97 && st.spool > 0.85 ? 1 : 0, lit = ab && st.ab < 0.2;
     st.ab += (ab - st.ab) * Math.min(1, dt / (ab ? 0.08 : 0.35));
+    return lit;
+  }
+  updateTurbine(jet, part, t, kmh, dt) {
+    const p = part.p, st = this.st, on = jet.mode === 'crashed' ? 0 : 1;
+    if (this.spool(jet, p, dt)) this.oneShot(boomBuf(this.ctx), 0.56);
+    const N = st.spool;
     if (part.jet) {
       const { whine, rate } = part.field, [idle, power, burner] = part.jet, k = N * Math.PI / 2, level = on * (.42 + .58 * N);
       ease(part.jetTone.frequency, 3200 + 11000 * N, t, .15);
