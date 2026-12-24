@@ -2,13 +2,18 @@
 // mapimageworker.js) and batched patches, mapview.js (still / moving, the moved old drawing), minimapdetail.js load:false.
 //   node tools/mapmip_test.mjs
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { ASSETS } from './lib/disktile.mjs';
 import { drawMapImage, prepareMapImage, mapImageRevision, mapImageReady, warmMapImage, upgradeMapImage, UPGRADE_SCALE, levelTiles, pickMapLevel, LEVEL_FACTORS } from '../game/src/mapimage.js';
 import { createSettle, snapshotPlace, SETTLE_MS, easeZoom, ZOOM_EASE_MS, wheelEases, drawRatio, createQuiet, QUIET_MS, draw3D, BEHIND_MAP_MS } from '../game/src/mapview.js';
 import { createMapDetail } from '../game/src/minimapdetail.js';
+// Exercise the square fixtures at the selected overview's actual resolution.
+const { size, mpp } = JSON.parse(readFileSync(new URL('minimap.json', ASSETS)));
+const fullSide = size[0], half = fullSide / 2;
 const tick = () => new Promise(r => setTimeout(r, 0));
 
 // ---- levelTiles: cores tile the level exactly once, cut rectangles = core + pad inside the level
-for (const [w, h] of [[4800, 4800], [1200, 1200], [2400, 1000], [700, 1500]]) {
+for (const [w, h] of [[half, half], [1200, 1200], [2400, 1000], [700, 1500]]) {
   const tiles = levelTiles(w, h, 1024, 2);
   assert.equal(tiles.reduce((a, t) => a + t.w * t.h, 0), w * h, `${w}×${h}: cores cover the level once`);
   for (const t of tiles) {
@@ -37,19 +42,19 @@ function fakeWorker() {
   const w = { posted: [], terminated: false, postMessage(m) { this.posted.push(m); }, terminate() { this.terminated = true; } };
   return w;
 }
-const levelMsg = (f, W = 9600) => {
+const levelMsg = (f, W = fullSide) => {
   const size = Math.round(W * f);
   return { level: { width: size, height: size, tiles: levelTiles(size, size, 1024, 2).map(t => ({ ...t, bitmap: { width: t.pw, height: t.ph, level: f } })) } };
 };
 let bitmapCalls = [], closedPatches = 0;
 globalThis.createImageBitmap = (...a) => { bitmapCalls.push(a); return new Promise(() => {}); };   // the old one-at-a-time path
 
-{ // levels: zoomed out the picture is drawn from them, never from the 9600² original
-  const pic = { width: 9600, height: 9600 }, worker = fakeWorker();
+{ // levels: zoomed out the picture is drawn from them, never from the full original
+  const pic = { width: fullSide, height: fullSide }, worker = fakeWorker();
   prepareMapImage(pic, { bytes: 1 }, { worker });
   assert.equal(worker.posted[0].type, 'init', 'the worker gets the bytes at once');
   assert.deepEqual(worker.posted[0].factors, LEVEL_FACTORS);
-  const W = 2400, H = 1400, s = Math.min(W / 9600, H / 9600), ox = W / 2 - 4800 * s, oy = H / 2 - 4800 * s;
+  const W = 2400, H = 1400, s = Math.min(W / fullSide, H / fullSide), ox = W / 2 - half * s, oy = H / 2 - half * s;
   let ctx = fakeCtx(W, H); drawMapImage(ctx, pic, ox, oy, s);
   assert.equal(ctx.draws.length, 1); assert.equal(ctx.draws[0].src, pic, 'no levels yet: the original, as before');
   const rev = mapImageRevision(pic);
@@ -58,26 +63,26 @@ globalThis.createImageBitmap = (...a) => { bitmapCalls.push(a); return new Promi
   ctx = fakeCtx(W, H); drawMapImage(ctx, pic, ox, oy, s);
   assert(ctx.draws.length > 0 && ctx.draws.every(d => d.src.level === .25), 'whole map: only the ¼ copy');
   // the clipped cores cover the picture's whole on-canvas square once
-  const area = ctx.draws.reduce((a, d) => a + d.clip[2] * d.clip[3], 0), side = 9600 * s;
+  const area = ctx.draws.reduce((a, d) => a + d.clip[2] * d.clip[3], 0), side = fullSide * s;
   assert(Math.abs(area - side * Math.min(H, side)) < 1, `level tiles cover the view (${area} vs ${side * side})`);
   for (const d of ctx.draws) {     // each tile drawn at the scale that maps its pixels back onto the original's
-    const [dx, dy, dw, dh] = d.a, k = 9600 / 2400;
+    const [dx, dy, dw, dh] = d.a, k = fullSide / Math.round(fullSide / 4);
     assert(Math.abs(dw - d.src.width * k * s) < 1e-9 && Math.abs(dh - d.src.height * k * s) < 1e-9);
     assert(dx <= d.clip[0] + 1e-9 && dy <= d.clip[1] + 1e-9 && dx + dw >= d.clip[0] + d.clip[2] - 1e-9, 'the tile covers its clip');
   }
   // zoomed in a little (scale .3, ½ copy): only the tiles in view are touched
-  ctx = fakeCtx(W, H); drawMapImage(ctx, pic, W / 2 - 4800 * .3, H / 2 - 4800 * .3, .3);
+  ctx = fakeCtx(W, H); drawMapImage(ctx, pic, W / 2 - half * .3, H / 2 - half * .3, .3);
   assert(ctx.draws.every(d => d.src.level === .5), '½ copy at scale .3');
-  assert(ctx.draws.length < levelTiles(4800, 4800).length, `only tiles in view (${ctx.draws.length})`);
+  assert(ctx.draws.length < levelTiles(half, half).length, `only tiles in view (${ctx.draws.length})`);
   const inView = ctx.draws.reduce((a, d) => a + d.clip[2] * d.clip[3], 0);
   assert(Math.abs(inView - W * H) < 1, 'and they fill the canvas exactly');
-  ctx = fakeCtx(W, H); drawMapImage(ctx, pic, W / 2 - 4800 * .08, H / 2 - 4800 * .08, .08);
+  ctx = fakeCtx(W, H); drawMapImage(ctx, pic, W / 2 - half * .08, H / 2 - half * .08, .08);
   assert(ctx.draws.every(d => d.src.level === .125), '⅛ copy below ⅛ scale');
   assert.equal(bitmapCalls.length, 0, 'the overview cuts nothing');
 }
 
 { // patches: all missing ones in one worker job, the ½ copy under them meanwhile; load:false asks for nothing
-  const pic = { width: 9600, height: 9600 }, worker = fakeWorker();
+  const pic = { width: fullSide, height: fullSide }, worker = fakeWorker();
   prepareMapImage(pic, { bytes: 1 }, { worker });
   worker.onmessage({ data: levelMsg(.5) });
   const W = 2560, H = 1440, s = .5, ox = W / 2 - 4000 * s, oy = H / 2 - 5000 * s;
@@ -91,7 +96,7 @@ globalThis.createImageBitmap = (...a) => { bitmapCalls.push(a); return new Promi
   assert(job.rects.length > 16 && job.rects.length <= need, `one job for the whole view (${job.rects.length} patches)`);
   drawMapImage(fakeCtx(W, H), pic, ox, oy, s); drawMapImage(fakeCtx(W, H), pic, ox + 300, oy, s);
   assert.equal(worker.posted.length, 2, 'one job at a time');
-  for (const r of job.rects) { assert(r.sx >= 0 && r.sy >= 0 && r.sx + r.sw <= 9600 && r.sy + r.sh <= 9600); }
+  for (const r of job.rects) { assert(r.sx >= 0 && r.sy >= 0 && r.sx + r.sw <= fullSide && r.sy + r.sh <= fullSide); }
   const rev = mapImageRevision(pic);
   worker.onmessage({ data: { id: job.id, patches: job.rects.map(r => ({ key: r.key, sx: r.sx, sy: r.sy, bitmap: { width: r.sw, height: r.sh, patch: r.key, close() { closedPatches++; } } })) } });
   assert(mapImageRevision(pic) > rev, 'patches arriving redraw the cached map');
@@ -114,7 +119,7 @@ globalThis.createImageBitmap = (...a) => { bitmapCalls.push(a); return new Promi
 }
 
 { // a failed patch job (decode error): patches are cut on the main thread from then on, and the map redraws
-  const pic = { width: 9600, height: 9600 }, worker = fakeWorker();
+  const pic = { width: fullSide, height: fullSide }, worker = fakeWorker();
   let made = 0; globalThis.document = { createElement() { made++; return { width: 0, height: 0, getContext() { return { drawImage() {} }; } }; } };
   prepareMapImage(pic, { bytes: 1 }, { worker });
   drawMapImage(fakeCtx(420, 300), pic, -5000, -5000, 1);
@@ -128,12 +133,12 @@ globalThis.createImageBitmap = (...a) => { bitmapCalls.push(a); return new Promi
 
 { // spawn map / gestures (map-lag round 2): levels ready promise, nothing new uploaded or the original drawn mid-gesture,
   // level tiles warmed coarsest first
-  const pic = { width: 9600, height: 9600 }, worker = fakeWorker();
+  const pic = { width: fullSide, height: fullSide }, worker = fakeWorker();
   prepareMapImage(pic, { bytes: 1 }, { worker });
   let ready = false; mapImageReady(pic).then(() => { ready = true; });
-  const W = 1350, H = 800, s = Math.min(W, H) / 9600, ox = W / 2 - 4800 * s, oy = H / 2 - 4800 * s;
+  const W = 1350, H = 800, s = Math.min(W, H) / fullSide, ox = W / 2 - half * s, oy = H / 2 - half * s;
   let ctx = fakeCtx(W, H); drawMapImage(ctx, pic, ox, oy, s, { load: false });
-  assert.equal(ctx.draws.length, 0, 'moving before the levels exist: not the 9600² original (background only)');
+  assert.equal(ctx.draws.length, 0, 'moving before the levels exist: not the full original (background only)');
   worker.onmessage({ data: levelMsg(.5) }); worker.onmessage({ data: levelMsg(.25) }); await tick();
   assert(!ready, 'two of three levels: not ready yet');
   worker.onmessage({ data: levelMsg(.125) }); await tick();
@@ -141,7 +146,7 @@ globalThis.createImageBitmap = (...a) => { bitmapCalls.push(a); return new Promi
   // warm-up: one tile per call, ⅛ first, then ¼, then ½; each 1 px at (0, 0); then false
   const warm = fakeCtx(W, H), order = [];
   while (warmMapImage(warm, pic)) order.push(warm.draws.at(-1).src.level);
-  const n = f => levelTiles(9600 * f, 9600 * f).length;
+  const n = f => levelTiles(Math.round(fullSide * f), Math.round(fullSide * f)).length;
   assert.equal(order.length, n(.5) + n(.25) + n(.125), 'every level tile once');
   assert.deepEqual([...new Set(order)], [.125, .25, .5], 'coarsest first');
   assert(warm.draws.every(d => d.a.join() === '0,0,1,1'), 'drawn 1 px big');
@@ -159,9 +164,9 @@ globalThis.createImageBitmap = (...a) => { bitmapCalls.push(a); return new Promi
   ctx = fakeCtx(W, H); drawMapImage(ctx, pic, ox2, oy2, s2, { load: false });
   assert(ctx.draws.every(d => d.src.patch), 'moving again: patches already shown are drawn');
   // a worker that never makes levels: done is still announced, and an error resolves it too
-  const pic2 = { width: 9600, height: 9600 }, w2 = fakeWorker(); prepareMapImage(pic2, { bytes: 1 }, { worker: w2 });
+  const pic2 = { width: fullSide, height: fullSide }, w2 = fakeWorker(); prepareMapImage(pic2, { bytes: 1 }, { worker: w2 });
   let r2 = false; mapImageReady(pic2).then(() => { r2 = true; }); w2.onmessage({ data: { levelsDone: true } }); await tick(); assert(r2, 'levelsDone: ready');
-  const pic3 = { width: 9600, height: 9600 }, w3 = fakeWorker(); prepareMapImage(pic3, { bytes: 1 }, { worker: w3 });
+  const pic3 = { width: fullSide, height: fullSide }, w3 = fakeWorker(); prepareMapImage(pic3, { bytes: 1 }, { worker: w3 });
   let r3 = false; mapImageReady(pic3).then(() => { r3 = true; }); w3.onerror(new Event('error')); await tick(); assert(r3, 'worker error: ready');
   ctx = fakeCtx(W, H); drawMapImage(ctx, pic3, ox, oy, s, { load: false });
   assert.equal(ctx.draws[0]?.src, pic3, 'no worker and no levels: the original even while moving (as before)');
@@ -228,29 +233,31 @@ globalThis.createImageBitmap = (...a) => { bitmapCalls.push(a); return new Promi
   assert(draw3D({ open: true, drawn: false, multiplayer: false, spawn: true, busy: true, now: 0, last: 0 }), 'nothing drawn yet: one frame');
 }
 
-// ---- staged: a 2400² preview stands in for the 9600² picture until a close view fetches the full file
+// ---- staged: a 2400² preview stands in for the full picture until a close view fetches the full file
 {
   const capped = { naturalWidth: 2400, naturalHeight: 2400 }, cut = fakeWorker();
   prepareMapImage(capped, {}, { worker: cut, size: [13600, 13600], full: 'large.webp' });
   const factors = cut.posted[0].factors;
   assert.deepEqual(factors.map(f => Math.round(f * 2400)), [2400, 1700], 'keep the capped preview and ⅛');
-  const preview = { naturalWidth: 2400, naturalHeight: 2400 }, worker = fakeWorker(), asked = [];
+  const width = Math.min(2400, Math.round(fullSide / 4)), share = width / fullSide;
+  const preview = { naturalWidth: width, naturalHeight: width }, worker = fakeWorker(), asked = [];
   let answer, ready = false; const realFetch = globalThis.fetch;
   globalThis.fetch = url => { asked.push(url); return new Promise(r => { answer = r; }); };
-  prepareMapImage(preview, { bytes: 'small' }, { worker, size: [9600, 9600], full: 'full.webp' });
-  assert.deepEqual(worker.posted[0].factors, [1, .5], 'the preview gives the ¼ and ⅛ levels');
+  prepareMapImage(preview, { bytes: 'small' }, { worker, size, full: 'full.webp' });
+  const eighth = Math.round(fullSide / 8);
+  assert.deepEqual(worker.posted[0].factors.map(f => Math.round(width * f)), [width, eighth]);
   mapImageReady(preview).then(() => { ready = true; });
-  worker.onmessage({ data: levelMsg(.25) }); worker.onmessage({ data: levelMsg(.125) }); await tick();
+  worker.onmessage({ data: levelMsg(share) }); worker.onmessage({ data: levelMsg(.125) }); await tick();
   assert(ready, 'the spawn map waits only for the preview');
-  const draw = (s, opt) => { const c = fakeCtx(1000, 700); drawMapImage(c, preview, 500 - 4800 * s, 350 - 4800 * s, s, opt); return c.draws; };
+  const draw = (s, opt) => { const c = fakeCtx(1000, 700); drawMapImage(c, preview, 500 - half * s, 350 - half * s, s, opt); return c.draws; };
   let d = draw(.07);
   assert(d.every(x => x.src.level === .125)); assert.equal(asked.length, 0, 'whole map: no full download');
-  const t = d[0]; assert(Math.abs(t.a[2] - t.src.width * 8 * .07) < 1e-6, 'full-picture coordinates');
+  const t = d[0]; assert(Math.abs(t.a[2] - t.src.width * (fullSide / eighth) * .07) < 1e-6, 'full-picture coordinates');
   draw(2, { upgrade: false }); draw(2, { load: false }); draw(UPGRADE_SCALE);
   assert.equal(asked.length, 0, 'corner map, moving map and the largest whole-map view: no full download');
   d = draw(2); draw(2);
   assert.deepEqual(asked, ['full.webp'], 'a still close view: one download');
-  assert(d.length && d.every(x => x.src.level === .25), 'the preview meanwhile'); assert.equal(worker.posted.length, 1, 'no patches cut from the preview');
+  assert(d.length && d.every(x => x.src.level === share), 'the preview meanwhile'); assert.equal(worker.posted.length, 1, 'no patches cut from the preview');
   answer({ ok: false, status: 404 }); await tick(); draw(2);
   assert.equal(asked.length, 1, 'a failed download is not repeated at once');
   const now = Date.now; Date.now = () => now() + 31000; upgradeMapImage(preview); Date.now = now;
@@ -258,7 +265,8 @@ globalThis.createImageBitmap = (...a) => { bitmapCalls.push(a); return new Promi
   const rev = mapImageRevision(preview), full = { bytes: 'full' };
   answer({ ok: true, blob: async () => full }); await tick();
   assert(mapImageRevision(preview) > rev, 'a cached map redraws');
-  assert.equal(worker.posted[1].blob, full); assert.deepEqual(worker.posted[1].factors, [.5], 'only the missing level');
+  assert.equal(worker.posted[1].blob, full); assert.deepEqual(worker.posted[1].factors,
+    LEVEL_FACTORS.filter(f => ![width, eighth].includes(f * fullSide)), 'only missing exact levels');
   draw(2); assert.equal(worker.posted[2].type, 'patches', 'then original-resolution patches');
   draw(2, { patches: false }); assert.equal(worker.posted.length, 3); assert.equal(asked.length, 2);
   globalThis.fetch = realFetch;
@@ -267,11 +275,11 @@ globalThis.createImageBitmap = (...a) => { bitmapCalls.push(a); return new Promi
 // ---- minimapdetail.js draw(…, { load: false }): only images already shown, nothing requested or evicted
 {
   const tiles = []; for (let x = -5; x <= 5; x++) for (let z = -5; z <= 5; z++) tiles.push([x, z]);
-  const meta = { mpp: 5, extent: [-11000, -11000, 11000, 11000], detail: { tile: 2000, tiles } };
+  const meta = { mpp, extent: [-11000, -11000, 11000, 11000], detail: { tile: 2000, tiles } };
   const calls = [], jobs = [];
   const det = createMapDetail(meta, 'assets/', key => { calls.push(key); return new Promise(r => jobs.push(() => r({ image: { key }, water: null }))); });
   const draws = [], ctx = { canvas: { width: 420, height: 420 }, drawImage: (...a) => draws.push(a) };
-  const view = (x, z, opt) => det.draw(ctx, 210 - (x + 11000), 210 - (z + 11000), 5, opt);
+  const view = (x, z, opt) => det.draw(ctx, 210 - (x + 11000), 210 - (z + 11000), mpp, opt);
   view(0, 0); while (jobs.length) { jobs.splice(0).forEach(f => f()); await tick(); }
   view(0, 0); assert.equal(draws.length, 1, 'shown');
   draws.length = 0; view(0, 0, { load: false }); assert.equal(draws.length, 1, 'load:false draws a shown image');

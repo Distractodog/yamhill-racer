@@ -1,9 +1,9 @@
 """Bakes the in-game map's pictures of the whole map, north up, into game/assets/:
-minimap.webp (5 m/px), minimap-preview.webp (up to a quarter of that size, what the game opens with) and minimap.json,
+minimap.webp (5 m/px or coarser), minimap-preview.webp (up to a quarter of that size, what the game opens with) and minimap.json,
 plus minimap-track.webp (the campus running track alone, for the street pictures the game paints itself).
 
 Reads what build_tiles.py already made (no raw data needed): each tile's ground.png, surface.bin (ponds) and
-tile.json (roads, trails, buildings). Drawn at 2 m/px, then shrunk to OUT_MPP so lines are smooth.
+tile.json (roads, trails, buildings). Drawn at 2 or 4 m/px, then shrunk to OUT_MPP so lines are smooth.
 
   .venv/bin/python tools/build_minimap.py [--towns]  (after build_places.py for the same stage)
 """
@@ -21,7 +21,7 @@ from campusmap_v3 import paint_track, track_triangles
 from minimap_roads import paint_roads
 from build_places import game_labels
 ASSETS = Path(os.environ.get('YR_ASSETS', ROOT / 'game' / 'assets'))
-DRAW_MPP, OUT_MPP = 2.0, 5.0
+MAX_SIDE = 9800
 PREVIEW = 2400                        # longest side, independent of map area
 ROAD = {  # (fill colour, outline colour, width in metres on the map; a bit wider than real so they read)
     'asphalt': ((70, 73, 82), (235, 235, 230), 14),
@@ -34,8 +34,11 @@ BUILDING = (205, 200, 192)
 world = json.loads((ASSETS / 'world.json').read_text())
 T = world['tile']
 ex0, ez0, ex1, ez1 = world['extent']
-if ex1 - ex0 > 30000:                 # the round map: draw at 4 m, keep 5 m/px (the default sharpness)
-    DRAW_MPP, OUT_MPP = 4.0, 5.0
+longest = max(ex1 - ex0, ez1 - ez0)
+DRAW_MPP = 4.0 if longest > 30000 else 2.0
+# Limit decode memory and avoid overflowing lossy WebP's first partition.
+# Keep the original resolution wherever it fits. Street views use tile data.
+OUT_MPP = max(5.0, math.ceil(longest / MAX_SIDE))
 W, H = int((ex1 - ex0) / DRAW_MPP), int((ez1 - ez0) / DRAW_MPP)
 img = Image.new('RGB', (W, H), (34, 40, 36))          # off the map (the map is a set of tiles, not a rectangle)
 tile_px = int(T / DRAW_MPP)
@@ -89,7 +92,14 @@ files = {'full': 'minimap.webp', 'preview': 'minimap-preview.webp'}
 out.save(ASSETS / files['full'], quality=80, method=4)
 scale = min(.25, PREVIEW / max(out.size))
 preview = out.resize(tuple(round(n * scale) for n in out.size), Image.LANCZOS)
-preview.save(ASSETS / files['preview'], quality=80, method=6)
+# A larger extent can put many more road edges into the same preview.
+# Keep the normal quality whenever it meets the spawn download budget.
+for quality in (80, 75, 70, 65):
+    preview.save(ASSETS / files['preview'], quality=quality, method=6)
+    if (ASSETS / files['preview']).stat().st_size < 1_100_000:
+        break
+else:
+    raise ValueError('Overview preview exceeds the download budget')
 # the running track alone, transparent, 1 m/px: maptilepaint.js has no other source for it on the street pictures
 points = [p for t in track_triangles() for p in t['pts']]
 tx0, tz0 = (math.floor(min(p[k] for p in points)) - 2 for k in (0, 1))
