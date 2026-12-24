@@ -7,7 +7,7 @@ import { buildJunctions, buildRoads, drawnJunctions } from '../game/src/roads.js
 import { makeTileData } from '../game/src/data.js';
 import { decodeTile, loadTile, W } from './lib/disktile.mjs';
 
-const old = new Set(JSON.parse(fs.readFileSync(new URL('../game/assets/world.json', import.meta.url))).tiles.map(String));
+const old = new Set(JSON.parse(fs.readFileSync(process.env.YR_BASE ? process.env.YR_BASE + '/world.json' : new URL('../game/assets/world.json', import.meta.url))).tiles.map(String));
 const cuts = JSON.parse(fs.readFileSync(process.argv[2] || process.env.YR_ASSETS + '.regions/cuts.json'));
 const groups = {}, worst = [], faults = [];
 const cache = new Map();

@@ -1,4 +1,6 @@
-"""Check an assembled stage against the original checkout. Pass --west only for the partial proof."""
+"""Check an assembled stage against the finished map it grew from (YR_BASE, YR_PLAN: check_expansion.py).
+Pass --west only for the partial proof. --changed: the changed-tiles.txt of clear_buildings.py. Finished squares
+in it may differ in tile.json.gz, and are listed."""
 import argparse
 import filecmp
 import json
@@ -6,11 +8,11 @@ from pathlib import Path
 
 from PIL import Image
 
-from check_expansion import BANDS, expansion
+from check_expansion import BASE, PLAN, expansion, radius
 
 
-def check(game, west):
-    source = Path(__file__).resolve().parents[1] / 'game/assets'
+def check(game, west, changed):
+    source = BASE
     assets = game / 'assets'
     before = json.loads((source / 'world.json').read_bytes())
     old, added = expansion(before)
@@ -20,7 +22,7 @@ def check(game, west):
     tiles = set(map(tuple, world['tiles']))
     assert world['tile'] == before['tile'] and world['packed'] == before['packed'] == 3
     assert tiles == old | added and len(tiles) == len(world['tiles'])
-    assert world['rim'] == dict(before['rim'], r=before['rim']['r'] + BANDS * before['tile'])
+    assert world['rim'] == dict(before['rim'], r=radius(before))
     assert world['spawn'] == before['spawn']
     names = {f.name for f in (source / 'tiles/0_0').iterdir() if f.is_file()}
     for x, z in tiles:
@@ -28,11 +30,12 @@ def check(game, west):
         for name in names:
             p = folder / name
             assert (assets / p).stat().st_size, p
-            if (x, z) in old:
+            if (x, z) in old and not (name == 'tile.json.gz' and folder.name in changed):
                 assert filecmp.cmp(source / p, assets / p, shallow=False), p
     for name in ('ramps.json', 'challenges.json'):
         assert filecmp.cmp(source / name, assets / name, shallow=False), name
-    print(len(tiles), 'tiles;', len(old)*len(names), 'shipped files identical')
+    edited = sorted(changed & {f'{x}_{z}' for x, z in old})
+    print(len(tiles), 'tiles;', len(old)*len(names)-len(edited), 'shipped files identical; buildings may differ in', edited)
     meta = json.loads((assets / 'minimap.json').read_bytes())
     assert meta['detail']['tiles'] == world['tiles'] and meta['rim'] == world['rim']
     mpp = meta['mpp']
@@ -50,13 +53,17 @@ def check(game, west):
     assert [int.from_bytes(header[i:i+2], 'little') & 16383 for i in (26, 28)] == meta['size']
     print('additional labels', [p['name'] for p in meta['towns']])
     total = sum(f.stat().st_size for f in game.rglob('*') if f.is_file())
-    print('game bytes', total, 'remaining', 510_000_000-total)
-    assert total <= 510_000_000
+    limit = PLAN['max_bytes'] if PLAN else 510_000_000
+    print('game bytes', total, 'remaining', limit-total)
+    if PLAN and total > PLAN['aim_bytes']:
+        print('OVER THE AIM by', total - PLAN['aim_bytes'])
+    assert total <= limit
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('game', type=Path)
     parser.add_argument('--west', action='store_true')
+    parser.add_argument('--changed', type=Path)
     args = parser.parse_args()
-    check(args.game, args.west)
+    check(args.game, args.west, set(args.changed.read_text().split()) if args.changed else set())

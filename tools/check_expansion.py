@@ -1,21 +1,50 @@
-"""Plan and audit a five-tile dilation of world.json. No network or game writes.
+"""Plan and audit a larger map around a finished one. No network or game writes.
 
 python tools/check_expansion.py list new.json
 YR_RAW=... python tools/check_expansion.py audit report.json --old OLD_RAW --fallback FROM_WINDOWS
+
+YR_BASE=ASSETS   the finished map to grow (default game/assets)
+YR_PLAN=FILE     what to add: {base: squares in the finished map, rim: new radius in m, new: [[tx, tz], ...],
+                 aim_bytes, max_bytes: size of the whole game}. See tools/next_map.json.
+                 Without a plan: every square within five of the finished map, rim + 10 km.
 """
 import argparse
 from collections import Counter
 import json
+import math
+import os
 from pathlib import Path
 import numpy as np
 from PIL import Image
 
 
 BANDS = 5
+SCENERY = 600                  # m of land kept outside the rim
+BASE = Path(os.environ.get('YR_BASE') or Path(__file__).resolve().parents[1] / 'game/assets')
+PLAN = json.loads(Path(os.environ['YR_PLAN']).read_bytes()) if os.environ.get('YR_PLAN') else None
+
+
+def radius(world):
+    return PLAN['rim'] if PLAN else world['rim']['r'] + BANDS * world['tile']
+
+
+def distance(tile, rim, size=2000):
+    """From the middle of the round map to the nearest point of a square."""
+    return math.hypot(*(max(0, abs(t*size - c) - size/2) for t, c in zip(tile, (rim['cx'], rim['cz']))))
 
 
 def expansion(world):
     old = set(map(tuple, world['tiles']))
+    if PLAN:
+        added = set(map(tuple, PLAN['new']))
+        if len(old) != PLAN['base'] or old & added or len(added) != len(PLAN['new']):
+            raise ValueError(f'The plan is for a map of {PLAN["base"]} squares without the new ones; YR_BASE has {len(old)}')
+        reach = PLAN['rim'] + SCENERY
+        span = range(-math.ceil(reach/2000) - 10, math.ceil(reach/2000) + 11)
+        holes = {(x, z) for x in span for z in span if distance((x, z), world['rim']) < reach} - old - added
+        if holes:
+            raise ValueError(f'No land within {SCENERY} m of the rim at {sorted(holes)}')
+        return old, added
     area = {(x+i, z+j) for x, z in old for i in range(-BANDS, BANDS+1) for j in range(-BANDS, BANDS+1)}
     return old, area - old
 
@@ -98,16 +127,17 @@ def compare(new, old, dx, dz):
     return result
 
 
-def tile_folder(key, roots):
-    """Prefer the first complete tile. An interrupted download must not shadow a complete one."""
+def tile_folder(key, roots, names=('dem.npy', 'naip.jpg', 'chm.npy')):
+    """Prefer the first complete tile. An interrupted download must not shadow a complete one.
+    A root is a raw folder (squares in ROOT/tiles) or holds the squares itself."""
     for root in roots:
-        folder = root / key
-        if all((folder / name).is_file() for name in ('dem.npy', 'naip.jpg', 'chm.npy')):
+        folder = (root / 'tiles' if (root / 'tiles').is_dir() else root) / key
+        if all((folder / name).is_file() for name in names):
             return folder
     raise FileNotFoundError(f'{key} incomplete in all tile folders')
 
 
-def audit(old, added, old_root, output, fallback):
+def audit(old, added, old_roots, output, fallback):
     from fetch_tiles import RAW
     raw = Path(RAW)
     roots = [raw / 'tiles', fallback or raw.parent / 'from-windows']
@@ -130,7 +160,7 @@ def audit(old, added, old_root, output, fallback):
             for dx, dz in ((0, 1), (0, -1), (1, 0), (-1, 0)):
                 if (x+dx, z+dz) in old:
                     other = f'{x+dx}_{z+dz}'
-                    ref = raster(old_root / 'tiles' / other)
+                    ref = raster(tile_folder(other, old_roots, ('dem.npy', 'naip.jpg')))
                     row['borders'][other] = compare((dem, rgb), ref, dx, dz)
         except (OSError, ValueError, EOFError) as exc:
             row['error'] = str(exc)
@@ -152,9 +182,9 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action', choices=['list', 'audit'])
     parser.add_argument('output', type=Path)
-    parser.add_argument('--old', type=Path)
+    parser.add_argument('--old', type=Path, nargs='+', help='raw folders of the finished map')
     parser.add_argument('--fallback', type=Path, help='second tile directory (default: sibling from-windows)')
-    parser.add_argument('--world', type=Path, default=Path(__file__).resolve().parents[1] / 'game/assets/world.json')
+    parser.add_argument('--world', type=Path, default=BASE / 'world.json')
     args = parser.parse_args()
     old, added = expansion(json.loads(args.world.read_bytes()))
     if args.action == 'list':
