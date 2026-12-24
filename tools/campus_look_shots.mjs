@@ -1,0 +1,71 @@
+// Pictures of the campus looks from fixed cameras. Serve game/ at YR_URL, then through the heavy gate:
+//   node tools/campus_look_shots.mjs --out <dir> [--looks now,a,b,c] [--views front,entrance,...] [--level high]
+import { mkdir } from 'node:fs/promises';
+import { parseArgs } from 'node:util';
+import puppeteer from 'puppeteer-core';
+import { GAME_URL, startGame, holdCar, watchErrors } from './lib/startgame.mjs';
+const { values: v } = parseArgs({ options: { out: { type: 'string', default: '/tmp/yr-campus-look' }, looks: { type: 'string', default: 'now,a,b,c' }, views: { type: 'string' }, level: { type: 'string', default: 'high' } } });
+await mkdir(v.out, { recursive: true });
+const DAY = { m: 13, season: 'summer', weather: 'clear' }, DUSK = { m: 25.6, season: 'summer', weather: 'clear' };
+const NIGHT = { m: 38, season: 'summer', weather: 'clear' }, SNOW = { m: 13, season: 'winter', weather: 'snow' };
+// eye / look: [metres east along the front, metres out from the doors, metres above the entrance floor], or world: [x, z, metres above the ground]
+const VIEWS = {
+  front: { eye: [27, 56, 1.5], look: [1, 0, 7.5], fov: 52, sky: DAY },
+  entrance: { eye: [5.5, 19, 1.1], look: [0, 0, 3.6], fov: 58, sky: DAY },
+  drive: { eyeW: [-479, 150, 2.2], lookW: [-486, 230, 2.4], fov: 60, sky: DAY },
+  gym: { eyeW: [-487, 226, 2.4], lookW: [-513, 200, 4.2], fov: 60, sky: DAY },
+  larsonup: { eyeW: [-449, 402, 3.0], lookW: [-463, 432, 2.2], fov: 56, sky: DAY },
+  larsonvalley: { eyeW: [-486, 489, 4], lookW: [-459, 440, 6.5], fov: 50, sky: DAY },
+  sunset: { eye: [27, 56, 1.5], look: [1, 0, 7.5], fov: 52, sky: DUSK },
+  night: { eye: [13, 30, 1.2], look: [0, 0, 7.4], fov: 60, sky: NIGHT },
+  snow: { eye: [27, 56, 1.5], look: [1, 0, 7.5], fov: 52, sky: SNOW },
+  far: { eye: [70, 290, 25], look: [0, 0, 8], fov: 20, sky: DAY },
+  above: { eye: [34, 74, 34], look: [0, 6, 2], fov: 50, sky: DAY },
+};
+const names = v.views ? v.views.split(',') : Object.keys(VIEWS).slice(0, 9);
+const browser = await puppeteer.launch({ executablePath: process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, protocolTimeout: 180000,
+  args: ['--enable-gpu', '--ignore-gpu-blocklist', '--use-angle=metal'] });
+const stop = setTimeout(() => { console.log('TIME LIMIT'); browser.close(); }, 4 * 60000);
+const errors = [], began = Date.now(), clock = () => ((Date.now() - began) / 1000).toFixed(0) + 's';
+try {
+  for (const look of v.looks.split(',')) {
+    const page = await browser.newPage(); await page.setViewport({ width: 1280, height: 760, deviceScaleFactor: 1 });
+    watchErrors(page, look, errors);
+    page.on('console', m => { if (/GL_INVALID|WebGLProgram/.test(m.text())) errors.push(m.text().slice(0, 300)); });
+    await startGame(page, { url: GAME_URL, storage: { 'yr-campus-look': look, 'yr-graphics-2': JSON.stringify({ mode: v.level, auto: null, autoResolution: false }) } });
+    await holdCar(page, { x: -505, z: 404, yaw: 1.8 });
+    await page.waitForFunction(() => game.world.pendingTiles() === 0, { timeout: 120000 });
+    await page.addStyleTag({ content: 'body * { visibility: hidden !important } #game, #c, body > canvas { visibility: visible !important }' });
+    await page.evaluate(() => {
+      const r = game.renderer, draw = r.render, V = { eye: null };
+      window.campusEye = V;
+      r.render = function (s, c) {
+        if (c === game.camera && V.eye) { c.position.set(...V.eye); c.up.set(0, 1, 0); c.lookAt(...V.look); c.fov = V.fov; c.updateProjectionMatrix(); c.updateMatrixWorld(); }
+        return draw.call(this, s, c);
+      };
+    });
+    console.log(clock(), look, 'ready'); let sky = null;
+    for (const name of names) {
+      const view = VIEWS[name];
+      if (sky !== view.sky) { sky = view.sky; await page.evaluate(({ m, season, weather }) => { const a = game.atmosphere; a.speed = 0; a.set({ cycle: true, season, weather }, false); a.jump(m * 60); a.settle(); }, sky); }
+      // park the car out of the picture but close enough that the near models, shadows and trees are the ones a driver sees
+      const car = view.eyeW ? [view.eyeW[0], view.eyeW[1]] : null;
+      await page.evaluate(async (view, car) => {
+        const { ENTRANCE, CAMPUS } = await import('./src/campus.js'), { at, N, U } = ENTRANCE, floor = CAMPUS[0].floor;
+        const W = p => [at[0] + U[0] * p[0] + N[0] * p[1], floor + p[2], at[1] + U[1] * p[0] + N[1] * p[1]];
+        const G = p => [p[0], game.world.heightAt(p[0], p[1]) + p[2], p[1]];
+        const eye = view.eye ? W(view.eye) : G(view.eyeW), look = view.look ? W(view.look) : G(view.lookW);
+        campusEye.eye = eye; campusEye.look = look; campusEye.fov = view.fov;
+        const c = game.vehicles.current, d = Math.hypot(look[0] - eye[0], look[2] - eye[2]);
+        const x = eye[0] - (look[0] - eye[0]) / d * 9, z = eye[2] - (look[2] - eye[2]) / d * 9;
+        c.reset(Math.abs(d) > 200 ? x : x, z, 0); c.vel.set(0, 0, 0); game.keys.clear(); game.keys.add('Space');
+      }, view, car);
+      await new Promise(r => setTimeout(r, 1100));
+      await page.screenshot({ path: `${v.out}/${name}-${look}.png` });
+      console.log(clock(), look, name, await page.evaluate(() => game.renderer.info.render.triangles));
+    }
+    await page.close();
+  }
+} catch (e) { errors.push(String(e.stack || e)); }
+finally { clearTimeout(stop); await browser.close().catch(() => {}); }
+console.log(errors.length ? 'ERRORS ' + errors.slice(0, 5).join('\n') : 'no page errors');

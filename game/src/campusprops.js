@@ -67,7 +67,7 @@ function lampGeometry() {
 }
 
 // Flat plaza, a light X, and a curved walk. y sits just above the ground at the doors.
-function groundDressing(ground) {
+export function groundDressing(ground) {
   const { at, N, U } = ENTRANCE;
   const P = [], C = [];
   const corner = (nu, uu) => {
@@ -113,11 +113,11 @@ function nameSign(ground) {
   return mesh;
 }
 
-function lamps(ground, group) {
+export function lamps(ground, group, places = [[-4.2, 5.2], [4.2, 5.2]]) {
   const { at, N, U } = ENTRANCE;
   const geo = lampGeometry();
   const mat = nightMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }));
-  const spots = [add(at, N, 5.2, U, -4.2), add(at, N, 5.2, U, 4.2)];
+  const spots = places.map(([u, n]) => add(at, N, n, U, u));
   addLampPools(group, spots.map(p => ({ x: p[0], z: p[1] })), ground);
   const mesh = new THREE.InstancedMesh(geo, mat, spots.length);
   mesh.name = 'entrance-lamps'; mesh.castShadow = false; mesh.frustumCulled = false;
@@ -126,6 +126,21 @@ function lamps(ground, group) {
     m4.compose(new THREE.Vector3(p[0], ground(p[0], p[1]), p[1]), q, new THREE.Vector3(1, 1, 1));
     mesh.setMatrixAt(i, m4);
   });
+  return mesh;
+}
+
+// The name straight on the stone over the doors (campuslook.js): letters only, no board
+export function nameLetters(at3, N) {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 320;
+  const g = c.getContext('2d');
+  g.fillStyle = '#3a3127'; g.textAlign = 'center'; g.font = '600 104px "Gill Sans", "Trebuchet MS", sans-serif';
+  try { g.letterSpacing = '14px'; } catch {}
+  g.fillText('THE DELPHIAN', 512, 128); g.fillText('SCHOOL', 512, 262);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 0.906), new THREE.MeshLambertMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  mesh.position.set(...at3); mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(N[0], 0, N[1]));
+  mesh.name = 'entrance-name'; mesh.renderOrder = 3;
   return mesh;
 }
 

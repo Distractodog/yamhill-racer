@@ -1,4 +1,5 @@
 import { SAT_BUILDINGS } from './campussat.js';
+import { REAL_CAMPUS, realMassing } from './campuslook.js';
 // Delphian School campus buildings, hand-authored from the satellite (NAIP), OSM footprints, the school's own photos and
 // its illustrated tour map (delphian.org/uploaded/tour). Plain data + footprint logic, no three.js, so the headless
 // tests (tools/drive.mjs) see the same walls as the game. The meshes are built by campusmodel.js.
@@ -73,6 +74,7 @@ const MAIN = {
     },
   ],
 };
+if (REAL_CAMPUS) realMassing(MAIN, { V, U, N, A0, depth: DEPTH, add, brickWin, flat });
 
 // ---- the rest of campus (OSM footprints, checked against the satellite)
 const R = (c, L, W, a) => ({ c, L, W, a });

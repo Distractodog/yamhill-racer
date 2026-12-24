@@ -7,13 +7,15 @@ import { partPts } from './campus.js';
 import { addEntranceDressing } from './campusprops.js';
 import { addCourtyardDressing } from './campuscourt.js';
 import { addCampusPaint } from './campuspaint.js';
+import { REAL_CAMPUS } from './campuslook.js';
+import { placeRealCampus } from './campusdeco.js';
 
 const D2R = Math.PI / 180;
 // palette colours are sRGB (as picked from photos); vertex colours are linear
 const _c = new THREE.Color(), _lin = new Map();
 const lin = col => { const key = col.join(); let v = _lin.get(key); if (!v) { _c.setRGB(col[0], col[1], col[2], THREE.SRGBColorSpace); _lin.set(key, v = [_c.r, _c.g, _c.b]); } return v; };
 
-class Mesh {
+export class Mesh {
   constructor(seed, indexed = false) { this.indices = indexed ? [] : null; this.p = []; this.c = []; this.n = []; this.seed = seed; this.glow = -1; }
   pane(a) { this.glow = windowThreshold(this.seed, ...a); }
   // triangle facing `want` (any vector on the side it should face)
@@ -70,14 +72,14 @@ export function edges(pts) {
 }
 export const shade = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
 
-function walls(m, pts, y0, y1, col) {
-  for (const e of edges(pts)) m.quad([e.p[0], y0, e.p[1]], [e.q[0], y0, e.q[1]], [e.q[0], y1, e.q[1]], [e.p[0], y1, e.p[1]], col, [e.ox, 0, e.oz]);
+function walls(m, pts, y0, y1, col, skip = null) {
+  for (const e of edges(pts)) if (e.p !== skip) m.quad([e.p[0], y0, e.p[1]], [e.q[0], y0, e.q[1]], [e.q[0], y1, e.q[1]], [e.p[0], y1, e.p[1]], col, [e.ox, 0, e.oz]);
 }
-function cap(m, pts, y, col, down = false) {
+export function cap(m, pts, y, col, down = false) {
   const tris = THREE.ShapeUtils.triangulateShape(pts.map(([x, z]) => new THREE.Vector2(x, z)), []);
   for (const [a, b, c] of tris) m.tri([pts[a][0], y, pts[a][1]], [pts[b][0], y, pts[b][1]], [pts[c][0], y, pts[c][1]], col, [0, down ? -1 : 1, 0]);
 }
-function grow(pts, d) {    // rectangle grown by d on every side (about its centre)
+export function grow(pts, d) {    // rectangle grown by d on every side (about its centre)
   const e = edges(pts);
   return pts.map((p, i) => { const a = e[(i + pts.length - 1) % pts.length], b = e[i]; return [p[0] + (a.ox + b.ox) * d, p[1] + (a.oz + b.oz) * d]; });
 }
@@ -216,7 +218,7 @@ function windowsOn(m, pts, part, floor, ground, top, far) {
     if (e === arch) { pointedOn(m, e, w, floor, top, 0); continue; }
     if (e === arch2) { pointedOn(m, e, w, floor, top, 2); continue; }
     if (w.pointed) continue;
-    if (e === front) continue;
+    if (e === front || part.openFace && e.p === frontEdge(es, part.openFace)?.p) continue;
     const n = Math.floor((e.L - 2 * w.margin) / w.every) + 1; if (n < 1 || e.L < w.w + 2 * w.margin) continue;
     const span = (n - 1) * w.every, s0 = (e.L - span) / 2;
     for (let i = 0; i < n; i++) {
@@ -234,7 +236,7 @@ function windowsOn(m, pts, part, floor, ground, top, far) {
       }
     }
   }
-  if (front) baysOn(m, front, part, floor, ground, top);
+  if (front && !part.openFace) baysOn(m, front, part, floor, ground, top);
 }
 
 function doorsOn(m, pts, part, floor) {
@@ -325,7 +327,7 @@ export function buildCampusGeometry(b, ground, far = false, m = new Mesh(buildin
     if (part.openWalls) { /* elevated canopy: roof and posts, no enclosing walls */ }
     else if (part.wallTop) {       // two-tone walls (lower storey / upper storey)
       walls(m, pts, bottom, floor + part.wallTop.y, part.wall); walls(m, pts, floor + part.wallTop.y, top, part.wallTop.color);
-    } else walls(m, pts, bottom, top, part.wall);
+    } else walls(m, pts, bottom, top, part.wall, part.openFace && frontEdge(edges(pts), part.openFace)?.p);
     windowsOn(m, pts, part, floor, ground, top, far);
     doorsOn(m, pts, part, floor);
     roof(m, pts, part, top);
@@ -338,7 +340,8 @@ export function buildCampusGeometry(b, ground, far = false, m = new Mesh(buildin
 
 // Detailed front and the plain far copy, for a building whose windows name a bay face.
 // Other buildings are pushed onto `geos` and merged by the caller.
-export function placeCampus(group, lods, geos, building, ground, mat) {
+export function placeCampus(group, lods, geos, building, ground, mat, treeMat) {
+  if (REAL_CAMPUS && placeRealCampus(group, lods, building, ground, mat, treeMat)) return;
   const detailed = building.satelliteDetail || building.parts.some(p => p.win && p.win.bays);
   if (!detailed) { geos.push(buildCampusGeometry(building, ground)); return; }
   const near = new THREE.Mesh(buildCampusGeometry(building, ground, false), mat);

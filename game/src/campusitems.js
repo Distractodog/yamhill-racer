@@ -2,6 +2,7 @@
 // No three.js. Nothing here is solid, so the drive routes are unchanged.
 import { hash } from './townbuild.js';
 import { inPoly } from './campus.js';
+import { REAL_CAMPUS } from './campuslook.js';
 
 const BOX = { x0: -920, x1: 180, z0: 60, z1: 720 };
 const inBox = (x, z) => x >= BOX.x0 && x <= BOX.x1 && z >= BOX.z0 && z <= BOX.z1;
@@ -74,7 +75,7 @@ export function placeCampusItems({ paths, buildings }) {
   const keep = (x, z) => inBox(x, z) && !inside(x, z, buildingsSafe);
   const globes = FIXED.globes.filter(([x, z]) => keep(x, z)).map(([x, z]) => ({ x, z, yaw: 0.4 }));
   const lanterns = FIXED.lanterns.filter(([x, z]) => keep(x, z)).map(([x, z]) => ({ x, z, yaw: 1.2 }));
-  const signs = FIXED.signs.filter(s => keep(s.x, s.z));
+  const signs = FIXED.signs.filter(s => keep(s.x, s.z) && !(REAL_CAMPUS && s.x === -510));
   const bollards = FIXED.bollards.filter(([x, z]) => keep(x, z)).map(([x, z]) => ({ x, z, yaw: 0 }));
   const fences = FIXED.fences.filter(s => keep(s.x, s.z));
   return { discs, globes, lanterns, benches, signs, fences, hedges, trees, bollards };

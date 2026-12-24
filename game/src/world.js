@@ -266,7 +266,7 @@ export async function loadWorld(renderer, detailIn = {}) {
     if (td.tx === 0 && td.tz === 0) cGeos.push(buildCampusGateGeometry(td.terrainAt));
     for (const b of td.buildings) {
       if (b.campusPart) {      // hand-made campus building (campus.js), drawn once from its first footprint
-        if (b.campus) { placeCampus(g, out.campusLods, cGeos, b.campus, td.terrainAt, campusMat); yield 'buildings'; }
+        if (b.campus) { placeCampus(g, out.campusLods, cGeos, b.campus, td.terrainAt, campusMat, treeMat); yield 'buildings'; }
         continue;
       }
       if (b.landmarkPart) {   // hand-made landmark (landmarks.js), drawn once from its first footprint
@@ -512,6 +512,12 @@ export async function loadWorld(renderer, detailIn = {}) {
       for (const c of v.campusLods) {
         const near = Math.hypot(c.cx - cam.x, c.cz - cam.z) < detail.campusNear;
         c.near.visible = near; c.far.visible = !near;
+        // the new campus looks (campuslook.js): the Low level, which has no shadows, keeps today's plain models
+        if (c.plain) {
+          const plain = !detail.shadows;
+          c.plain.near.visible = plain && near; c.plain.far.visible = plain && !near;
+          if (plain) c.near.visible = c.far.visible = false;
+        }
       }
     }
     notePerf();
