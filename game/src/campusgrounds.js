@@ -1,20 +1,16 @@
-// The grounds of the campus looks (campuslook.js). Coordinates: u metres east along the front, n metres out from the doors.
-//   a: today's plaza and lamps, nothing else
-//   b: the grounds as they are kept today: patterned plaza between raised beds, concrete walks, mown lawn, clipped evergreens
-//   c: the building alone on its hill: nothing planted at the walls, tall firs at both ends, dry meadow on the bank below
-// Everything that lies on the ground is cut along the terrain's own triangles, so it hugs the hill without gaps. Nothing is solid.
+// The grounds of the Main Building and Larson Hall: patterned plaza between raised beds, concrete walks, mown lawn, clipped
+// evergreens. Where things stand, and what of it is solid, is in campusplan.js (u metres east along the front, n metres out).
+// Everything that lies on the ground is cut along the terrain's own triangles, so it hugs the hill without gaps.
 import * as THREE from '../vendor/three/three.module.js';
 import { snowed } from './groundlook.js';
 import { nightAttribute } from './nightlights.js';
 import { addDrawnLayer } from './drawnlayers.js';
-import { ENTRANCE } from './campus.js';
-import { groundDressing, lamps } from './campusprops.js';
+import { ENTRANCE, toWorld as P, toPlan, beside, between, UPPER, LOWER, EDGE, WALK, PLAZA, BED, HEDGE } from './campusplan.js';
+import { lamps } from './campusprops.js';
 
-const { at: O, U, N } = ENTRANCE;
-const P = (u, n) => [O[0] + U[0] * u + N[0] * n, O[1] + U[1] * u + N[1] * n];
-const toUN = ([x, z]) => [(x - O[0]) * U[0] + (z - O[1]) * U[1], (x - O[0]) * N[0] + (z - O[1]) * N[1]];
+const { U, N } = ENTRANCE;
 const LAWN = [0.42, 0.53, 0.25], PAVE = [0.74, 0.73, 0.69], BRICK = [0.56, 0.33, 0.25], BUFF = [0.75, 0.62, 0.47], BARK = [0.41, 0.30, 0.225];
-const LEAF = [0.24, 0.35, 0.18], COVER = [0.27, 0.36, 0.19], MEADOW = [0.66, 0.61, 0.36], WALL = [0.78, 0.68, 0.52], STONE = [0.90, 0.865, 0.785];
+const LEAF = [0.24, 0.35, 0.18], COVER = [0.25, 0.33, 0.175], WALL = [0.78, 0.68, 0.52], STONE = [0.90, 0.865, 0.785];
 
 const _c = new THREE.Color();
 const lin = c => { _c.setRGB(c[0], c[1], c[2], THREE.SRGBColorSpace); return [_c.r, _c.g, _c.b]; };
@@ -60,35 +56,11 @@ function drape(shape, un, ground, lift, col) {
     }
   }
 }
-// the sides of a low planted mass that follows the hill
-function skirt(shape, un, ground, h, col) {
-  un.forEach((p, i) => {
-    const q = un[(i + 1) % un.length], L = Math.hypot(q[0] - p[0], q[1] - p[1]), k = Math.max(1, Math.ceil(L / 1.5)), mid = un.reduce((s, v) => [s[0] + v[0] / un.length, s[1] + v[1] / un.length], [0, 0]);
-    let out = [q[1] - p[1], p[0] - q[0]]; if (area(un) < 0) out = [-out[0], -out[1]]; void mid;
-    const want = [U[0] * out[0] + N[0] * out[1], 0.01, U[1] * out[0] + N[1] * out[1]];
-    for (let j = 0; j < k; j++) {
-      const w = t => P(p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t), a = w(j / k), b = w((j + 1) / k), y = v => ground(v[0], v[1]);
-      shape.quad([a[0], y(a) - 0.3, a[1]], [b[0], y(b) - 0.3, b[1]], [b[0], y(b) + h, b[1]], [a[0], y(a) + h, a[1]], col, want);
-    }
-  });
-}
-const area = un => un.reduce((s, p, i) => { const q = un[(i + 1) % un.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0);
-// a line beside another that runs east: positive = downhill of it, away from the building
-function beside(line, d) {
-  return line.map((p, i) => { const a = line[Math.max(0, i - 1)], b = line[Math.min(line.length - 1, i + 1)], L = Math.hypot(b[0] - a[0], b[1] - a[1]); return [p[0] - (b[1] - a[1]) / L * d, p[1] + (b[0] - a[0]) / L * d]; });
-}
 const band = (line, d0, d1) => [...beside(line, d0), ...beside(line, d1).reverse()];
-const between = (line, u0, u1) => {     // the stretch from u0 to u1 of a line that runs east
-  const cut = u => { const i = line.findIndex(p => p[0] >= u); if (i <= 0) return line[i < 0 ? line.length - 1 : 0]; const a = line[i - 1], b = line[i], t = (u - a[0]) / (b[0] - a[0]); return [u, a[1] + (b[1] - a[1]) * t]; };
-  return [cut(u0), ...line.filter(p => p[0] > u0 + 0.3 && p[0] < u1 - 0.3), cut(u1)];
-};
-// The two drives below the front (map data, west to east)
-const UPPER = [[-563, 426], [-557, 422], [-549, 420], [-541, 419], [-533, 418], [-526, 415], [-519, 412], [-512, 408], [-505, 404], [-497, 402], [-489, 401], [-481, 400], [-474, 400], [-466, 399], [-458, 399], [-450, 398.4], [-442, 398]].map(toUN);
-const LOWER = [[-552, 443], [-544, 440], [-536, 438], [-529, 436], [-521, 433], [-514, 430], [-506, 427], [-499, 425], [-491, 423], [-483, 421], [-475, 419], [-468, 417], [-460, 416], [-452, 415], [-444, 413.6], [-436, 411.5]].map(toUN);
 
 // a clipped evergreen: a many-sided block, flat on top
-function clipped(shape, u, n, r, h, ground, base = null, col = LEAF, sides = 11) {
-  const c = P(u, n), y0 = base ?? ground(c[0], c[1]), rings = [[0.8, -0.3], [1, h * 0.36], [0.86, h * 0.72], [0.5, h * 0.97]], turn = u * 1.7 + n;
+function clipped(shape, u, n, r, h, y0, col = LEAF, sides = 11) {
+  const c = P(u, n), rings = [[0.8, -0.3], [1, h * 0.36], [0.86, h * 0.72], [0.5, h * 0.97]], turn = u * 1.7 + n;
   const at = (k, i) => { const a = turn + i / sides * Math.PI * 2; return [c[0] + Math.cos(a) * r * rings[k][0], y0 + rings[k][1], c[1] + Math.sin(a) * r * rings[k][0]]; };
   for (let k = 0; k < 3; k++) for (let i = 0; i < sides; i++) { const a = turn + (i + 0.5) / sides * Math.PI * 2; shape.quad(at(k, i), at(k, i + 1), at(k + 1, i + 1), at(k + 1, i), col, [Math.cos(a), k === 2 ? 1.4 : k * 0.4, Math.sin(a)]); }
   for (let i = 1; i < sides - 1; i++) shape.tri(at(3, 0), at(3, i), at(3, i + 1), col.map(v => v * 1.08), [0, 1, 0]);
@@ -145,72 +117,48 @@ function columnGeometry() {
   for (let i = 0; i < sides; i++) { s.tri(v(0, i), v(0, i + 1), [0, 0.1, 0], leaf.map(c => c * 0.6), [0, -1, 0]); s.tri(v(5, i), v(5, i + 1), [0.01, 1, 0], tone(5, i), [Math.cos((i + 3) / sides * 6.28), 1, Math.sin((i + 3) / sides * 6.28)]); }
   return s.geometry();
 }
-function plant(near, far, geo, spots, ground, treeMat, name) {
-  const mesh = new THREE.InstancedMesh(geo, treeMat, spots.length), m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
-  spots.forEach(([u, n, h], i) => { const p = P(u, n), w = h * (1 + 0.12 * Math.sin(u * 3.1 + n)); mesh.setMatrixAt(i, m.compose(new THREE.Vector3(p[0], ground(p[0], p[1]) - 0.1, p[1]), q.setFromAxisAngle(up, u * 1.3 + n), new THREE.Vector3(w, h, w))); });
-  mesh.name = name; mesh.castShadow = mesh.receiveShadow = true; mesh.computeBoundingSphere(); near.add(mesh);
-  const copy = new THREE.InstancedMesh(geo, treeMat, spots.length); copy.instanceMatrix = mesh.instanceMatrix; copy.name = name; copy.boundingSphere = mesh.boundingSphere; far.add(copy);
-}
-// [east, out, height]: clear of roads, paths and buildings (tools/campus_look_test.mjs)
-export const FIRS_B = [[-25, 0.5, 21], [-30.5, 4.5, 24], [-36, 0.8, 22]];
-export const COLUMNS_B = [[21.5, -2.9, 10.5], [31.2, -2.8, 8.6], [36.4, -2.8, 9.4], [41.6, -2.8, 7.8]];
-export const FIRS_C = [[-25, 0.5, 23], [-30.5, 4.5, 27], [-36, 0.8, 24], [-42, 5, 28], [-49, 1.5, 25], [62, -13, 24], [67.5, -4, 28], [72, 4, 23], [76, -9, 27], [83, -1, 25]];
+// the trees of campusplan.js, unit height: [fir, leafy]. Drawn, felled and grown back with the tile's other trees (world.js)
+export const plantedGeometries = () => [firGeometry(), columnGeometry()];
 
-export function addGrounds(look, near, far, ground, mat, treeMat) {
-  if (look === 'a') { near.add(groundDressing(ground), lamps(ground, near)); return; }
-  const lawn = new Shape(), paths = new Shape(), marks = new Shape(), mass = new Shape(), bank = new Shape();
-  const line = between(UPPER, -14, 44), edge = 2.95, walk = 1.75, wide = b => between(UPPER, ...b);
+export function addGrounds(near, far, ground, mat) {
+  const lawn = new Shape(), paths = new Shape(), marks = new Shape(), mass = new Shape(), stairs = new Shape();
+  const line = between(UPPER, -14, 44), { half, from, to } = PLAZA;
   // ---- lawn: from the foot of the walls down to the walk, one even green with a clean edge
-  const px = look === 'b' ? 3.62 : 4.6, east = wide([3.7, 44]), west = wide([-24, -3.7]), foot = -6.0;
-  const right = [[3.7, 0], ...beside(east, -(edge + walk - 0.1)), [54.2, 4], [54.2, foot], [13.9, foot], [13.7, 0]], left = [[-3.7, 0], ...beside(west, -(edge - 0.2)).reverse(), [-46, 8], [-46, foot], [-13.9, foot], [-13.7, 0]];
-  if (look === 'b') for (const un of [right, left]) mown(lawn, un, ground); else for (const un of [right, left]) drape(lawn, un, ground, 0.05, (x, z) => { const k = 1 + 0.02 * Math.sin(x * 0.19 + z * 0.11); return LAWN.map(c => c * k); });
+  const east = between(UPPER, 3.7, 44), west = between(UPPER, -24, -3.7), foot = -6.0;
+  const right = [[3.7, 0], ...beside(east, -(EDGE + WALK - 0.1)), [54.2, 4], [54.2, foot], [13.9, foot], [13.7, 0]], left = [[-3.7, 0], ...beside(west, -(EDGE - 0.2)).reverse(), [-46, 8], [-46, foot], [-13.9, foot], [-13.7, 0]];
+  for (const un of [right, left]) mown(lawn, un, ground);
   // ---- the walk beside the drive, and the one that curves away round the east end
-  drape(paths, band(line, -edge, -(edge + walk)), ground, 0.07, PAVE);
-  const a = beside(line, -(edge + walk / 2)).at(-1), round = [a, [48.5, a[1] - 2.2], [52.5, a[1] - 6.5], [55.8, -1], [58, -9], [58.6, -18], [57, -27]];
+  drape(paths, band(line, -EDGE, -(EDGE + WALK)), ground, 0.07, PAVE);
+  const a = beside(line, -(EDGE + WALK / 2)).at(-1), round = [a, [48.5, a[1] - 2.2], [52.5, a[1] - 6.5], [55.8, -1], [58, -9], [58.6, -18], [57, -27]];
   drape(paths, band(smooth(round), -0.95, 0.95), ground, 0.07, PAVE);
 
-  // ---- the plaza
-  const end = beside(wide([-4, 4]), -(edge + walk)).reduce((m, p) => Math.min(m, p[1]), 99) + 0.4, n0 = 3.7;
-  drape(paths, [[-px - 0.2, n0], [px + 0.2, n0], [px + 0.2, end], [-px - 0.2, end]], ground, 0.075, look === 'b' ? BRICK : [0.50, 0.33, 0.265]);
-  const strip = (p, q, w, col) => { const L = Math.hypot(q[0] - p[0], q[1] - p[1]), o = [-(q[1] - p[1]) / L * w / 2, (q[0] - p[0]) / L * w / 2]; drape(marks, [[p[0] + o[0], p[1] + o[1]], [q[0] + o[0], q[1] + o[1]], [q[0] - o[0], q[1] - o[1]], [p[0] - o[0], p[1] - o[1]]], ground, 0.095, col); };
-  if (look === 'b') {
-    // the lattice of pale brick: diamonds inside a border, two and a half across
-    const b = 0.24, X = px - 0.42, y0 = n0 + 0.95, y1 = end - 0.9, rows = Math.round((y1 - y0) / 2.1), dy = (y1 - y0) / rows, dx = X * 2 / 3;
-    strip([-X, y0], [X, y0], b, BUFF); strip([-X, y1], [X, y1], b, BUFF); strip([-X, y0 - b / 2], [-X, y1 + b / 2], b, BUFF); strip([X, y0 - b / 2], [X, y1 + b / 2], b, BUFF);
-    for (let i = -rows; i <= 3; i++) for (const s of [1, -1]) {
-      let t0 = Math.max(0, -i), t1 = Math.min(rows, 3 - i); if (t1 <= t0) continue;
-      strip([s * (-X + (i + t0) * dx), y0 + t0 * dy], [s * (-X + (i + t1) * dx), y0 + t1 * dy], b * 0.85, BUFF);
-    }
-  } else for (const s of [-1, 1]) strip([s * (px - 0.3), n0], [s * (px - 0.3), end], 0.6, PAVE);
-
-  if (look === 'b') {
-    bedsAtDoor(mass, ground, px, end);
-    // bark and one low hedge along the east wing, the trees standing in it
-    const run = [[19.4, -4.1], [27, -4.1], [35, -4.1], [43, -4.1], [52.5, -4.1]];
-    drape(paths, [[18.6, foot], [18.6, -2.0], [53.4, -2.0], [53.4, foot]], ground, 0.065, BARK);
-    hedge(mass, dense(run), 1.1, 0.85, ground);
-    plant(near, far, columnGeometry(), COLUMNS_B, ground, treeMat, 'campus-columns');
-    plant(near, far, firGeometry(), FIRS_B, ground, treeMat, 'campus-firs');
-    // the bank between the drives: bark, a few wide low evergreen beds, and the steps down to Larson Hall
-    drape(paths, bankShape(-15, 35.4, 0.35), ground, 0.06, BARK);
-    for (const [u, half, t, wide] of BEDS) spread(bank, u, half, t, wide, ground);
-    steps(bank, 37, ground);
-    // the Gym's concrete walk: from the doors round the brick corner
-    drape(paths, GYM_WALK.map(toUN), ground, 0.07, PAVE);
-    near.add(lamps(ground, near, [[-4.5, 5.0], [4.5, 5.0], [-16, 11.5], [16, 9.5]]));
-  } else {
-    // dry meadow from drive to drive, its tone shifting a little from one fold of the hill to the next
-    drape(paths, bankShape(-15, 60, 0.2), ground, 0.06, (x, z) => { const k = 1 + 0.045 * Math.sin(x * 0.21 + z * 0.13) + 0.03 * Math.sin(x * 0.07 - z * 0.31); return [MEADOW[0] * k, MEADOW[1] * k, MEADOW[2] * k]; });
-    plant(near, far, firGeometry(), FIRS_C, ground, treeMat, 'campus-firs');
-    near.add(lamps(ground, near));
+  // ---- the plaza: brick with a lattice of pale brick, diamonds inside a border, two and a half across
+  drape(paths, [[-half - 0.2, from], [half + 0.2, from], [half + 0.2, to], [-half - 0.2, to]], ground, 0.075, BRICK);
+  const stripe = (p, q, w) => { const L = Math.hypot(q[0] - p[0], q[1] - p[1]), o = [-(q[1] - p[1]) / L * w / 2, (q[0] - p[0]) / L * w / 2]; drape(marks, [[p[0] + o[0], p[1] + o[1]], [q[0] + o[0], q[1] + o[1]], [q[0] - o[0], q[1] - o[1]], [p[0] - o[0], p[1] - o[1]]], ground, 0.095, BUFF); };
+  const b = 0.24, X = half - 0.42, y0 = from + 0.95, y1 = to - 0.9, rows = Math.round((y1 - y0) / 2.1), dy = (y1 - y0) / rows, dx = X * 2 / 3;
+  stripe([-X, y0], [X, y0], b); stripe([-X, y1], [X, y1], b); stripe([-X, y0 - b / 2], [-X, y1 + b / 2], b); stripe([X, y0 - b / 2], [X, y1 + b / 2], b);
+  for (let i = -rows; i <= 3; i++) for (const s of [1, -1]) {
+    const t0 = Math.max(0, -i), t1 = Math.min(rows, 3 - i); if (t1 <= t0) continue;
+    stripe([s * (-X + (i + t0) * dx), y0 + t0 * dy], [s * (-X + (i + t1) * dx), y0 + t1 * dy], b * 0.85);
   }
+  bedsAtDoor(mass, ground);
+
+  // bark and one low hedge along the east wing, the trees standing in it
+  drape(paths, [[18.6, foot], [18.6, -2.0], [53.4, -2.0], [53.4, foot]], ground, 0.065, BARK);
+  hedge(mass, dense([[HEDGE.u0, HEDGE.n], [HEDGE.u1, HEDGE.n]]), HEDGE.w, HEDGE.h, ground);
+  // the Gym's concrete walk: from the doors round the brick corner
+  drape(paths, GYM_WALK.map(toPlan), ground, 0.07, PAVE);
+  // Larson Hall: steps down the bank, and across the lower drive a path to the doors with a strip of paving along the terrace
+  steps(stairs, paths, 48.5, ground);
+  for (const un of LARSON_WALK) drape(paths, un.map(toPlan), ground, 0.07, PAVE);
+
+  near.add(lamps(ground, near, [[-4.5, 5.0], [4.5, 5.0], [-16, 11.5], [16, 9.5]]));
   layer(near, lawn, 'campus-lawn', 1, far); layer(near, paths, 'campus-walks', 2, far); layer(near, marks, 'campus-pattern', 3);
-  if (mass.p.length) solid(near, mass, 'campus-planting', mat);
-  if (bank.p.length) { const b = solid(near, bank, 'campus-bank', mat); far.add(new THREE.Mesh(b.geometry, mat)); }
+  solid(near, mass, 'campus-planting', mat);
+  const s = solid(near, stairs, 'campus-steps', mat); far.add(new THREE.Mesh(s.geometry, mat));
 }
 const dense = line => line.flatMap((p, i) => { const q = line[i + 1]; if (!q) return [p]; const k = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 2)); return Array.from({ length: k }, (_, j) => [p[0] + (q[0] - p[0]) * j / k, p[1] + (q[1] - p[1]) * j / k]); });
 const smooth = pts => new THREE.SplineCurve(pts.map(p => new THREE.Vector2(...p))).getPoints(30).map(p => [p.x, p.y]);
-const bankShape = (u0, u1, gap) => [...beside(between(UPPER, u0, u1), 2.95 + gap), ...beside(between(LOWER, u0, u1), -(2.95 + gap)).reverse()];
 // lawn in mowing stripes, two greens that differ by a hair
 function mown(shape, un, ground) {
   const u0 = Math.min(...un.map(p => p[0])), u1 = Math.max(...un.map(p => p[0])), w = 2.6;
@@ -222,55 +170,51 @@ function strip(un, u, side) {
   un.forEach((p, i) => { const q = un[(i + 1) % un.length], a = s(p), b = s(q); if (a >= 0) out.push(p); if ((a >= 0) !== (b >= 0)) { const f = a / (a - b); out.push([p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f]); } });
   return out;
 }
-// one wide, low evergreen bed on the bank. u: its middle, half: half its length, t: 0 at the upper drive .. 1 at the lower, wide: half its width in the same measure
-const BEDS = [[-8, 6.5, 0.55, 0.34], [9, 8.5, 0.42, 0.33], [25, 7.4, 0.55, 0.32]];
-function spread(shape, u, half, t, wide, ground) {
-  const at = (r, a) => { const k = r * (1 + 0.08 * Math.sin(a * 3 + u) + 0.03 * Math.sin(a * 5 + u * 2)), uu = u + Math.cos(a) * half * k, tt = t + Math.sin(a) * wide * k, line = v => between(v, uu - 0.01, uu)[0][1], hi = line(UPPER) + 3.2, lo = line(LOWER) - 3.2; return [uu, hi + (lo - hi) * tt]; };
-  // a low mat with a sloping edge. The top is cut along the hill's own folds, so nothing pokes through
-  const n = 30, h = 0.42, ring = k => Array.from({ length: n }, (_, i) => at(k, i / n * Math.PI * 2)), out = ring(1), top = ring(0.93), under = ring(0.89);     // (the edge runs on a little under the top: no gap between them)
-  const tone = (x, z) => { const k = 1 + 0.06 * Math.sin(x * 0.9 + z * 1.7) + 0.03 * Math.sin(x * 2.1 - z); return COVER.map(c => c * k); };
-  drape(shape, top, ground, h, tone);
-  const v = (p, y) => { const q = P(...p); return [q[0], ground(q[0], q[1]) + y, q[1]]; };
-  for (let i = 0; i < n; i++) { const j = (i + 1) % n; shape.quad(v(out[i], -0.08), v(out[j], -0.08), v(under[j], h - 0.02), v(under[i], h - 0.02), COVER.map(c => c * (0.9 + 0.05 * Math.sin(i * 2.1))), [0, 1, 0]); }
-}
-// plain concrete steps straight down the bank at u, laid on the slope
-function steps(shape, u, ground) {
-  const w = 1.0, n0 = between(UPPER, u - 0.01, u)[0][1] + 3.0, n1 = between(LOWER, u - 0.01, u)[0][1] - 3.0, k = Math.round((n1 - n0) / 0.62), go = (n1 - n0) / k;
-  const h = n => Math.max(...[-w, 0, w].map(o => ground(...P(u + o, n)))), v = (o, n, y) => { const q = P(u + o, n); return [q[0], y, q[1]]; };
-  for (let i = 0; i < k; i++) {
-    const a = n0 + i * go, b = a + go, y = Math.max(h(a), h(b)) + 0.07, next = i + 1 < k ? Math.max(h(b), h(b + go)) + 0.07 : h(b) - 0.2, c = i % 2 ? PAVE : PAVE.map(q => q * 0.97);
+// Plain concrete steps straight down the bank at u, a walk where the ground is nearly level. A new tread wherever the
+// ground has dropped by one step, so the hill itself, which is what the wheels touch, is never far below the treads.
+function steps(shape, walks, u, ground) {
+  const w = 1.0, rise = 0.16, top = between(UPPER, u - 0.01, u)[0][1] + EDGE, end = between(LOWER, u - 0.01, u)[0][1] - EDGE;
+  const h = n => Math.max(...[-w, 0, w].map(o => ground(...P(u + o, n)))) + 0.05, v = (o, n, y) => { const q = P(u + o, n); return [q[0], y, q[1]]; };
+  let n0 = top, n1 = end; while (n0 < n1 && h(n0) - h(n0 + 1) < 0.2) n0 += 0.1; while (n1 > n0 && h(n1 - 1) - h(n1) < 0.2) n1 -= 0.1;
+  for (const [a, b] of [[top, n0], [n1, end]]) if (b - a > 0.1) drape(walks, [[u - w, a], [u + w, a], [u + w, b], [u - w, b]], ground, 0.07, PAVE);
+  const cuts = [n0]; for (let n = n0, y = h(n0); n < n1; n += 0.05) if (y - h(n) > rise) { cuts.push(n); y = h(n); }
+  cuts.push(n1);
+  for (let i = 0; i + 1 < cuts.length; i++) {
+    const a = cuts[i], b = cuts[i + 1], y = Math.max(h(a), h(b)), next = i + 2 < cuts.length ? Math.max(h(b), h(cuts[i + 2])) : h(b) - 0.3, c = i % 2 ? PAVE : PAVE.map(q => q * 0.97);
     shape.quad(v(-w, a, y), v(w, a, y), v(w, b, y), v(-w, b, y), c, [0, 1, 0]);
-    if (y - next > 0.01) shape.quad(v(-w, b, y), v(w, b, y), v(w, b, next), v(-w, b, next), PAVE.map(q => q * 0.8), [N[0], 0, N[1]]);
+    if (Math.abs(y - next) > 0.005) shape.quad(v(-w, b, y), v(w, b, y), v(w, b, next), v(-w, b, next), PAVE.map(q => q * 0.8), y > next ? [N[0], 0, N[1]] : [-N[0], 0, -N[1]]);
     for (const s of [-1, 1]) shape.quad(v(s * w, a, y), v(s * w, b, y), v(s * w, b, y - 0.8), v(s * w, a, y - 0.8), PAVE.map(q => q * 0.86), [U[0] * s, 0, U[1] * s]);
   }
 }
 // world x, z: the slab at the Gym's doors and the walk that turns the brick corner (school photo)
 const GYM_WALK = [[-515.6, 202.15], [-515.6, 208.2], [-520.5, 208.2], [-524.6, 206.6], [-527.8, 203.2], [-529.2, 198], [-529.2, 188], [-527.3, 188], [-527.3, 197.4], [-526.2, 201], [-523.8, 203.8], [-521.4, 204.9], [-520.8, 202.15]];
+// s: metres down the hill from the middle of Larson Hall, e: metres to its east side
+const larson = (s, e) => [-459.7 + 0.2656 * s + 0.9641 * e, 439 + 0.9641 * s - 0.2656 * e];
+const LARSON_WALK = [[[-21.7, -3.7], [-21.7, -1.1], [-17.4, -1.1], [-17.4, -3.7]], [[-17.4, -8.2], [-17.4, 8.2], [-15.8, 8.2], [-15.8, -8.2]]].map(un => un.map(p => larson(...p)));
 
 // Raised beds either side of the plaza: a curved tan wall, brick beside the plaza with a pier at the end, clipped evergreens
-function bedsAtDoor(s, ground, px, end) {
-  const floor = (() => { const q = P(0, 2); return ground(q[0], q[1]); })(), top = floor - 0.12, n1 = end - 1.3;
+function bedsAtDoor(s, ground) {
+  const { inner, n0, n1, rim, soil, brick: B, pier, shrubs } = BED, floor = ground(...P(0, 2)), top = floor + soil, edge = floor + rim, brick = [0.74, 0.53, 0.37];
   for (const k of [-1, 1]) {
-    const inner = px + 0.02, curve = Array.from({ length: 13 }, (_, i) => { const t = i / 12 * Math.PI / 2; return [k * (inner + 9.7 * Math.sin(t)), 1.4 + (n1 - 1.4) * Math.cos(t)]; });
+    const curve = BED.curve.map(([u, n]) => [u * k, n]), corner = [k * inner, n0], mid = [k * (inner + 4), 5];
     const v = (p, y) => { const q = P(...p); return [q[0], y, q[1]]; }, low = p => { const q = P(...p); return Math.min(ground(q[0], q[1]), top) - 0.3; };
-    const out = (p, c = [k * inner, 1.4]) => { const a = P(...p), b = P(...c); return [a[0] - b[0], 0, a[1] - b[1]]; };
-    const mid = [k * (inner + 4), 5], cover = COVER.map(c => c * 0.92);
+    const out = (p, c = corner) => { const a = P(...p), b = P(...c); return [a[0] - b[0], 0, a[1] - b[1]]; };
     const inside = curve.map(p => [p[0] + (mid[0] - p[0]) * 0.045, p[1] + (mid[1] - p[1]) * 0.045]);
     for (let i = 0; i < 12; i++) {
       const p = curve[i], q = curve[i + 1];
-      s.quad(v(p, low(p)), v(q, low(q)), v(q, top + 0.12), v(p, top + 0.12), WALL, out([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]));
-      s.quad(v(p, top + 0.12), v(q, top + 0.12), v(inside[i + 1], top + 0.12), v(inside[i], top + 0.12), WALL.map(c => c * 1.06), [0, 1, 0]);
-      s.tri(v(mid, top), v(inside[i], top), v(inside[i + 1], top), cover, [0, 1, 0]);
+      s.quad(v(p, low(p)), v(q, low(q)), v(q, edge), v(p, edge), WALL, out([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]));
+      s.quad(v(p, edge), v(q, edge), v(inside[i + 1], edge), v(inside[i], edge), WALL.map(c => c * 1.06), [0, 1, 0]);
+      s.tri(v(mid, top), v(inside[i], top), v(inside[i + 1], top), COVER, [0, 1, 0]);
     }
-    s.tri(v(mid, top), v(inside[0], top), v([k * inner, 1.4], top), cover, [0, 1, 0]); s.tri(v(mid, top), v(inside[12], top), v([k * inner, 1.4], top), cover, [0, 1, 0]);
+    for (const p of [inside[0], inside[12]]) s.tri(v(mid, top), v(p, top), v(corner, top), COVER, [0, 1, 0]);
     // brick side toward the plaza, stone cap, and the square pier
-    const toPlaza = [-U[0] * k, 0, -U[1] * k], w = 0.34, W = k * inner, I = k * (inner + w), brick = [0.74, 0.53, 0.37];
-    s.quad(v([W, 4.3], low([W, 4.3])), v([W, n1], low([W, n1])), v([W, n1], top + 0.32), v([W, 4.3], top + 0.32), brick, toPlaza);
-    s.quad(v([I, 4.3], top - 0.1), v([I, n1], top - 0.1), v([I, n1], top + 0.32), v([I, 4.3], top + 0.32), brick, toPlaza.map(c => -c));
-    s.quad(v([W, 4.3], top + 0.32), v([W, n1], top + 0.32), v([I, n1], top + 0.32), v([I, 4.3], top + 0.32), STONE, [0, 1, 0]);
-    const c = [k * (inner + 0.3), n1 + 0.1], r = 0.42, ring = [[-r, -r], [r, -r], [r, r], [-r, r]].map(([a, b]) => [c[0] + a, c[1] + b]);
-    ring.forEach((p, i) => { const q = ring[(i + 1) % 4]; s.quad(v(p, low(p) - 0.6), v(q, low(q) - 0.6), v(q, top + 0.55), v(p, top + 0.55), brick, out([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], c)); });
-    s.quad(...ring.map(p => v(p, top + 0.55)), STONE, [0, 1, 0]);
-    for (const [u, n, rad, h] of [[7.5, 4.7, 1.75, 2.0], [11.0, 4.3, 1.45, 1.7], [8.0, 8.4, 1.55, 1.65], [10.3, 6.9, 1.05, 1.35]]) clipped(s, u * k, n, rad, h, ground, top);
+    const toPlaza = [-U[0] * k, 0, -U[1] * k], W = k * inner, I = k * (inner + B.w), cap = edge + B.h;
+    s.quad(v([W, B.n0], low([W, B.n0])), v([W, n1], low([W, n1])), v([W, n1], cap), v([W, B.n0], cap), brick, toPlaza);
+    s.quad(v([I, B.n0], top - 0.1), v([I, n1], top - 0.1), v([I, n1], cap), v([I, B.n0], cap), brick, toPlaza.map(c => -c));
+    s.quad(v([W, B.n0], cap), v([W, n1], cap), v([I, n1], cap), v([I, B.n0], cap), STONE, [0, 1, 0]);
+    const c = [k * pier.u, pier.n], r = pier.r, ring = [[-r, -r], [r, -r], [r, r], [-r, r]].map(([a, b]) => [c[0] + a, c[1] + b]);
+    ring.forEach((p, i) => { const q = ring[(i + 1) % 4]; s.quad(v(p, low(p) - 0.6), v(q, low(q) - 0.6), v(q, edge + pier.h), v(p, edge + pier.h), brick, out([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], c)); });
+    s.quad(...ring.map(p => v(p, edge + pier.h)), STONE, [0, 1, 0]);
+    for (const [u, n, rad, h] of shrubs) clipped(s, u * k, n, rad, h, top);
   }
 }

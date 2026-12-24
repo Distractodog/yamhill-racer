@@ -1,5 +1,5 @@
 import { SAT_BUILDINGS } from './campussat.js';
-import { REAL_CAMPUS, realMassing } from './campuslook.js';
+import { ENTRANCE, gardenSolids, canopySolids } from './campusplan.js';
 // Delphian School campus buildings, hand-authored from the satellite (NAIP), OSM footprints, the school's own photos and
 // its illustrated tour map (delphian.org/uploaded/tour). Plain data + footprint logic, no three.js, so the headless
 // tests (tools/drive.mjs) see the same walls as the game. The meshes are built by campusmodel.js.
@@ -26,55 +26,50 @@ const DOOR = [0.28, 0.20, 0.14];
 const V = [[-607.2, 382.3], [-587.0, 420.0], [-546.8, 398.5], [-543.9, 403.9], [-519.8, 391.0], [-522.7, 385.6],
   [-486.5, 366.1], [-506.7, 328.4], [-516.7, 333.8], [-506.0, 353.7], [-536.2, 369.9], [-552.9, 338.9],
   [-569.9, 348.0], [-553.2, 379.0], [-584.9, 396.0], [-595.6, 376.1]];
-const U = [0.8829, -0.4695];           // along the south front (ENE)
-const N = [0.4695, 0.8829];            // out of the south front (SSE)
+const { at: frontC, U, N } = ENTRANCE; // the middle of the south front, along it (ENE) and out of it (SSE)
 const add = (p, ...t) => { const r = [p[0], p[1]]; for (let i = 0; i < t.length; i += 2) { r[0] += t[i][0] * t[i + 1]; r[1] += t[i][1] * t[i + 1]; } return r; };
 const DEPTH = 20.2;                    // the south range is a double-loaded corridor ~20 m deep
 const A0 = add(V[1], U, 13.2);         // east face of the west end wing
-const frontC = [(V[3][0] + V[4][0]) / 2, (V[3][1] + V[4][1]) / 2];
-export const ENTRANCE = { at: frontC, N, U };
+export { ENTRANCE };
 const brickWin = (rows, extra = {}) => ({ rows, sh: 3.6, sill: 1.0, w: 1.4, h: 2.1, every: 3.3, color: GLASS, margin: 1.6, below: true, ...extra });
 const ribbon = (rows, extra = {}) => ({ rows, sh: 3.4, sill: 1.0, w: 2.7, h: 1.5, every: 3.1, color: GLASS_L, margin: 1.2, below: true, ...extra });
 const flat = (color = ROOF_W, parapet = 0.9, trim = STONE) => ({ type: 'flat', color, parapet, trim });
+// The massing of the front, from the photos: three-storey wings, a set-back bay each side, the four-storey core, the tower.
+// (half: half the core's width; back, west, east: where the wings stand; h...: roof heights.) `front`: drawn by campusdeco.js
+export const FRONT = { half: 13.65, back: -6.1, setback: 4.55, west: -59.24, east: 54.72, hWing: 12.2, hSet: 16, hCore: 16.6, hTower: 26.5 };
+const inWest = add(V[2], U, -FRONT.setback), inEast = add(V[5], U, FRONT.setback);
+const bays = { face: N, every: 3.3, sill: STONE };
+const range = (name, a, b, h, rows) => ({ name, front: true, pts: [a, b, add(b, N, -DEPTH), add(a, N, -DEPTH)], h, wall: BRICK, roof: flat(), win: brickWin(rows, { bays }) });
 const MAIN = {
   name: 'Main Building', osm: [[-548.4, 371.4]], floorAt: [frontC[0] + N[0] * 4, frontC[1] + N[1] * 4], dy: 0.3,
   phys: [V],
   parts: [
-    // west end wing (3 storeys). South face is an even pier grid; the other walls stay simple windows.
-    { name: 'west wing', pts: [V[0], V[1], A0, V[15]], h: 12.2, wall: BRICK, roof: flat([0.42, 0.38, 0.34]), win: brickWin(3, { bays: { face: N, every: 3.3, sill: STONE } }),
+    { name: 'west wing', front: true, pts: [V[0], V[1], A0, V[15]], h: FRONT.hWing, wall: BRICK, roof: flat(), win: brickWin(3, { bays }),
       doors: [{ edge: 0, t: 0.62, w: 1.2, h: 2.2, color: DOOR }],
     },
-    // four-storey core, west of the tower: 2+2 bays, then an even pier rhythm out to the wing
-    { name: 'front west', pts: [A0, V[2], add(V[2], N, -DEPTH), add(A0, N, -DEPTH)], h: 15.6, wall: BRICK, roof: flat(ROOF_G),
-      win: brickWin(4, { bays: { face: N, groups: [2, 2], anchor: frontC, span: 18, sill: STONE } }) },
     // centre block, stepped forward 6 m: the entrance + tower
-    { name: 'centre', pts: [V[3], V[4], add(V[5], N, -DEPTH), add(V[2], N, -DEPTH)], h: 16.6, wall: BRICK, roof: flat(), win: brickWin(4),
-      doors: [{ edge: 0, t: 0.5, w: 1.15, h: 3.2, leaves: 2, color: [0.16, 0.17, 0.18], frame: { w: 3.6, h: 4.2, color: STONE }, sign: true }] },
-    { name: 'tower', rect: { c: add(frontC, N, -2.6), L: 7.4, W: 6.4, a: -28 }, h: 26.5, wall: BRICK, roof: flat(ROOF_W, 0.6), win: null,
-      boxes: [   // stone shaft, six small openings (2 by 3) near the top, then a stepped cap and coping
+    { name: 'centre', front: true, pts: [V[3], V[4], add(V[5], N, -DEPTH), add(V[2], N, -DEPTH)], h: FRONT.hCore, wall: BRICK, roof: flat(), win: brickWin(4) },
+    { name: 'tower', front: true, rect: { c: add(frontC, N, -2.6), L: 7.4, W: 6.4, a: -28 }, h: FRONT.hTower, wall: BRICK, roof: flat(ROOF_W, 0.6), win: null,
+      doors: [{ edge: 2, t: 0.5, w: 1.15, h: 3.2, leaves: 2, color: [0.16, 0.17, 0.18], frame: { w: 3.6, h: 3.6, color: STONE } }],      // (the plain models of the Low level put their doors where the paths lead)
+      boxes: [   // stone shaft, six small openings (2 by 3) near the top
         { c: add(frontC, N, 0.85), L: 3.6, W: 0.5, a: -28, y0: 3.6, y1: 26.4, color: STONE },
         ...[0, 1].flatMap(col => [0, 1, 2].map(row => ({
           c: add(frontC, U, (col - 0.5) * 1.35, N, 1.15), L: 0.72, W: 0.08, a: -28,
           y0: 20.4 + row * 1.65, y1: 21.05 + row * 1.65, color: GLASS,
         }))),
-        { c: add(frontC, N, -2.6), L: 6.0, W: 5.0, a: -28, y0: 26.5, y1: 27.3, color: BRICK },
-        { c: add(frontC, N, -2.6), L: 7.0, W: 6.0, a: -28, y0: 27.3, y1: 28.1, color: BRICK },
-        { c: add(frontC, N, -2.6), L: 7.4, W: 6.4, a: -28, y0: 28.1, y1: 28.4, color: STONE },
       ] },
     { name: 'penthouse', rect: { c: add(frontC, N, -12), L: 7, W: 6, a: -28 }, h: 19.4, wall: BRICK, roof: flat(ROOF_W, 0.4), win: null },
-    // south front range, east half
-    { name: 'front east', pts: [V[5], V[6], add(V[6], N, -DEPTH), add(V[5], N, -DEPTH)], h: 15.6, wall: BRICK, roof: flat(),
-      win: brickWin(4, { bays: { face: N, groups: [2, 2], anchor: frontC, span: 18, setback: true, sill: STONE } }) },
     // east wing: the painted wing with ribbon windows facing the courtyard
-    { name: 'east wing', pts: [V[7], V[8], V[9], add(V[7], V[9], 1, V[8], -1)], h: 14.2, wall: CREAM, roof: flat(ROOF_G, 0.6, CREAM),
-      win: ribbon(4, { bays: { face: N, every: 3.2, sill: STONE, w: 1.3, h: 1.7 } }) },
+    { name: 'east wing', pts: [V[7], V[8], V[9], add(V[7], V[9], 1, V[8], -1)], h: 12, wall: CREAM, roof: flat(ROOF_G, 0.6, CREAM),
+      win: ribbon(3, { bays: { face: N, every: 3.2, sill: STONE, w: 1.3, h: 1.7 } }) },
     // chapel (now chapel / performing-arts space): tall walls, steep dark gable roof behind the tower
     { name: 'chapel', pts: [V[12], V[11], V[10], V[13]], h: 9.5, wall: BRICK, roof: { type: 'gable', color: [0.33, 0.32, 0.33], pitch: 34, over: 0.4 },
       win: { rows: 1, sh: 9, sill: 1.7, w: 1.55, h: 6.4, every: 4.6, color: GLASS, margin: 2.2, pointed: true, face: U, face2: [-N[0], -N[1]], lancet: N },
     },
+    range('wing west', A0, inWest, FRONT.hWing, 3), range('set-back west', inWest, V[2], FRONT.hSet, 4),
+    range('set-back east', V[5], inEast, FRONT.hSet, 4), range('wing east', inEast, V[6], FRONT.hWing, 3),
   ],
 };
-if (REAL_CAMPUS) realMassing(MAIN, { V, U, N, A0, depth: DEPTH, add, brickWin, flat });
 
 // ---- the rest of campus (OSM footprints, checked against the satellite)
 const R = (c, L, W, a) => ({ c, L, W, a });
@@ -92,24 +87,17 @@ const hipHouse = (name, osmC, parts) => ({
 });
 
 const step = (name, c, L, W, h, color) => ({ name, rect: { c, L, W, a: -28 }, h, wall: color, roof: { type: 'flat', color, parapet: 0 }, win: null });
-const CONCRETE = [0.78, 0.78, 0.75];
 export const CAMPUS = [
   MAIN,
   ...SAT_BUILDINGS,
-  // Upper flight and cheeks are solid. The lower tread is the same low wall. The plaza itself is not a wall.
-  { name: 'Entrance steps', osm: [], floorAt: add(frontC, N, 2.0), dy: 0.02,
-    parts: [
-      step('upper', add(frontC, N, 1.5), 6.4, 2.2, 0.72, STONE),
-      step('lower', add(frontC, N, 3.3), 7.2, 1.6, 0.34, CONCRETE),
-      step('cheek west', add(frontC, U, -3.6, N, 2.3), 0.4, 4.0, 0.55, STONE),
-      step('cheek east', add(frontC, U, 3.6, N, 2.3), 0.4, 4.0, 0.55, STONE),
-    ] },
+  // the steps to the doors, the raised beds beside the plaza, the hedge: campusplan.js
+  ...gardenSolids(MAIN.floorAt),
   { name: 'Entrance flags', osm: [], floorAt: add(frontC, N, 9, U, -5), dy: 0,
     parts: [
-      { ...step('flag west', add(frontC, N, 9.2, U, -5.2), 0.22, 0.22, 7.2, [0.72, 0.73, 0.75]),
-        boxes: [{ c: add(frontC, N, 9.2, U, -4.5), L: 1.5, W: 0.05, a: -28, y0: 5.6, y1: 6.7, color: [0.70, 0.16, 0.18] }] },
-      { ...step('flag east', add(frontC, N, 9.2, U, 5.2), 0.22, 0.22, 7.2, [0.72, 0.73, 0.75]),
-        boxes: [{ c: add(frontC, N, 9.2, U, 4.5), L: 1.5, W: 0.05, a: -28, y0: 5.6, y1: 6.7, color: [0.15, 0.28, 0.62] }] },
+      { ...step('flag west', add(frontC, N, 9.8, U, -4.5), 0.22, 0.22, 7.2, [0.72, 0.73, 0.75]),
+        boxes: [{ c: add(frontC, N, 9.8, U, -3.8), L: 1.5, W: 0.05, a: -28, y0: 5.6, y1: 6.7, color: [0.70, 0.16, 0.18] }] },
+      { ...step('flag east', add(frontC, N, 9.8, U, 4.5), 0.22, 0.22, 7.2, [0.72, 0.73, 0.75]),
+        boxes: [{ c: add(frontC, N, 9.8, U, 3.8), L: 1.5, W: 0.05, a: -28, y0: 5.6, y1: 6.7, color: [0.15, 0.28, 0.62] }] },
     ] },
   // Kitchen: one storey from the uphill courtyard; the downhill ground exposes the lower floor.
   // Its own floor/physics height avoids inheriting the main building's much higher floor and tower roof.
@@ -125,8 +113,9 @@ export const CAMPUS = [
   { name: 'Gym', osm: [[-510.5, 177.8]], floorAt: [-510.5, 205], dy: 0.2,
     parts: [{ rect: R([-510.5, 177.8], 48.5, 28.7, 90), h: 10.5, wall: [0.85, 0.80, 0.67], roof: flat([0.90, 0.90, 0.89], 0.6, [0.62, 0.55, 0.45]),
       win: { rows: 1, sh: 10, sill: 7.0, w: 3.2, h: 1.6, every: 6.0, color: GLASS_L, margin: 3 },
-      doors: [{ edge: 1, t: 0.5, w: 4.0, h: 3.0, color: [0.35, 0.40, 0.38], frame: { w: 8, h: 4.2, color: [0.62, 0.55, 0.45] } }],
+      doors: [{ edge: 1, t: 0.73, w: 2.1, h: 2.5, color: [0.13, 0.25, 0.20] }],
       boxes: [[-516, 166], [-505, 166], [-516, 189], [-505, 189]].map(c => ({ c, L: 2.6, W: 2.0, a: 0, y0: 10.5, y1: 11.9, color: [0.70, 0.71, 0.70] })) }] },
+  ...canopySolids([-510.5, 205], 0.2),
   { name: 'Heron Print Shop', osm: [[-607.9, 229.4]], floorAt: [-607.9, 229.4], dy: 0.2,
     parts: [{ rect: R([-607.9, 229.4], 23.3, 13.1, 38.9), h: 6.6, wall: [0.47, 0.54, 0.47], wallTop: { y: 3.3, color: [0.90, 0.87, 0.74] },
       roof: { type: 'hip', color: [0.70, 0.74, 0.73], pitch: 20, over: 0.6 },
@@ -141,7 +130,7 @@ export const CAMPUS = [
     parts: [{ rect: R([-459.7, 439.0], 31.8, 16.4, 74.6), h: 7.2, wall: [0.72, 0.52, 0.40], wallTop: { y: 3.4, color: [0.62, 0.66, 0.70] },
       roof: { type: 'hip', color: [0.55, 0.54, 0.52], pitch: 18, over: 0.7 },
       win: { rows: 2, sh: 3.5, sill: 0.7, w: 2.2, h: 2.0, every: 3.4, color: GLASS_L, margin: 1.6 },
-      doors: [{ edge: 2, t: 0.5, w: 2.2, h: 2.4, color: GLASS }],
+      doors: [{ edge: 3, t: 0.354, y: 3.55, w: 3.7, h: 2.45, color: GLASS, frame: { w: 4.1, h: 6.2, color: [0.93, 0.93, 0.90] } }],
       porch: { y: 3.2, depth: 2.0, drop: 0.25, color: [0.55, 0.54, 0.52], post: [0.93, 0.93, 0.90], every: 5 },
     }] },
   { name: 'Dragon Hall + Student Lounge', osm: [[-589.1, 496.9]], floorAt: [-589.1, 496.9], dy: 0.2,
@@ -188,7 +177,7 @@ export const partPts = p => p.pts || rectPts(p.rect);
 
 // highest point of a part above the floor (roof ridge / boxes on top)
 export function partTop(p) {
-  let t = p.h + (p.roof && p.roof.parapet || 0);
+  let t = (p.dy || 0) + p.h + (p.roof && p.roof.parapet || 0);
   if (p.roof && (p.roof.type === 'gable' || p.roof.type === 'hip')) {
     const pts = partPts(p), w = Math.min(Math.hypot(pts[1][0] - pts[2][0], pts[1][1] - pts[2][1]), Math.hypot(pts[0][0] - pts[1][0], pts[0][1] - pts[1][1]));
     t = p.h + w / 2 * Math.tan(p.roof.pitch * Math.PI / 180);
@@ -221,9 +210,10 @@ export function applyCampus(td) {
   });
   for (const b of mine) {
     b.floor = td.terrainAt(b.floorAt[0], b.floorAt[1]) + (b.dy || 0);
+    if (b.follow) for (const p of b.parts) p.dy = td.terrainAt(...centroid(partPts(p))) - b.floor;      // follows the hill part by part
     const top = b.floor + Math.max(...b.parts.map(partTop));
     const polys = b.phys || b.parts.map(partPts);
-    polys.forEach((pts, i) => out.push({ pts, h: top - b.floor, top, ...(b.elevated ? { bottom: b.floor } : {}), roofBuilding: b, campus: i === 0 ? b : null, campusPart: true }));
+    polys.forEach((pts, i) => out.push({ pts, h: top - b.floor, top, ...(b.elevated ? { bottom: b.floor } : {}), ...(b.with ? { small: true } : {}), roofBuilding: b, campus: i === 0 ? b : null, campusPart: true }));
   }
   return out;
 }

@@ -4,11 +4,7 @@
 import * as THREE from '../vendor/three/three.module.js';
 import { buildingSeed, windowThreshold } from './nightwindows.js';
 import { partPts } from './campus.js';
-import { addEntranceDressing } from './campusprops.js';
-import { addCourtyardDressing } from './campuscourt.js';
-import { addCampusPaint } from './campuspaint.js';
-import { REAL_CAMPUS } from './campuslook.js';
-import { placeRealCampus } from './campusdeco.js';
+import { placeDetailed } from './campusdeco.js';
 
 const D2R = Math.PI / 180;
 // palette colours are sRGB (as picked from photos); vertex colours are linear
@@ -242,11 +238,11 @@ function windowsOn(m, pts, part, floor, ground, top, far) {
 function doorsOn(m, pts, part, floor) {
   const E = edges(pts);
   for (const d of part.doors || []) {
-    const e = E[d.edge % E.length], s = e.L * d.t;
+    const e = E[d.edge % E.length], s = e.L * d.t, y = floor + (d.y || 0);
     const put = (w, h, off, col, shift = 0) => {
       const cx = e.p[0] + e.ux * (s + shift) + e.ox * off, cz = e.p[1] + e.uz * (s + shift) + e.oz * off;
-      m.quad([cx - e.ux * w / 2, floor, cz - e.uz * w / 2], [cx + e.ux * w / 2, floor, cz + e.uz * w / 2],
-             [cx + e.ux * w / 2, floor + h, cz + e.uz * w / 2], [cx - e.ux * w / 2, floor + h, cz - e.uz * w / 2], col, [e.ox, 0, e.oz]);
+      m.quad([cx - e.ux * w / 2, y, cz - e.uz * w / 2], [cx + e.ux * w / 2, y, cz + e.uz * w / 2],
+             [cx + e.ux * w / 2, y + h, cz + e.uz * w / 2], [cx - e.ux * w / 2, y + h, cz - e.uz * w / 2], col, [e.ox, 0, e.oz]);
     };
     if (d.frame) {   // a raised stone surround: front + its sides
       const f = d.frame, t = 0.35;
@@ -340,8 +336,8 @@ export function buildCampusGeometry(b, ground, far = false, m = new Mesh(buildin
 
 // Detailed front and the plain far copy, for a building whose windows name a bay face.
 // Other buildings are pushed onto `geos` and merged by the caller.
-export function placeCampus(group, lods, geos, building, ground, mat, treeMat) {
-  if (REAL_CAMPUS && placeRealCampus(group, lods, building, ground, mat, treeMat)) return;
+export function placeCampus(group, lods, geos, building, ground, mat) {
+  if (placeDetailed(group, lods, building, ground, mat)) return;
   const detailed = building.satelliteDetail || building.parts.some(p => p.win && p.win.bays);
   if (!detailed) { geos.push(buildCampusGeometry(building, ground)); return; }
   const near = new THREE.Mesh(buildCampusGeometry(building, ground, false), mat);
@@ -353,5 +349,4 @@ export function placeCampus(group, lods, geos, building, ground, mat, treeMat) {
   for (const part of building.parts) for (const p of partPts(part)) { cx += p[0]; cz += p[1]; n++; }
   group.add(near, far);
   lods.push({ near, far, cx: cx / n, cz: cz / n });
-  if (building.name === 'Main Building') { addEntranceDressing(group, ground); addCourtyardDressing(group, ground); addCampusPaint(group, ground); }
 }

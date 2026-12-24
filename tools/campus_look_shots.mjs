@@ -1,10 +1,10 @@
-// Pictures of the campus looks from fixed cameras. Serve game/ at YR_URL, then through the heavy gate:
-//   node tools/campus_look_shots.mjs --out <dir> [--looks now,a,b,c] [--views front,entrance,...] [--level high]
+// Pictures of the campus from fixed cameras. Serve game/ at YR_URL, then through the heavy gate:
+//   node tools/campus_look_shots.mjs --out <dir> [--views front,entrance,...] [--level high]
 import { mkdir } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import puppeteer from 'puppeteer-core';
 import { GAME_URL, startGame, holdCar, watchErrors } from './lib/startgame.mjs';
-const { values: v } = parseArgs({ options: { out: { type: 'string', default: '/tmp/yr-campus-look' }, looks: { type: 'string', default: 'now,a,b,c' }, views: { type: 'string' }, level: { type: 'string', default: 'high' }, limit: { type: 'string', default: '100' } } });
+const { values: v } = parseArgs({ options: { out: { type: 'string', default: '/tmp/yr-campus-look' }, views: { type: 'string' }, level: { type: 'string', default: 'high' }, limit: { type: 'string', default: '100' } } });
 await mkdir(v.out, { recursive: true });
 const DAY = { m: 13, season: 'summer', weather: 'clear' }, DUSK = { m: 25.6, season: 'summer', weather: 'clear' };
 const NIGHT = { m: 38, season: 'summer', weather: 'clear' }, SNOW = { m: 13, season: 'winter', weather: 'snow' };
@@ -19,6 +19,10 @@ const VIEWS = {
   sunset: { eye: [27, 56, 1.5], look: [1, 0, 7.5], fov: 52, sky: DUSK },
   night: { eye: [13, 30, 1.2], look: [0, 0, 7.4], fov: 60, sky: NIGHT },
   snow: { eye: [27, 56, 1.5], look: [1, 0, 7.5], fov: 52, sky: SNOW },
+  planting: { eye: [12, 21, 2.6], look: [7, 5, 0.2], fov: 60, sky: DAY },
+  hedge: { eye: [30, 9, 2.4], look: [36, -5, 1], fov: 60, sky: DAY },
+  stairs: { eyeW: [-484, 420, 2.4], lookW: [-476, 407, 2.6], fov: 60, sky: DAY },
+  larsonabove: { eyeW: [-486, 402, 16], lookW: [-464, 428, 0], fov: 55, sky: DAY },
   far: { eye: [70, 290, 25], look: [0, 0, 8], fov: 20, sky: DAY },
   above: { eye: [34, 74, 34], look: [0, 6, 2], fov: 50, sky: DAY },
 };
@@ -28,12 +32,11 @@ const browser = await puppeteer.launch({ executablePath: process.env.CHROME || (
 const stop = setTimeout(() => { console.log('TIME LIMIT'); browser.close(); }, +v.limit * 1000);
 const errors = [], began = Date.now(), clock = () => ((Date.now() - began) / 1000).toFixed(0) + 's';
 try {
-  const queue = v.looks.split(',');          // two looks at a time: one loads while the other is photographed
-  await Promise.all([0, 1].map(async () => { for (let look; (look = queue.shift());) {
+  {
     const context = await browser.createBrowserContext(), page = await context.newPage(); await page.setViewport({ width: 1280, height: 760, deviceScaleFactor: 1 });
-    watchErrors(page, look, errors);
+    watchErrors(page, 'campus', errors);
     page.on('console', m => { if (/GL_INVALID|WebGLProgram/.test(m.text())) errors.push(m.text().slice(0, 300)); });
-    await startGame(page, { url: `${GAME_URL}?campus=${look}`, storage: { 'yr-graphics-2': JSON.stringify({ mode: v.level, auto: null, autoResolution: false }) } });
+    await startGame(page, { url: GAME_URL, storage: { 'yr-graphics-2': JSON.stringify({ mode: v.level, auto: null, autoResolution: false }) } });
     await holdCar(page, { x: -505, z: 404, yaw: 1.8 });
     await page.waitForFunction(() => game.world.pendingTiles() === 0, { timeout: 60000 });
     await page.addStyleTag({ content: 'body * { visibility: hidden !important } #game, #c, body > canvas { visibility: visible !important }' });
@@ -46,7 +49,7 @@ try {
       };
     });
     await page.evaluate(() => { game.scene.getObjectByName('race-markers')?.removeFromParent(); });      // the race start ring is not campus
-    console.log(clock(), look, 'ready'); let sky = null;
+    console.log(clock(), 'ready'); let sky = null;
     for (const name of names) {
       const view = VIEWS[name];
       if (sky !== view.sky) { sky = view.sky; await page.evaluate(({ m, season, weather }) => { const a = game.atmosphere; a.speed = 0; a.set({ cycle: true, season, weather }, false); a.jump(m * 60); a.settle(); }, sky); }
@@ -63,11 +66,11 @@ try {
         c.reset(Math.abs(d) > 200 ? x : x, z, 0); c.vel.set(0, 0, 0); game.keys.clear(); game.keys.add('Space');
       }, view, car);
       await new Promise(r => setTimeout(r, 1100));
-      await page.screenshot({ path: `${v.out}/${name}-${look}.png` });
-      console.log(clock(), look, name, await page.evaluate(() => game.renderer.info.render.triangles));
+      await page.screenshot({ path: `${v.out}/${name}.png` });
+      console.log(clock(), name, await page.evaluate(() => game.renderer.info.render.triangles));
     }
     await context.close();
-  } }));
+  }
 } catch (e) { errors.push(String(e.stack || e)); }
 finally { clearTimeout(stop); await browser.close().catch(() => {}); }
 console.log(errors.length ? 'ERRORS ' + errors.slice(0, 5).join('\n') : 'no page errors');

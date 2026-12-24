@@ -19,6 +19,7 @@ const STEEP = [Math.tan(22 * D2R), Math.tan(25 * D2R)], ROOF_SLIP = 0.3;   // gr
 const NUDGE = 0.05;       // a wall's height is read this far inside it
 const ABOVE = 0.05;       // a vehicle's centre this far above a surface is on it, not in it
 const SOFT = 0.06;        // m per step (+ its fall): easing a vehicle off a wall it is coming down beside
+const SMALL = 0.1;         // m per step: the most a low narrow thing (a hedge, a garden wall: `small`) moves a vehicle that sank into it
 const RECENT = 150;       // position updates (~1 s) after leaving a roof while its building's walls ease, not bounce
 
 const bounds = new WeakMap(), solids = new WeakMap(), owners = new WeakMap(), seen = new WeakSet(), roadsOf = new WeakMap();
@@ -250,7 +251,7 @@ function parapetPush(v, k, foot) {
 
 // push v out of polygon pts (the shared wall response); top(inside, x, z, y) = the wall's height at a point just
 // inside it. Returns the speed it hit the wall at (0 when it only eased off), -1 = not touching, -2 = above it.
-function wallPush(v, pts, R, top, ease) {
+function wallPush(v, pts, R, top, ease, small = false) {
   const p = v.pos;
   let inside = false, bestD = Infinity, bx = 0, bz = 0;
   for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
@@ -267,7 +268,7 @@ function wallPush(v, pts, R, top, ease) {
   // above the drawn surface here (on the roof, or over the wall's top): this wall is below the vehicle
   const wallTop = top(inside, bx - nx * NUDGE, bz - nz * NUDGE, p.y);
   if (wallTop < p.y - ABOVE) return -2;
-  let pen = inside ? R + bestD : R - bestD;
+  let pen = inside ? R + bestD : R - bestD; if (small) pen = Math.min(pen, SMALL);
   const vn = v.vel.x * nx + v.vel.z * nz;
   // coming down beside a wall (off a roof, tipping over its edge), not driving into it: ease it clear, no snap
   if (ease && vn > -1 && (!inside || wallTop - p.y < 0.6)) {
@@ -295,7 +296,7 @@ export function collideBuilding(v, b, R) {
     if (!inside) return wallTopAt(b, x, z, W);
     const t = roofSurfaceAt(b, p.x, p.z, W);
     return t > -Infinity ? t : solidOf(b, W).high;
-  }, ease);
+  }, ease, b.small);
   if (outer !== -2) return Math.max(0, outer);
   // on (or over) this building: its blocks' own walls, each up to its drawn top (+ parapet), and the parapets
   const s = solidOf(b, W), foot = v.wheelReach?.() ?? v.air?.gearH ?? 1.6;
@@ -309,7 +310,7 @@ export function collideBuilding(v, b, R) {
       const t = blockTop(k, x, z);
       return t > -Infinity ? t + k.parapet : t;
     };
-    worst = Math.max(worst, wallPush(v, k.pts, R, top, ease));
+    worst = Math.max(worst, wallPush(v, k.pts, R, top, ease, b.small));
   }
   return worst;
 }

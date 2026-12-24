@@ -1,14 +1,14 @@
-// The campus looks (campuslook.js): the front of the Main Building, the Gym and Larson Hall as real depth. Walls are cut
+// The detailed models of the campus: the front of the Main Building, the Gym and Larson Hall as real depth. Walls are cut
 // into cells round their openings (no coplanar overlaps, no T-joints), openings have sides, a dark head and a stone sill,
 // and the brick changes tone a little from course band to course band. Far copies keep the openings and drop the rest.
 import * as THREE from '../vendor/three/three.module.js';
 import { buildingSeed } from './nightwindows.js';
-import { partPts, ENTRANCE } from './campus.js';
+import { partPts, ENTRANCE, FRONT } from './campus.js';
+import { STEPS, CANOPY } from './campusplan.js';
 import { Mesh, box, cap, grow, edges, shade, buildCampusGeometry } from './campusmodel.js';
-import { addEntranceDressing, nameLetters } from './campusprops.js';
+import { nameSign, nameLetters } from './campusprops.js';
 import { addCourtyardDressing } from './campuscourt.js';
 import { addCampusPaint } from './campuspaint.js';
-import { CORE, LOOK } from './campuslook.js';
 import { addGrounds } from './campusgrounds.js';
 
 const BRICK = [0.82, 0.585, 0.40], STONE = [0.90, 0.865, 0.785], STONE_D = [0.80, 0.765, 0.69];
@@ -22,13 +22,11 @@ export function frame(o, u, n, y0) {
 const noise = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v) - 0.5; };
 // brick: one tone per band of courses, warm to buff, and a trace of it per panel
 const BAND = 1.2;
-const brickTone = (base = BRICK, k0 = 1) => (s, y) => {
-  let k = k0; const band = Math.floor(y / BAND), t = 1 + noise(band, 3) * 0.05 + noise(Math.floor(s / 2.4), band) * 0.03, warm = noise(band, 9) * 0.02;
-  if (LOOK === 'c') k *= 0.9 + 0.12 * Math.min(1, Math.max(0, (y + 1) / 13));     // weathered: a little darker toward the ground
+const brickTone = (base = BRICK, k = 1) => (s, y) => {
+  const band = Math.floor(y / BAND), t = 1 + noise(band, 3) * 0.05 + noise(Math.floor(s / 2.4), band) * 0.03, warm = noise(band, 9) * 0.02;
   return [base[0] * t * k, base[1] * (t - warm) * k, base[2] * (t - warm * 2) * k];
 };
 const stoneTone = (s, y) => shade(STONE, 1 + noise(Math.floor(s / 1.3 + 0.5), Math.floor(y / 1.15)) * 0.055);
-const flatTone = col => () => col;
 
 const face = (m, F, a, b, y0, y1, d, col) => m.quad(F.at(a, y0, d), F.at(b, y0, d), F.at(b, y1, d), F.at(a, y1, d), col, F.out);
 const cuts = list => [...new Set(list.map(v => +v.toFixed(4)))].sort((a, b) => a - b);
@@ -113,7 +111,7 @@ export function mainBuilding(b, ground, far) {
   buildCampusGeometry({ ...b, parts: b.parts.map(p => p.front ? { ...p, wall: BRICK, h: p.h + PARAPET, openFace: ENTRANCE.N, roof: null, boxes: null, doors: null } : p.wall[0] === 0.86 ? { ...p, wall: BRICK } : p) }, ground, far, m);
   for (const p of b.parts) if (p.front) coping(m, partPts(p), b.floor + p.h + PARAPET + (p.name === 'west wing' ? 0.02 : 0), far, p.name === 'tower' ? 0.34 : 0.24);
   const F = frame(ENTRANCE.at, ENTRANCE.U, ENTRANCE.N, b.floor), brick = brickTone(), low = -2.6;
-  const { half, back, setback, west, east, hWing, hSet, hCore, hTower } = CORE;
+  const { half, back, setback, west, east, hWing, hSet, hCore, hTower } = FRONT;
   const sills = [4.6, 8.3, 12.2], winH = 2.05;
 
   for (const k of [-1, 1]) {
@@ -160,17 +158,17 @@ export function mainBuilding(b, ground, far) {
   reveal(m, F, door, dS, 1.4, STONE_D, { sillCol: STONE_D });
   glazing(m, F, door, dS - 1.4, far, { lights: 2, rail: 0.8, frameCol: BRONZE, hi: [0.30, 0.34, 0.37], lo: [0.17, 0.20, 0.23], bar: 0.11, glow: 0.12 });
 
-  // the steps, inside the footprint of the old ones: a landing, six treads, a low brick wall with a stone cap each side
-  const land = 0.84, rise = 0.165, go = 0.34;
-  for (let i = 0; i < 6; i++) {
-    const y = land - i * rise, d1 = 2.1 + i * go, d0 = i ? d1 - go : dS;
-    face(m, F, -3.2, 3.2, y - rise - (i === 5 ? 0.5 : 0), y, d1, shade(STONE_D, 0.88));
-    m.quad(F.at(-3.2, y, d0), F.at(3.2, y, d0), F.at(3.2, y, d1), F.at(-3.2, y, d1), i % 2 ? STONE_D : shade(STONE_D, 1.03), [0, 1, 0]);
+  // the steps (campusplan.js): a landing, treads, a low brick wall with a stone cap each side
+  const { land, rise, go, out, treads, wall: W } = STEPS, half3 = STEPS.half;
+  for (let i = 0; i <= treads; i++) {
+    const y = land - i * rise, d1 = out + i * go, d0 = i ? d1 - go : dS;
+    face(m, F, -half3, half3, y - rise - (i === treads ? 0.5 : 0), y, d1, shade(STONE_D, 0.88));
+    m.quad(F.at(-half3, y, d0), F.at(half3, y, d0), F.at(half3, y, d1), F.at(-half3, y, d1), i % 2 ? STONE_D : shade(STONE_D, 1.03), [0, 1, 0]);
   }
   for (const k of [-1, 1]) {
-    const [a, c] = k < 0 ? [-3.8, -3.2] : [3.2, 3.8];
-    slab(m, F, a, c, low, 1.05, 0.6, 4.25, shade(BRICK, 0.95), { top: false, under: false });
-    slab(m, F, a - 0.06, c + 0.06, 1.05, 1.2, 0.6, 4.31, STONE);
+    const [a, c] = k < 0 ? [-W.b, -W.a] : [W.a, W.b];
+    slab(m, F, a, c, low, W.h - 0.15, W.n0, W.n1, shade(BRICK, 0.95), { top: false, under: false });
+    slab(m, F, a - 0.06, c + 0.06, W.h - 0.15, W.h, W.n0, W.n1 + 0.06, STONE);
     if (far) continue;
     // a plain tube rail beside each wall
     const s = 2.9 * k, rail = (d, y) => { slab(m, F, s - 0.025, s + 0.025, y, y + 0.92, d - 0.025, d + 0.025, BRONZE, { under: false }); };
@@ -195,7 +193,7 @@ export function gym(b, ground, far) {
   for (const e of edges(pts)) {
     const F = frame([(e.p[0] + e.q[0]) / 2, (e.p[1] + e.q[1]) / 2], [e.ux, e.uz], [e.ox, e.oz], b.floor), L = e.L / 2, south = e.oz > 0.9;
     const n = Math.round(e.L / 8.1), w = e.L / n, base = 1.9, panels = [], tone = (s, y) => y < base ? SAND_D : shade(SAND, 1 + noise(Math.floor((s + L) / w), 5) * 0.03);
-    const strip = south ? (F.u[0] > 0 ? [-L, -L + 2.9] : [L - 2.9, L]) : null, cx = south ? (F.u[0] > 0 ? -6.6 : 6.6) : 0;
+    const strip = south ? (F.u[0] > 0 ? [-L, -L + 2.9] : [L - 2.9, L]) : null, cx = south ? (CANOPY.x - (e.p[0] + e.q[0]) / 2) * F.u[0] : 0;
     for (let i = 0; i < n; i++) panels.push(hole(-L + w * (i + 0.5), w - 0.9, base, top - 0.75));
     if (south) panels[F.u[0] > 0 ? 0 : n - 1] = null;      // the corner panel is the brick strip and the entrance wall
     const live = panels.filter(Boolean), door = south ? hole(cx, 2.1, 0.1, 2.5) : null;
@@ -216,11 +214,11 @@ export function gym(b, ground, far) {
     slab(m, F, F.u[0] > 0 ? c : a - 0.45, F.u[0] > 0 ? c + 0.45 : a, low, top, 0, 0.26, SAND, { top: false, under: false });
     // the door in its recess under a flat canopy on two square posts
     reveal(m, F, door, 0, 0.3, SAND); glazing(m, F, door, -0.3, far, { lights: 2, rail: 0.55, frameCol: GREEN, hi: [0.36, 0.42, 0.42], lo: shade(GREEN, 1.15), bar: 0.16 });
-    const roofY = 3.35, out = 3.5, hw = 2.9;
-    slab(m, F, cx - hw, cx + hw, roofY - 0.36, roofY, 0, out, RUST); slab(m, F, cx - hw - 0.12, cx + hw + 0.12, roofY, roofY + 0.16, 0, out + 0.12, EDGE);
+    const { half: hw, out, under, top: roofTop, post, inset } = CANOPY;
+    slab(m, F, cx - hw, cx + hw, under, roofTop - 0.16, 0, out, RUST); slab(m, F, cx - hw - 0.12, cx + hw + 0.12, roofTop - 0.16, roofTop, 0, out + 0.12, EDGE);
     for (const k of [-1, 1]) {
-      const q = F.at(cx + k * (hw - 0.55), 0, out - 0.55), g = ground(q[0], q[2]) - b.floor;
-      box(m, { c: [q[0], q[2]], L: 0.62, W: 0.62, a: 0, y0: g - 0.3, y1: roofY - 0.36, color: SAND }, b.floor);
+      const q = F.at(cx + k * (hw - inset), 0, out - inset), g = ground(q[0], q[2]) - b.floor;
+      box(m, { c: [q[0], q[2]], L: post, W: post, a: 0, y0: g - 0.3, y1: under, color: SAND }, b.floor);
     }
   }
   cap(m, grow(pts, -0.35), b.floor + p.h, [0.88, 0.88, 0.87]);
@@ -335,25 +333,25 @@ function flags(b, ground, far) {
 }
 
 const MODELS = { 'Main Building': mainBuilding, Gym: gym, 'Larson Hall + Heron Books HQ': larson, 'Entrance flags': flags };
-// near and far of the new look, and today's near and far for the Low level. True when this building was drawn here.
-export function placeRealCampus(group, lods, b, ground, mat, treeMat) {
-  const steps = b.name === 'Entrance steps';           // part of the new front; today's own ones belong to the plain copy
-  if (!steps && !MODELS[b.name]) return false;
-  const mesh = (geo, name) => { const o = new THREE.Mesh(geo, mat); o.name = name; o.castShadow = o.receiveShadow = true; o.visible = false; group.add(o); return o; };
-  const none = () => { const o = new THREE.Group(); o.visible = false; group.add(o); return o; };
-  const near = none(), far = steps ? none() : mesh(MODELS[b.name](b, ground, true), 'campus-far');
-  if (!steps) { const o = mesh(MODELS[b.name](b, ground, false), 'campus-near'); near.add(o); o.visible = true; }
-  const plain = { near: none(), far: mesh(buildCampusGeometry(b, ground, true), 'campus-far') };
-  const now = mesh(buildCampusGeometry(b, ground, false), 'campus-near'); plain.near.add(now); now.visible = true;
+// Near and far, and a plain near and far for the Low level (world.js picks). True when this building was drawn here.
+// Things that belong to a detailed model or to the grounds (campusplan.js, `with`) are not drawn a second time.
+export function placeDetailed(group, lods, b, ground, mat) {
+  if (b.with === 'grounds') return true;
+  if (!b.with && !MODELS[b.name]) return false;
+  const mesh = (far, model) => { const o = new THREE.Mesh(model(b, ground, far), mat); o.name = far ? 'campus-far' : 'campus-near'; o.castShadow = o.receiveShadow = true; return o; };
+  const some = (...parts) => { const o = new THREE.Group(); o.visible = false; if (parts.length) o.add(...parts); group.add(o); return o; };
+  const pair = model => ({ near: some(mesh(false, model)), far: some(mesh(true, model)) }), none = { near: some(), far: some() };
+  const real = b.with ? none : pair(MODELS[b.name]), plain = pair(buildCampusGeometry);
   let cx = 0, cz = 0, n = 0;
   for (const p of b.parts) for (const q of partPts(p)) { cx += q[0]; cz += q[1]; n++; }
   if (b.name === 'Main Building') {
     addCourtyardDressing(group, ground); addCampusPaint(group, ground);
-    const { at, N } = ENTRANCE, letters = nameLetters([at[0] - N[0] * 0.13, b.floor + 3.98, at[1] - N[1] * 0.13], N);
-    if (letters) near.add(letters);
-    addEntranceDressing(plain.near, ground);
-    addGrounds(LOOK, near, far, ground, mat, treeMat);
+    const { at, N } = ENTRANCE, letters = nameLetters([at[0] - N[0] * 0.13, b.floor + 3.98, at[1] - N[1] * 0.13], N), sign = nameSign(ground);
+    if (letters) real.near.add(letters);
+    if (sign) plain.near.add(sign);
+    const near = some(), far = some(); addGrounds(near, far, ground, mat);       // the same for every level
+    lods.push({ near, far, cx: cx / n, cz: cz / n });
   }
-  lods.push({ near, far, plain, cx: cx / n, cz: cz / n });
+  lods.push({ ...real, plain, cx: cx / n, cz: cz / n });
   return true;
 }

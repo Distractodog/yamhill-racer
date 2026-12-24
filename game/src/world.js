@@ -15,6 +15,7 @@ import { createTileScenery } from './scenery.js';
 import { terrainEdgeShader, TERRAIN_CHUNK } from './terrainmesh.js';
 import { buildCampusGateGeometry } from './campusgate.js';
 import { placeCampus } from './campusmodel.js';
+import { plantedGeometries } from './campusgrounds.js';
 import { TRACK } from './campustrack.js';
 import { buildTrackMeshes } from './campustrackmodel.js';
 import { placeLandmarks } from './landmarksmodel.js';
@@ -55,7 +56,7 @@ export async function loadWorld(renderer, detailIn = {}) {
 
   // shared by every tile
   const stripMat = groundMaterial(null);
-  const conifer = coniferGeometry(), broadleaf = broadleafGeometry(), coniferFar = farConifer(), broadFar = farBroadleaf();
+  const conifer = coniferGeometry(), broadleaf = broadleafGeometry(), coniferFar = farConifer(), broadFar = farBroadleaf(), plantedTrees = plantedGeometries();
   const treeMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   const windTime = { value: 0 };
   // Sway only the upper canopy. Shader animation avoids rebuilding instance matrices.
@@ -90,7 +91,7 @@ export async function loadWorld(renderer, detailIn = {}) {
   const propGeos = propGeometries();
   const campusItemGeos = campusItemGeometries();
   const propMat = weathered(nightMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })), 'roof');
-  const SHARED = new Set([conifer, broadleaf, coniferFar, broadFar, ...Object.values(propGeos), ...Object.values(campusItemGeos)]);
+  const SHARED = new Set([conifer, broadleaf, coniferFar, broadFar, ...plantedTrees, ...Object.values(propGeos), ...Object.values(campusItemGeos)]);
 
   const vis = new Map();            // key -> { group, chunks, treeLods, treeMats, textures, materials }
   let version = 0;                  // counts tiles arriving and leaving (farshadows.js)
@@ -218,14 +219,15 @@ export async function loadWorld(renderer, detailIn = {}) {
       yield 'roads';
     }
     out.treeMats = pack.treeMats; out.treeSlots = pack.treeSlots;
-    for (const { broad, cx, cz, matrices, colors } of pack.treeLods) {
-      const near = new THREE.InstancedMesh(broad ? broadleaf : conifer, treeMat, matrices.length / 16);
-      const far = new THREE.InstancedMesh(broad ? broadFar : coniferFar, treeMat, near.count);
+    for (const { planted, broad, cx, cz, matrices, colors } of pack.treeLods) {
+      const own = planted && plantedTrees[broad ? 1 : 0];
+      const near = new THREE.InstancedMesh(own || (broad ? broadleaf : conifer), treeMat, matrices.length / 16);
+      const far = new THREE.InstancedMesh(own || (broad ? broadFar : coniferFar), treeMat, near.count);
       near.instanceMatrix.array = matrices;
       far.instanceMatrix = near.instanceMatrix;
       near.instanceColor = far.instanceColor = new THREE.InstancedBufferAttribute(colors, 3);
       near.computeBoundingSphere(); far.computeBoundingSphere();
-      near.receiveShadow = true; near.visible = far.visible = false;
+      near.receiveShadow = true; near.castShadow = !!own; near.visible = far.visible = false;
       g.add(near, far); out.treeLods.push({ near, far, cx, cz });
       if (job.previous) yield* upload(far);
       yield 'trees';
@@ -266,7 +268,7 @@ export async function loadWorld(renderer, detailIn = {}) {
     if (td.tx === 0 && td.tz === 0) cGeos.push(buildCampusGateGeometry(td.terrainAt));
     for (const b of td.buildings) {
       if (b.campusPart) {      // hand-made campus building (campus.js), drawn once from its first footprint
-        if (b.campus) { placeCampus(g, out.campusLods, cGeos, b.campus, td.terrainAt, campusMat, treeMat); yield 'buildings'; }
+        if (b.campus) { placeCampus(g, out.campusLods, cGeos, b.campus, td.terrainAt, campusMat); yield 'buildings'; }
         continue;
       }
       if (b.landmarkPart) {   // hand-made landmark (landmarks.js), drawn once from its first footprint
@@ -461,7 +463,7 @@ export async function loadWorld(renderer, detailIn = {}) {
       const dx = Math.max(t.x0 - p.x, 0, p.x - (t.x0 + T)), dz = Math.max(t.z0 - p.z, 0, p.z - (t.z0 + T));
       if (Math.hypot(dx, dz) > SHADOW_R) continue;
       const tr = t.trees;
-      for (let i = 0; i < t.treeCount; i++) {
+      for (let i = 0; i < (t.plantedFrom ?? t.treeCount); i++) {      // (planted campus trees cast their own shadow)
         if (t.brokenTrees.has(i)) continue;
         const x = tr[i * 4], z = tr[i * 4 + 1];
         if (Math.abs(x - p.x) > SHADOW_R || Math.abs(z - p.z) > SHADOW_R || Math.hypot(x - p.x, z - p.z) > SHADOW_R) continue;
@@ -512,7 +514,7 @@ export async function loadWorld(renderer, detailIn = {}) {
       for (const c of v.campusLods) {
         const near = Math.hypot(c.cx - cam.x, c.cz - cam.z) < detail.campusNear;
         c.near.visible = near; c.far.visible = !near;
-        // the new campus looks (campuslook.js): the Low level, which has no shadows, keeps today's plain models
+        // the Low level, which has no shadows, draws the plain models (campusdeco.js)
         if (c.plain) {
           const plain = !detail.shadows;
           c.plain.near.visible = plain && near; c.plain.far.visible = plain && !near;

@@ -2,7 +2,6 @@
 // No three.js. Nothing here is solid, so the drive routes are unchanged.
 import { hash } from './townbuild.js';
 import { inPoly } from './campus.js';
-import { REAL_CAMPUS } from './campuslook.js';
 
 const BOX = { x0: -920, x1: 180, z0: 60, z1: 720 };
 const inBox = (x, z) => x >= BOX.x0 && x <= BOX.x1 && z >= BOX.z0 && z <= BOX.z1;
@@ -42,11 +41,9 @@ function put(list, spot, side, off, buildings) {
 // Fixed spots that the photos pin to a building, not to a path.
 const FIXED = {
   globes: [[-576, 490], [-576, 506]],
-  lanterns: [[-442, 430], [-442, 448]],
+  lanterns: [[-468.7, 422.6], [-464, 421.3]],      // both sides of the path to Larson Hall's door
   signs: [
-    { x: -510, z: 206, yaw: 0, color: [0.15, 0.38, 0.22] },
     { x: -598, z: 244, yaw: 0.6, color: [0.92, 0.92, 0.90] },
-    { x: -444, z: 454, yaw: -0.4, color: [0.93, 0.89, 0.76] },
   ],
   bollards: [[-540, 354], [-536, 358], [-532, 354], [-528, 350]],
   fences: [
@@ -75,7 +72,7 @@ export function placeCampusItems({ paths, buildings }) {
   const keep = (x, z) => inBox(x, z) && !inside(x, z, buildingsSafe);
   const globes = FIXED.globes.filter(([x, z]) => keep(x, z)).map(([x, z]) => ({ x, z, yaw: 0.4 }));
   const lanterns = FIXED.lanterns.filter(([x, z]) => keep(x, z)).map(([x, z]) => ({ x, z, yaw: 1.2 }));
-  const signs = FIXED.signs.filter(s => keep(s.x, s.z) && !(REAL_CAMPUS && s.x === -510));
+  const signs = FIXED.signs.filter(s => keep(s.x, s.z));
   const bollards = FIXED.bollards.filter(([x, z]) => keep(x, z)).map(([x, z]) => ({ x, z, yaw: 0 }));
   const fences = FIXED.fences.filter(s => keep(s.x, s.z));
   return { discs, globes, lanterns, benches, signs, fences, hedges, trees, bollards };
