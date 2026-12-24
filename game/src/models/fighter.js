@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { addCockpit } from './cockpit.js';
 import { FIGHTER_EYE, fighterCabin } from './fightercockpit.js';
+import { cockpitVersion, fighterSeat } from './fighterseats.js';
 import { speedBrakePanels } from '../speedbrakes.js';
 import { flapPanels } from '../flaps.js';
 import { material, put, pivot, batch, loft, ribbon } from './planekit.js';
@@ -142,6 +143,8 @@ export function buildFighterModel(air) {
     // Garage livery and scuffs on the flat part of the wing tops (cosmetics.js)
     decalSpots: [1, -1].map(s => [1.3, 1, s * 2.65, .112, -.78, -Math.PI / 2]),
     lights: { head: [], tail: [], nav, halo: 1 } };
-  addCockpit(root, { style: 'fighter', eye: FIGHTER_EYE, width: .277, depth: .74, blockers: [cockpitHull], fit: fighterCabin({ HULL, GLASS, hull: cockpitHull }) });
+  const seat = cockpitVersion();                                    // ?cockpit=a|b|c: the new ones to choose from
+  if (seat) { const fit = fighterSeat(seat, { hull: cockpitHull, trim: orange }); addCockpit(root, { style: 'fighter', eye: fit.eye, blockers: [cockpitHull], fit }); }
+  else addCockpit(root, { style: 'fighter', eye: FIGHTER_EYE, width: .277, depth: .74, blockers: [cockpitHull], fit: fighterCabin({ HULL, GLASS, hull: cockpitHull }) });
   return root;
 }

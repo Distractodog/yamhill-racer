@@ -286,6 +286,9 @@ The sports car (`models/sportscar.js`) is the worked example. Each part is separ
   cockpit cut out, live paint). Return `head` (turn limits, lean), `fov` (55–62) and `glass` (the panes); aircraft pass `fit` to
   `addCockpit`, which builds it on the first look. Then add the type to `FINISHED` in `tools/cabin_closed_test.mjs` and run it with
   `V=1`: it lists every hole and every part that sticks out. Pictures: `tools/cabin_shots.mjs --type <kind/type> --out <dir>`; look at them.
+- **Fighter cockpits to choose from** (`?cockpit=a|b|c`, none = the old one): `models/fighterseats.js` holds the three versions,
+  `models/jetcockpit.js` the shared shell, nose, pilot, read-outs and head-up symbols, all in metres from the pilot's eye. Test one with
+  `COCKPIT=a` before `cockpit_test`, `cabin_closed_test jet/fighter` or `steering_side_test`; pictures: `tools/cockpit_shots.mjs`.
 - **Mirrors** (`models/mirrors.js`): put `mirrorGlass([...])` in the inside view and return `mirrorAt`. One shared picture, High/Ultra only.
 - Then run `vehicle_parts_test`, `interiors_test`, the type's model test and `vehicle_parts_shots --type <type>`, and look at the pictures.
 
