@@ -223,6 +223,12 @@ game/src/world.js fetches a tile's files → data.js makeTileData → world quer
    └─ rendering (world.js, roads.js, campusmodel.js) builds meshes from the same data
 ```
 
+Growing a finished map again: `YR_BASE` = its assets, `YR_PLAN` = a plan file (`tools/next_map.json`: squares to add,
+rim, size limits), see `tools/check_expansion.py`. `tools/fetch_ring.py` gets roads, water, land use and buildings for the
+new squares in resumable pieces (old objects keep their shape). `tools/expand_tiles.py` prepare and bake need no finished
+tiles, so another computer can do them; `tools/region_parcels.py` packs what it needs and brings the finished regions back
+for `--phase join`. `tools/check_derived.py GAME --changed changed-tiles.txt` compares every finished square byte for byte.
+
 For a staged expansion, finish the regional join first. Once the joined map has
 `world.json`, places, signs and challenges, run the building pass through the heavy gate
 before final validation and publication. Use a fresh copy of the joined assets for each bake.

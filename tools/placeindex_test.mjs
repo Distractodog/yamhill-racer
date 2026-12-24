@@ -8,7 +8,7 @@ const asset = f => new URL(f, ASSETS), read = f => JSON.parse(readFileSync(asset
 const data = read('places.json'), world = read('world.json'), saved = read('challenges.json'), races = Array.isArray(saved) ? saved : saved.challenges;
 const index = createPlaceIndex(data, races), top = (text, options) => index.find(text, options)[0], label = p => p && `${p.name}|${p.where}`;
 
-assert(statSync(asset('places.json')).size < 300_000); assert.match(data.credit, /OpenStreetMap/);
+assert(statSync(asset('places.json')).size < (world.tiles.length > 1048 ? 500_000 : 300_000)); assert.match(data.credit, /OpenStreetMap/);
 assert.equal(new Set(index.list.map(label)).size, index.size, 'nothing twice');
 for (const p of index.list) {
   assert(Math.hypot(p.x - world.rim.cx, p.z - world.rim.cz) < world.rim.r, label(p));

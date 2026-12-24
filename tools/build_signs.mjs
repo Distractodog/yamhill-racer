@@ -63,7 +63,7 @@ async function build(folder) {
     const props = placeProps({ paths: td.sourcePaths, junctions: td.renderJunctions, buildings: td.buildings });
     const taken = [...props.stops, ...props.lights, ...props.poles].map(p => [p.x, p.z]);
     const free = clear.forTile(td);
-    for (const [kind, list] of Object.entries(props)) if (kind !== 'lines') for (const p of list) if (!['house', null].includes(free.why(p.x, p.z, .1, false))) rec.off.push(Math.round(p.x), Math.round(p.z));
+    for (const [kind, list] of Object.entries(props)) if (kind !== 'lines') for (const p of list) if (!['house', null].includes(free.why(p.x, p.z, .1, false))) { const q = p.from || p; rec.off.push(Math.round(q.x), Math.round(q.z)); }      // dropProps knows a moved pole by where it came from
     const ok = (x, z, gap = 1.6) => !CAMPUS(x, z) && x >= td.x0 && x < td.x0 + W.tile && z >= td.z0 && z < td.z0 + W.tile
       && free(x, z, .55) && taken.every(q => Math.hypot(q[0] - x, q[1] - z) > gap);
     const put = (type, x, z, yaw, text, yaw2, text2) => { taken.push([x, z]); rec.s.push([type, r1(x), r1(z), deg(yaw), text, yaw2 === undefined ? 0 : deg(yaw2), text2 || '']); };

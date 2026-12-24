@@ -7,7 +7,7 @@ import { buildJunctions, buildRoads, drawnJunctions } from '../game/src/roads.js
 import { makeTileData } from '../game/src/data.js';
 import { decodeTile, loadTile, W } from './lib/disktile.mjs';
 
-const old = new Set(JSON.parse(fs.readFileSync(new URL('../game/assets/world.json', import.meta.url))).tiles.map(String));
+const old = new Set(JSON.parse(fs.readFileSync(process.env.YR_BASE ? process.env.YR_BASE + '/world.json' : new URL('../game/assets/world.json', import.meta.url))).tiles.map(String));
 const cuts = JSON.parse(fs.readFileSync(process.argv[2] || process.env.YR_ASSETS + '.regions/cuts.json'));
 const groups = {}, worst = [], faults = [];
 const cache = new Map();
@@ -139,6 +139,10 @@ async function continuing(a, owner, review, axis, cut) {
   const data = await decodeTile(coords.join('_'));
   const phys = new Set(), drawn = new Set();
   const sign = Math.sign(a['t'+axis]*2000-cut);
+  // Another fragment folded over the same spot may be closed off properly. Its ends are checked against the ground below.
+  const tips = review.filter(([tag]) => tag === 'road end').flatMap(([,,...points]) => points);
+  const ending = s => tips.some(q => [0,s.n-1].some(i => Math.hypot(s.x[i]-q[0],s.z[i]-q[1]) < .02));
+  const closed = a.roads.filter(ending);
   for (const [,cls,first,last,index,clips] of scraps) {
     const r = owner.roads[index];
     assert(!phys.has(index) && r.osm === cls && r.s.at(-1) < 40 && !r.bridge && !r.widen);
@@ -158,8 +162,9 @@ async function continuing(a, owner, review, axis, cut) {
     for (let i = 0; i < r.n; i++) {
       if ((r[axis][i]-cut)*sign < 0) continue;
       const x = r.x[i], z = r.z[i];
+      if (closed.some(s => s.x.some((v,j) => Math.hypot(v-x,s.z[j]-z) < s.hw))) continue;
       assert(!Number.isFinite(a.overlayAt(x,z)), 'Collision on retired strip at '+[x,z]);
-      assert(!a.renderRoads.some(s => s.x.some((v,j) => Math.hypot(v-x,s.z[j]-z) < r.hw)),
+      assert(!a.renderRoads.some(s => !ending(s) && s.x.some((v,j) => Math.hypot(v-x,s.z[j]-z) < r.hw)),
         'Drawing on retired strip at '+[x,z]);
     }
     console.log('Shipped fragment',cls,first,last,clips.length*2,'fixed ends');
@@ -252,4 +257,6 @@ console.log(tips,'duplicate clips,',rays,'rays through open sectors');
 console.table(groups);
 console.table(worst.sort((a,b) => b[0]-a[0]).slice(0,10));
 if (faults.length) console.log(faults.slice(0,20));
-assert(cuts.length && !faults.length && worst[0][0] <= .02, 'road discontinuities');
+assert(cuts.length, 'no cuts to check: these squares touch no other region and no finished square');
+assert(worst.length, 'no road crosses the cuts: nothing was checked');
+assert(!faults.length && worst[0][0] <= .02, 'road discontinuities');

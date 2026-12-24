@@ -16,7 +16,7 @@ import tilefmt
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = Path(os.environ.get('YR_ASSETS', ROOT / 'game/assets'))
-MAX_BYTES = 300_000
+MAX_BYTES = 300_000 if len(json.loads((ASSETS / 'world.json').read_text())['tiles']) <= 1048 else 500_000     # loaded when the search opens
 IN_TOWN = 2600          # m from the centre: "in" the town, further out "near" it
 SMALLER = {'Delphian': 900}                             # the campus is not a town
 NOT_NAMES = {'Third Street', 'West building by the parking'}    # the game's own notes, not places
@@ -28,7 +28,12 @@ CIVIC = {'Dayton': 'Dayton Post Office', 'Lafayette': 'Lafayette City Hall', 'Ca
 ADDITIONAL = {'Grand Ronde': 'Grand Ronde Community Service Center', 'Yamhill': 'Yamhill Carlton School District 1',
               'Dallas': 'Dallas Aquatic Center', 'Dundee': 'Dundee Post Office', 'Newberg': 'Newberg Public Library',
               'Rickreall': 'Rickreall Post Office', 'Keizer': 'Keizer Post Office', 'West Salem': 'West Salem Library',
-              'Brooks': 'Brooks Post Office', 'Saint Paul': 'Saint Paul Parochial School'}
+              'Brooks': 'Brooks Post Office', 'Saint Paul': 'Saint Paul Parochial School',
+              # inside the 44.5 km rim of tools/next_map.json
+              'Salem': 'Salem Public Library', 'Monmouth': 'Wayne & Lynn Hamersly Library', 'Independence': 'Independence Public Library',
+              'Falls City': 'Falls City Post Office', 'Gervais': 'Gervais Elementary School', 'Woodburn': 'Woodburn City Hall',
+              'Mount Angel': 'Mount Angel Post Office', 'Donald': 'Donald City Hall', 'Sherwood': 'Sherwood City Hall',
+              'Forest Grove': 'Forest Grove City Hall', 'Hebo': 'Hebo Ranger Station'}
 ROADS = {'motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'unclassified', 'residential', 'living_street', 'service', 'track'}
 KINDS = [('amenity', {'school': 'School', 'university': 'University', 'college': 'College', 'library': 'Library', 'townhall': 'City hall',
                       'courthouse': 'Courthouse', 'post_office': 'Post office', 'fire_station': 'Fire station', 'theatre': 'Theater',

@@ -99,7 +99,7 @@ def clip_features(features, region):
 
 
 def latest_release():
-    req = urllib.request.Request(CATALOG, headers={'User-Agent': 'yamhill-racer-building-fetch'})
+    req = urllib.request.Request(CATALOG, headers={'User-Agent': 'GeospatialDataClient/1.0'})
     with urllib.request.urlopen(req, timeout=60) as response:
         release = json.load(response)['latest']
     if not re.fullmatch(r'\d{4}-\d{2}-\d{2}\.\d+', release):

@@ -2,6 +2,7 @@
 import unittest
 
 import numpy as np
+from check_expansion import PLAN
 from expand_tiles import OLD, NEW, WORLD, windows, RADIUS
 from water_ids import local_water
 
@@ -17,8 +18,11 @@ class ExpansionTest(unittest.TestCase):
                 expected = {(x+i, z+j) for i in (-1, 0, 1) for j in (-1, 0, 1)}
                 self.assertTrue((expected & (OLD | NEW)) <= set(halo))
         self.assertEqual(sorted(owners), sorted(NEW))
-        self.assertEqual(RADIUS, WORLD['rim']['r']+10000)
-        self.assertEqual(len([t for t in owners if t[0] <= -8]), 124)
+        if PLAN:
+            self.assertEqual((RADIUS, len(owners)), (PLAN['rim'], len(PLAN['new'])))
+        else:
+            self.assertEqual(RADIUS, WORLD['rim']['r']+10000)
+            self.assertEqual(len([t for t in owners if t[0] <= -8]), 124)
 
     def test_water(self):
         ids = np.array([[0, 70234, 2], [2, 0, 12345678]])
