@@ -81,12 +81,42 @@ export function createFpsMeter({ seconds = 5, maxGap = 250 } = {}) {
   };
 }
 
+// After that first pick Auto keeps an eye on the game: a level that stays too much for the computer is left, one step
+// down, never up again (only "Measure again" does that), so it cannot go back and forth. A window counts against the
+// level when frames are slow, or, above Medium, when automatic resolution has to keep the picture soft; a good window
+// counts double for it. A hitch, loading, menus and a hidden tab count for nothing.
+export const STRAIN = { windowMs: 5000, need: 9, slowMs: 20, softScale: 0.8, settleMs: 10000, maxGap: 250, trim: 0.05 };
+export function createStrain(options = {}) {
+  const o = { ...STRAIN, ...options }, samples = new Float64Array(1500);
+  let n = 0, total = 0, score = 0, settle = o.settleMs;
+  const clear = () => { n = total = 0; };
+  return {
+    // one frame of real play: its interval, the level, and automatic resolution's scale
+    add(ms, level, scale = 1) {
+      if (!(ms > 0) || ms > o.maxGap) return;
+      if (settle > 0) { settle -= ms; return; }
+      samples[n++] = ms; total += ms;
+      if (total < o.windowMs && n < samples.length) return;
+      const s = samples.subarray(0, n).sort(), keep = Math.max(1, n - Math.ceil(n * o.trim));
+      let sum = 0; for (let i = 0; i < keep; i++) sum += s[i];
+      const strained = sum / keep > o.slowMs || (level === 'high' && scale <= o.softScale);
+      score = strained ? Math.min(o.need, score + 1) : Math.max(0, score - 2);
+      clear();
+    },
+    pause: clear,                             // a menu or a race's loading: the window starts over, the score stays
+    reset() { clear(); score = 0; settle = o.settleMs; },
+    get ripe() { return score >= o.need; },
+  };
+}
+export const levelBelow = level => AUTO_LEVELS[AUTO_LEVELS.indexOf(level) - 1] || null;
+
 // saved per browser: { mode, auto: { level, weak, fps } | null, autoResolution } (auto = Auto's last measured pick;
+// lowered: it stepped down later because the game stayed slow;
 // autoResolution is on unless switched off, also for settings saved before it existed)
 export function cleanGraphics(raw) {
   const mode = MODES.includes(raw?.mode) ? raw.mode : 'auto';
   const a = raw?.auto;
-  const auto = a && AUTO_LEVELS.includes(a.level) ? { level: a.level, weak: a.weak === true, fps: Number.isFinite(a.fps) ? Math.round(a.fps) : 0 } : null;
+  const auto = a && AUTO_LEVELS.includes(a.level) ? { level: a.level, weak: a.weak === true, fps: Number.isFinite(a.fps) ? Math.round(a.fps) : 0, ...(a.lowered === true && { lowered: true }) } : null;
   return { mode, auto, autoResolution: raw?.autoResolution !== false };
 }
 export function loadGraphics(storage) {

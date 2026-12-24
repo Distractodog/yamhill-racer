@@ -4,9 +4,10 @@
 // one go, so turning shadows on / off costs one round of shader compiles, not a stream of them. Auto measures ~5 s of
 // play once (or when asked again) and remembers its pick (graphics.js: yr-graphics-2). Automatic resolution
 // (autoresolution.js) then scales the level's pixel ratio; it starts over at every level change and waits while Auto
-// measures, so Auto always judges a level at its full resolution.
+// measures, so Auto always judges a level at its full resolution. Later Auto only steps down, when the game stays slow
+// (graphics.js createStrain) and at a calm moment.
 import { createAutoResolution } from './autoresolution.js';
-import { MIN_CAMERA_FAR, MODES, autoPick, createFpsMeter, graphicsFor, hardwareGuess, loadGraphics, saveGraphics } from './graphics.js';
+import { MIN_CAMERA_FAR, MODES, autoPick, createFpsMeter, createStrain, graphicsFor, hardwareGuess, levelBelow, loadGraphics, saveGraphics } from './graphics.js';
 
 function browserEnv() {
   const nav = globalThis.navigator || {};
@@ -30,7 +31,7 @@ export function createGraphics({ renderer, scene, camera, sun, storage = browser
   const level = () => state.mode === 'auto' ? autoLevel() : state.mode;
   const weak = () => state.mode === 'auto' && state.auto?.weak === true;
 
-  const resolution = createAutoResolution(), filter = createTextureFilter(renderer);
+  const strain = createStrain(), resolution = createAutoResolution(), filter = createTextureFilter(renderer);
   let filtered = 0, scanned = 0;                        // the filtering the scene's textures have, and for which tiles
   const notify = () => listeners.forEach(fn => { try { fn(); } catch (e) { console.warn('graphics:', e); } });
   function levelNow() {
@@ -54,7 +55,7 @@ export function createGraphics({ renderer, scene, camera, sun, storage = browser
   function apply() {
     const p = levelNow();
     const prev = current; current = p;
-    resolution.reset(); applyPixelRatio(); filterTextures();
+    strain.reset(); resolution.reset(); applyPixelRatio(); filterTextures();
     const shadows = p.shadow > 0;
     if (renderer?.shadowMap) renderer.shadowMap.enabled = shadows;
     if (sun) {
@@ -97,8 +98,9 @@ export function createGraphics({ renderer, scene, camera, sun, storage = browser
   if (state.mode === 'auto' && !state.auto) meter = createFpsMeter();
 
   // every frame after the atmosphere has set the fog: scale it by the view distance; playing = the player is driving
-  // (no spawn map, menu, pause or shader warm-up), the only frames Auto and automatic resolution measure; loading = map tiles are being built
-  function frame(dt, playing = true, loading = false) {
+  // (no spawn map, menu, pause or shader warm-up), the only frames Auto and automatic resolution measure; loading = map tiles are being built;
+  // calm = a change of level would disturb nobody (no race, standing still or behind a menu)
+  function frame(dt, playing = true, loading = false, calm = false) {
     if (filtered) filterTextures();
     const fog = scene?.fog;
     if (fog) {
@@ -107,6 +109,7 @@ export function createGraphics({ renderer, scene, camera, sun, storage = browser
     }
     if (!meter) {
       if (state.autoResolution && resolution.add(dt * 1000, playing, loading)) { applyPixelRatio(); notify(); }
+      if (state.mode === 'auto') watch(dt * 1000, playing, loading, calm);
       return;
     }
     if (!playing) return;
@@ -114,6 +117,15 @@ export function createGraphics({ renderer, scene, camera, sun, storage = browser
     const r = meter.result(); meter = null;
     const pick = autoPick({ level: level(), fps: r.fps, cores: env.cores, mobile: env.mobile });
     state = { ...state, mode: 'auto', auto: { ...pick, fps: Math.round(r.fps) } };
+    saveGraphics(storage, state); apply();
+  }
+
+  function watch(ms, playing, loading, calm) {
+    const lower = levelBelow(level());
+    if (!lower) return;
+    if (!playing) strain.pause(); else if (!loading) strain.add(ms, level(), resolution.scale);
+    if (!calm || !strain.ripe) return;
+    state = { ...state, auto: { level: lower, weak: false, fps: 0, lowered: true } };
     saveGraphics(storage, state); apply();
   }
 

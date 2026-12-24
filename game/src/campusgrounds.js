@@ -79,12 +79,12 @@ function hedge(shape, line, w, h, ground, col = LEAF) {
   for (const [i, j] of [[0, 1], [n, n - 1]]) shape.quad(v(L[i], -0.3), v(R[i], -0.3), v(r[i], h), v(l[i], h), col, dir(line[j], line[i]));
 }
 
-const flatMat = (step) => snowed(new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -step, polygonOffsetUnits: -step }));
+export const groundsMaterial = (step) => snowed(new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -step, polygonOffsetUnits: -step }));
 function layer(group, shape, name, step, far = null) {
   if (!shape.p.length) return;
-  const mesh = new THREE.Mesh(shape.geometry(), flatMat(step)); mesh.name = name; mesh.renderOrder = step; mesh.receiveShadow = true;
+  const mesh = new THREE.Mesh(shape.geometry(), groundsMaterial(step)); mesh.name = name; mesh.renderOrder = step; mesh.receiveShadow = true;
   addDrawnLayer(name, shape.p); group.add(mesh);
-  if (far) { const copy = new THREE.Mesh(mesh.geometry, mesh.material); copy.name = name; copy.renderOrder = step; far.add(copy); }     // seen from across the valley too
+  if (far) { const copy = new THREE.Mesh(mesh.geometry, mesh.material); copy.name = name; copy.renderOrder = step; copy.receiveShadow = true; far.add(copy); }     // seen from across the valley too; shadows as near by: a second shader is a long frame when the campus comes into view
 }
 function solid(group, shape, name, mat) { const m = new THREE.Mesh(shape.geometry(), mat); m.name = name; m.castShadow = m.receiveShadow = true; group.add(m); return m; }
 
@@ -155,7 +155,7 @@ export function addGrounds(near, far, ground, mat) {
   near.add(lamps(ground, near, [[-4.5, 5.0], [4.5, 5.0], [-16, 11.5], [16, 9.5]]));
   layer(near, lawn, 'campus-lawn', 1, far); layer(near, paths, 'campus-walks', 2, far); layer(near, marks, 'campus-pattern', 3);
   solid(near, mass, 'campus-planting', mat);
-  const s = solid(near, stairs, 'campus-steps', mat); far.add(new THREE.Mesh(s.geometry, mat));
+  const s = solid(near, stairs, 'campus-steps', mat); const copy = new THREE.Mesh(s.geometry, mat); copy.receiveShadow = true; far.add(copy);
 }
 const dense = line => line.flatMap((p, i) => { const q = line[i + 1]; if (!q) return [p]; const k = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 2)); return Array.from({ length: k }, (_, j) => [p[0] + (q[0] - p[0]) * j / k, p[1] + (q[1] - p[1]) * j / k]); });
 const smooth = pts => new THREE.SplineCurve(pts.map(p => new THREE.Vector2(...p))).getPoints(30).map(p => [p.x, p.y]);

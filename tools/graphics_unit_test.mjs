@@ -3,7 +3,7 @@
 // radius. node tools/graphics_unit_test.mjs  (the browser run is tools/graphics_test.mjs)
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { GRAPHICS, GRAPHICS_KEY, LEVELS, autoPick, cleanGraphics, createFpsMeter, graphicsFor, hardwareGuess, loadGraphics, saveGraphics } from '../game/src/graphics.js';
+import { GRAPHICS, GRAPHICS_KEY, LEVELS, autoPick, cleanGraphics, createFpsMeter, createStrain, graphicsFor, hardwareGuess, loadGraphics, saveGraphics } from '../game/src/graphics.js';
 import { createGraphics } from '../game/src/graphicsapply.js';
 import { bindGraphicsSettings } from '../game/src/graphicsui.js';
 import { Effects, FX_CAPS } from '../game/src/effects.js';
@@ -177,6 +177,26 @@ function rig(storage = memory(), env = { dpr: 2, cores: 8, mobile: false }) {
   eq([again.g.mode, again.g.level, again.g.measuring], ['auto', 'high', true], 'Measure again: the guess, measuring');
   while (again.g.measuring) again.g.frame(0.05, true);
   eq([again.g.level, again.g.auto.weak, again.renderer.ratio], ['low', true, 0.85], '20 fps → Low at 0.85');
+
+  // later on: a level that stays slow is left, one step down, at a calm moment, and never taken back up
+  const play = (g, ms, seconds, { loading = false, calm = false } = {}) => { for (let t = 0; t < seconds * 1000; t += ms) g.frame(ms / 1000, true, loading, calm); };
+  const auto = level => rig(memory({ [GRAPHICS_KEY]: JSON.stringify({ mode: 'auto', auto: { level, weak: false, fps: 60 } }) }), { dpr: 1, cores: 8, mobile: false });
+  { const { g, storage: s } = auto('high');
+    play(g, 25, 30, { calm: true }); eq(g.level, 'high', 'half a minute of slow frames: not yet');
+    play(g, 25, 60); eq(g.level, 'high', 'slow for long, but in a race: waits');
+    play(g, 25, 1, { calm: true }); eq([g.level, g.auto.lowered, g.resolutionScale], ['medium', true, 1], 'the first calm moment: one level down, full resolution');
+    eq(JSON.parse(s.map.get(GRAPHICS_KEY)).auto.lowered, true, 'saved');
+    play(g, 16.7, 900, { calm: true }); eq(g.level, 'medium', 'smooth for a quarter of an hour: never back up by itself');
+    play(g, 25, 80, { calm: true }); eq(g.level, 'low', 'slow again: Low'); play(g, 40, 200, { calm: true }); eq(g.level, 'low');
+    g.remeasure(); eq([g.level, g.measuring], ['high', true], 'Measure again starts over'); }
+  { const { g } = auto('high');
+    for (let i = 0; i < 60; i++) { play(g, 16.7, 5, { calm: true }); g.frame(.2, true, false, true); } eq(g.level, 'high', 'single hitches change nothing');
+    play(g, 30, 300, { loading: true, calm: true }); eq(g.level, 'high', 'nor does loading');
+    for (let i = 0; i < 9000; i++) g.frame(.03, false, false, true); eq(g.level, 'high', 'nor menus and a hidden tab');
+    g.setAutoResolution(false); for (let i = 0; i < 20; i++) { play(g, 25, 15, { calm: true }); play(g, 16.7, 15, { calm: true }); } eq(g.level, 'high', 'nor slow spells between good ones'); }
+  for (const level of ['high', 'medium', 'ultra']) { const { g } = rig(memory({ [GRAPHICS_KEY]: JSON.stringify({ mode: level, auto: null }) })); play(g, 40, 400, { calm: true }); eq(g.level, level, `a chosen ${level} is never changed`); }
+  { const t = createStrain({ settleMs: 0 }); for (let i = 0; i < 3000; i++) t.add(16.7, 'high', .8); ok(t.ripe, 'smooth only because the picture is soft: High is too much');
+    const m = createStrain({ settleMs: 0 }); for (let i = 0; i < 9000; i++) m.add(16.7, 'medium', .6); ok(!m.ripe, 'Medium keeps its shadows as long as frames are smooth'); }
 
   const weak = rig(memory(), { dpr: 1, cores: 2, mobile: false });
   eq([weak.g.level, weak.renderer.ratio, weak.sun.castShadow], ['low', 1, false], 'two cores start on Low');

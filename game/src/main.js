@@ -929,7 +929,10 @@ function frame(now) {
   }
   clouds.update(stage ? 0 : dt, camera, space.away, distant && !!horizon);
   // after the atmosphere's fog: view distance; Auto and automatic resolution measure only frames of real play
-  graphics.frame(dt, !(sessionSpawn.blocked || frozen || respawnHold.blocked || challenges.blocked || builder.open || !!stage || minimap.open || settings.open || !warmup.done || document.hidden), home && world.pendingTiles() > 0);
+  graphics.frame(dt, !(sessionSpawn.blocked || frozen || respawnHold.blocked || challenges.blocked || builder.open || !!stage || minimap.open || settings.open || !warmup.done || document.hidden), home && world.pendingTiles() > 0,
+    // Auto may change the level now: no race, and standing still or behind a menu
+    challenges.state === 'idle' && !mp.inGame && !stage && !document.hidden && !sessionSpawn.blocked && !respawnHold.blocked && !challenges.blocked && warmup.done
+      && (minimap.open || settings.open || frozen || (car.vel.lengthSq() < 1 && car.mode !== 'air')));
   windView.update(dt);
   garage.update(dt);
   audio.view(camMode === 2, frozen || sessionSpawn.blocked || respawnHold.blocked || challenges.blocked || earth.blocked);

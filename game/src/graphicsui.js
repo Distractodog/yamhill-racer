@@ -28,6 +28,7 @@ export function bindGraphicsSettings(graphics, doc = globalThis.document) {
     let text = `${name} is on. ${ABOUT[graphics.level]}`;
     if (graphics.mode === 'auto') text = graphics.measuring
       ? `Auto: ${name} for now. Measuring while you drive (${Math.min(5, graphics.measured).toFixed(0)} of 5 s)…`
+      : graphics.auto?.lowered ? `Auto went down to ${name}, because the game stayed slow.`
       : `Auto picked ${name}${graphics.auto?.fps ? ` (${graphics.auto.fps} fps measured)` : ''}.`;
     if (scale) scale.textContent = graphics.resolutionScale < 1 ? `The 3D view is at ${Math.round(graphics.resolutionScale * 100)}% to keep it smooth.` : 'Less sharp when the game runs slowly.';
     if (status) status.textContent = text;

@@ -1,5 +1,6 @@
 /* A compact field-guide palette: fir green, warm paper and road-marker orange. */
-:root { --yr-ink: #122b26; --yr-paper: #f8efdc; --yr-gold: #eac17c; --yr-orange: #ef8e58; --yr-muted: #b8c8bd; }
+:root { --yr-ink: #122b26; --yr-paper: #f8efdc; --yr-gold: #eac17c; --yr-orange: #ef8e58; --yr-muted: #b8c8bd;
+  scrollbar-color: #5f7f72 #0d1f1b; }          /* every panel's scrollbar (inherited): thumb, track */
 body { font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
 #menu-bar { align-items: center; gap: 6px; }
 #menu-bar .menu-button, #settings-panel .menu-button { background: #122b26f2; border-color: #f8efdc35; border-radius: 8px; color: var(--yr-paper); }
@@ -154,7 +155,8 @@ body { font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI'
 #first-drive.done p { opacity: .55; }
 #first-drive.done span { color: #98e5c5; font-size: 22px; font-weight: 800; }
 #first-drive span:empty { display: none; }
-#replay-offer { position: fixed; left: 50%; bottom: 120px; transform: translateX(-50%); z-index: 20; border: 1px solid #eac17c66; border-radius: 8px; background: #122b26e6; color: var(--yr-paper); padding: 9px 14px; font: 600 14px system-ui, sans-serif; cursor: pointer; }
+/* under the Menu button: never on the vehicle, which is in the middle of the picture */
+#replay-offer { position: fixed; left: 16px; top: 62px; z-index: 20; border: 1px solid #eac17c66; border-radius: 8px; background: #122b26e6; color: var(--yr-paper); padding: 9px 14px; font: 600 14px system-ui, sans-serif; cursor: pointer; }
 #replay-offer[hidden] { display: none; }
 #replay-offer kbd { margin-left: 6px; padding: 1px 7px; border: 1px solid #eac17c80; border-radius: 6px; font: 700 .9em ui-sans-serif, system-ui, sans-serif; color: var(--yr-gold); }
 #first-drive button { flex: none; border: 1px solid #f8efdc40; border-radius: 8px; background: #ffffff0d; color: var(--yr-paper); padding: 8px 12px; font: 600 13px system-ui, sans-serif; cursor: pointer; }
@@ -192,7 +194,7 @@ body { font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI'
 /* From the seat the instruments show the speed (and weapons): the boxes become small ones at the top, off the hands, the dash and the side walls.
    seat-dials: aircraft, seat-ground: cars and bikes (these keep the name and DRIFT, and wrap clear of a race's box). */
 /* from the seat: under the speed strip, clear of the instruments, the hands and the way ahead */
-.seat-inside #replay-offer { left: 112px; top: calc(27px + var(--strip, 37px)); bottom: auto; transform: none; padding: 7px 12px; font-size: 13px; }
+.seat-inside #replay-offer { left: 112px; top: calc(27px + var(--strip, 37px)); padding: 7px 12px; font-size: 13px; }
 :is(.seat-dials, .seat-ground) #hud { left: 112px; right: auto; top: 14px; bottom: auto; min-width: 0; display: flex; align-items: baseline; gap: 10px; padding: 8px 12px; border-radius: 10px; background: #102a25b8; box-shadow: none; }
 :is(.seat-dials, .seat-ground) #speed { order: -1; font-size: 17px; letter-spacing: 0; }
 :is(.seat-dials, .seat-ground) #speed-unit { font-size: 11px; vertical-align: 0; }
