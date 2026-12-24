@@ -91,7 +91,7 @@ function finish(g, roof, m, rings) {
   { const [x, y] = cowl[1][20], lip = [[x - .06, y + .002, .556], [x + .035, y + .013, .556], [x + .035, .36, .556], [x - .06, .36, .556]]; linings(g, m.dark, eye, [lip, mirror(lip)]); }
   const end = shelf.at(-1), edge = shelf[0]; linings(g, m.pad, eye, [[...edge, [-X, .40, -.735], [X, .40, -.735]].reverse(), [...end, [.56, .621, -1.168], [.42, .631, -1.168], [-.42, .631, -1.168], [-.56, .621, -1.168]]]);
   seatedBody(g, m, { x: EYE[0], hip: [.095, .045, -.42], knee: [.135, .125, .10], ankle: [.095, -.095, .555], toe: [.085, -.015, .675], chest: [.375, -.51], width: .185 });
-  for (const s of [1, -1]) limb(g, m.suit, [EYE[0] + s * .235, .255, -.274], [EYE[0] + s * .185, .355, -.50], .050, .064, 8);              // upper arms, from the elbows of hands.js
+  for (const s of [1, -1]) { limb(g, m.suit, [EYE[0] + s * .235, .255, -.274], [EYE[0] + s * .185, .355, -.50], .050, .064, 8); mesh(g, new THREE.IcosahedronGeometry(.054, 0), m.suit, EYE[0] + s * .235, .255, -.274); }              // upper arms, from the elbows of hands.js
 }
 
 export function buildSportsInterior(ud, paint, model) {

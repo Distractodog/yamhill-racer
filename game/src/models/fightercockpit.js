@@ -103,8 +103,8 @@ function build(HULL, GLASS, hull) {
   const colors = { glove: '#59624a', pad: '#3a4031', cuff: '#4a5240', sleeve: '#5c6647' };
   const stick = handle([0, .02, 2.84], [-.29, .34, 2.36], [-.19, .555, 2.10], -1, (g, to, elbow, shoulder) => {
     rod(g, m.dark, [0, 0, 0], to([0, .335, 2.735]), .015, 6); mesh(g, new THREE.CylinderGeometry(.045, .06, .05, 8), m.black, 0, -.02, 0);
-    const grip = limb(g, m.black, to([0, .325, 2.738]), to([0, .455, 2.712]), .019, .021, 7); box(g, m.black, .05, .035, .05, ...to([0, .468, 2.706])); box(g, m.red, .012, .012, .012, ...to([.012, .488, 2.700]));
-    gripHand(g, { at: to([0, .395, 2.724]), axis: [0, .98, -.2], elbow: to(elbow), shoulder: to(shoulder), side: -1, thick: .020, colors }); return grip;
+    limb(g, m.black, to([0, .325, 2.738]), to([0, .455, 2.712]), .019, .021, 7); box(g, m.black, .05, .035, .05, ...to([0, .468, 2.706])); box(g, m.red, .012, .012, .012, ...to([.012, .488, 2.700]));
+    gripHand(g, { at: to([0, .395, 2.724]), axis: [0, .98, -.2], elbow: to(elbow), shoulder: to(shoulder), side: -1, thick: .020, colors });
   });
   const lever = handle([.372, .20, 2.66], [.365, .365, 2.24], [.19, .555, 2.10], 1, (g, to, elbow, shoulder) => {
     rod(g, m.metal, [0, .08, 0], to([.372, .365, 2.66]), .010, 5); limb(g, m.black, to([.322, .375, 2.66]), to([.422, .375, 2.66]), .021, .021, 7);
