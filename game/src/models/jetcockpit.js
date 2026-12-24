@@ -117,7 +117,7 @@ export function buildNose(group, S, { hull, trim }, eye, { sections, chine = fal
   const dark = new THREE.Group(), bands = [], quad = (at, u0, u1, z0, z1, lift) => [[u0, z0], [u0, z1], [u1, z1], [u1, z0]].map(([u, z]) => at(u, z, lift));
   const onTop = (u, z, lift) => { const r = ring(z)[corner]; return [u * r[0], r[1] + lift, z]; }, onSide = (u, z, lift) => { const r = ring(z), a = r[corner], b = r[corner - 1]; return [lerp(a[0], b[0], u) + lift * .7, lerp(a[1], b[1], u) + lift, z]; };
   draw({ dark, bands, ring, onTop, onSide, deck: (u0, u1, z0, z1, lift = .003) => quad(onTop, u0, u1, z0, z1, lift), slope: (u0, u1, z0, z1, lift = .003) => quad(onSide, u0, u1, z0, z1, lift),
-    tip: mat => mesh(dark, body(sections.slice(0, tip + 1)), mat), hoops: (mat, zs, width, o) => mesh(dark, hoops(ring, zs, width, o), mat), flat: (mat, polys) => linings(dark, mat, [0, 9, 3], polys) });
+    tip: mat => mesh(dark, body(sections.slice(0, tip + 1)), mat), hoops: (mat, zs, width, o) => mesh(dark, hoops(ring, zs, width, { soft: 0, ...o }), mat), flat: (mat, polys) => linings(dark, mat, [0, 9, 3], polys) });
   batch(dark); const plain = dark.children[0]; plain.name = 'cabin-nose'; plain.position.x = x; group.add(plain);
   if (!bands.length) return shell;                                        // no stripe outside where you can see it
   const band = linings(group, trim, [0, 9, 3], bands); band.name = 'cabin-trim'; band.position.x = x; return shell;

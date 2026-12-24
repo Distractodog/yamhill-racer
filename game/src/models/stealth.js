@@ -5,13 +5,13 @@ import { stealthSeat } from './stealthcockpit.js';
 import * as THREE from 'three';
 import { speedBrakePanels } from '../speedbrakes.js';
 import { flapPanels } from '../flaps.js';
-import { wing, upright, mirrored, pair, hoops, sectionAt, ink, addLines, lampGlass } from './airparts.js';
+import { wing, upright, mirrored, pair, hoops, sectionAt, LAYER, ink, addLines, lampGlass } from './airparts.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export function buildStealthModel() {
   const root = new THREE.Group(); root.name = 'jet-stealth';
   const mat = (color, role) => {
-    const m = new THREE.MeshLambertMaterial({ color, flatShading: true });
+    const m = new THREE.MeshLambertMaterial({ color, flatShading: true, ...(role === 'trim' ? LAYER : null) });
     if (role) m.userData.cosmeticRole = role;
     return m;
   };
@@ -84,7 +84,7 @@ export function buildStealthModel() {
     plate(root, body, points([[.18,1.4],[.69,1.06],[.83,-1.45],[.53,-1.88],[.18,-1.52]]), .025).position.y = -.55;
   }
   // Panel lines: hull joints clear of the canopy, spars and ribs, saw-toothed bay edges on the wing roots
-  addLines(root, [hoops(z => ring(sectionAt(HULL, z)), [4.6, .2, -3.15], .026),
+  addLines(root, [hoops(z => ring(sectionAt(HULL, z)), [4.6, .2, -3.15], .026, { sections: HULL }),
     pair(W.lines({ ribs: [2.05, 3.2], spars: [.3, .72], from: 1.75, to: 3.88, width: .026 }))], lines);
   const flameMaterial = new THREE.MeshBasicMaterial({ color: '#ff9a48', transparent: true, opacity: .6,
     depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });

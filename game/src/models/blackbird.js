@@ -5,7 +5,7 @@ import { blackbirdSeat } from './blackbirdcockpit.js';
 import * as THREE from 'three';
 import { speedBrakePanels } from '../speedbrakes.js';
 import { flapPanels } from '../flaps.js';
-import { wing, upright, mirrored, pair, hoops, sectionAt, ink, addLines, lampGlass } from './airparts.js';
+import { wing, upright, mirrored, pair, hoops, sectionAt, LAYER, ink, addLines, lampGlass } from './airparts.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const BLACKBIRD_AIRFRAME = {
@@ -21,7 +21,7 @@ export const BLACKBIRD_AIRFRAME = {
 export function buildBlackbirdModel() {
   const root = new THREE.Group(); root.name = 'jet-blackbird';
   const mat = (color, role) => {
-    const m = new THREE.MeshLambertMaterial({ color, flatShading: true });
+    const m = new THREE.MeshLambertMaterial({ color, flatShading: true, ...(role === 'trim' ? LAYER : null) });
     if (role) m.userData.cosmeticRole = role;
     return m;
   };
@@ -90,13 +90,13 @@ export function buildBlackbirdModel() {
     const finGeo = upright(wing([[0,.3,-2.4,.075],[1.75,-.91,-2.108,.045],[2.1,-1.25,-2.05,.02]], sym).geometry);
     add(fin, finGeo, body);
     // Restrained white/red fin stripes, offset above each fin's face to avoid z-fighting.
-    box(fin, mat('#d7d9dc'), .10,.12,.7,0,1.55,-1.55);
-    box(fin, mat('#b53232'), .102,.08,.7,0,1.35,-1.55);
+    box(fin, mat('#d7d9dc'), .112,.12,.7,0,1.55,-1.55);
+    box(fin, mat('#b53232'), .116,.08,.7,0,1.35,-1.55);
   }
   // Panel lines a shade lighter than the black skin
   const pod = (x, z) => { const r = .66 + .08 * (2.1 - z) / 7.8; return Array.from({ length: 8 }, (_, i) => [r * Math.sin(-i * Math.PI / 4) + x, r * Math.cos(i * Math.PI / 4), z]); };
   const podLines = hoops(z => pod(0, z), [.9, -1.8, -4.4], .03).translate(3.1, 0, 0);
-  addLines(root, [hoops(z => ring(sectionAt(HULL, z)), [9.3, 3.9, .6, -2.6, -5.4], .03, { lift: .01 }), pair(podLines),
+  addLines(root, [hoops(z => ring(sectionAt(HULL, z)), [9.3, 3.9, .6, -2.6, -5.4], .03, { lift: .01, sections: HULL }), pair(podLines),
     pair(W.lines({ ribs: [1.75, 4.05], spars: [.45, .8], from: 1.3, to: 4.5, width: .035, c0: .03 }))], ink(0x7c8792, { opacity: .5, near: 24, far: 52 }));
   const flameMaterial = new THREE.MeshBasicMaterial({ color: '#ff9a48', transparent: true, opacity: .6,
     depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
