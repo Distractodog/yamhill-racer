@@ -20,7 +20,9 @@ if (which === 'walls') {
 }
 if (which === 'climb') raceTiles = new Set(['0_0', '0_-1']);        // the campus and the steep county road south of it
 const ab = f => { const b = fs.readFileSync(f); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
-for (const [tx, tz] of WJ.tiles) {
+// DRIVE_SQUARES=1048 loads only the first squares of the list. A grown map keeps the older squares first, every race
+// and test site is on them, and 1,740 squares would need about 11 GB (estimate: 517 x 517 heights and 4 MB of surface each).
+for (const [tx, tz] of WJ.tiles.slice(0, +process.env.DRIVE_SQUARES || Infinity)) {
   if (raceTiles && !raceTiles.has(`${tx}_${tz}`)) continue;            // one tile at a time (packed or plain files)
   const d = `${A}tiles/${tx}_${tz}/`;
   W.add(makeTileData(WJ, tx, tz, await readTileData(async f => ab(d + f), WJ.packed)));

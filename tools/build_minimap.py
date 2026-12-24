@@ -35,7 +35,7 @@ world = json.loads((ASSETS / 'world.json').read_text())
 T = world['tile']
 ex0, ez0, ex1, ez1 = world['extent']
 longest = max(ex1 - ex0, ez1 - ez0)
-DRAW_MPP = 4.0 if longest > 30000 else 2.0
+DRAW_MPP = 5.0 if longest > 80000 else 4.0 if longest > 30000 else 2.0     # the whole canvas is in memory
 # Limit decode memory and avoid overflowing lossy WebP's first partition.
 # Keep the original resolution wherever it fits. Street views use tile data.
 OUT_MPP = max(5.0, math.ceil(longest / MAX_SIDE))

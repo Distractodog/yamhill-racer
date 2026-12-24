@@ -260,6 +260,8 @@ export async function createHorizon(world, scene) {
     };
     material.needsUpdate = true;
   }
+  // Past the far side of the map from its edge (89 km on the 1,740 square map).
+  const farPlane = Math.max(80000, (world.W.rim?.r || 0) * 2 + 10000);
   const range = [0, 30000, 15000, 7000][Number(new URLSearchParams(location.search).get('haze'))] || 30000;
   const high = highest(peaks);
   return Object.assign(render, { high });
@@ -283,7 +285,7 @@ export async function createHorizon(world, scene) {
     // road, decal and vehicle) stays identical. The implicit near plane
     // moves out by <0.06 mm. Restore before any other view or picking.
     const p = camera.projectionMatrix.elements, old = p[10];
-    p[10] = p[14] / 80000 - 1;
+    p[10] = p[14] / farPlane - 1;
     camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
     try { space.render(camera); }
     finally {

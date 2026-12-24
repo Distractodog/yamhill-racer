@@ -16,7 +16,7 @@ import tilefmt
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = Path(os.environ.get('YR_ASSETS', ROOT / 'game/assets'))
-MAX_BYTES = 300_000
+MAX_BYTES = 300_000 if len(json.loads((ASSETS / 'world.json').read_text())['tiles']) <= 1048 else 500_000     # loaded when the search opens
 IN_TOWN = 2600          # m from the centre: "in" the town, further out "near" it
 SMALLER = {'Delphian': 900}                             # the campus is not a town
 NOT_NAMES = {'Third Street', 'West building by the parking'}    # the game's own notes, not places
