@@ -8,6 +8,7 @@ import { sidewalkSides, KERB } from './roads.js';
 import { roadHalfWidth, roadEdge, triangleHeight } from './ramps.js';
 import { bridgeJunction } from './bridgequeries.js';
 import { applyCampus } from './campus.js';
+import { withPlanted } from './campusplan.js';
 import { applyTrack } from './campustrack.js';
 import { campusDrive } from './campusdrive.js';
 import { applyLandmarks } from './landmarks.js';
@@ -81,7 +82,7 @@ export function* makeTileDataSteps(W, tx, tz, { hbuf, sbuf, tbuf, pbuf, tile }) 
   const T = W.tile, HS = W.hstep, HN = W.hn, HM = W.hm, NN = HN + 2 * HM;
   const x0 = tx * T - T / 2, z0 = tz * T - T / 2;             // tile corner (core)
   const gx0 = x0 - HM * HS, gz0 = z0 - HM * HS;               // height grid origin (includes margin)
-  const H = new Float32Array(hbuf), surf = new Uint8Array(sbuf), trees = new Float32Array(tbuf);
+  const H = new Float32Array(hbuf), surf = new Uint8Array(sbuf), trees = withPlanted(new Float32Array(tbuf), tx, tz);
   // river pools (tools/rivers.py) are water like ponds: same id grid, levels in tile.json `rivers`. waterLevel has both;
   // pondLevel stays the real ponds only (drive.mjs's pond test picks the biggest one)
   const pondId = new Uint16Array(pbuf), pondLevel = tile.ponds || {};
@@ -249,7 +250,7 @@ export function* makeTileDataSteps(W, tx, tz, { hbuf, sbuf, tbuf, pbuf, tile }) 
     }
   }
   yield 'tiledata';
-  const td = { tx, tz, x0, z0, gx0, gz0, NN, hs: HS, H, surf, trees, brokenTrees, treeCount: nT, roads, renderRoads, renderJunctions, buildings: tile.buildings || [],
+  const td = { tx, tz, x0, z0, gx0, gz0, NN, hs: HS, H, surf, trees, brokenTrees, treeCount: nT, plantedFrom: tbuf.byteLength / 16, roads, renderRoads, renderJunctions, buildings: tile.buildings || [],
     physicsJunctions: juncs, sourcePaths: tile.paths || [], sourceJunctions: tile.junctions || [],
     pondId, pondLevel, waterLevel, terrainAt, overlayAt, surfaceAt, waterLevelAt, treesNear, deckNormal,
     heightAt: (x, z, y) => Math.max(terrainAt(x, z), overlayAt(x, z, y)) };

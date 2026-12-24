@@ -114,8 +114,8 @@ export function* tileMeshes(td, W, focus) {
     yield 'junctions';
   }
   // trees: 250 m chunks, near (full) and far (simple) versions
-  const trees = td.trees, nT = td.treeCount, CH = 250, NC = Math.ceil(T / CH), buckets = new Map();
-  for (let t = 0; t < nT; t++) {
+  const trees = td.trees, nT = td.treeCount, CH = 250, NC = Math.ceil(T / CH), buckets = new Map(), wild = td.plantedFrom ?? nT;
+  for (let t = 0; t < wild; t++) {
     const cx = Math.min(NC - 1, Math.floor((trees[t * 4] - td.x0) / CH)), cz = Math.min(NC - 1, Math.floor((trees[t * 4 + 1] - td.z0) / CH));
     const k = (cz * NC + cx) * 2 + trees[t * 4 + 3]; let l = buckets.get(k); if (!l) buckets.set(k, l = []); l.push(t);
   }
@@ -140,6 +140,18 @@ export function* tileMeshes(td, W, focus) {
     });
     out.treeLods.push({ broad, matrices, colors, cx: td.x0 + (cell % NC + 0.5) * CH, cz: td.z0 + (((cell / NC) | 0) + 0.5) * CH });
     yield 'trees';
+  }
+  // the campus trees with a shape of their own (campusplan.js): one bunch per kind, already in their real colours
+  for (const leafy of [0, 1]) {
+    const list = Array.from({ length: nT - wild }, (_, i) => wild + i).filter(t => trees[t * 4 + 3] === leafy); if (!list.length) continue;
+    const matrices = new Float32Array(list.length * 16), mean = k => list.reduce((s, t) => s + trees[t * 4 + k], 0) / list.length;
+    list.forEach((t, n) => {
+      out.treeSlots[t * 2] = out.treeLods.length; out.treeSlots[t * 2 + 1] = n;
+      const x = trees[t * 4], z = trees[t * 4 + 1], h = trees[t * 4 + 2], w = h * (1 + 0.12 * Math.sin(x * 2.1 + z));
+      m4.compose(tp.set(x, td.terrainAt(x, z) - 0.1, z), q.setFromAxisAngle(up, x * 1.3 + z), sc.set(w, h, w));
+      m4.toArray(matrices, n * 16); m4.toArray(treeMats, t * 16);
+    });
+    out.treeLods.push({ planted: true, broad: leafy === 1, matrices, colors: new Float32Array(list.length * 3).fill(1), cx: mean(0), cz: mean(1) });
   }
   out.treeMats = treeMats;
   const roads = roadContext(td.renderRoads), street = streetGrid(td.renderRoads);
