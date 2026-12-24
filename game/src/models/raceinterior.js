@@ -13,14 +13,15 @@ const EYE = [0, .590, -.07], HEAD = { yaw: 2.2, up: .8, down: .96, lean: .07, fo
 const WHEEL = { at: [0, .292, .385], tilt: .42, a: .132, b: .078, n: 4, tube: .0135 };
 // the tub's flat top (racecar.js TUB): z, half width of the flat, its height
 const TOP = [[.55, .165, .22], [.47, .172, .226], [.34, .183, .236], [.15, .20, .25], [-.06, .20, .259], [-.20, .20, .266], [-.30, .20, .27]];
-const HOLE = [0, .120, .162, .186, .190, .190, .182];
-// the raised cockpit sides, drawn only from the inside: z, half width and height of the padded edge, foot of the outer skin on the tub's side
-const SIDES = [[.55, .222, .290, .262, .095], [.47, .236, .298, .268, .100], [.34, .250, .314, .272, .105], [.15, .262, .350, .278, .115], [-.06, .268, .382, .282, .125], [-.20, .268, .390, .284, .130], [-.30, .262, .378, .284, .130], [-.42, .235, .280, .270, .150]];
+export const HOLE = [0, .120, .176, .206, .208, .202, .182];
+// the raised cockpit sides, up to your shoulders beside you, drawn only from the inside: z, half width and height of the padded edge, foot of the outer skin on the tub's side
+export const SIDES = [[.55, .222, .290, .262, .095], [.47, .236, .298, .268, .100], [.34, .250, .314, .272, .105], [.15, .262, .366, .278, .115], [-.06, .270, .445, .282, .125], [-.20, .272, .470, .284, .130], [-.30, .266, .470, .284, .130], [-.42, .235, .330, .270, .150]];
 // the deck that joins them ahead of the wheel and runs down into the nose: z, half width, edge and middle height, foot of its flank
 const DECK = [[.55, .240, .284, .302, .262, .095], [.70, .205, .254, .270, .250, .070], [.90, .165, .192, .203, .225, .030], [1.24, .110, .060, .064, .170, .010]];
 export const lid = p => p.z > -.301 && p.z < .56 && Math.abs(p.x) < .175 && p.y > .205 && !(p.z < -.205 && p.y > .34) && !(p.z < -.21 && p.y < .24)
   || p.y > .275 && p.z > -.37 && p.z < .70 && Math.abs(p.x) > .165 && Math.abs(p.x) < .30 || p.z > .38 && p.z < .70 && Math.abs(p.x) < .04 && p.y > .205
-  || Math.abs(p.x) > .27 && Math.abs(p.x) < .54 && p.y > .20 && p.z > .355 && p.z < .46;
+  || Math.abs(p.x) > .27 && Math.abs(p.x) < .54 && p.y > .20 && p.z > .355 && p.z < .46
+  || Math.abs(p.x) > .174 && Math.abs(p.x) < .262 && p.y > .195 && p.y < .275 && p.z > -.301 && p.z < .56;      // the tub's shoulder, inside the raised sides
 
 export function buildRaceInterior(ud, _, model) {
   const fixed = new THREE.Group(), soft = new THREE.Group(), column = new THREE.Group(), controls = new THREE.Group();
@@ -31,11 +32,11 @@ export function buildRaceInterior(ud, _, model) {
   for (const s of [1, -1]) {
     const out = [s * 3, 1.5, 0], foot = i => { const j = Math.min(i, TOP.length - 1); return [Math.max(0, HOLE[j] - .010), TOP[j][2] - .030]; };
     linings(rim, skin, out, strips(SIDES.map(([z, w, y, fw, fy]) => [[s * fw, fy, z], [s * (w + .020), y - .016, z]])));
-    linings(rim, skin, [0, 1.5, 0], strips(SIDES.map(([z, w, y], i) => { const [x, h] = foot(i); return [[s * (w - .020), y - .018, z], [s * x, h, z]]; })));
+    linings(rim, skin, [0, 1.5, 0], strips(SIDES.map(([z, w, y], i) => { const [x, h] = foot(i); return [[s * (w - .016), y - .036, z], [s * x, h, z]]; })));
     linings(rim, skin, [0, 3, .8], strips(DECK.map(([z, w, y, mid]) => [[0, mid, z], [s * w, y, z]]))); linings(rim, skin, [s * 3, 1, .8], strips(DECK.map(([z, w, y, , fw, fy]) => [[s * w, y, z], [s * fw, fy, z]])));
     // the dark padding along the top, and across in front of you
     linings(fixed, m.pad, out, strips(SIDES.map(([z, w, y]) => [[s * (w + .020), y - .016, z], [s * (w + .012), y + .008, z]])));
-    linings(fixed, m.pad, [0, 1.5, 0], strips(SIDES.map(([z, w, y]) => [[s * (w + .012), y + .008, z], [s * (w - .012), y + .008, z], [s * (w - .020), y - .018, z]])));
+    linings(fixed, m.pad, [0, 1.5, 0], strips(SIDES.map(([z, w, y]) => [[s * (w + .012), y + .008, z], [s * (w - .014), y + .008, z], [s * (w - .028), y - .010, z], [s * (w - .026), y - .034, z], [s * (w - .016), y - .040, z]])));
     linings(fixed, m.pad, [0, 1.5, -.2], [[[0, .312, .552], [s * .234, .298, .552], [s * .210, .272, .530], [0, .286, .530]], [[0, .286, .530], [s * .210, .272, .530], [s * .200, .200, .548], [0, .200, .548]], [[0, .312, .552], [s * .234, .298, .552], [s * .236, .280, .585], [0, .294, .585]]]);
   }
   linings(rim, skin, [0, 3, 0], [[[.05, .2715, -.30], [.20, .27, -.30], [.20, .265, -.40], [.05, .265, -.40]], [[-.05, .2715, -.30], [-.20, .27, -.30], [-.20, .265, -.40], [-.05, .265, -.40]]]);
@@ -50,7 +51,7 @@ export function buildRaceInterior(ud, _, model) {
   linings(fixed, m.dark, [0, 1, 0], [[[-.16, -.294, 1.18], [.16, -.294, 1.18], [.16, -.294, -.30], [-.16, -.294, -.30]]]);
   linings(fixed, m.carbon, [0, .2, 1], [[[-.186, .255, -.298], [.186, .255, -.298], [.235, .10, -.298], [.15, -.295, -.298], [-.15, -.295, -.298], [-.235, .10, -.298]]]);
   // headrest round the back of the helmet and a low screen lip ahead of the opening
-  box(fixed, m.pad, .28, .13, .055, 0, .325, -.262, -.10); for (const s of [1, -1]) { box(fixed, m.pad, .050, .075, .20, s * .182, .300, -.155); }
+  box(fixed, m.pad, .28, .13, .055, 0, .325, -.262, -.10); for (const s of [1, -1]) { box(fixed, m.pad, .050, .150, .17, s * .212, .365, -.205); }
   linings(fixed, m.carbon, [0, 1, -1], [[[-.13, .232, .49], [.13, .232, .49], [.085, .268, .56], [-.085, .268, .56]]]); linings(fixed, m.carbon, [0, 0, 2], [[[-.13, .232, .49], [.13, .232, .49], [.085, .268, .56], [-.085, .268, .56]]]);
   // halo: a thin blade in the middle, the hoop over and past you, its mounts behind
   const hoop = [[0, .772, .52], [.115, .780, .475], [.215, .782, .345], [.272, .772, .15], [.290, .735, -.06], [.285, .62, -.22], [.262, .27, -.345]];
@@ -67,7 +68,7 @@ export function buildRaceInterior(ud, _, model) {
   rod(fixed, m.carbon, [0, WHEEL.at[1] - .008, WHEEL.at[2] + .02], [0, .185, .62], .020, 6); box(fixed, m.carbon, .26, .05, .12, 0, .195, .50);
   for (const s of [1, -1]) { box(fixed, m.metal, .030, .10, .012, s * .055, -.12, 1.0); }
   // side switches on the tub, a red kill switch
-  for (const [i, k] of ['red', 'yellow', 'blue'].entries()) disc(fixed, m[k], .010, [.170, .215, .20 - i * .035], 0, 7, .012).rotation.y = Math.PI / 2;
+  for (const [i, k] of ['red', 'yellow', 'blue'].entries()) disc(fixed, m[k], .010, [.184, .215, .20 - i * .035], 0, 7, .012).rotation.y = Math.PI / 2;
 
   // the wheel: a flat carbon plate between two grips, buttons and dials round a small screen
   column.position.set(...WHEEL.at); column.rotation.x = WHEEL.tilt; column.add(controls);
@@ -88,7 +89,7 @@ export function buildRaceInterior(ud, _, model) {
   const gear = d.digit(-.0160, -.020, .050, amber, C('#101c26')), speed = [0, 1, 2, 3].map(i => d.digit(.0495 - i * .0137, .004, .019, white, C('#101c26'))), lamp = d.poly([[-.055, -.020], [-.041, -.020], [-.041, -.013], [-.055, -.013]], off);
   // engine speed as a stair of bars at the right
   const stair = Array.from({ length: 6 }, (_, i) => { const x = -.0375 - i * .0036; return d.poly([[x - .0013, .002], [x + .0013, .002], [x + .0013, .010 + i * .0040], [x - .0013, .010 + i * .0040]], C('#1a3140')); }), words = unitWords(.046, -.014, .0085, dull, 0, .003);
-  const line = palette({ a: '#ff4a38' }); for (const s of [1, -1]) box(soft, line.a, .003, .003, .20, s * .1555, .238, .08);
+  const line = palette({ a: '#ff4a38' }); for (const s of [1, -1]) box(soft, line.a, .003, .003, .20, s * .170, .238, .08);
   let steps = -1;
   const view = seatView({ ud, model, eye: EYE, pitch: .135, head: HEAD, fov: 62, open: true, cut: lid, fixed, soft, column, controls, hands, lock: 1.2, d, panel: { parent: controls, at: [0, .026, -.0145] }, speed, gear, words, revs, rim: WHEEL, lamp, mirrorAt: [0, .62, -1.1], mirrors, still: 2,
     extra(v, env, d) {
