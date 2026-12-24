@@ -189,12 +189,24 @@ body { font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI'
 .big-text #ch-done .ch-splits { max-height: 90px; } .big-text #ch-menu .rm-name { white-space: normal; }
 .clear-colours :is(#ch-menu .rm-tally, #ch-menu .rm-target, #ch-done .ch-targets span) { font-size: 14px; }
 
-/* In a cockpit that shows speed and weapons on its instruments: the boxes become two small ones at the top, off the hands and side walls. */
+/* From the seat the instruments show the speed (and weapons): the boxes become small ones at the top, off the hands, the dash and the side walls.
+   seat-dials: aircraft, seat-ground: cars and bikes (these keep the name and DRIFT, and wrap clear of a race's box). */
 /* from the seat: under the speed strip, clear of the instruments, the hands and the way ahead */
-.seat-inside #replay-offer { left: 112px; top: 64px; bottom: auto; transform: none; padding: 7px 12px; font-size: 13px; }
-.seat-dials #hud { left: 112px; right: auto; top: 14px; bottom: auto; min-width: 0; display: flex; align-items: baseline; gap: 10px; padding: 8px 12px; border-radius: 10px; background: #102a25b8; box-shadow: none; }
-.seat-dials #speed { order: -1; font-size: 17px; letter-spacing: 0; }
-.seat-dials #speed-unit { font-size: 11px; vertical-align: 0; }
-.seat-dials #veh-line { font-size: 11.5px !important; margin: 0 !important; }
-.seat-dials #info, .seat-dials #veh-msg:empty { display: none; }
+.seat-inside #replay-offer { left: 112px; top: calc(27px + var(--strip, 37px)); bottom: auto; transform: none; padding: 7px 12px; font-size: 13px; }
+:is(.seat-dials, .seat-ground) #hud { left: 112px; right: auto; top: 14px; bottom: auto; min-width: 0; display: flex; align-items: baseline; gap: 10px; padding: 8px 12px; border-radius: 10px; background: #102a25b8; box-shadow: none; }
+:is(.seat-dials, .seat-ground) #speed { order: -1; font-size: 17px; letter-spacing: 0; }
+:is(.seat-dials, .seat-ground) #speed-unit { font-size: 11px; vertical-align: 0; }
+:is(.seat-dials, .seat-ground) #veh-line { font-size: 11.5px !important; margin: 0 !important; }
+.seat-dials #info, :is(.seat-dials, .seat-ground) :is(#veh-msg, #veh-line, #glide):empty { display: none; }
+:is(.seat-dials, .seat-ground) #hud > #combat-health { position: static; }
 .seat-dials .weapons-corner { top: 236px; bottom: auto; width: 214px; max-width: none; padding: 7px 11px; font-size: 11px; background: #102a25b8; }
+.seat-ground #hud { flex-wrap: wrap; row-gap: 3px; box-sizing: border-box; width: max-content; max-width: max(210px, calc(50vw / var(--text, 1) - 312px)); }
+.seat-ground #info { margin: 0; font-size: 12px; } .seat-ground #veh-line { font-size: 13px !important; color: var(--yr-gold); }
+.seat-ground :is(#glide, #veh-msg) { font-size: 12.5px !important; margin: 0 !important; }
+.seat-ground #ch-hud { max-width: 370px; box-sizing: border-box; }
+/* large text: the strip goes under the Menu button, so a race's box still fits beside it */
+.big-text.seat-ground #hud { left: 16px; top: 60px; max-width: max(200px, calc(50vw / var(--text) - 211px)); }
+.big-text.seat-ground #replay-offer { left: 16px; top: calc(73px + var(--strip, 37px)); }
+/* the tank's keys: under the map like the aircraft's, off the dash */
+.seat-ground > .weapons-help { top: calc(280px / var(--text, 1)); right: 16px; bottom: auto; left: auto; transform: none; width: 214px; max-width: none; box-sizing: border-box; padding: 7px 11px; border-radius: 11px; background: #102a25b8; font-size: 11px; line-height: 1.45; text-align: right; white-space: pre-line; }
+@media (max-height: 720px) { .seat-ground #minimap { width: 185px; height: 185px; } }   /* a low window: clear of the inside mirrors */

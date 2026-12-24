@@ -98,7 +98,7 @@ export function buildTruckInterior(ud, paint, model) {
   const heatNeedle = needleMesh(-SX, -.012, r, '#ff8a3a'), f = new THREE.Vector3(), side = new THREE.Vector3(); let heat = .25;
   const view = seatView({ ud, model, eye: EYE, pitch: .125, head: HEAD, fov: 60, pane, cut, fixed, roof, roofColour: m.roof.color, soft, column, controls, hands, lock: 2.0, d, panel: { at: PANEL.at, tilt: PANEL.tilt }, speed, gear, words, rim: WHEEL,
     needles: [{ mesh: needleMesh(0, 0, R, '#ff8a3a'), show: 'speed', full: 500 }, { mesh: needleMesh(SX, -.012, r, '#ff8a3a'), show: 'revs' }], arrows: { 1: arrow(1), [-1]: arrow(-1) }, lamp,
-    mirrorAt: [0, 1.45, -1.3], mirrors: [{ corners: framedMirror(fixed, m.black, EYE, [.200, 1.430, .455], .180, .052, [.178, 1.64, .345]), at: 0, half: 15, v: [.16, .86] }, { corners: doorMirror(1, 1.092, 1.298, .940, 1.310, .9275), at: -22, half: 7, v: [.02, .98] }, { corners: doorMirror(-1, 1.092, 1.298, .940, 1.310, .9275), at: 22, half: 7, v: [.02, .98] }],
+    mirrorAt: [0, 1.45, -1.3], mirrors: [{ corners: framedMirror(fixed, m.black, EYE, [.269, 1.430, .455], .180, .052, [.247, 1.64, .345]), at: 0, half: 15, v: [.16, .86] }, { corners: doorMirror(1, 1.092, 1.298, .940, 1.310, .9275), at: -22, half: 7, v: [.02, .98] }, { corners: doorMirror(-1, 1.092, 1.298, .940, 1.310, .9275), at: 22, half: 7, v: [.02, .98] }],
     skin: (x, y, z) => Math.abs(x) > .93 || y > 1.60 || z > .74 && y > .5,
     extra(v, env, _, dt) {
       heat += ((.35 + .3 * (env.input?.throttle || 0)) - heat) * Math.min(1, dt * .15); heatNeedle.rotation.z = (heat - .5) * Math.PI * 1.5;

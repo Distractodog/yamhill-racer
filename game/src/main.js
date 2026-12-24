@@ -622,7 +622,7 @@ const lookAround = dt => {
 const cockpitView = createCockpitView(camera), mirrors = createMirrors({ renderer, scene, clouds: atmosphere.sheet });
 const seatEnv = { dt: 0, night: 0, lights: false, input: null, engine: null, weapons: null };      // what a dashboard shows besides the vehicle
 let camMode = 0;
-let seatDials = false, seatInside = false;
+let seatDials = false, seatInside = false, seatGround = false;
 let shakeScale = 1;                     // Settings: camera shake
 let earthWorld = null;                  // the generated area while in Earth mode (earth/earthmode.js), for camera ground
 const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), tmp = new THREE.Vector3(), fw = new THREE.Vector3();
@@ -783,6 +783,7 @@ const STEP = 1 / 120;
 let acc = 0, last = performance.now(), fps = 60, frames = 0, fpsT = 0, drawn3D = false, last3D = -Infinity;
 const speedEl = document.getElementById('speed'), infoEl = document.getElementById('info');
 const vmsgEl = Object.assign(document.createElement('div'), { id: 'veh-msg' }); document.getElementById('hud').append(vmsgEl);
+new ResizeObserver(([e]) => document.body.style.setProperty('--strip', e.target.offsetHeight + 'px')).observe(document.getElementById('hud'));   // from the seat "Watch the replay" stays under the strip
 // bike / jet read-out (throttle, height, warnings…) sits above the speed, clear of the help text bottom-right
 const vlineEl = Object.assign(document.createElement('div'), { id: 'veh-line' });
 vlineEl.style.cssText = 'font-size:14px;font-weight:700;margin-bottom:4px;font-variant-numeric:tabular-nums;';
@@ -938,7 +939,8 @@ function frame(now) {
   cockpitView(vehicles.current.mesh, camMode === 2 && !builder.open && !stage, vehicles.current, seatEnv);
   const seat = camMode === 2 && !builder.open && !stage ? vehicles.current.mesh.userData : null;
   const dials = !!seat?.cockpit?.dials && vehicles.current.mode !== 'crashed'; if (dials !== seatDials) { seatDials = dials; document.body.classList.toggle('seat-dials', dials); }   // speed and weapons are on the instruments: small boxes
-  const inside = !!(seat?.cockpit ?? seat?.interior); if (inside !== seatInside) { seatInside = inside; document.body.classList.toggle('seat-inside', inside); }   // the replay offer keeps off the instruments
+  const inside = !!(seat?.cockpit ?? seat?.interior); if (inside !== seatInside) { seatInside = inside; document.body.classList.toggle('seat-inside', inside); }
+  const ground = !!seat?.interior; if (ground !== seatGround) { seatGround = ground; document.body.classList.toggle('seat-ground', ground); }   // cars and bikes: the dash shows the speed, so a small strip too   // the replay offer keeps off the instruments
   { const cabin = seat?.cockpit ?? seat?.interior; shelter.value = cabin?.head && !cabin.open ? 2 : 0; }           // no rain or snow falls in a closed cabin (`head`: AGENTS.md "Closed cabin")
   if (stage) { stage.frame(dt, weaponPad); camera.updateMatrixWorld(); }
   else if (builder.open) builder.update(dt); else if (!space.updateCamera(camera, camMode, dt)) { updateCamera(dt); lookAround(dt); }
@@ -1003,7 +1005,7 @@ function frame(now) {
   if (spd !== speedNumEl._last) { speedNumEl.textContent = spd; speedNumEl._last = spd; }
   const unit = reading ? reading.unit : speedUnit();
   if (unit !== speedUnitEl._last) { speedUnitEl.textContent = unit; speedUnitEl._last = unit; }
-  const info = `${v.kind === 'car' ? 'Car' : v.name}${car.drifting ? ' · DRIFT' : ''}`;
+  const info = `${v.name}${car.drifting ? ' · DRIFT' : ''}`;
   if (info !== infoEl._last) { infoEl.innerHTML = info; infoEl._last = info; }
   const vline = v.hudInfo ? v.hudInfo().replace(/ · $/, '') : '';
   if (vline !== vlineEl._last) { vlineEl.innerHTML = promptText(vline); vlineEl._last = vline; }

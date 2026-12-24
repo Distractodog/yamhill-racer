@@ -18,7 +18,8 @@ export function createChat({ mp, clearKeys, canOpen = () => true, doc = document
     const hud = doc.getElementById?.('hud'), health = doc.getElementById?.('combat-health');
     if (!hud?.getBoundingClientRect) return;
     const top = Math.min(hud.getBoundingClientRect().top, health && !health.hidden ? health.getBoundingClientRect().top : Infinity);
-    root.style.bottom = `${Math.max(0, events.innerHeight - top + 12)}px`;
+    // from the seat the speed is a strip at the top: the chat then sits in the bottom left corner
+    root.style.bottom = `${top < events.innerHeight / 3 ? 14 : Math.max(0, events.innerHeight - top + 12)}px`;
   }
   // HUD height changes with vehicle/status text; measure only on those changes and chat events.
   const hud = doc.getElementById?.('hud');
