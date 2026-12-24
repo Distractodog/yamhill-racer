@@ -1,4 +1,5 @@
 """Feather only new pictures. Inputs are immutable PNGs or shipped AVIFs."""
+from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 
 import numpy as np
@@ -33,7 +34,8 @@ def pictures(work, assets, tiles):
     # All four corrections come from original edges, including at corners.
     # Fix broad changes over 64 pixels and fine detail only at the very edge.
     weight = np.linspace(1, 0, 64)[:, None, None]
-    for t in sorted(tiles):
+
+    def picture(t):
         out = assets/'tiles'/key(t)
         out.mkdir(parents=True, exist_ok=True)
         space(out)
@@ -48,3 +50,8 @@ def pictures(work, assets, tiles):
             shift = weight*broad + weight**24*(delta-broad)
             strip[:] = np.clip(np.rint(strip + shift), 0, 255)
         tilefmt.write_ground(out, Image.fromarray(a))
+
+    # Every picture depends on its immutable inputs only, so the order does not matter.
+    with ThreadPoolExecutor(3) as pool:
+        for _ in pool.map(picture, sorted(tiles)):
+            pass
