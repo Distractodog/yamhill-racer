@@ -50,7 +50,7 @@ const air = createAtmosphere({ scene, sun: new THREE.DirectionalLight(), sunDire
 air.set({ weather: 'snow' }, false); let last = 0;
 for (let i = 0; i < 600; i++) { air.update(.1, camera); assert(air.snowCover >= last && air.snowCover - last < .01); last = air.snowCover; assert(world.wetness <= 1); }
 assert.equal(air.snowCover, 1); assert.equal(world.wetness, 1); assert.equal(world.snowCover, 1); assert.equal(lookUniforms.snowCover.value, 1); assert(lookUniforms.snowfall.value > 59, 'snowfall counted');
-assert.equal(wetGrip(world, 3), 1 - .23); assert.equal(wetBraking(world, 3), 1 / 1.15);
+assert.equal(wetGrip(world, 3), 1 - .35); assert.equal(wetBraking(world, 3), 1 - .35); assert.equal(wetGrip(world, 0), 1 - .27);
 assert.equal(air.wetness, 0, 'no wet paint or rain sound in snow');
 air.set({ weather: 'clear' }, false); for (let i = 0; i < 300; i++) air.update(.1, camera);
 assert(air.snowCover > .5 && air.snowCover < 1, 'melting'); for (let i = 0; i < 3000; i++) air.update(.1, camera); assert.equal(air.snowCover, 0); assert.equal(world.snowCover, 0); assert(world.wetness < .01);
