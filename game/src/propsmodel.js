@@ -3,6 +3,7 @@
 // moved, so a parked bench does not rebuild them every frame.
 import { nightAttribute, lampPoolSteps } from './nightlights.js';
 import * as THREE from 'three';
+import { SAG, WIRE } from './props.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const PROP_R = 250;
@@ -51,9 +52,11 @@ export function propGeometries() {
   ]);
   const bits = [];
   for (let i = 0; i < 4; i++) {
-    const t0 = i / 4, t1 = (i + 1) / 4, sag = t => Math.sin(Math.PI * t) * 0.5;
+    const t0 = i / 4, t1 = (i + 1) / 4, sag = t => Math.sin(Math.PI * t) * SAG;
     const g = new THREE.BoxGeometry((t1 - t0), 0.025, 0.025);
-    g.translate((t0 + t1) / 2, -(sag(t0) + sag(t1)) / 2, 0);
+    g.translate((t0 + t1) / 2, 0, 0);
+    // each piece slopes from one end's height to the other's, so the pieces meet, and spans meet at the pole
+    const p = g.attributes.position; for (let k = 0; k < p.count; k++) p.setY(k, p.getY(k) - sag(p.getX(k)));
     bits.push(paint(g, 0x241f1c));
   }
   const line = mergeGeometries(bits);
@@ -94,7 +97,7 @@ function pack(group, mat, geo, name, items, yAt) {
   items.forEach((it, i) => {
     xz[i * 2] = it.x2 !== undefined ? (it.x + it.x2) / 2 : it.x;
     xz[i * 2 + 1] = it.x2 !== undefined ? (it.z + it.z2) / 2 : it.z;
-    if (it.x2 !== undefined) writeLine(src, i, it.x, yAt(it.x, it.z) + 9.2, it.z, it.x2, yAt(it.x2, it.z2) + 9.2, it.z2);
+    if (it.x2 !== undefined) writeLine(src, i, it.x, yAt(it.x, it.z) + WIRE, it.z, it.x2, yAt(it.x2, it.z2) + WIRE, it.z2);
     else writeYaw(src, i, it.x, yAt(it.x, it.z), it.z, it.yaw);
   });
   const mesh = new THREE.InstancedMesh(geo, mat, items.length);

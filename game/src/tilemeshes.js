@@ -5,6 +5,7 @@ import { roadLODSteps, roadBatches, drawnJunctions, buildJunctions } from './roa
 import { mergeRoadBatches, placeRoadBlockSteps } from './meshmerge.js';
 import { placeProps } from './props.js';
 import { dropProps, signBlocks, stopSigns, tagPaint } from './signs.js';
+import { floorOf } from './townbuild.js';
 import { townBlocks, footprintMeshes, mergeBlock, planFootprint, roadContext, streetGrid } from './townmodel.js';
 
 // Plain records keep the transfer list independent of Three's object graph.
@@ -154,12 +155,13 @@ export function* tileMeshes(td, W, focus) {
     out.treeLods.push({ planted: true, broad: leafy === 1, matrices, colors: new Float32Array(list.length * 3).fill(1), cx: mean(0), cz: mean(1) });
   }
   out.treeMats = treeMats;
+  const tops = new Map();                          // planned building → height of its top over its floor
   const roads = roadContext(td.renderRoads), street = streetGrid(td.renderRoads);
   let planned = 0;
   for (const cell of townBlocks(td.buildings, focus)) {
     const near = [], far = [];
     for (const b of cell.buildings) {
-      const plan = planFootprint(b, roads);
+      const plan = planFootprint(b, roads); tops.set(b, plan.top);
       const meshes = footprintMeshes(plan, td.terrainAt, street);
       if (meshes) { near.push(meshes.near); far.push(meshes.far); }
       if (++planned % 8 === 0) yield 'buildings';
@@ -169,7 +171,8 @@ export function* tileMeshes(td, W, focus) {
     out.buildingLods.push({ near: packGeometry(nearG), far: packGeometry(farG), cx: cell.cx, cz: cell.cz });
     yield 'buildings';
   }
-  out.props = dropProps(placeProps({ paths: td.sourcePaths, junctions: td.renderJunctions, buildings: td.buildings }), td.signs?.paint.off);
+  out.props = dropProps(placeProps({ paths: td.sourcePaths, junctions: td.renderJunctions, buildings: td.buildings },
+    td.terrainAt, b => floorOf(b.pts, td.terrainAt) + (tops.get(b) ?? 12)), td.signs?.paint.off);
   out.props.stops.push(...stopSigns(td.signs?.paint.s));
   yield 'props';
   out.signs = signBlocks(td.signs?.paint.s, td.signs?.texts, td.terrainAt).map(b => ({ ...b, geometry: packGeometry(b.geometry) }));

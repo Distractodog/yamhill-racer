@@ -3,6 +3,7 @@
 import { hash } from './townbuild.js';
 
 const TOWN = /^(residential|tertiary|secondary|primary|unclassified)$/;
+export const WIRE = 9.2, SAG = 0.5;            // metres: height of the wires on their pole, and how far they hang through
 const LIGHT_GAP = 42, POLE_GAP = 56, MAIL_GAP = 76;
 const CAMPUS = { x0: -900, x1: -350, z0: 130, z1: 650 };
 
@@ -25,13 +26,16 @@ function spaced(pts, gap, phase) {
     if (L < 0.4) continue;
     while (next <= acc + L) {
       const t = (next - acc) / L;
-      out.push({ x: ax + dx * t, z: az + dz * t, lx: dz / L, lz: -dx / L });
+      out.push({ x: ax + dx * t, z: az + dz * t, lx: dz / L, lz: -dx / L, at: next });
       next += gap;
     }
     acc += L;
   }
   return out;
 }
+
+const atEdge = v => Math.abs(v / 2000 - Math.floor(v / 2000) - 0.5) < 0.01;   // by the edge of the 2 km square: the roads beyond it are not known here
+const along = (pts, at) => at < 0 ? null : spaced(pts, Infinity, at)[0];        // one spot, `at` metres in
 
 function yawOf(fx, fz) { return Math.atan2(fx, fz); }
 
@@ -84,6 +88,38 @@ function nearestRoad(grid, x, z) {
     for (let i = 0; i < list.length; i += 2) best = Math.min(best, Math.hypot(list[i] - x, list[i + 1] - z));
   }
   return best;
+}
+
+// Power poles and wires keep clear of the tile's other roads and of its houses: { pole(x, z), wire(a, b) }.
+// ground(x, z) and topOf(building) give the drawn roofs' heights; without them a house counts as its map height + 3 m.
+function clearOf(tile, ground = () => 0, topOf = b => ground(b.pts[0][0], b.pts[0][1]) + (b.h || 6) + 3) {
+  const G = 40, roads = new Map(), houses = new Map();
+  const add = (grid, x0, x1, z0, z1, item) => {
+    for (let i = Math.floor(x0 / G); i <= Math.floor(x1 / G); i++) for (let k = Math.floor(z0 / G); k <= Math.floor(z1 / G); k++) {
+      const key = i + ',' + k; let l = grid.get(key); if (!l) grid.set(key, l = []); l.push(item);
+    }
+  };
+  const at = (grid, x, z) => grid.get(Math.floor(x / G) + ',' + Math.floor(z / G)) || [];
+  for (const p of tile.paths || []) {
+    const side = /both|yes|left|right/.test(p.sidewalk || '') ? 1.8 : 0, hw = p.w / 2 + side + 0.3;
+    for (let i = 1; i < p.pts.length; i++) { const [ax, az] = p.pts[i - 1], [bx, bz] = p.pts[i];
+      add(roads, Math.min(ax, bx) - hw, Math.max(ax, bx) + hw, Math.min(az, bz) - hw, Math.max(az, bz) + hw, [ax, az, bx, bz, hw]); }
+  }
+  const box = (grid, pts, m, item) => { const xs = pts.map(q => q[0]), zs = pts.map(q => q[1]); add(grid, Math.min(...xs) - m, Math.max(...xs) + m, Math.min(...zs) - m, Math.max(...zs) + m, item); };
+  for (const b of tile.buildings || []) if (b.pts?.length > 2) box(houses, b.pts, 1, b);
+  const rings = new Map(); for (const j of tile.junctions || []) if (j.ring?.length > 2) box(rings, j.ring, 0, j.ring);
+  const far = (x, z, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(x - ax - dx * t, z - az - dz * t); };
+  const within = (R, x, z) => { let c = false; for (let i = 0, j = R.length - 1; i < R.length; j = i++) if ((R[i][1] > z) !== (R[j][1] > z) && x < (R[j][0] - R[i][0]) * (z - R[i][1]) / (R[j][1] - R[i][1]) + R[i][0]) c = !c; return c; };
+  return {
+    pole: (x, z) => !at(roads, x, z).some(s => far(x, z, s[0], s[1], s[2], s[3]) < s[4]) && !at(rings, x, z).some(R => within(R, x, z))
+      && !at(houses, x, z).some(({ pts }) => within(pts, x, z) || pts.some((q, i) => far(x, z, q[0], q[1], ...pts[(i + 1) % pts.length]) < 0.6)),
+    wire(a, b) {
+      const L = Math.hypot(b.x - a.x, b.z - a.z), n = Math.ceil(L), ya = ground(a.x, a.z) + WIRE, yb = ground(b.x, b.z) + WIRE;
+      for (let i = 1; i < n; i++) { const t = i / n, x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t;
+        for (const h of at(houses, x, z)) if (within(h.pts, x, z) && topOf(h) > ya + (yb - ya) * t - Math.sin(Math.PI * t) * SAG - 0.3) return false; }
+      return true;
+    },
+  };
 }
 
 function addStops(stops, p) {
@@ -147,9 +183,10 @@ function addFences(fences, buildings, paths) {
 }
 
 // tile: { paths, junctions, buildings } as stored in tile.json (buildings may already be the campus swap).
-export function placeProps(tile) {
+// ground, topOf: see clearOf.
+export function placeProps(tile, ground, topOf) {
   const lights = [], poles = [], lines = [], stops = [], mailboxes = [], fences = [];
-  const junctions = junctionGrid(tile.junctions);
+  const junctions = junctionGrid(tile.junctions), clear = clearOf(tile, ground, topOf);
   for (const p of tile.paths || []) {
     if (!town(p) || !p.pts || p.pts.length < 2) continue;
     const total = lengthOf(p.pts);
@@ -162,13 +199,19 @@ export function placeProps(tile) {
       const run = [];
       for (const s of spaced(p.pts, POLE_GAP, POLE_GAP * (0.25 + phase() * 0.5))) {
         if (nearJunction(junctions, s.x, s.z)) continue;
-        const before = poles.length;
-        drop(poles, s, 1, p.w / 2 + 3.4);
-        if (poles.length > before) run.push(poles[poles.length - 1]);
+        // a pole that would stand in a house or on another road moves along its own road, or is left out
+        let first = null;
+        for (const by of [0, 4, -4, 8, -8]) {
+          const spot = by ? along(p.pts, s.at + by) : s; if (!spot || (by && (nearJunction(junctions, spot.x, spot.z) || atEdge(spot.x) || atEdge(spot.z)))) continue;
+          const tried = []; drop(tried, spot, 1, p.w / 2 + 3.4); if (!tried.length) break;       // on the campus
+          if (!by) first = tried[0]; else tried[0].from = first;       // the signs file may leave the first spot out: signs.js dropProps
+          if (!clear.pole(tried[0].x, tried[0].z)) continue;
+          poles.push(tried[0]); run.push(tried[0]); break;
+        }
       }
       for (let i = 1; i < run.length; i++) {
         const a = run[i - 1], b = run[i], d = Math.hypot(b.x - a.x, b.z - a.z);
-        if (d > 12 && d < 78) lines.push({ x: a.x, z: a.z, x2: b.x, z2: b.z });
+        if (d > 12 && d < 78 && clear.wire(a, b)) lines.push({ x: a.x, z: a.z, x2: b.x, z2: b.z, ends: [a.from || a, b.from || b] });
       }
     }
     if (p.cls === 'residential' && total > 30) {
