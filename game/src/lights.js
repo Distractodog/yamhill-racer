@@ -9,8 +9,10 @@ import { splitPanelGeometry } from './models/panelskin.js';
 //   halo: metres     optional (aircraft): a soft glow this wide round each nav lamp and the strobe, facing the camera
 //   beam: [Vector3]  optional: the lamps the road beam starts from and the glows sit on (default: head)
 //   aim: Vector3     optional (aircraft): the landing light's direction (default: forward, 8° down)
+//   signals  optional: brake, reverse and turn lamps (models/signals.js); driven here for your car and for other players'
 //   mounts: { head } optional: the part the head lamps ride on, if not the lightMount (the dirt bike's bars); head
 //         anchors and outlines are then in its space, beam points stay in the lightMount's
+import { createSignalLamps, readDrive } from './models/signals.js';
 import * as THREE from 'three';
 
 export function lightsEnabled(night, override = null) {
@@ -139,13 +141,16 @@ export function createVehicleLightLenses(mesh, kind = 'car') {
     glow.quaternion.setFromUnitVectors(FORWARD, facing); glow.scale.setScalar(glowSize); glow.renderOrder = 2;
     near.add(glow);
   }
+  const signals = anchors.signals ? createSignalLamps(group, anchors.signals, glowMap()) : null;
   lightMount.add(group);
   if (headGroup !== group) headMount.add(headGroup);
   refreshCarDamageAttachments(mesh);
   return {
-    anchors, group,
-    update({ night = 0, on = night > 0, brake = 0, time = 0, distance = 0 } = {}) {
+    anchors, group, signals,
+    // drive (signals only): readDrive(vehicle, input); null = show what the model's signal node says (replay, photo)
+    update({ night = 0, on = night > 0, brake = 0, time = 0, distance = 0, drive = null, dt = 0 } = {}) {
       group.visible = headGroup.visible = distance <= 400;
+      if (signals) { signals.update(drive, dt); brake = signals.braking ? 1 : 0; }
       for (const { lens, material, role, color } of lamps) {
         const stopping = role === 'tail' && brake > 0;
         lens.visible = on || stopping;
@@ -157,7 +162,7 @@ export function createVehicleLightLenses(mesh, kind = 'car') {
     },
     dispose() {
       group.removeFromParent(); headGroup.removeFromParent();
-      geometries.forEach(g => g.dispose()); materials.forEach(m => m.dispose()); glowMaterial.dispose(); halos.forEach(m => m.dispose());
+      geometries.forEach(g => g.dispose()); materials.forEach(m => m.dispose()); glowMaterial.dispose(); halos.forEach(m => m.dispose()); signals?.dispose();
     },
   };
 }
@@ -304,7 +309,8 @@ export function createVehicleLights(scene = null) {
       lastNight = night;
       override = !lightsEnabled(night, override); return override;
     },
-    update(dt, vehicle, night = 0, input = {}) {
+    // held: the vehicle is shown, not driven (replay, photo mode): its signal lamps stay as the model has them
+    update(dt, vehicle, night = 0, input = {}, held = false) {
       elapsed += dt;
       // A change between day/dusk/night restores automatic operation; L overrides it.
       if (nightChanged(lastNight, night)) override = null;
@@ -340,7 +346,7 @@ export function createVehicleLights(scene = null) {
       const grounded = vehicle.grounded === true || vehicle.wheels?.some(w => w.contact) === true;
       const braking = vehicle.kind !== 'jet' && grounded && !vehicle.glide?.active
         ? Math.max(input.brake || 0, input.handbrake ? 1 : 0) : 0;
-      lenses.update({ on, brake: braking, time: elapsed });
+      lenses.update({ on, brake: braking, time: elapsed, dt, drive: lenses.signals && !held ? readDrive(vehicle, input) : null });
     },
     setDetail({ range = 1, power: p = 1 } = {}) {
       reach = range > 0 ? range : 1; power = p > 0 ? p : 1;

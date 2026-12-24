@@ -262,13 +262,14 @@ export function addCockpit(root, { style, eye, width = .52, depth = .8, blockers
 export function createCockpitView(camera) {
   const near = camera.near;
   let current = null;
-  return (model, enabled, vehicle, night = 0) => {
+  return (model, enabled, vehicle, env) => {
     const next = enabled ? model?.userData.cockpit ?? model?.userData.interior : null;
     if (next !== current) {
       current?.setVisible(false); next?.setVisible(true); current = next;
       camera.near = next ? .06 : near; camera.updateProjectionMatrix();
     }
+    const night = env?.night ?? 0;
     if (current?.setNight && Math.abs(current.night - night) > .004) current.setNight(night);
-    if (vehicle) current?.update(vehicle);
+    if (vehicle) current?.update(vehicle, env);
   };
 }

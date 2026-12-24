@@ -80,6 +80,8 @@ sends `Cache-Control: no-store` so edits always load.
 | `node tools/gamepad_test.mjs`, `replay_test.mjs`, `comfort_test.mjs` | no | Controller buttons, menus and rumble with a simulated pad; the replay's fixed memory, exact return, crash / jump detection; colours, text size and shake settings. |
 | `YR_URL=… node tools/controls_test.mjs <dir> [part …]` | yes | The above in the game, with pictures: `keys pad photo replaycar replaybike replayjet replayrace text colours`. Run parts side by side. |
 | `node tools/shot.mjs out.png [x z surfaceClass cam]` | yes | One headless screenshot at a spot (also prints fps). Use it to **look** at your work. |
+| `node tools/vehicle_parts_test.mjs` | no | Shared vehicle parts: brake / reverse / turn lamps (also in replays and on other players' cars), dash number, gear, hands, dirt, mirrors. |
+| `YR_URL=… node tools/vehicle_parts_shots.mjs --out <dir> [--type sports] [--only a,b] [--level high] [--bench]` | yes | Pictures of those parts from outside and inside; `--bench` prints on/off cost of mirror, inside view, windows and dirt. Heavy gate. |
 | `node tools/lights_test.mjs` / `node tools/lights_shots.mjs <dir>` | screenshots only | Vehicle light logic/anchors, every type's lit lenses on its drawn lamps (ray-cast), the low-beam shape (`lights.js` patches three's spot cone: road even ~5–25 m, gone by 60 m, cut-off above the lamps); director night views and McMinnville night A/B/A benchmark (use heavy gate). |
 | `node tools/headlight_shots.mjs --out <dir> [--only race,dirt] [--no-bench]` | yes | Night, every car / bike type and the landing-light aircraft parked on a McMinnville road: from behind, front 3/4 of the lamps, low side view of the beam; no new shader programs over type switches; A/B/A beam cost (≤ 1 ms). Heavy gate; review the PNGs. |
 | `node tools/daynight_test.mjs` / `node tools/daynight_shots.mjs --out <dir> [--speed 60]` | shots only | Day/night cycle + random rain (`daycycle.js`, `atmosphere.js`): 50-min clock and phases, keyframe looks and smooth blending, sun/moon/light paths, headlights at dusk, seeded shower scheduler, multiplayer follow, saved settings + migration, per-frame cost. Shots (heavy gate): starts at clear midday, then checks morning, midday, golden hour, dusk, night, rain; Settings section; ☰ Menu without Atmosphere; one cycle at `?daySpeed` checking no new shader programs; review PNGs. |
@@ -242,6 +244,19 @@ loaded return nothing; the vehicles hold the last loaded ground.
   from trails and roads; roads are 12–17 m wide; no kerbs.
 - **Fixed jump ramps** are listed in `assets/ramps.json` (`{name,x,z,yaw,w}`); they survive tile rebuilds as plain
   x/z, but check the road under them is still straight afterwards.
+
+### Fitting a vehicle
+
+The sports car (`models/sportscar.js`) is the worked example. Each part is separate; a type without the data stays as it was.
+- **Lamps** (`models/signals.js`): `userData.lights.signals = { brake, reverse, left, right }`, lists of outlines in `lightMount` space.
+  `lights.js` and `mp/remotes.js` do the rest from pedals, steering and speed. No key, nothing sent.
+- **Windows** (`models/cabin.js`): `buildCabin({ floor, seat, walls, front, back, dash, wheel, head })` gives tub, seats and driver. Cut the
+  body open under the glass, draw the panes with `glassMaterial()`, set `userData.cabin`. Near model only.
+- **Dirt** (`models/dirt.js`): call `soilModel(root)` last. `cosmetics.js` feeds it; snow comes from `atmosphere.snowCover`.
+- **Inside view**: a builder like `models/sportsinterior.js`, listed in `OWN` in `models/interiors.js`. Made from `Display`, `setNumber`,
+  `createGearbox` (`dashdisplay.js`) and `createHands` (`hands.js`). List what to hide while seated in `hidden`; never cut the body.
+- **Mirrors** (`models/mirrors.js`): put `mirrorGlass([...])` in the inside view and return `mirrorAt`. One shared picture, High/Ultra only.
+- Then run `vehicle_parts_test`, `interiors_test`, the type's model test and `vehicle_parts_shots --type <type>`, and look at the pictures.
 
 ## 5. Rules for agents
 

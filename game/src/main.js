@@ -10,6 +10,7 @@ import { createSpaceUnlock } from './spaceunlock.js';
 import { isTank, tankGunRay } from './tankgun.js';
 import { createCockpitView } from './models/cockpit.js';
 import { ensureGroundInterior } from './models/interiors.js';
+import { createMirrors } from './models/mirrors.js';
 import { createWind } from './wind.js';
 import { createWindView } from './windview.js';
 import * as THREE from 'three';
@@ -612,7 +613,8 @@ const lookAround = dt => {
   const v = vehicles.current, stick = weaponPad && v.kind !== 'jet' && !isTank(v) && challenges.state !== 'finished' && !look.blocked();
   look.apply(camera, v.renderPos, camMode === 2, groundAt, dt, v.vel.length(), stick ? weaponPad.axes[2] : 0, stick ? weaponPad.axes[3] : 0);
 };
-const cockpitView = createCockpitView(camera);
+const cockpitView = createCockpitView(camera), mirrors = createMirrors({ renderer, scene });
+const seatEnv = { dt: 0, night: 0, lights: false, input: null, engine: null };      // what a dashboard shows besides the vehicle
 let camMode = 0;
 let shakeScale = 1;                     // Settings: camera shake
 let earthWorld = null;                  // the generated area while in Earth mode (earth/earthmode.js), for camera ground
@@ -909,7 +911,7 @@ function frame(now) {
   car.interpolate(acc / STEP);          // draw the car between physics steps so motion is smooth
   car.input = input;
   if (stage) stage.pose?.(dt); else car.syncMesh(dt);
-  vehicleLights.update(dt, vehicles.current, atmosphere.night, input);
+  vehicleLights.update(dt, vehicles.current, atmosphere.night, input, !!stage);
   if (!stage) { glider.update(dt, vehicles.current === vehicles.car); bikeGlider.update(dt, vehicles.current === vehicles.bike); }
   car.mesh.updateMatrixWorld(true);
   if (!stage) weapons.update(dt, keys, weaponPad);
@@ -917,7 +919,7 @@ function frame(now) {
   if (offerT > 0 && (offerT -= dt) <= 0) replayOffer.hidden = true;
   effects.update(frozen || sessionSpawn.blocked ? 0 : dt, stage?.actor || car);
   drivingFX.update(frozen || sessionSpawn.blocked ? 0 : dt, car);
-  cosmetics.setWetness(atmosphere.wetness);
+  cosmetics.setWetness(atmosphere.wetness); cosmetics.setWeather(atmosphere.wetness, atmosphere.rain, atmosphere.snowCover);
   cosmetics.update(frozen || sessionSpawn.blocked ? 0 : dt, vehicles.current);
   atmosphere.update(stage ? 0 : dt, camera, space.away);
   const distant = home && !sessionSpawn.blocked && camera.position.y < 14000;
@@ -936,7 +938,8 @@ function frame(now) {
   audio.view(camMode === 2, frozen || sessionSpawn.blocked || respawnHold.blocked || challenges.blocked || earth.blocked);
   if (!stage) audio.update(car, input, dt, atmosphere);
   if (camMode === 2 && !builder.open && !isTank(vehicles.current)) ensureGroundInterior(vehicles.current.mesh, vehicles.current.kind, vehicles.current.type);
-  cockpitView(vehicles.current.mesh, camMode === 2 && !builder.open && !stage && !isTank(vehicles.current), vehicles.current, atmosphere.night);
+  seatEnv.dt = dt; seatEnv.night = atmosphere.night; seatEnv.lights = vehicleLights.on; seatEnv.input = input; seatEnv.engine = audio.ctx?.state === 'running' ? audio.engine?.st : null;
+  cockpitView(vehicles.current.mesh, camMode === 2 && !builder.open && !stage && !isTank(vehicles.current), vehicles.current, seatEnv);
   if (stage) { stage.frame(dt, weaponPad); camera.updateMatrixWorld(); }
   else if (builder.open) builder.update(dt); else if (!space.updateCamera(camera, camMode, dt)) { updateCamera(dt); lookAround(dt); }
   if (!stage) weapons.shakeCamera(dt, shakeScale);
@@ -971,6 +974,7 @@ function frame(now) {
   // the full map (M, or the spawn map) covers the screen: the 3D view, dimmed behind it, holds its last frame (one is
   // drawn if there is none yet: the spawn map opens before the first frame); in multiplayer ~4 times a second (mapview.js)
   if (raceLoading || draw3D({ open: minimap.open, drawn: drawn3D, multiplayer: mp.inGame, spawn: sessionSpawn.blocked, busy: mapBusy, now, last: last3D })) {
+    mirrors.frame(dt, vehicles.current.mesh, camMode === 2 && !builder.open && !stage && !space.away ? vehicles.current.mesh.userData.interior : null, graphics.level);
     if (distant && horizon) horizon(camera, graphics, atmosphere, space);
     else space.render(camera);
     drawn3D = true; last3D = now;
@@ -1017,7 +1021,7 @@ addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight); graphics.resize(); drawn3D = false;    // resizing cleared it: draw one behind an open map
 });
 // for debugging / automated test drives
-window.game = { scene, sun, effects, setCam: m => { camMode = m; }, teleport: (x, z, cls = 2) => { car.reset(...world.placeOn(x, z, cls)); car.safe = []; }, car, world, input, keys, tuning, camera, renderer, minimap, challenges, pinGuide, directions, autoland };
+window.game = { scene, sun, mirrors, effects, setCam: m => { camMode = m; }, teleport: (x, z, cls = 2) => { car.reset(...world.placeOn(x, z, cls)); car.safe = []; }, car, world, input, keys, tuning, camera, renderer, minimap, challenges, pinGuide, directions, autoland };
 // Read-only snapshots let input stress tests distinguish physical keys, layout aliases and smoothed steering.
 window.game.inputState = () => ({ keys: [...keys], letters: [...letters] });
 window.game.glider = glider; window.game.bikeGlider = bikeGlider;
