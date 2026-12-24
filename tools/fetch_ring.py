@@ -55,6 +55,18 @@ def query(layer, bounds):
     return f'[out:json][timeout:180];({body});out tags geom;'
 
 
+def patient(url, name):
+    """The public server is often full for a while. Wait longer each time, up to three hours in all."""
+    for wait in (60, 120, 300, 600, 900, 1800, 3600, 3600, None):
+        try:
+            return ft.get(url, tries=3)
+        except OSError as e:
+            if wait is None:
+                raise
+            print(name, e, f'- next try in {wait} s', flush=True)
+            time.sleep(wait)
+
+
 def merge(old, parts):
     """Old objects first and unchanged, then every new (type, id) once. Also returns how many old ones differ now."""
     rows = {(e['type'], e['id']): e for e in old}
@@ -77,7 +89,7 @@ def osm(tiles, old):
                 continue
             t = time.time()
             url = 'https://overpass-api.de/api/interpreter?' + urllib.parse.urlencode({'data': query(layer, box(group, 1000))})
-            data = ft.get(url, tries=6)
+            data = patient(url, path.name)
             result = json.loads(data)
             # An empty land use answer is possible in forest. A remark always means an incomplete one.
             if result.get('remark') or 'elements' not in result or layer == 'osm_region' and not result['elements']:

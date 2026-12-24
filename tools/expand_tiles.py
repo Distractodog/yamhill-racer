@@ -108,10 +108,10 @@ def prepare(args, work, groups):
             if not (folder/name).exists():
                 link(folder/name, (raw/name).resolve())
         for t in halo:
-            if t in OLD:        # a halo square only gives its ground heights
-                source = tile_folder(key(t), [r.resolve() for r in args.old_raw], ('dem.npy',))
-            else:
-                source = tile_folder(key(t), [raw/'tiles'] + ([args.fallback.resolve()] if args.fallback else []))
+            roots = args.old_raw if t in OLD else [raw/'tiles'] + ([args.fallback] if args.fallback else [])
+            # A halo square only gives its ground heights.
+            names = ('dem.npy', 'naip.jpg', 'chm.npy') if t in core else ('dem.npy',)
+            source = tile_folder(key(t), [r.resolve() for r in roots], names)
             if not (folder/'tiles'/key(t)).exists():
                 link(folder/'tiles'/key(t), source)
         inputs[folder] = halo

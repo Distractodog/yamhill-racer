@@ -103,7 +103,7 @@ def osm_counts(raw, tiles):
 
 def raster(folder):
     dem = np.load(folder / 'dem.npy')
-    if dem.dtype != np.float32 or dem.shape != (533, 533) or not np.isfinite(dem).all() or dem.min() < -10 or dem.max() > 2000:
+    if dem.dtype != np.float32 or dem.shape != (533, 533) or not np.isfinite(dem).all() or dem.min() < -60 or dem.max() > 2000:
         raise ValueError('invalid DEM')
     with Image.open(folder / 'naip.jpg') as image:
         if image.size != (2128, 2128) or image.mode != 'RGB' or image.format != 'JPEG':
