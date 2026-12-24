@@ -26,10 +26,11 @@ const run = (st, d, seconds) => { const seen = new Set(); for (let t = 0; t < se
   assert.equal(at({ along: 0 }), '0,0'); assert.equal(at({ along: 20, brake: 1, grounded: false }), '0,0');
 }
 { // turn signals: steady steering at low speed only, the right side, flashing, off after the turn
+  // steer + = right (main.js input.steer), lamps 1 = left
   let st = newSignals(); assert.deepEqual([...run(st, drive({ along: 7, steer: .6 }), .4)], [0], 'a short tug does nothing');
-  assert.deepEqual([...run(st, drive({ along: 7, steer: .6 }), 3)].sort(), [0, 1]); assert.equal(st.side, 1);
+  assert.deepEqual([...run(st, drive({ along: 7, steer: -.6 }), 3)].sort(), [0, 1]); assert.equal(st.side, 1);
   run(st, drive({ along: 7, steer: 0 }), .5); assert.equal(st.side, 0);
-  assert.deepEqual([...run(newSignals(), drive({ along: 7, steer: -.6 }), 3)].sort(), [-1, 0]);
+  assert.deepEqual([...run(newSignals(), drive({ along: 7, steer: .6 }), 3)].sort(), [-1, 0]);
   for (const d of [{ along: 40, steer: .6 }, { along: 0, steer: .6 }, { along: -4, steer: .6 }, { along: 7, steer: .2 }, { along: 7, steer: .6, drifting: true }]) assert.deepEqual([...run(newSignals(), drive(d), 3)], [0], JSON.stringify(d));
   st = newSignals(); for (let i = 0; i < 300; i++) stepSignals(st, drive({ along: 7, steer: i % 40 < 20 ? .6 : -.6 }), DT); assert.equal(st.side, 0, 'weaving does not signal');
   st = newSignals(); run(st, drive({ along: 7, steer: .6 }), .6); let flips = 0, last = st.turn; for (let t = 0; t < BLINK * 5; t += DT) { stepSignals(st, drive({ along: 7, steer: .6 }), DT); if (st.turn !== last) { flips++; last = st.turn; } } assert(flips >= 9 && flips <= 11, `${flips} flips`);
@@ -39,7 +40,7 @@ const lamps = model => { const on = []; model.traverse(o => { if (/^vehicle-sign
   const model = buildVehicleTypeModel('car', 'sports'), lights = createVehicleLights(new THREE.Scene()), v = { kind: 'car', mesh: model, vel: new THREE.Vector3(0, 0, 20), renderQuat: new THREE.Quaternion(), grounded: true, steer: 0 };
   for (const night of [0, 1]) { lights.update(DT, v, night, { brake: 1 }); assert.equal(lamps(model), 'brake'); lights.update(DT, v, night, {}); assert.equal(lamps(model), ''); }
   v.vel.z = -4; lights.update(DT, v, 0, { brake: 1 }); assert.equal(lamps(model), 'reverse');
-  v.vel.z = 7; v.steer = .8; const seen = new Set(); for (let i = 0; i < 120; i++) { lights.update(DT, v, 0, {}); seen.add(lamps(model)); } assert.deepEqual([...seen].sort(), ['', 'left']);
+  v.vel.z = 7; v.steer = -.8; const seen = new Set(); for (let i = 0; i < 120; i++) { lights.update(DT, v, 0, {}); seen.add(lamps(model)); } assert.deepEqual([...seen].sort(), ['', 'left']);
   // held (replay, photo): stays as the node says
   const node = model.getObjectByName('signal-state'); node.position.set(1, 0, -1); lights.update(DT, v, 0, {}, true); assert.equal(lamps(model), 'brake,right');
   const S = model.userData.lights.signals; for (const k of ['brake', 'reverse', 'left', 'right']) { assert(S[k].length); for (const l of S[k]) assert(l.outline.flat().every(Number.isFinite)); }

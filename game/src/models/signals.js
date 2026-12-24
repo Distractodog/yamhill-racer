@@ -9,13 +9,13 @@ export const BLINK = .72, TURN_FROM = .3, TURN_OFF = .14, TURN_KMH = 48, TURN_HO
 const COLORS = { brake: '#ff1020', reverse: '#f4f7ff', left: '#ff8a08', right: '#ff8a08' }, GLOW = { brake: .62, reverse: .5, left: .55, right: .55 };
 
 export const newSignals = () => ({ brake: 0, reverse: 0, turn: 0, held: 0, loose: 0, side: 0, clock: 0 });
-// One step of the lamps' logic. d: { along: m/s forward (negative = backward), throttle, brake, handbrake, steer (+ = left),
+// One step of the lamps' logic. d: { along: m/s forward (negative = backward), throttle, brake, handbrake, steer (+ = right, as input.steer),
 // grounded, drifting }. st.turn: the side whose lamps are lit now (1 left, -1 right, 0 dark between flashes or off).
 export function stepSignals(st, d, dt) {
   const back = d.along < -.5, pedal = d.brake || 0, kmh = Math.abs(d.along) * 3.6;
   st.reverse = d.grounded && (back || (pedal > .1 && d.along < .3)) ? 1 : 0;
   st.brake = d.grounded && (d.handbrake || (st.reverse ? back && d.throttle > .1 : pedal > .05)) ? 1 : 0;
-  const side = d.steer > TURN_FROM ? 1 : d.steer < -TURN_FROM ? -1 : 0;
+  const side = d.steer > TURN_FROM ? -1 : d.steer < -TURN_FROM ? 1 : 0;       // the lamps' side: 1 left, -1 right
   if (st.side) {
     st.loose = Math.abs(d.steer) < TURN_OFF || side === -st.side || kmh > TURN_KMH * 1.25 || kmh < 1 || back ? st.loose + dt : 0;
     if (st.loose > .3) st.side = st.held = 0;

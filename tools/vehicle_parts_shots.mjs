@@ -11,14 +11,14 @@ import { startGame, watchErrors } from './lib/startgame.mjs';
 const { values } = parseArgs({ options: { out: { type: 'string' }, type: { type: 'string', default: 'sports' }, only: { type: 'string' }, bench: { type: 'boolean' }, size: { type: 'string', default: '1440x900' }, level: { type: 'string', default: 'high' } } });
 const out = values.out || '/tmp/yr-vehicle-parts', only = values.only?.split(','), [W, H] = values.size.split('x').map(Number);
 const SPOT = { x: 19451, z: -11032, yaw: -1.573 };
-// view: name of a camera below, or 'inside'; kmh, steer (+ = left), keys; soil: dust / mud / snow 0..1
+// view: name of a camera below, or 'inside'; kmh, steer (+ = right), keys; soil: dust / mud / snow 0..1
 const SHOTS = [
   { name: 'front', view: 'front', kmh: 60 }, { name: 'rear-braking', view: 'rear', kmh: 12, keys: ['KeyS'] },
   { name: 'reversing', view: 'rear', kmh: -12, keys: ['KeyS'] }, { name: 'signal-front', view: 'front', kmh: 25, steer: .7, blink: true },
   { name: 'signal-rear', view: 'rear', kmh: 25, steer: -.7, blink: true }, { name: 'side-window', view: 'window' }, { name: 'above', view: 'above' },
   { name: 'dusty', view: 'front', soil: { dust: 1, mud: 0, snow: 0 } }, { name: 'muddy', view: 'front', soil: { dust: .2, mud: 1, snow: 0 } },
   { name: 'snowy', view: 'front', soil: { dust: 0, mud: 0, snow: 1 } }, { name: 'muddy-rear', view: 'rear', soil: { dust: .2, mud: 1, snow: 0 } },
-  { name: 'inside', view: 'inside', kmh: 87 }, { name: 'inside-left', view: 'inside', kmh: 32, steer: 1 }, { name: 'inside-right', view: 'inside', kmh: 32, steer: -1 },
+  { name: 'inside', view: 'inside', kmh: 87 }, { name: 'inside-left', view: 'inside', kmh: 32, steer: -1 }, { name: 'inside-right', view: 'inside', kmh: 32, steer: 1 },
   { name: 'inside-look-left', view: 'inside', kmh: 60, look: .75 }, { name: 'inside-look-right', view: 'inside', kmh: 60, look: -.75 }, { name: 'inside-look-back', view: 'inside', look: 2.7 },
   { name: 'mirror', view: 'inside', kmh: 60, zoom: 22, look: -.52, up: .03 },
   { name: 'signal-side', view: 'window', kmh: 25, steer: .7, blink: true },

@@ -159,7 +159,7 @@ export function buildSportsInterior(ud, paint, model) {
     hidden: ud.cabin ? [ud.cabin.occupants] : [], shell: ud.cabin ? [ud.cabin.shell] : [], glass: ud.cabin ? [ud.cabin.windows] : [], head: HEAD, fov: FOV, readout: { get speed() { return shownSpeed; }, get gear() { return gear.shown; }, get unit() { return unit ? 'mph' : 'km/h'; } },
     // env: { dt, night 0..1, lights: on?, input, engine: the engine sound's state or null }
     update(v, env = idle) {
-      const dt = env.dt ?? 1 / 60, wheel = -(v.steer || 0) * LOCK;
+      const dt = env.dt ?? 1 / 60, wheel = (v.steer || 0) * LOCK;
       if (wheel !== wheelTurn) { wheelTurn = wheel; controls.rotation.z = wheel; hands.update(wheel); }
       const version = carDamageVersion(model); if (version !== dents) { dents = version; moveGlass(); moveSkins(); }
       const speedNow = speedValue(v.vel.length()), box = gearbox(v, env.input, dt, env.engine), miles_ = imperial();

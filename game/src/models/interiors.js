@@ -243,7 +243,7 @@ export function ensureGroundInterior(model, kind, type) {
     update(v) {
       if (!active) return;
       if (bike) controls.quaternion.copy(ud.bars.quaternion);
-      else controls.rotation.z = -(v.steer || 0) * 1.8;
+      else controls.rotation.z = (v.steer || 0) * 1.8;                      // + = right: x is the driver's left, so the top goes to -x
       const speed = v.vel.length() * 3.6;
       for (let i = 0; i < needles.length; i++) needles[i].rotation.z = (Math.min(1, speed / (i ? 160 : (v.t?.topSpeed || 300))) - .5) * Math.PI * 1.5;
     },
