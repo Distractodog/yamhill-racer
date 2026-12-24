@@ -1,4 +1,5 @@
 import { addCockpit } from './cockpit.js';
+import { propSeat } from './propcockpit.js';
 // Prop plane (a Cessna 172-style trainer): high wing on struts, fixed tricycle gear with wheel pants, big cabin
 // windows, a two-blade propeller. Flown by jet.js with PROP_AIRFRAME (vehicletypes.js type 'prop').
 import * as THREE from 'three';
@@ -12,7 +13,7 @@ export const PROP_AIRFRAME = {
   gear: [[0, 2.55], [1.25, -0.35], [-1.25, -0.35]], gearH: 1.35, wb: 2.9, poseK: 0.35 / 2.9, rotMax: 0.2,
   body: [[0, -0.1, 4.25], [0, 0.2, -4.75], [5.55, 1.05, 0.6], [-5.55, 1.05, 0.6], [0, 1.75, -4.6]],
   half: { x: 5.5, front: 4.25, back: -4.8 }, scrapeZ: -4, treeR: 1, treeZ: [-3.5, 0, 3], wing: 4.5, authV: 35,
-  fixedGear: true, coord: true, airKmh: 210, radius: 0.28, prop: 1, eye: [0.72, 0.55],
+  fixedGear: true, coord: true, airKmh: 210, radius: 0.28, prop: 1, eye: [0.74, 0.25],
 };
 
 const WRECK = 0x3a3a3a;
@@ -37,21 +38,22 @@ export function buildPropPlaneModel() {
   for (const z of [1.33, 0.35, -0.62]) for (const s of [1, -1]) cockpitFrames.push(put(root, new THREE.BoxGeometry(0.05, 0.72, 0.09), white, s * 0.6, 0.62, z));
   cockpitFrames.push(put(root, new THREE.BoxGeometry(1.1, 0.06, 0.12), white, 0, 0.97, 1.36));              // windscreen top frame
   const cockpitFrame = pivot(root, 0, 0, 0);
-  cockpitFrames.forEach(part => cockpitFrame.add(part)); batch(cockpitFrame);
   put(root, new THREE.BoxGeometry(0.62, 0.1, 0.5), dark, 0, -0.38, 3.82);                 // air intake under the spinner
   put(root, new THREE.BoxGeometry(0.08, 0.06, 0.6), dark, 0.22, -0.58, 2.6);             // exhaust stub
   // high wing: constant-chord inner panel, slight taper outboard, rounded painted tips; flaps inboard, ailerons outboard
   const DIH = 0.025, WY = 1.06, lines = ink();
-  const W = wing([[0, 1.42, -0.2, 0.13, 0.2], [2.75, 1.42, -0.2, 0.13, 0.2], [2.751, 1.42, 0.12, 0.13, 0.35], [5.3, 1.31, 0.12, 0.12, 0.35]]);
+  const ROOF = .62, C = wing([[0, 1.42, -0.2, 0.13, 0.2], [ROOF, 1.42, -0.2, 0.13, 0.2]]);          // the part over the cabin: hidden while you sit in it
+  const W = wing([[ROOF, 1.42, -0.2, 0.13, 0.2], [2.75, 1.42, -0.2, 0.13, 0.2], [2.751, 1.42, 0.12, 0.13, 0.35], [5.3, 1.31, 0.12, 0.12, 0.35]]);
   const TIP = wing([[5.3, 1.31, 0.12, 0.12, 0.35], [5.55, 1.2, 0.16, 0.1, 0.3], [5.67, 0.98, 0.3, 0.05, 0.3]]);
   const wingLines = W.lines({ ribs: [0.75, 1.75, 2.75, 3.85], spars: [0.17, 0.66], from: 0.62, to: 5.28, width: 0.024 });
   for (const s of [1, -1]) {
     const half = g => (s > 0 ? g.clone() : mirrored(g)).rotateZ(s * DIH).translate(0, WY, 0);
-    put(root, half(W.geometry), white); put(root, half(TIP.geometry), stripe); inked.push(half(wingLines));
+    cockpitFrames.push(put(root, half(C.geometry), white)); put(root, half(W.geometry), white); put(root, half(TIP.geometry), stripe); inked.push(half(wingLines));
     // struts: fuselage bottom to the wing, a jury strut half way
     rod(root, metal, [s * 0.52, -0.42, 0.35], [s * 3.25, 0.98 + 3.25 * DIH, 0.62], 0.045);
     rod(root, metal, [s * 1.9, 0.29, 0.5], [s * 1.9, 0.98 + 1.9 * DIH, 0.55], 0.025);
   }
+  cockpitFrames.forEach(part => cockpitFrame.add(part)); batch(cockpitFrame);
   const aileronL = pivot(root, 4.15, WY + 4.15 * DIH, 0.12), aileronR = pivot(root, -4.15, WY + 4.15 * DIH, 0.12);
   aileronL.rotation.z = DIH; aileronR.rotation.z = -DIH;
   const surface = (w, d, t) => wing([[-w / 2, 0.012, -d, t, 0.25], [w / 2, 0.012, -d, t, 0.25]], { symmetric: true }).geometry;
@@ -114,6 +116,6 @@ export function buildPropPlaneModel() {
       v.wheels?.forEach((wh, i) => { if (wheels[i]) wheels[i].spin.rotation.x = wh.spin; });
     },
   };
-  addCockpit(root, { style: 'prop', eye: PROP_AIRFRAME.eye, width: .55, depth: .8, blockers: [cockpitHull, cockpitFrame] });
+  addCockpit(root, { blockers: [cockpitHull, cockpitFrame], fit: propSeat({ hull: cockpitHull, trim: stripe }) });
   return root;
 }

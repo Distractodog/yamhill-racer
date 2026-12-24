@@ -190,6 +190,8 @@ body { font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI'
 .clear-colours :is(#ch-menu .rm-tally, #ch-menu .rm-target, #ch-done .ch-targets span) { font-size: 14px; }
 
 /* In a cockpit that shows speed and weapons on its instruments: the boxes become two small ones at the top, off the hands and side walls. */
+/* from the seat: under the speed strip, clear of the instruments, the hands and the way ahead */
+.seat-inside #replay-offer { left: 112px; top: 64px; bottom: auto; transform: none; padding: 7px 12px; font-size: 13px; }
 .seat-dials #hud { left: 112px; right: auto; top: 14px; bottom: auto; min-width: 0; display: flex; align-items: baseline; gap: 10px; padding: 8px 12px; border-radius: 10px; background: #102a25b8; box-shadow: none; }
 .seat-dials #speed { order: -1; font-size: 17px; letter-spacing: 0; }
 .seat-dials #speed-unit { font-size: 11px; vertical-align: 0; }

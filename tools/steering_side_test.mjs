@@ -1,6 +1,6 @@
 // Which way is right? From the key's own sign (main.js: input.steer = right - left, so + = right) through the real physics to
 // everything that shows it: the vehicle's path, the front wheels, the steering wheel and hands, handlebars, turn lamps and
-// dash arrows, the fighter's stick. Model space has +x on the driver's LEFT.   node tools/steering_side_test.mjs
+// dash arrows, the aircraft's sticks and yokes. Model space has +x on the driver's LEFT.   node tools/steering_side_test.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
@@ -45,5 +45,14 @@ for (const roll of [1, -1]) {                                              // st
   assert.match(readFileSync(new URL('../game/src/jet.js', import.meta.url), 'utf8'), /elevator\.rotation\.x = -J\.pitch \* 0\.35;[^]*aileronL\.rotation\.x = J\.roll \* 0\.35/);
   model.userData.aileronL.rotation.x = roll * .35; model.userData.elevator.rotation.x = -.35; for (let i = 0; i < 60; i++) C.update(v);
   const top = new THREE.Vector3(0, .4, 0).applyEuler(C.cabin.stick.rotation); assert(top.x * -roll > .05, `roll ${roll}: stick`); assert(top.z < -.03, 'nose up: the stick comes back'); assert(C.cabin.lever.rotation.x > 0, 'full power: the lever is forward');
+}
+for (const id of ['airliner', 'prop', 'stunt', 'heli']) for (const roll of [1, -1]) {      // yokes with the hand that holds them, the stunt plane's stick, the helicopter's cyclic and collective
+  const model = buildVehicleTypeModel('jet', id), C = model.userData.cockpit.build(), J = model.userData, v = { mesh: model, vel: new THREE.Vector3(0, 0, 60), renderPos: new THREE.Vector3(), renderQuat: new THREE.Quaternion(), throttle: 1, rotor: 1, input: { jet: { roll, pitch: 1, thr: 1, yaw: 0 } } }; C.setVisible(true);
+  const hand = () => { const b = new THREE.Box3(); model.updateMatrixWorld(true); C.group.traverse(o => { if (o.name === 'driver-hands') b.setFromObject(o.children[0], true); }); return b.getCenter(new THREE.Vector3()); };
+  for (let i = 0; i < 60; i++) { v.input.jet.roll = v.input.jet.pitch = v.input.jet.thr = 0; C.update(v); } const rest = hand();
+  Object.assign(v.input.jet, { roll, pitch: 1, thr: 1 }); if (J.aileronL) { J.aileronL.rotation.x = roll * .35; J.elevator.rotation.x = -.35; } for (let i = 0; i < 90; i++) C.update(v);
+  const top = new THREE.Vector3(0, .4, 0).applyEuler(C.cabin.stick.rotation); assert(top.x * -roll > .04, `${id} roll ${roll}: the control goes that way (${top.x.toFixed(2)})`);
+  if (id === 'airliner' || id === 'prop') { const now = hand(); assert((now.y - rest.y) * roll > .03, `${id} roll ${roll}: the left hand goes ${roll > 0 ? 'up' : 'down'} (${(now.y - rest.y).toFixed(2)})`); assert(now.z < rest.z - .02, `${id}: nose up, the yoke comes back`); } else assert(top.z < -.03, `${id}: nose up, the stick comes back`);
+  if (id === 'heli') assert(C.cabin.lever.rotation.x < -.05, 'climbing: the collective comes up'); else assert(C.cabin.lever.rotation.x > .05, `${id}: full power, the lever is forward`);
 }
 console.log('PASS: steer + goes right everywhere: path, front wheels, bars, steering wheel, hands, lamps, stick');

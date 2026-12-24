@@ -622,7 +622,7 @@ const lookAround = dt => {
 const cockpitView = createCockpitView(camera), mirrors = createMirrors({ renderer, scene, clouds: atmosphere.sheet });
 const seatEnv = { dt: 0, night: 0, lights: false, input: null, engine: null, weapons: null };      // what a dashboard shows besides the vehicle
 let camMode = 0;
-let seatDials = false;
+let seatDials = false, seatInside = false;
 let shakeScale = 1;                     // Settings: camera shake
 let earthWorld = null;                  // the generated area while in Earth mode (earth/earthmode.js), for camera ground
 const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), tmp = new THREE.Vector3(), fw = new THREE.Vector3();
@@ -682,6 +682,7 @@ function updateJetCamera(dt) {
     camCeiling = Infinity;
     const eye = v.mesh?.userData.cockpit?.eye ?? v.cam?.eye;
     camera.position.copy(rp).addScaledVector(jUp, eye?.[0] ?? 1.05).addScaledVector(fw, eye?.[1] ?? 2.9);   // eye: aircraft types' seat
+    if (v.mesh?.userData.cockpit?.fit && eye[2]) camera.position.addScaledVector(tmp.crossVectors(jUp, fw), eye[2]);   // a seat beside the middle: metres to the left
     camLook.copy(camera.position).addScaledVector(fw, 50);
     camera.up.copy(jUp);
   } else {
@@ -937,6 +938,7 @@ function frame(now) {
   cockpitView(vehicles.current.mesh, camMode === 2 && !builder.open && !stage, vehicles.current, seatEnv);
   const seat = camMode === 2 && !builder.open && !stage ? vehicles.current.mesh.userData : null;
   const dials = !!seat?.cockpit?.dials && vehicles.current.mode !== 'crashed'; if (dials !== seatDials) { seatDials = dials; document.body.classList.toggle('seat-dials', dials); }   // speed and weapons are on the instruments: small boxes
+  const inside = !!(seat?.cockpit ?? seat?.interior); if (inside !== seatInside) { seatInside = inside; document.body.classList.toggle('seat-inside', inside); }   // the replay offer keeps off the instruments
   { const cabin = seat?.cockpit ?? seat?.interior; shelter.value = cabin?.head && !cabin.open ? 2 : 0; }           // no rain or snow falls in a closed cabin (`head`: AGENTS.md "Closed cabin")
   if (stage) { stage.frame(dt, weaponPad); camera.updateMatrixWorld(); }
   else if (builder.open) builder.update(dt); else if (!space.updateCamera(camera, camMode, dt)) { updateCamera(dt); lookAround(dt); }

@@ -13,7 +13,7 @@ export function addCockpit(root, spec) {
   if (!spec.fit) return build(root, spec);
   const wreck = root.userData.wreck, { eye, head, fov, shield } = spec.fit; let wrecked = false;
   root.userData.wreck = on => { wreck(on); wrecked = on; };
-  root.userData.cockpit = { eye, head, fov, shield, update() {}, build() { buildOwn(root, spec, wrecked); return root.userData.cockpit; } };
+  root.userData.cockpit = { eye, head, fov, shield, fit: true, update() {}, build() { buildOwn(root, spec, wrecked); return root.userData.cockpit; } };
 }
 function build(root, { style, eye, width = .52, depth = .8, blockers = [] }) {
   const group = new THREE.Group(); group.name = 'cockpit'; group.visible = false;
@@ -255,8 +255,8 @@ function build(root, { style, eye, width = .52, depth = .8, blockers = [] }) {
   root.userData.cockpit = { group, eye, needles, attitude, update, get night() { return dark01; }, setNight: ship ? null : setNight, setVisible: seatVisibility(root, group, blockers) };
 }
 function buildOwn(root, { fit, blockers }, crashed) {
-  const group = new THREE.Group(), { eye } = fit, cabin = fit.build(); group.name = 'cockpit'; group.visible = false; group.position.set(0, eye[0], eye[1]); group.add(cabin.group); root.add(group); let night = 0;
-  root.userData.cockpit = { group, eye, needles: cabin.needles, attitude: cabin.attitude, cabin, head: fit.head, fov: fit.fov, shield: fit.shield, glass: cabin.glass, dials: true,
+  const group = new THREE.Group(), { eye } = fit, cabin = fit.build(); group.name = 'cockpit'; group.visible = false; group.position.set(eye[2] || 0, eye[0], eye[1]); group.add(cabin.group); root.add(group); let night = 0;
+  root.userData.cockpit = { group, eye, needles: cabin.needles, attitude: cabin.attitude, cabin, head: fit.head, fov: fit.fov, shield: fit.shield, fit: true, glass: cabin.glass, dials: true,
     update(v, env) { if (group.visible) cabin.update(v, env); }, get night() { return night; }, setNight(n) { night = n; cabin.setNight(n); }, setVisible: seatVisibility(root, group, blockers, cabin, crashed) };
 }
 // setVisible(on): shows the inside and hides what it replaces outside; a wreck shows neither

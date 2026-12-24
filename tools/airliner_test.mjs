@@ -116,16 +116,18 @@ reloadCosmetics.set('jet',{body:'#eef0f2'});
 assert.equal(createCosmetics({all:reloadAll,current:reloadJet,...reloadTypes},{storage}).get('jet').body,'#eef0f2', 'custom white survives reload');
 const preview=cosmetics.createPreview('jet');assert.equal(preview.name,'jet-airliner');
 assert.deepEqual(jet.cam.eye, jet.mesh.userData.cockpit.eye);
-assert.equal(jet.mesh.userData.cockpit.attitude, null, 'analogue instruments and two navigation screens');
-assert.equal(jet.mesh.userData.cockpit.needles.count, 4, 'paired round instruments');
+assert(!jet.mesh.userData.cockpit.group, 'nothing built before the first look inside');
+const deck = buildVehicleTypeModel('jet','airliner').userData.cockpit.build();
+assert(deck.attitude, 'an artificial horizon on the flight display');
+assert.equal(deck.needles.count, 2, 'a round climb dial for each pilot');
 const model=paintedModel('jet',cosmetics.get('jet'),'airliner'), ud=model.userData;
 const countTriangles = root => {
   let n=0; root.traverse(o=>{if(o.isMesh) n+=(o.geometry.index?.count||o.geometry.attributes.position.count)/3*(o.isInstancedMesh?o.count:1);}); return n;
 };
 const raw = buildVehicleTypeModel('jet','airliner');
-const totalTriangles=countTriangles(raw), exteriorTriangles=totalTriangles-countTriangles(raw.userData.cockpit.group);
+const exteriorTriangles=countTriangles(raw), totalTriangles=exteriorTriangles+countTriangles(deck.group);
 console.log(`PASS model budget: ${exteriorTriangles} exterior triangles, ${totalTriangles} with cockpit`);
-assert(exteriorTriangles < 3500 && totalTriangles < 4400);
+assert(exteriorTriangles < 3500 && totalTriangles - exteriorTriangles < 12000);
 const fighterModel = buildVehicleTypeModel('jet','fighter');      // its cabin is only built on the first look from inside
 assert(!fighterModel.userData.cockpit.group);
 assert(exteriorTriangles < 3.2 * countTriangles(fighterModel));

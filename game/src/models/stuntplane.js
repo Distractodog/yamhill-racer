@@ -1,4 +1,5 @@
 import { addCockpit } from './cockpit.js';
+import { stuntSeat } from './stuntcockpit.js';
 // Stunt plane (an Extra 300-style aerobatic monoplane): low wing with sunburst stripes, bubble canopy, big
 // three-blade propeller, fixed main gear in pants and a tail wheel. Flown by jet.js with STUNT_AIRFRAME
 // (vehicletypes.js type 'stunt').
@@ -13,7 +14,7 @@ export const STUNT_AIRFRAME = {
   gear: [[0, -4.9, 0.335], [0.95, 0.9], [-0.95, 0.9]], gearH: 1.45, tail: 0.19, wb: 5.8, rotMax: 0.2,
   body: [[0, -0.02, 3.08], [0, 0.15, -4.95], [4.05, -0.3, 0.4], [-4.05, -0.3, 0.4], [0, 1.35, -4.6]],
   half: { x: 4.05, front: 3.08, back: -5 }, scrapeZ: -4, treeR: 0.9, treeZ: [-3.5, 0, 2.5], wing: 3.3, authV: 45,
-  fixedGear: true, coord: true, airKmh: 330, radius: 0.28, prop: 1.4, eye: [0.78, -0.6],
+  fixedGear: true, coord: true, airKmh: 330, radius: 0.28, prop: 1.4, eye: [0.78, -1.45],
 };
 
 const WRECK = 0x3a3a3a, K = 0.55, DIH = 0.02, WY = -0.36;
@@ -30,18 +31,19 @@ export function buildStuntPlaneModel() {
   // fuselage, bubble canopy, bold side stripes
   const cockpitHull = put(root, loft(BODY, K), white);
   const canopy = put(root, loft(BUBBLE), glass);
-  put(root, new THREE.BoxGeometry(0.66, 0.05, 0.06), dark, 0, 0.83, -1.0);                      // canopy bow
+  const cockpitBow = put(root, new THREE.BoxGeometry(0.66, 0.05, 0.06), dark, 0, 0.83, -1.0);                      // canopy bow
   put(root, ribbon(BODY, 0.1, 0.1, 0, 6, K), stripe);
   put(root, ribbon(BODY, -0.75, 0.03, 0, 5, K), stripe);
   put(root, new THREE.BoxGeometry(0.4, 0.1, 0.3), dark, 0, -0.32, 2.5);                          // cowl intake
   for (const s of [1, -1]) put(root, new THREE.BoxGeometry(0.06, 0.06, 0.4), dark, s * 0.2, -0.47, 1.9);   // exhausts
   // low symmetrical wing; tips and sunburst stripes in the trim colour, top and bottom
   const lines = ink(), inked = [], sym = { symmetric: true };
-  const W = wing([[0, 1.25, -0.62, 0.16, 0.2], [1.1, 1.121, -0.62, 0.155, 0.2], [1.101, 1.121, -0.2, 0.155, 0.4], [4, 0.78, -0.2, 0.12, 0.45]], sym);
+  const ROOT = .44, chord = 1.25 - .129 * ROOT / 1.1, thick = .16 - .005 * ROOT / 1.1, C = wing([[0, 1.25, -0.62, 0.16, 0.2], [ROOT, chord, -0.62, thick, 0.2]], sym), centre = [];     // the part through the cabin floor: hidden while you sit in it
+  const W = wing([[ROOT, chord, -0.62, thick, 0.2], [1.1, 1.121, -0.62, 0.155, 0.2], [1.101, 1.121, -0.2, 0.155, 0.4], [4, 0.78, -0.2, 0.12, 0.45]], sym);
   const TIP = wing([[4, 0.78, -0.2, 0.12, 0.45], [4.1, 0.7, -0.2, 0.1, 0.4], [4.16, 0.55, -0.16, 0.05, 0.4]], sym);
   for (const s of [1, -1]) {
     const half = g => (s > 0 ? g : mirrored(g)).rotateZ(s * DIH).translate(0, WY, 0);
-    put(root, half(W.geometry.clone()), white); put(root, half(TIP.geometry.clone()), stripe);
+    centre.push(put(root, half(C.geometry.clone()), white)); put(root, half(W.geometry.clone()), white); put(root, half(TIP.geometry.clone()), stripe);
     for (const x0 of [1.12, 1.95, 2.75]) {          // rays from the trailing edge out to the leading edge
       const ray = (from, to) => c => from + (to - from) * (1 - c);
       put(root, half(W.skin({ c0: 0.02, c1: 0.98, xa: ray(x0, Math.min(3.98, x0 + 1.3)), xb: ray(x0 + 0.45, Math.min(3.99, x0 + 1.8)) })), stripe);
@@ -94,7 +96,7 @@ export function buildStuntPlaneModel() {
   };
   // Garage liveries / scuffs on the fuselage sides behind the canopy (cosmetics.js)
   const tilt = 0.118;
-  batch(root, new Set([canopy, cockpitHull]));
+  batch(root, new Set([canopy, cockpitHull, cockpitBow, ...centre]));
   lampGlass(root, lights.nav, .055);
   const setFlaps = flapPanels(root, white, [{ x: .15, y: -.36, z: -.62, w: .9, d: .3, dihedral: .02 }]);
   const setSpeedBrake = speedBrakePanels(root, stripe, [-1, 1].map(s => ({ x: s * 2.3, y: -.13, z: .74, w: 1.5, d: .42 })));
@@ -107,6 +109,6 @@ export function buildStuntPlaneModel() {
       v.wheels?.forEach((wh, i) => { if (wheels[i]) wheels[i].spin.rotation.x = wh.spin * (i ? 1 : 2.8); });
     },
   };
-  addCockpit(root, { style: 'stunt', eye: STUNT_AIRFRAME.eye, width: .44, depth: .8, blockers: [cockpitHull] });
+  addCockpit(root, { blockers: [cockpitHull, cockpitBow, ...centre], fit: stuntSeat({ hull: cockpitHull, trim: stripe }) });
   return root;
 }

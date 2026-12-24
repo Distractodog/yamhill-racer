@@ -1,4 +1,5 @@
 import { addCockpit } from './cockpit.js';
+import { heliSeat } from './helicockpit.js';
 // Light helicopter model (Bell 206 / AS350 style): bubble cockpit, engine fairing, tail boom with stabiliser and fin,
 // two-blade main rotor and tail rotor that spin with rotor power, skids. Low-poly, flat shaded. +z forward, +x left,
 // origin = the centre the physics moves (heli.js), HELI_SKID_H above the bottom of the skids.
@@ -51,23 +52,22 @@ export function buildHeliModel() {
     blade = M('#30343a'), glass = M('#1b3550', null, { emissive: 0x0a1a2a });
   // ---- fuselage: lower body, glass bubble on the front, cabin roof and rear fairing into the boom
   const HULL = [[2.55, .3, -.6, -.15], [2.2, .74, -.86, .05], [1.3, .93, -.95, .05], [-.9, .93, -.92, .05], [-1.85, .6, -.6, .1], [-2.45, .3, .3, .45]];
-  loft(root, paint, HULL);
+  const cockpitHull = loft(root, paint, HULL);
   const canopy = loft(root, glass, [[2.5, .32, -.15, .0], [2.2, .74, .05, .5], [1.35, .93, .05, .9], [.35, .93, .05, .96]]);
-  loft(root, paint, [[.35, .93, .05, .96], [-.9, .9, .05, .96], [-1.85, .6, .1, .82], [-2.45, .3, .45, .7]]);
+  const cockpitRoof = loft(root, paint, [[.35, .93, .05, .96], [-.9, .9, .05, .96], [-1.85, .6, .1, .82], [-2.45, .3, .45, .7]]);
   const cockpitFrames = [];
   for (const s of [1, -1]) {
-    add(root, new THREE.BoxGeometry(.05, .85, .07), dark, s * .92, .48, .35);             // door frame
+    cockpitFrames.push(add(root, new THREE.BoxGeometry(.05, .85, .07), dark, s * .92, .48, .35));             // door frame
     const post = add(root, new THREE.BoxGeometry(.05, .62, .05), dark, s * .8, .3, 1.75);
     post.rotation.x = -.5; cockpitFrames.push(post);   // windscreen post
     add(root, new THREE.BoxGeometry(.03, .14, 2.6), trim, s * .945, -.38, .25);            // side stripe
     add(root, new THREE.BoxGeometry(.03, .06, 2.6), trim, s * .945, -.22, .25);
-    add(root, new THREE.BoxGeometry(.04, .32, .5), dark, s * .45, 1.15, -.5);              // engine intake
+    cockpitFrames.push(add(root, new THREE.BoxGeometry(.04, .32, .5), dark, s * .45, 1.15, -.5));              // engine intake
     add(root, new THREE.BoxGeometry(.04, .55, .02), dark, s * .935, -.38, -.92);           // rear door seam
   }
   cockpitFrames.push(add(root, new THREE.BoxGeometry(.06, .05, 1.2), dark, 0, .93, 1.0));                       // canopy centre frame
   // engine + transmission fairing, exhaust, mast
-  add(root, new THREE.BoxGeometry(.95, .42, 1.8), paint, 0, 1.12, -.55);
-  add(root, new THREE.BoxGeometry(.7, .2, 1.2), paint, 0, 1.38, -.65);
+  cockpitFrames.push(add(root, new THREE.BoxGeometry(.95, .42, 1.8), paint, 0, 1.12, -.55), add(root, new THREE.BoxGeometry(.7, .2, 1.2), paint, 0, 1.38, -.65));
   add(root, new THREE.CylinderGeometry(.13, .15, .5, 8).rotateX(-1.1), dark, 0, 1.25, -1.55);
   add(root, new THREE.CylinderGeometry(.08, .1, .3, 6), dark, HUB[0], 1.48, HUB[2]);
   // ---- tail boom, stabiliser with end plates, fin, tail-rotor gearbox
@@ -158,6 +158,6 @@ export function buildHeliModel() {
     decalSpots: [[.62, .52, 1.0, -.45, -.25, 0, Math.PI / 2], [.62, .52, -1.0, -.45, -.25, 0, -Math.PI / 2]],
     // Subtle navigation lights only
     lights: { head: [], tail: [], nav, halo: .8 } };
-  addCockpit(root, { style: 'heli', eye: [.65, .8], width: .78, depth: 1.0, blockers: [mainRotor, ...cockpitFrames] });
+  addCockpit(root, { blockers: [cockpitHull, cockpitRoof, ...cockpitFrames], fit: heliSeat({ hull: cockpitHull, trim }) });
   return root;
 }
