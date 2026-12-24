@@ -7,6 +7,7 @@ import unittest
 import numpy as np
 
 from expansion_band import close_ends, contacts, join_tips, settle
+from expansion_corners import hold
 from expansion_lanes import project
 from expansion_roads import ends, fit, grazing, without_scraps
 
@@ -316,6 +317,43 @@ class Cuts(unittest.TestCase):
             new['physPaths'].append(dict(new['physPaths'][0], pts=pts, yc=[[107, 0]]*20))
         with self.assertRaises(ValueError):
             self.real('road that left the old padding', onward)
+
+    def test_real_road_over_a_corner(self):
+        c = copy.deepcopy(CASES['padding over the corner of four squares'])
+        new, owner = c['new'], c['owner']
+        before = copy.deepcopy((new, owner))
+        _, notes = hold(new, [(owner, 1, -1, -33000)])
+        self.assertEqual(len(notes), 1)
+        self.assertEqual(before[1], owner)
+        # It stood 2.8 m below the finished map's strip.
+        a = np.array(new['physPaths'][0]['pts'])
+        y = np.array(new['physPaths'][0]['yc'])[:, 0]
+        theirs = np.vstack([np.column_stack((p['pts'], p['yc'])) for p in owner['physPaths']])
+        near = (a[:, 1] > -33006) & (np.linalg.norm(a-[-19000, -33000], axis=1) < 12)
+        gap = [y[i]-theirs[np.linalg.norm(theirs[:, :2]-a[i], axis=1).argmin(), 2] for i in np.flatnonzero(near)]
+        self.assertLess(np.abs(gap).max(), .16)       # their samples lie up to 1 m further on
+        far = np.linalg.norm(np.diff(a, axis=0), axis=1)
+        self.assertLess(abs(np.diff((np.diff(y)/np.maximum(far, .01))[far > .5])).max(), .06)
+        # The drawing keeps its place on the cut and follows the padded strip.
+        self.assertEqual(new['paths'][0]['pts'][0][0], -19000)
+        # A second look finds nothing to do.
+        again = copy.deepcopy(new)
+        self.assertEqual(hold(again, [(owner, 1, -1, -33000)]), ([], []))
+        self.assertEqual(again, new)
+
+    def test_corner_between_two_neighbours(self):
+        course = [[x-1000, 995] for x in range(-6, 201, 2)]
+        def wide(points, y=10):
+            return dict(road(points, y), w=18)
+        # The west side agrees already, the south one is 0.5 m higher.
+        new = tile([wide(course[3:])], [wide(course)])
+        west = tile([wide(course[:4])], [wide(course[:8])], -1)
+        south = dict(tile([], [wide(course[20:30], 10.5)]), tz=1)
+        moved, notes = hold(new, [(south, 1, -1, 1000), (west, 0, 1, -1000)])
+        self.assertEqual(len(notes), 1)
+        at = {q[0]+1000: c[0] for q, c in zip(new['paths'][0]['pts'], new['paths'][0]['yc'])}
+        self.assertEqual([at[0], at[8], at[34], at[50], at[200]], [10, 10, 10.5, 10.5, 10])
+        self.assertTrue(10 < at[20] < 10.5)
 
     def test_wrong_class_and_ambiguous_graze(self):
         with self.assertRaisesRegex(ValueError, 'Incompatible'):

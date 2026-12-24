@@ -8,14 +8,22 @@ import { makeTileData } from '../game/src/data.js';
 import { decodeTile, loadTile, W } from './lib/disktile.mjs';
 
 const old = new Set(JSON.parse(fs.readFileSync(process.env.YR_BASE ? process.env.YR_BASE + '/world.json' : new URL('../game/assets/world.json', import.meta.url))).tiles.map(String));
-const cuts = JSON.parse(fs.readFileSync(process.argv[2] || process.env.YR_ASSETS + '.regions/cuts.json'));
+const cuts = JSON.parse(fs.readFileSync(process.argv.slice(2).find(a => !a.startsWith('--')) || process.env.YR_ASSETS + '.regions/cuts.json'));
 const groups = {}, worst = [], faults = [];
 const cache = new Map();
+// --no-sidewalks: a second look at the roads alone. Tells a gap in a sidewalk corner from one in a road.
+// It does not replace the full check.
+const bare = process.argv.includes('--no-sidewalks');
+async function bareTile(key) {
+  const data = await decodeTile(key);
+  for (const p of [...data.tile.paths, ...data.tile.physPaths]) delete p.sidewalk;
+  return data;
+}
 async function tile(coords) {
   const key = coords.join('_');
   if (!cache.has(key)) {
     if (cache.size >= 4) cache.delete(cache.keys().next().value);
-    cache.set(key, await loadTile(key));
+    cache.set(key, bare ? makeTileData(W,...coords,await bareTile(key)) : await loadTile(key));
   }
   return cache.get(key);
 }
@@ -136,7 +144,7 @@ async function continuing(a, owner, review, axis, cut) {
   if (!scraps.length) return owner;
   const coords = [owner.tx,owner.tz];
   assert(old.has(String(coords)), 'Only a shipped edge can have retired strips');
-  const data = await decodeTile(coords.join('_'));
+  const data = await (bare ? bareTile : decodeTile)(coords.join('_'));
   const phys = new Set(), drawn = new Set();
   const sign = Math.sign(a['t'+axis]*2000-cut);
   // Another fragment folded over the same spot may be closed off properly. Its ends are checked against the ground below.
@@ -232,6 +240,7 @@ for (const {tile:coords, neighbour, review} of cuts) {
       peak = Math.max(peak,drawn,delta);
     }
     worst.push([peak,x,z,type,'crossing']);
+    if (peak > .02) faults.push(['crossing step',x,z,peak,coords,neighbour]);
   }
   group.unpaired += targets.length;
   for (const f of targets) faults.push(['unpaired',f.x,f.z]);
@@ -251,7 +260,7 @@ for (const {tile:coords, neighbour, review} of cuts) {
       if (diff > step) { step = diff; where = [x,z]; }
     }
     if (Number.isFinite(p) !== Number.isFinite(q)) {
-      if (!gap) { faults.push(['one-sided collision',x,z,p,q]); group.gaps++; }
+      if (!gap) { faults.push(['one-sided collision',x,z,p,q,coords,neighbour]); group.gaps++; }
       gap = true;
       continue;
     }
@@ -262,11 +271,12 @@ for (const {tile:coords, neighbour, review} of cuts) {
   if (b !== owner) console.log(coords,'fixed-only samples at 5 cm',fixed,'max step to ground',step,where);
   group.surface = Math.max(group.surface,max);
   if (point) worst.push([max,...point,type,'surface']);
+  if (max > .02) faults.push(['surface step',...point,max,coords,neighbour]);
 }
 console.log(tips,'duplicate clips,',rays,'rays through open sectors');
 console.table(groups);
 console.table(worst.sort((a,b) => b[0]-a[0]).slice(0,10));
-if (faults.length) console.log(faults.slice(0,20));
+for (const f of faults) console.log(JSON.stringify(f));
 assert(cuts.length, 'no cuts to check: these squares touch no other region and no finished square');
 assert(worst.length, 'no road crosses the cuts: nothing was checked');
 assert(!faults.length && worst[0][0] <= .02, 'road discontinuities');
