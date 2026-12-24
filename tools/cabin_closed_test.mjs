@@ -8,7 +8,7 @@ import { VEHICLE_TYPES, buildVehicleTypeModel } from '../game/src/vehicletypes.j
 import { ensureGroundInterior } from '../game/src/models/interiors.js';
 import { headPose, insideFov } from '../game/src/insideview.js';
 
-const FINISHED = new Set(['jet/fighter', 'jet/stealth', 'jet/blackbird', 'car/sports']), only = process.argv[2], NEAR = .06, LIMIT = 5000;
+const FINISHED = new Set(['jet/fighter', 'jet/stealth', 'jet/blackbird', 'jet/airliner', 'jet/prop', 'jet/stunt', 'jet/heli', 'car/sports']), only = process.argv[2], NEAR = .06, LIMIT = 5000;
 const IN = 1, GLASS = 2, OUT = 3;
 const shown = (o, top) => { for (let a = o; a && a !== top.parent; a = a.parent) { if (!a.visible) return false; if (a.parent?.isLOD && a !== a.parent.levels[0].object) return false; } return true; };
 
@@ -53,7 +53,7 @@ for (const kind of ['car', 'bike', 'jet']) for (const { id } of VEHICLE_TYPES[ki
   const model = buildVehicleTypeModel(kind, id); let seat;
   if (kind === 'jet') { seat = model.userData.cockpit; if (seat.build) { assert.equal(model.getObjectByName('cockpit'), undefined, 'nothing built before the first look'); seat = seat.build(); } } else { seat = ensureGroundInterior(model, kind, id); }
   seat.setVisible(true); const v = { vel: new THREE.Vector3(0, 0, 30), steer: 0, t: { topSpeed: 300 }, throttle: .5, mesh: model, renderPos: new THREE.Vector3(), renderQuat: new THREE.Quaternion() }; seat.update(v, {});
-  const mount = seat.mount || model, eye = seat.mount ? seat.eye : new THREE.Vector3(kind === 'jet' ? 0 : 0, seat.eye[0], seat.eye[1]), glass = seat.glass || [];
+  const mount = seat.mount || model, eye = seat.mount ? seat.eye : new THREE.Vector3(seat.eye[2] || 0, seat.eye[0], seat.eye[1]), glass = seat.glass || [];
   const T = collect(model, mount, [seat.group, ...(seat.shell || [])], glass), fov = insideFov(kind, seat), tan = Math.tan(THREE.MathUtils.degToRad(fov / 2)), head = seat.head, H = head || { yaw: 2.6, up: .96, down: .96 };
   const holes = {}, pose = {}, q = new THREE.Quaternion(), turn = new THREE.Quaternion(), d = new THREE.Vector3(), f = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), RIGHT = new THREE.Vector3(1, 0, 0); let rays = 0, bad = 0, close = 0, worst = '';
   for (let a = -9; a <= 9; a++) for (const up of [-1, -.45, 0, .5, 1]) {

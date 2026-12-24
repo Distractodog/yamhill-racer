@@ -294,6 +294,10 @@ The sports car (`models/sportscar.js`) is the worked example. Each part is separ
   In `build()` draw instruments on a `Sheet` (`models/flightdials.js`: `dial`, `screen`, `words` for warning lamps, `horizonPane`, `compass`,
   `speed`, `mach`, `number`; new values go into `flightState`). Head-up symbols: `new Sheet({ weight: .18, outline: true })` + `ladder()`, which draw their own dark edge.
   Colours darker than about #101010 on a Sheet are not drawn. Nose stripes: same numbers inside and outside (`STRIPE`).
+  Cabins with walls and windows (`airlinercockpit.js`, `propcockpit.js`, `helicockpit.js`; `stuntcockpit.js` is a bubble) use `cabin` with `room()` from
+  `models/flightdeck.js` (flat wall pieces with window holes; it also makes glass and outer skin) and `controls` for their own yoke, cyclic or levers
+  (`buildYoke`, `ramsHorn`). A seat off the middle: `eye = [height, forward, metres left]`; the camera reads the third number too. Lamps for slow
+  aircraft: `SMALL_LAMPS`. Body class `seat-inside` (every inside view but the tank) moves the replay button to the top left, clear of the instruments.
   Tests: `cockpit_test`, `cabin_closed_test`, `steering_side_test`; pictures `tools/cockpit_shots.mjs --types <id>`, a real flight `tools/cockpit_flight.mjs --type <id>`.
 - **Mirrors** (`models/mirrors.js`): put `mirrorGlass([...])` in the inside view and return `mirrorAt`. One shared picture, High/Ultra only.
 - Then run `vehicle_parts_test`, `interiors_test`, the type's model test and `vehicle_parts_shots --type <type>`, and look at the pictures.

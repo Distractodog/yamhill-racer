@@ -58,10 +58,11 @@ for (const { id } of VEHICLE_TYPES.jet) {
   const clones = prototypes.map(p => p.clone);
   const traverse = cockpit.group.traverse, compose = THREE.Matrix4.prototype.compose;
   // This also checks every compose uses the same preallocated scratch objects.
-  let scratch = null;
+  // (the needles have one set; turning a pilot's forearm goes through three.js's own single one)
+  const scratch = new Map();
   THREE.Matrix4.prototype.compose = function(position, rotation, scale) {
-    if (!scratch) scratch = [this, position, rotation, scale];
-    else { assert.equal(this, scratch[0]); assert.equal(position, scratch[1]); assert.equal(rotation, scratch[2]); assert.equal(scale, scratch[3]); }
+    const known = scratch.get(this); if (!known) { scratch.set(this, [position, rotation, scale]); assert(scratch.size <= 2, 'no new matrices'); }
+    else if (scratch.size === 1 || known[0] !== scratch.values().next().value[0]) { assert.equal(position, known[0]); assert.equal(scale, known[2]); }
     return compose.call(this, position, rotation, scale);
   };
   prototypes.forEach(p => { p.clone = fail; }); cockpit.group.traverse = fail;
@@ -83,15 +84,16 @@ for (const { id } of VEHICLE_TYPES.jet) {
   if (cockpit.attitude) { assert.notEqual(cockpit.attitude.material.uniforms.bank.value, 0); assert.notEqual(cockpit.attitude.material.uniforms.pitch.value, 0); }
   if (own) {                                                              // each warning lamp lights for its own reason only, its letters still drawn (not black)
     const sheet = cockpit.cabin.sheet, guided = { stores: { guided: 4, flares: 6 }, lock: { locked: false }, warning: false }, env = { weapons: { core: { cooldown: 0 }, guided } }, at = i => Math.max(...sheet.mesh.geometry.attributes.color.array.slice(i * 3, i * 3 + 3));
-    const on = { STALL: () => { v.stall = true; }, 'PULL UP': () => { v.pullUp = true; }, BRAKE: () => { v.speedBrake = 1; }, FLAPS: () => { v.flaps = 1; }, GEAR: () => { v.gear = 1; }, LOCK: () => { guided.lock.locked = true; }, MISSILE: () => { guided.warning = true; } };
-    const off = () => { Object.assign(v, { stall: false, pullUp: false, speedBrake: 0, flaps: 0, gear: 0 }); guided.lock.locked = guided.warning = false; }, lit = () => { cockpit.update(v, env); return Object.keys(sheet.lamps).filter(k => at(sheet.lamps[k][0]) > .2); };
+    const on = { STALL: () => { v.stall = true; }, 'PULL UP': () => { v.pullUp = true; }, BRAKE: () => { v.speedBrake = 1; }, FLAPS: () => { v.flaps = 1; }, GEAR: () => { v.gear = 1; }, LOCK: () => { guided.lock.locked = true; }, MISSILE: () => { guided.warning = true; },
+      SINK: () => { v.vel.y = -20; v.agl = 200; }, 'OVER G': () => { v.gLoad = 8; }, ROTOR: () => { v.rotor = .5; }, TILT: () => { v.renderQuat.setFromEuler(new THREE.Euler(0, 1.2, .8)); }, LOW: () => { v.agl = 5; }, SPEED: () => { v.vel.set(0, 0, 70); } };
+    const off = () => { Object.assign(v, { stall: false, pullUp: false, speedBrake: 0, flaps: 0, gear: 0, gLoad: 4, rotor: 1, agl: 650 }); v.vel.set(20, 10, 40); v.renderQuat.setFromEuler(new THREE.Euler(-.15, 1.2, .4)); guided.lock.locked = guided.warning = false; }, lit = () => { cockpit.update(v, env); return Object.keys(sheet.lamps).filter(k => at(sheet.lamps[k][0]) > .2); };
     assert(Object.keys(sheet.lamps).length >= 5, `${id}: warning lamps`); off(); assert.deepEqual(lit(), [], `${id}: all lamps dark`);
     for (const name of Object.keys(sheet.lamps)) { off(); on[name](); assert.deepEqual(lit(), [name], `${id}: ${name} lights alone`); assert(at(sheet.lamps[name].letters[0][0]) > .004, `${id}: ${name} readable while lit`); } off(); cockpit.update(v, env);
   }
-  if (id === 'heli') assert.equal(model.userData.mainRotor.visible, false, 'rotor hidden above cockpit roof');
+  if (id === 'heli') assert(model.userData.mainRotor.visible, 'the blades turn above the glass');
   const ctx = vm.createContext({ setInsideFov, THREE, vehicles: { current: v }, world: { heightAt: () => 0 }, camera });
   vm.runInContext(cameraCode + '\ncamMode = 2; this.tick = updateJetCamera;', ctx); ctx.tick(1 / 60);
-  const expected = new THREE.Vector3(0, ...cockpit.eye).applyQuaternion(v.renderQuat).add(v.renderPos);
+  const expected = new THREE.Vector3(cockpit.eye[2] || 0, cockpit.eye[0], cockpit.eye[1]).applyQuaternion(v.renderQuat).add(v.renderPos);
   assert(camera.position.distanceTo(expected) < 1e-8, `${id}: camera matches interior eye while banked`);
   const forward = new THREE.Vector3(0, 0, 1).applyQuaternion(v.renderQuat);
   assert(camera.getWorldDirection(new THREE.Vector3()).distanceTo(forward) < 1e-8);

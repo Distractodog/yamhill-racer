@@ -50,11 +50,12 @@ const SLEEVE = [[-.02, .0295], [.035, .0325], [.065, .0300], [.115, .0355], [.15
 const sleeveShape = (g, mat, length = 1) => tube(g, mat, SLEEVE.map(([y]) => [Math.sin(Math.max(y, 0) * Math.PI) * .010, y * length, 0]), SLEEVE.map(([, r]) => r), [0, 0, 1], EIGHT);
 const EIGHT = [0, 1, 2, 3, 4, 5, 6, 7].map(i => [Math.cos(i * 45 * DEG), Math.sin(i * 45 * DEG)]);
 // rim(angle) → distance of the rim's middle from the hub at that angle of the WHEEL; elbows: [left, right] in column space
-export function createHands({ rim, elbows, rest = .27, thick = .016, colors = {} }) {
+// travel: how a hand follows the turn (a yoke's hands stay on their grips); on: which hands hold it (1 left, -1 right)
+export function createHands({ rim, elbows, rest = .27, thick = .016, colors = {}, travel = handTravel, on = [1, -1] }) {
   const group = new THREE.Group(); group.name = 'driver-hands';
   const glove = material(colors.glove || '#c3c8ce'), pad = material(colors.pad || '#8c2f29'), sleeve = material(colors.sleeve || '#465a72'), cuff = material(colors.cuff || '#3d74ad');
   const from = new THREE.Vector3(), dir = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), t = thick + .0015;      // + room for the rim's curve
-  const sides = [1, -1].map((s, i) => {
+  const sides = on.map((s, i) => {
     const hand = new THREE.Group(), g = new THREE.Group(); hand.add(g); shapeHand(g, { glove, pad, cuff, sleeve }, t);
     batch(g); hand.scale.x = s; group.add(hand);
     // forearm: one long along +y from the wrist, stretched to the elbow
@@ -66,8 +67,8 @@ export function createHands({ rim, elbows, rest = .27, thick = .016, colors = {}
     group, sides,
     // turn: the wheel's rotation.z (steering left is negative)
     update(turn) {
-      for (let i = 0; i < 2; i++) {
-        const { s, hand, arm, elbow } = sides[i], travel = handTravel(turn, s), a = (s > 0 ? 0 : Math.PI) + s * (rest + travel);
+      for (let i = 0; i < sides.length; i++) {
+        const { s, hand, arm, elbow } = sides[i], a = (s > 0 ? 0 : Math.PI) + s * (rest + travel(turn, s));
         const r = rim(a - turn), lean = Math.atan((rim(a - turn + .16) - rim(a - turn - .16)) / (.32 * r));       // square to the rim where it is not round
         hand.position.set(Math.cos(a) * r, Math.sin(a) * r, 0); hand.rotation.z = (s > 0 ? a : a - Math.PI) - lean;
         const c = Math.cos(hand.rotation.z), n = Math.sin(hand.rotation.z), wx = s * (WRIST[0] + t - .016), wy = WRIST[1];

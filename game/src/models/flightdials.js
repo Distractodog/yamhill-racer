@@ -18,14 +18,14 @@ export function litMaterial(o = {}) {
 const OFF = new THREE.Color(0, 0, 0);
 // What all instruments show, worked out once: state.read(v, env)
 export function flightState() {
-  const s = { speed: 0, mach: false, machNow: 0, unit: 0, kmh: 0, alt: 0, agl: 0, up: 0, g: 1, throttle: 0, heading: 0, course: 0, bank: 0, pitch: 0, guided: 4, flares: 6, ready: true, locked: false, gear: false, flaps: false, brake: false, stall: false, pull: false, missile: false };
+  const s = { speed: 0, mach: false, machNow: 0, unit: 0, kmh: 0, alt: 0, agl: 0, up: 0, g: 1, throttle: 0, heading: 0, course: 0, bank: 0, pitch: 0, guided: 4, flares: 6, ready: true, locked: false, gear: false, flaps: false, brake: false, stall: false, pull: false, missile: false, rotor: 0 };
   return Object.assign(s, { read(v, env) {
     const q = v.renderQuat, ms = v.vel.length(), a = aircraftSpeed(ms, s.mach); s.kmh = ms * 3.6; s.machNow = ms / MACH_MPS; s.mach = a.inMach; s.speed = s.mach ? Math.round(a.value * 100) : a.value; s.unit = s.mach ? 2 : a.unit === 'mph' ? 1 : 0;
     s.alt = Math.max(0, v.renderPos.y); s.agl = v.agl ?? s.alt; s.up = v.vel.y; s.g = v.gLoad ?? 1; s.throttle = v.throttle ?? 0;
     s.heading = Math.atan2(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y)); s.course = Math.round((Math.PI - s.heading) / Math.PI * 180 + 360) % 360;
     s.bank = Math.atan2(2 * (q.x * q.y + q.w * q.z), 1 - 2 * (q.x * q.x + q.z * q.z)); s.pitch = Math.asin(Math.max(-1, Math.min(1, 2 * (q.y * q.z - q.w * q.x))));
     const w = env?.weapons; s.missile = false; if (w) { s.guided = w.guided.stores.guided; s.flares = w.guided.stores.flares; s.locked = w.guided.lock.locked; s.ready = !(w.core.cooldown > 0); s.missile = !!w.guided.warning; }
-    s.gear = v.gear > .5; s.flaps = v.flaps > 0; s.brake = (v.speedBrake || 0) > .1 || !!v.braking; s.stall = !!v.stall; s.pull = !!v.pullUp;
+    s.gear = v.gear > .5; s.flaps = v.flaps > 0; s.brake = (v.speedBrake || 0) > .1 || !!v.braking; s.stall = !!v.stall; s.pull = !!v.pullUp; s.rotor = v.rotor ?? 0;
   } });
 }
 // A flat sheet of live numbers, words, bars and lamps. x is to the pilot's LEFT as everywhere; each read-out keeps its own update.
@@ -141,6 +141,8 @@ export const words = (d, list, x, y, w, h, z = -.005) => { const was = d.weight;
   d.lamps[text].letters = t;
 }); d.weight = was; };
 export const LAMPS = [['STALL', '#ff3b20', s => s.stall], ['PULL UP', '#ff3b20', s => s.pull], ['MISSILE', '#ff3b20', s => s.missile], ['LOCK', '#ffb02c', s => s.locked], ['BRAKE', '#ffb02c', s => s.brake], ['FLAPS', '#46d977', s => s.flaps], ['GEAR', '#46d977', s => s.gear]];
+// lamps of the small aircraft and the helicopter
+export const SMALL_LAMPS = { SINK: ['SINK', '#ffb02c', s => s.up < -12 && s.agl < 300], 'OVER G': ['OVER G', '#ffb02c', s => Math.abs(s.g) > 7], ROTOR: ['ROTOR', '#ff3b20', s => s.rotor < .9], TILT: ['TILT', '#ffb02c', s => Math.abs(s.bank) > .6], LOW: ['LOW', '#ffb02c', s => s.agl < 12], SPEED: ['SPEED', '#ffb02c', s => s.kmh > 235] };
 // a compass card that turns with the aircraft
 export function compass(r, color, letters = r * .2) {
   const d = new Sheet(), c = hexColor(color), S = ['N', 'E', 'S', 'W']; for (let i = 0; i < 36; i++) { const a = i * Math.PI / 18, k = i % 3 ? .93 : .86; d.bar(Math.sin(a) * r, Math.cos(a) * r, Math.sin(a) * r * k, Math.cos(a) * r * k, r * .025, c); }

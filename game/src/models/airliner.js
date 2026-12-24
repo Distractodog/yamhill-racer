@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { wing, upright, mirrored, pair, merge, tube as skinTube, hoops, sectionAt, ink, addLines, lampGlass } from './airparts.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { addCockpit } from './cockpit.js';
+import { airlinerSeat } from './airlinercockpit.js';
 import { speedBrakePanels } from '../speedbrakes.js';
 import { flapPanels } from '../flaps.js';
 
@@ -140,6 +141,6 @@ export function buildAirlinerModel() {
       head:[new THREE.Vector3(2.2,-.12,3.5),new THREE.Vector3(-2.2,-.12,3.5)], tail:[], nav, halo:1.7,
     },
   };
-  addCockpit(root,{style:'airliner',eye:AIRLINER_AIRFRAME.eye,width:1.15,depth:.8,blockers:[shell]});
+  addCockpit(root,{blockers:[shell],fit:airlinerSeat({hull:shell.children.find(o => o.material===body),trim})});
   return root;
 }
