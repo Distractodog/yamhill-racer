@@ -620,8 +620,9 @@ const lookAround = dt => {
   look.apply(camera, v.renderPos, camMode === 2 && ((v.mesh?.userData.cockpit ?? v.mesh?.userData.interior)?.head ?? true), groundAt, dt, v.vel.length(), stick ? weaponPad.axes[2] : 0, stick ? weaponPad.axes[3] : 0);
 };
 const cockpitView = createCockpitView(camera), mirrors = createMirrors({ renderer, scene, clouds: atmosphere.sheet });
-const seatEnv = { dt: 0, night: 0, lights: false, input: null, engine: null };      // what a dashboard shows besides the vehicle
+const seatEnv = { dt: 0, night: 0, lights: false, input: null, engine: null, weapons: null };      // what a dashboard shows besides the vehicle
 let camMode = 0;
+let seatDials = false;
 let shakeScale = 1;                     // Settings: camera shake
 let earthWorld = null;                  // the generated area while in Earth mode (earth/earthmode.js), for camera ground
 const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), tmp = new THREE.Vector3(), fw = new THREE.Vector3();
@@ -942,9 +943,10 @@ function frame(now) {
   audio.view(camMode === 2, frozen || sessionSpawn.blocked || respawnHold.blocked || challenges.blocked || earth.blocked);
   if (!stage) audio.update(car, input, dt, atmosphere);
   if (camMode === 2 && !builder.open && !isTank(vehicles.current)) ensureGroundInterior(vehicles.current.mesh, vehicles.current.kind, vehicles.current.type);
-  seatEnv.dt = dt; seatEnv.night = atmosphere.night; seatEnv.lights = vehicleLights.on; seatEnv.input = input; seatEnv.engine = audio.ctx?.state === 'running' ? audio.engine?.st : null;
+  seatEnv.dt = dt; seatEnv.night = atmosphere.night; seatEnv.lights = vehicleLights.on; seatEnv.input = input; seatEnv.engine = audio.ctx?.state === 'running' ? audio.engine?.st : null; seatEnv.weapons = weapons.guided ? weapons : null;
   cockpitView(vehicles.current.mesh, camMode === 2 && !builder.open && !stage && !isTank(vehicles.current), vehicles.current, seatEnv);
   const seat = camMode === 2 && !builder.open && !stage ? vehicles.current.mesh.userData : null;
+  const dials = !!seat?.cockpit?.dials && vehicles.current.mode !== 'crashed'; if (dials !== seatDials) { seatDials = dials; document.body.classList.toggle('seat-dials', dials); }   // speed and weapons are on the instruments: small boxes
   shelter.value = (seat?.cockpit ?? seat?.interior)?.head ? 2 : 0;           // no rain or snow falls in a closed cabin (`head`: AGENTS.md "Closed cabin")
   if (stage) { stage.frame(dt, weaponPad); camera.updateMatrixWorld(); }
   else if (builder.open) builder.update(dt); else if (!space.updateCamera(camera, camMode, dt)) { updateCamera(dt); lookAround(dt); }

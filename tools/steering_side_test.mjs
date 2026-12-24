@@ -10,6 +10,7 @@ import { VEHICLE_TYPES, applyVehicleType, buildVehicleTypeModel } from '../game/
 import { makeWorld } from '../game/src/data.js';
 import { ensureGroundInterior } from '../game/src/models/interiors.js';
 import { createVehicleLights } from '../game/src/lights.js';
+if (process.env.COCKPIT) globalThis.YR_COCKPIT = process.env.COCKPIT;      // a|b|c: that fighter cockpit
 
 const main = readFileSync(new URL('../game/src/main.js', import.meta.url), 'utf8');
 assert.match(main, /input\.steer = \(k\('steerRight'\) \? 1 : 0\) - \(k\('steerLeft'\) \? 1 : 0\)/, '+1 is the right key');

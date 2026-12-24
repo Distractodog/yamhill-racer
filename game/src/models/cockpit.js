@@ -21,6 +21,7 @@ export function addCockpit(root, spec) {
 }
 function build(root, { style, eye, width = .52, depth = .8, blockers = [], fit = null }, crashed = false) {
   const group = new THREE.Group(); group.name = 'cockpit'; group.visible = false;
+  if (fit?.own) return buildOwn(root, group, eye, blockers, fit, crashed);
   // Optional lateral seat coordinate: translate the first-person deck around the eye.
   // The camera's existing height/forward convention and exterior framing stay unchanged.
   group.position.set(style === 'airliner' ? -(eye[2] ?? 0) : 0, eye[0], eye[1]); root.add(group);
@@ -263,6 +264,16 @@ function build(root, { style, eye, width = .52, depth = .8, blockers = [], fit =
     marks.material.color.setRGB(1, 1 - .1 * night, 1 - .3 * night).multiplyScalar(1 + .25 * night);
     needles.material.color.copy(needleDay).lerp(needleNight, night); cabin?.setNight(night);
   }
+  root.userData.cockpit = { group, eye, needles, attitude, update, cabin, head: fit?.head, fov: fit?.fov, shield: fit?.shield, glass: cabin?.glass, get night() { return dark01; }, setNight: ship ? null : setNight, setVisible: seatVisibility(root, group, blockers, cabin, crashed) };
+}
+// a cockpit that brings everything itself, instruments too (fighterseats.js): drawn from the eye
+function buildOwn(root, group, eye, blockers, fit, crashed) {
+  const cabin = fit.build(root); group.position.set(0, eye[0], eye[1]); group.add(cabin.group); root.add(group); let night = 0;
+  root.userData.cockpit = { group, eye, needles: cabin.needles, attitude: cabin.attitude, cabin, head: fit.head, fov: fit.fov, shield: fit.shield, glass: cabin.glass, dials: true, version: fit.version,
+    update(v, env) { if (group.visible) cabin.update(v, env); }, get night() { return night; }, setNight(n) { night = n; cabin.setNight(n); }, setVisible: seatVisibility(root, group, blockers, cabin, crashed) };
+}
+// setVisible(on): shows the inside and hides what it replaces outside; a wreck shows neither
+function seatVisibility(root, group, blockers, cabin, crashed) {
   const hidden = [...new Set([root.userData.canopy, ...blockers].filter(Boolean))];
   let active = false, wrecked = crashed;
   const apply = () => {
@@ -272,7 +283,7 @@ function build(root, { style, eye, width = .52, depth = .8, blockers = [], fit =
   };
   const wreck = root.userData.wreck;
   root.userData.wreck = on => { wreck(on); wrecked = on; apply(); };
-  root.userData.cockpit = { group, eye, needles, attitude, update, cabin, head: fit?.head, fov: fit?.fov, shield: fit?.shield, glass: cabin?.glass, get night() { return dark01; }, setNight: ship ? null : setNight, setVisible(on) { active = on; apply(); } };
+  return on => { active = on; apply(); };
 }
 
 // Called once a frame, but touches visibility/projection only when the model or mode changes.
