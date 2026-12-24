@@ -83,8 +83,12 @@ def merge(old, parts):
 
 def osm(tiles, old):
     for layer in ('osm_region', 'osm_landuse'):
-        for (i, j), group in cells(tiles):
-            path = PARTS / f'{layer}_{i}_{j}.json'
+        # Land use is small: four requests. Roads and buildings are cut finer.
+        known = {tuple(t) for t in json.loads((old / 'footprints.geojson').read_bytes())['metadata']['tiles']}
+        pieces = [(f'{i}_{j}', g) for (i, j), g in cells(tiles)] if layer == 'osm_region' else \
+            list(strips(tiles, set(map(tuple, ft._world['tiles'])) | known).items())
+        for name, group in pieces:
+            path = PARTS / f'{layer}_{name}.json'
             if path.exists():
                 continue
             t = time.time()
@@ -100,8 +104,8 @@ def osm(tiles, old):
             time.sleep(5)
         source = json.loads((old / f'{layer}.json').read_bytes())
         parts, stamps = [], []
-        for cell, _ in cells(tiles):
-            p = json.loads((PARTS / f'{layer}_{cell[0]}_{cell[1]}.json').read_bytes())
+        for name, _ in pieces:
+            p = json.loads((PARTS / f'{layer}_{name}.json').read_bytes())
             parts.append(p['elements'])
             stamps.append(p['osm3s']['timestamp_osm_base'])
         rows, changed = merge(source['elements'], parts)

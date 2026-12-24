@@ -265,6 +265,28 @@ def seat(h, t, changes):
             np.minimum(y, top, out=y, where=mask)
 
 
+def clipped_graze(tile, other, stub, b, axis, step, boundary, review):
+    # Include real ends, not only interior samples. One end can
+    # also be clipped by the perpendicular tile edge at a corner.
+    matches = []
+    for p in tile['physPaths']:
+        if compatible(p, stub):
+            a = samples(p)
+            if np.linalg.norm(a[:, None, :2]-b[None, :, :2], axis=2).min(axis=0).max() <= 2:
+                matches.append(p)
+    if len(matches) != 1:
+        raise ValueError(f'Ambiguous grazing road at {b[0]}')
+    common = b[abs(b[:, axis]-boundary) < stub['w']/2+2]
+    # Some short decks and parallel streets are identical all
+    # the way through the contact zone, including cross slopes.
+    present = set(map(tuple, samples(matches[0])))
+    if all(tuple(row) in present for row in common):
+        return []
+    change = transfer(tile, other, stub, b, axis, step, boundary, matches[0])
+    review.append(['grazing', stub['pts'][0], stub['pts'][-1]])
+    return [change]
+
+
 def grazing(tile, other, axis, step, boundary, review, caps=None):
     """A hairpin can put its outside wheels on the other tile even when
     neither centre-line end crosses. Replace its arc in both road lists.
@@ -289,29 +311,12 @@ def grazing(tile, other, axis, step, boundary, review, caps=None):
         # Use the common interior of the old padded strip. Its two clipped
         # extremities can have very short segments and noisy endpoint grades.
         if len(b) < 5 or min(d[0], d[-1]) < stub['w']/2+1:
-            # Include real ends, not only interior samples. One end can
-            # also be clipped by the perpendicular tile edge at a corner.
-            matches = []
-            for p in tile['physPaths']:
-                if compatible(p, stub):
-                    a = samples(p)
-                    if np.linalg.norm(a[:, None, :2]-b[None, :, :2], axis=2).min(axis=0).max() <= 2:
-                        matches.append(p)
-            if len(matches) != 1:
-                raise ValueError(f'Ambiguous grazing road at {b[0]}')
-            common = b[abs(b[:, axis]-boundary) < stub['w']/2+2]
-            # Some short decks and parallel streets are identical all
-            # the way through the contact zone, including cross slopes.
-            present = set(map(tuple, samples(matches[0])))
-            if all(tuple(row) in present for row in common):
-                continue
-            changes.append(transfer(tile, other, stub, b, axis, step, boundary, matches[0]))
-            review.append(['grazing', stub['pts'][0], stub['pts'][-1]])
+            changes += clipped_graze(tile, other, stub, b, axis, step, boundary, review)
             continue
         if caps is not None and isolated(initial, stub, b, axis, step, boundary):
             changes.append(terminate(tile, other, stub, b, axis, step, boundary, review, caps))
             continue
-        b = b[1:-1]
+        whole, b = b, b[1:-1]
         for name in ('paths', 'physPaths'):
             found = False
             for p in tile[name]:
@@ -338,6 +343,10 @@ def grazing(tile, other, axis, step, boundary, review, caps=None):
                     changes.append((joined[max(0, lo-45):lo+len(b)+45], p['w']))
                     review.append(['grazing', stub['pts'][0], stub['pts'][-1]])
                 found = True
+                break
+            if not found and name == 'paths' and outside[[0, -1]].max() > 0:
+                # The drawn road stops at the corner of the tile, before the old padding does.
+                changes += clipped_graze(tile, other, stub, whole, axis, step, boundary, review)
                 break
             if not found:
                 raise ValueError(f"Unmatched grazing road at {stub['pts'][0]}")

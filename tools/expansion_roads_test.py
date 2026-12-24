@@ -178,6 +178,20 @@ class Cuts(unittest.TestCase):
         self.assertFalse(new['physJunctions'])
         self.assertFalse(owner['junctions'])
 
+    def test_graze_past_the_end_of_the_tile(self):
+        # The old padding runs on past z = 1000, where the drawn road is cut for the next tile.
+        x = lambda z: 5-1.5*np.sin((z-960)/52*np.pi)
+        pts = lambda lo, hi, off=0: [[float(x(z))+off, float(z)] for z in range(lo, hi+1)]
+        new = tile([road(pts(900, 1000), 8)], [road(pts(900, 1012), 8)])
+        self.join(new, tile([], [road(pts(960, 1012, .5), 9)]))
+        for name in ('paths', 'physPaths'):
+            p, = new[name]
+            at = {q[1]: (q[0], c[0]) for q, c in zip(p['pts'], p['yc'])}
+            self.assertAlmostEqual(at[985][0], x(985)+.5, places=2)
+            self.assertAlmostEqual(at[985][1], 9, places=2)
+            self.assertAlmostEqual(at[900][1], 8, places=1)
+        self.assertEqual(max(q[1] for q in new['paths'][0]['pts']), 1000)
+
     def test_wrong_class_and_ambiguous_graze(self):
         with self.assertRaisesRegex(ValueError, 'Incompatible'):
             r = road(line(-20, 0))

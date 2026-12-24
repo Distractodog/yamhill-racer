@@ -118,6 +118,14 @@ def stage(work, t, tiles, ponds, rivers, report):
     (out/'data.json').write_text(json.dumps(tile))
 
 
+def unfitted(work, t, ponds, rivers):
+    folder, out = source(work, t), work/'fit'/key(t)
+    out.mkdir(parents=True, exist_ok=True)
+    np.save(out/'h.npy', grid(folder, 'height', '<f4'))
+    np.save(out/'w.npy', water(folder, t, ponds, rivers))
+    (out/'data.json').write_text(json.dumps(tilefmt.read_json(folder)))
+
+
 def slices(delta):
     start, end = max(0, M+delta), min(N, M+LAST+1+delta)
     return slice(start, end), slice(start-delta, end-delta)
@@ -172,10 +180,20 @@ def join(work, assets, tiles):
     ponds, rivers, report = {}, {}, []
     # Every new neighbour used by stage is one tile east or south.
     # Descending (x,z) is therefore a topological order for road fits.
+    stops = []
     for t in sorted(tiles, reverse=True):
         space(work)
-        stage(work, t, tiles, ponds, rivers, report)
+        rows = []
+        try:
+            stage(work, t, tiles, ponds, rivers, rows)
+        except ValueError as error:
+            # Go on without this fit, only to list every road that needs a look in one run.
+            stops.append([key(t), str(error)])
+            unfitted(work, t, ponds, rivers)
+        report += rows
     (work/'cuts.json').write_text(json.dumps(report, indent=1))
+    if stops:
+        raise SystemExit('Roads at the cuts without a clear answer:\n' + '\n'.join(': '.join(s) for s in stops))
 
     @lru_cache(maxsize=16)
     def load(t):
