@@ -1,7 +1,7 @@
 // Clouds: low-poly flat-shaded cloud layers on tile grids around the camera, drifting with the wind (higher = faster).
 // Five layers, each with its own height band, shape and cover, blended by the weather (LAYERS below): high cirrus
-// streaks, fair-weather cumulus, a low stratus deck that builds as rain approaches and
-// mist banks over the valley on a misty morning. Cover follows the weather at most 1/40 per second (no popping).
+// streaks, fair-weather cumulus, a low stratus deck in grey weather (on Earth only: over Yamhill cloudcover.js draws one
+// closed layer instead, and the cumulus make way for it) and mist banks over the valley on a misty morning. Cover follows the weather at most 1/40 per second (no popping).
 // Geometry is built once (a few shapes per layer, one InstancedMesh each); every frame only rewrites instance matrices
 // in place. Clouds within NEAR m sit at their true positions (fly through / around them; close fragments dither away).
 // Further ones are moved along the camera ray into a shell of NEAR–SHELL m and shrunk by the same factor: the same size
@@ -23,9 +23,9 @@ export const LAYERS = [
   { id: 'cirrus', shape: 'streak', variants: 2, cell: 2600, radius: 16000, size: [800, 1500], height: [40, 90], alt: [7000, 8900], drift: 2.2,
     top: '#ffffff', under: '#d9e2ec', glow: .45, opacity: .7, cover: w => .5 * (1 - .8 * w.overcast) * (1 - .3 * w.night) },
   { id: 'cumulus', shape: 'puff', variants: 3, cell: 1100, radius: CLOUD_RADIUS, size: [150, 600], tall: [.5, .8], alt: [1200, 2500], drift: 1,
-    top: '#ffffff', under: '#b4bdca', glow: .4, cover: w => (.4 + .12 * w.overcast) * (1 - .45 * w.night) },
+    top: '#ffffff', under: '#b4bdca', glow: .4, cover: w => (.4 + .12 * w.overcast) * (1 - .45 * w.night) * (w.sheet ? 1 - clamp((w.overcast - .3) / .5, 0, 1) : 1) },
   { id: 'stratus', shape: 'deck', variants: 2, cell: 1400, radius: 9000, size: [800, 1250], height: [90, 200], alt: [500, 1000], drift: .7,
-    top: '#e4e8ec', under: '#78838e', glow: .25, grow: w => .75 + .35 * w.overcast, cover: w => .95 * w.overcast },
+    top: '#e4e8ec', under: '#78838e', glow: .25, grow: w => .75 + .35 * w.overcast, cover: w => w.sheet ? 0 : .95 * w.overcast },
   // mist: small soft patches lying on the terrain (lift: base above the lowest ground under it, m), only where that is
   // below alt[1] and fairly flat (steep: m of rise across the patch); true positions within radius (3D), fogged, no shell
   { id: 'mist', shape: 'patch', variants: 3, cell: 220, radius: 1300, size: [100, 320], height: [18, 40], alt: [-20, 380], drift: .3,
@@ -183,7 +183,7 @@ export function createClouds({ scene, wind = null, atmosphere = null, quality = 
   const centres = new Float64Array(capacity * 3), layerOf = new Uint8Array(capacity);
   const counts = Object.fromEntries(LAYERS.map(l => [l.id, 0]));
   // the weather the clouds show, eased toward the atmosphere's
-  const want = { rain: 0, overcast: 0, night: 0, mist: 0 }, eased = { ...want };
+  const want = { rain: 0, overcast: 0, night: 0, mist: 0 }, eased = { ...want, sheet: false };
   let high = null;
   let count = 0, windX = 0, windZ = 0, disposed = false, fresh = true;
   const groundAt = (x, z) => { const h = ground ? ground(x, z) : 0; return Number.isFinite(h) ? h : 0; };
@@ -192,6 +192,7 @@ export function createClouds({ scene, wind = null, atmosphere = null, quality = 
   function read() {
     const o = atmosphere?.cycle?.out, f = v => clamp(Number.isFinite(v) ? v : 0, 0, 1);
     want.rain = f(o?.rain); want.overcast = Math.max(want.rain, f(o?.overcast)); want.night = f(o?.look?.night); want.mist = f(o?.mist);
+    eased.sheet = !!o?.sheet;
   }
   function ease(step) {
     const d = step / EASE;
@@ -199,14 +200,14 @@ export function createClouds({ scene, wind = null, atmosphere = null, quality = 
     fresh = false;
   }
   function tint() {
-    const L = atmosphere?.cycle?.out?.look, rain = eased.rain, dark = 1 - .45 * want.night;
+    const L = atmosphere?.cycle?.out?.look, rain = eased.rain * (1 - (atmosphere?.cycle?.out?.above || 0)), dark = 1 - .45 * want.night;
     if (L?.hemi) lit.setRGB(...L.hemi); else lit.setRGB(.75, .85, 1);
     for (const { def, material } of layers) {
       const grey = def.id === 'stratus' ? .9 - .35 * eased.overcast : 1 -(def.id === 'mist' ? .2 : .4) * rain;
       material.color.setRGB(grey * dark, grey * dark, grey * dark);
       // a soft glow from the sky light: undersides grey, not black, in its colour (warm at golden hour, blue at night)
       material.emissive.copy(lit).multiplyScalar(def.glow * (L?.ambient ?? 1.4) * (1 - .3 * rain) * dark);
-      if (def.id === 'cirrus') material.opacity = def.opacity * (1 - .5 * rain);
+      if (def.id === 'cirrus') material.opacity = def.opacity * (1 - .5 * rain) * (1 - (atmosphere?.cycle?.out?.white || 0));   // not through the white inside the layer
     }
   }
 
@@ -288,6 +289,7 @@ export function createClouds({ scene, wind = null, atmosphere = null, quality = 
       windX += ((Number.isFinite(wind3.x) ? wind3.x : 0) - windX) * k;
       windZ += ((Number.isFinite(wind3.z) ? wind3.z : 0) - windZ) * k;
     }
+    atmosphere?.sheet?.move(windX * .7 * step, windZ * .7 * step);
     read(); ease(step); tint();
     const low = quality?.() === 'low';
     count = 0;

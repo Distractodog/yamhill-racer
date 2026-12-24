@@ -923,7 +923,7 @@ function frame(now) {
   drivingFX.update(frozen || sessionSpawn.blocked ? 0 : dt, car);
   cosmetics.setWetness(atmosphere.wetness);
   cosmetics.update(frozen || sessionSpawn.blocked ? 0 : dt, vehicles.current);
-  atmosphere.update(stage ? 0 : dt, camera, space.away);
+  atmosphere.update(stage ? 0 : dt, camera, space.away, { earth: earth.active, low: graphics.level === 'low' });
   const distant = home && !sessionSpawn.blocked && camera.position.y < 14000;
   if (distant && !horizonRequested) {
     horizonRequested = true;

@@ -2,21 +2,12 @@
 // lighting and depth test. Only the index and the narrow join strips change.
 import * as THREE from 'three';
 import { weathered } from './groundlook.js';
+import { BLEND, GLOW, MELT, airClear, hazeTop } from './skyglow.js';
 
 const SIDE = 64, GRID = 32, ROW = GRID + 1, TILE = 2000, EDGE = 16;
-const HILLS = 500, BLEND = '0.32';   // m: height of most hills; sine of the angle the sky takes to clear
-// Camera heights (m). From MELT[0] up the land and the horizon haze melt into the flat sky colour, all gone at MELT[1];
-// then the fog eases back to its normal range by CEILING, where main.js stops drawing them and nothing changes on screen.
-const MELT = [10000, 13500];
+// Up to MELT[1] (skyglow.js) the land melts into the sky; then the fog eases back to its normal range by CEILING, where
+// main.js stops drawing them and nothing changes on screen.
 const CEILING = 14000;
-// The sun's glow (at night the moon's) on the sky and on hazed land alike, so the two still meet without an edge:
-// a small bright core, a wide soft halo, and a band along the horizon on its side of the sky.
-const GLOW = `uniform vec3 glowColor, glowDir; uniform float glowPower;
-vec3 withGlow(vec3 c, vec3 ray) {
-  float d = max(dot(ray, glowDir), 0.0), side = 0.5 + 0.5 * dot(normalize(ray.xz + 1e-5), normalize(glowDir.xz + 1e-5));
-  float band = exp(-7.0 * abs(ray.y)) * side * side * (1.0 - smoothstep(0.1, 0.6, glowDir.y));
-  return mix(c, glowColor, min(0.92, glowPower * (0.45 * pow(d, 60.0) + 0.42 * pow(d, 7.0) + 0.62 * band)));
-}`;
 const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve));
 
 export function* decodeFar(buffer, world) {
@@ -157,7 +148,11 @@ function landscape(tiles, world, positions, texture, skyColor, melt, haze, glow)
     for (let i = 0; i < hidden.length; i++) hidden[i].visible = true;
     hidden.length = 0;
   }
-  function update(at, low) {
+  function update(at, low, covered = false) {
+    if (covered) {
+      for (let i = 0; i < tiles.length; i++) { const group = world.tileGroup(tiles[i].key); if (group?.visible) { group.visible = false; hidden.push(group); } }
+      return;
+    }
     let dirty = false;
     for (let i = 0; i < tiles.length; i++) {
       const tile = tiles[i], x = tile.tx * TILE - at.x, z = tile.tz * TILE - at.z;
@@ -268,17 +263,18 @@ export async function createHorizon(world, scene) {
   function render(camera, graphics, atmosphere, space) {
     const fog = scene.fog, original = fog.far, now = atmosphere.cycle.out;
     zenith.value.setRGB(...now.look.zenith); glow.glowColor.value.setRGB(...now.look.glow); glow.glowDir.value.fromArray(now.glow);
-    const clear = THREE.MathUtils.smoothstep(atmosphere.cycle.out.look.near, 80, 180);
+    const clear = airClear(now.look.near);
     glow.glowPower.value = now.look.shine * now.glowUp * clear;
     const low = graphics.level === 'low';
     const reach = low ? Math.min(5000, range * graphics.settings.view) : range * graphics.settings.view;
     const y = camera.position.y;
     melt.value = THREE.MathUtils.smoothstep(y, MELT[0], MELT[1]);
     fog.far += (reach - original) * clear * (1 - THREE.MathUtils.smoothstep(y, MELT[1], CEILING));
-    land.update(camera.position, low);
-    land.mesh.visible = sky.mesh.visible = true;
-    // Thick haze hides hills close by, which stand higher in the view
-    sky.low.value = THREE.MathUtils.clamp((HILLS - y) / fog.far, .025, .2);
+    // Over a closed cloud cover no land is drawn at all.
+    const covered = !!atmosphere.sheet?.hides(y);
+    land.update(camera.position, low, covered);
+    land.mesh.visible = !covered; sky.mesh.visible = true;
+    sky.low.value = hazeTop(y, fog.far);
     // Perspective depth = A + B / distance. Shift only A so the far
     // plane reaches past the map diagonal. B (depth spacing at every
     // road, decal and vehicle) stays identical. The implicit near plane

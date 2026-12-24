@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { createRain, createSnowfall } from './weatherfx.js';
 import { createLightning } from './lightning.js';
+import { MIDDLE, createCloudCover } from './cloudcover.js';
 import { SEASONS, setSeason, setSnowCover } from './groundlook.js';
 import { roadWetness } from './wetgrip.js';
 import { ATMOSPHERE_PRESETS, DEFAULT_SETTINGS, PHASES, cleanSettings, createDayCycle } from './daycycle.js';
@@ -30,6 +31,7 @@ export function createAtmosphere({ scene, sun, sunDirection, world, storage = br
   const changed = () => listeners.forEach(fn => { try { fn(); } catch (e) { console.warn('atmosphere:', e); } });
   const rain = createRain({ scene }), snow = createSnowfall({ scene });
   const lightning = createLightning({ scene, hemi, ground: (x, z) => world.terrainAt?.(x, z), calm });
+  const sheet = createCloudCover({ scene, sun, hemi, sunDirection });
   const starsGeometry = new THREE.BufferGeometry(), starsPos = [];
   // Deterministic hemisphere; a single draw call, shown only at night.
   let starSeed = 913; const random = () => ((starSeed = (starSeed * 16807) % 2147483647) / 2147483647);
@@ -58,7 +60,7 @@ export function createAtmosphere({ scene, sun, sunDirection, world, storage = br
     sunDirection?.fromArray(o.light);
     starsMaterial.opacity = o.stars; stars.visible = o.stars > .005;
     const snowing = o.kind === 'snow' ? o.rain : 0;
-    rain.setAmount(o.rain - snowing); snow.setAmount(snowing);
+    rain.setAmount(o.streaks); snow.setAmount(o.flakes);
     const winter = cycle.season === 'winter', lies = winter ? 1 : snowing;
     cover = lies > cover ? Math.min(lies, cover + dt / (winter ? WINTER_LIES : SNOW_LIES)) : Math.max(lies, cover - dt / SNOW_MELTS);
     setSnowCover(cover, snowing * dt);
@@ -89,14 +91,14 @@ export function createAtmosphere({ scene, sun, sunDirection, world, storage = br
   apply();
   const api = {
     presets: ATMOSPHERE_PRESETS.map(({ id, name }) => ({ id, name })),
-    phases: PHASES.map(({ id, name }) => ({ id, name })), seasons: SEASONS, lightning,
+    phases: PHASES.map(({ id, name }) => ({ id, name })), seasons: SEASONS, lightning, sheet,
     // what is shown now (the host's while a multiplayer guest follows it)
     get preset() { return cycle.settings.look; }, get settings() { return cycle.settings; }, get own() { return cycle.own; },
     get night() { return cycle.out.look.night; },
     get wetness() { return Math.round(cycle.out.look.wetness * 50) / 50; },     // vehicle finishes: 2% steps
-    get time() { return cycle.time; }, get phase() { return cycle.phase; }, get rain() { return cycle.rain; }, get falls() { return cycle.out.kind; }, get snowCover() { return cover; },
+    get time() { return cycle.time; }, get phase() { return cycle.phase; }, get rain() { return cycle.rain; }, get falls() { return cycle.out.kind; }, get cloudy() { return cycle.cover; }, get snowCover() { return cover; },
     // the ground as it would be after a while of this weather (pictures, tests)
-    settle() { cover = cycle.season === 'winter' ? 1 : cycle.out.kind === 'snow' ? cycle.out.rain : 0; roadWet = Math.max(cycle.out.rain, cover); apply(); },
+    settle() { cycle.settle(); cover = cycle.season === 'winter' ? 1 : cycle.out.kind === 'snow' ? cycle.out.rain : 0; roadWet = Math.max(cycle.out.rain, cover); apply(); },
     get raining() { return cycle.raining; }, get following() { return cycle.following; },
     get speed() { return cycle.speed; }, set speed(v) { cycle.speed = v; },
     cycle, setPreset, set,
@@ -108,11 +110,14 @@ export function createAtmosphere({ scene, sun, sunDirection, world, storage = br
       apply(); if (JSON.stringify(cycle.settings) !== was || !state) changed(); },
     unfollow() { if (disposed || !cycle.following) return; cycle.unfollow(); apply(); changed(); },
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
-    // away: in space or on another planet, where no Yamhill storm flashes
-    update(dt, camera, away = false) {
+    // away: in space or on another planet, where no Yamhill storm flashes; earth: Earth mode, whose mountains would stand
+    // through the cloud layer: grey sky and loose clouds there instead (clouds.js); low: the simpler layer
+    update(dt, camera, away = false, { earth = false, low = false } = {}) {
       if (disposed) return;
+      const eye = camera?.position || camera, here = !!eye && Number.isFinite(eye.x + eye.y + eye.z) && !away;
+      if (here && !earth) { const at = sheet.stand(eye.x, eye.y, eye.z, cycle.cover); cycle.view(at.above, at.white); } else cycle.view(0, 0, !earth);
       cycle.update(dt); apply(Number.isFinite(dt) ? Math.max(0, Math.min(1, dt)) : 0);
-      const at = camera?.position || camera;
+      const at = eye;
       if (!at) return;
       if (stars.visible) stars.position.copy(at);
       for (const [mesh, body] of discs) {
@@ -121,13 +126,15 @@ export function createAtmosphere({ scene, sun, sunDirection, world, storage = br
         mesh.position.copy(at).add(_v.fromArray(d).multiplyScalar(SKY_DISTANCE)); mesh.lookAt(at);
       }
       rain.update(dt, camera); if (snow.active) snow.update(dt, at, hemi?.color && _light.copy(hemi.color).multiplyScalar(Math.min(1, .15 + .6 * hemi.intensity * _lum(hemi.color))));
-      lightning.update(dt || 0, camera, !away && cycle.out.kind === 'storm' ? cycle.out.rain : 0);
+      const O = cycle.out, layer = here && !earth;
+      lightning.update(dt || 0, camera, away ? 0 : O.thunder, layer ? MIDDLE - 40 : null, O.above);
+      sheet.update(O, at.y, layer, low, lightning.glow);
     },
     dispose() {
       if (disposed) return; disposed = true; listeners.clear();
       scene.remove(stars, sunHalo, sunDisc, moonDisc); starsGeometry.dispose(); starsMaterial.dispose(); discGeometry.dispose(); haloGeometry.dispose();
       for (const [mesh] of discs) mesh.material.dispose();
-      rain.dispose(); snow.dispose(); lightning.dispose();
+      rain.dispose(); snow.dispose(); lightning.dispose(); sheet.dispose();
     },
   };
   return api;

@@ -17,7 +17,7 @@ export function createLightning({ scene, sun, hemi, ground = () => 0, calm = () 
   const material = new THREE.MeshBasicMaterial({ color: '#eef3ff', transparent: true, opacity: 0, depthWrite: false, fog: false, side: THREE.DoubleSide });
   const mesh = new THREE.Mesh(geometry, material); mesh.name = 'lightning'; mesh.frustumCulled = false; mesh.visible = false; mesh.raycast = () => {}; scene.add(mesh);
   const white = new THREE.Color('#cdd8f5'), side = new THREE.Vector3(), look = new THREE.Vector3(), sounds = [];
-  let age = Infinity, next = 4, distance = 0, thunder = () => {}, eye = null;
+  let age = Infinity, next = 4, distance = 0, roof = null, bright = 1, thunder = () => {}, eye = null;
   function line(start, points, top, foot, width, wander, o) {
     let px = top[0], py = top[1], pz = top[2], pw = width;
     for (let i = 1; i < points; i++) {
@@ -36,7 +36,7 @@ export function createLightning({ scene, sun, hemi, ground = () => 0, calm = () 
     const turn = Math.atan2(look.x, look.z) + (random() - .5) * (random() < .75 ? 1.1 : 6.28);
     const x = eye.position.x + Math.sin(turn) * d, z = eye.position.z + Math.cos(turn) * d, g = ground(x, z), y = Number.isFinite(g) ? g : 0;
     side.set(Math.cos(turn), 0, -Math.sin(turn));
-    const lean = (random() - .5) * 260, top = [x + side.x * lean, Math.max(y + 620, 900), z + side.z * lean], foot = [x, y - 2, z], w = 1.2 + d * .0022, a = position.array;
+    const lean = (random() - .5) * 260, top = [x + side.x * lean, roof ?? Math.max(y + 620, 900), z + side.z * lean], foot = [x, y - 2, z], w = 1.2 + d * .0022, a = position.array;
     let n = line(0, POINTS, top, foot, w, 130, a);
     for (let k = 0; k < FORKS; k++) {                       // forks leave the main line part of the way down
       const i = (3 + Math.floor(random() * 5) + k * 2) * 18, from = [(a[i] + a[i + 3]) / 2, a[i + 1], (a[i + 2] + a[i + 5]) / 2], out = (random() < .5 ? -1 : 1) * (90 + 160 * random());
@@ -48,15 +48,19 @@ export function createLightning({ scene, sun, hemi, ground = () => 0, calm = () 
     mesh, strike,
     get flash() { return calm() ? 0 : flashAt(age); }, get pending() { return sounds.length; },
     set onThunder(fn) { thunder = fn; },
-    // after the atmosphere has set this frame's light: storm = 0..1
-    update(dt, camera, storm) {
+    // the sky's brightness now (cloudcover.js lights its underside with it)
+    get glow() { return calm() ? 0 : flashAt(age) * (1 - .6 * Math.min(1, distance / FAR)) * bright; },
+    // after the atmosphere has set this frame's light: storm = 0..1; ceiling: the cloud the bolts come from (m, or null);
+    // above 0..1: over that cloud only a faint glimmer is left
+    update(dt, camera, storm, ceiling = null, above = 0) {
+      roof = ceiling; bright = 1 - .92 * above;
       eye = camera?.getWorldDirection ? camera : null; age += dt;
       for (let i = sounds.length - 1; i >= 0; i--) if ((sounds[i].wait -= dt) <= 0) thunder(sounds.splice(i, 1)[0].d);
       if (storm > .6 && (next -= dt) <= 0) { next = GAP[0] + (GAP[1] - GAP[0]) * random(); strike(); }
       const soft = calm(), f = soft ? 0 : flashAt(age), shown = soft ? calmAt(age) : f;
       mesh.visible = shown > .01; material.opacity = Math.min(1, shown * 1.6);
       if (f <= 0) return;
-      const k = f * (1 - .6 * Math.min(1, distance / FAR));
+      const k = f * (1 - .6 * Math.min(1, distance / FAR)) * bright;
       if (hemi) hemi.intensity += 2 * k;
       scene.background?.lerp?.(white, .45 * k); scene.fog?.color.lerp(white, .4 * k);
     },

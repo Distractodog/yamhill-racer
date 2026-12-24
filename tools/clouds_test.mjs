@@ -41,7 +41,7 @@ function average(clouds) {
   cycle.update(1); assert.equal(cycle.out.overcast, 0);
   cycle.speed = 10; while (cycle.showers.elapsed < start - OVERCAST_LEAD * MINUTE / 2) cycle.update(1);
   assert(cycle.out.rain === 0 && cycle.out.overcast > .3 && cycle.out.overcast < .7, `overcast ahead of the shower (${cycle.out.overcast})`);
-  cycle.set({ weather: 'clear' }); assert.equal(cycle.out.overcast, 0);
+  cycle.set({ weather: 'clear' }); assert(cycle.out.overcast > .3, 'the clouds do not vanish at once'); for (let i = 0; i < 3; i++) cycle.update(1); assert.equal(cycle.out.overcast, 0);
 }
 
 const scene = new THREE.Scene();
@@ -83,6 +83,10 @@ assert(morning.mist > 60 && morning.stratus === 0,'misty morning: mist banks');
 assert(night.cumulus < clear.cumulus * .7, 'fewer cumulus at night');
 console.log('clouds_test counts:', Object.entries(counts).filter(([k]) => !k.endsWith('-low'))
   .map(([k, c]) => `${k} ${ids.map(id => `${id} ${c[id].toFixed(0)}`).join(' ')} (Low ${counts[`${k}-low`].total.toFixed(0)})`).join('; '));
+
+// over Yamhill cloudcover.js draws the closed layer: no stratus, and no cumulus left standing through it
+{ const a = atmo(WEATHER.rain); a.cycle.out.sheet = true; const c = createClouds({ atmosphere: a }); c.update(0, new THREE.Vector3(0, 300, 0)); assert.equal(c.counts.stratus, 0); assert.equal(c.counts.cumulus, 0); assert(c.counts.cirrus > 0);
+  a.cycle.out.rain = a.cycle.out.overcast = 0; c.settle(); c.update(0, new THREE.Vector3(0, 300, 0)); assert(c.counts.cumulus > 40, 'a clear sky is as it was'); c.dispose(); }
 
 // colours: greyer and darker in rain
 {

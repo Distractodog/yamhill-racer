@@ -38,8 +38,8 @@ for (const before of ['random', 'clear', 'rain', 'storm', 'snow']) {
 }
 { // a fixed look (no day/night cycle): snow falls over it in winter only; Valley rain rains
   const c = createDayCycle({ settings: { cycle: false, look: 'golden' } }), sky = [...c.out.look.sky]; c.set({ weather: 'snow' }); assert.equal(c.out.rain, 0); assert.deepEqual(c.out.look.sky, sky, 'outside winter a fixed look has no weather');
-  c.set({ season: 'winter' }); assert.equal(c.out.kind, 'snow'); assert.equal(c.out.rain, 1); assert.notDeepEqual(c.out.look.sky, sky);
-  c.set({ weather: 'clear' }); assert.equal(c.out.rain, 0); assert.deepEqual(c.out.look.sky, sky);
+  c.set({ season: 'winter' }); assert.equal(c.out.kind, 'snow'); assert.equal(c.out.rain, 1); c.settle(); assert.notDeepEqual(c.out.look.sky, sky);
+  c.set({ weather: 'clear' }); assert.equal(c.out.rain, 0); c.settle(); assert.deepEqual(c.out.look.sky, sky);
   c.set({ look: 'rain' }); assert.equal(c.out.kind, 'rain'); assert.equal(c.out.rain, 1);
 }
 

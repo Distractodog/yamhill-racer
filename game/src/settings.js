@@ -173,7 +173,7 @@ export function createSettings() {
         parent.append(button); return button;
       };
       const times = atmosphere.phases.map(p => option(document.getElementById('atmo-time'), 'time', p.id, p.name));
-      const weathers = [['random', 'Random'], ['clear', 'Clear'], ['rain', 'Rain'], ['snow', 'Snow'], ['storm', 'Storm']].map(([id, name]) => option(document.getElementById('atmo-weather'), 'weather', id, name));
+      const weathers = [['random', 'Random'], ['clear', 'Clear'], ['cloudy', 'Cloudy'], ['rain', 'Rain'], ['snow', 'Snow'], ['storm', 'Storm']].map(([id, name]) => option(document.getElementById('atmo-weather'), 'weather', id, name));
       const seasons = (atmosphere.seasons || []).map(s => option(document.getElementById('atmo-season'), 'season', s.id, s.name));
       seasons.forEach(b => b.addEventListener('click', () => atmosphere.set({ season: b.dataset.season })));
       host.replaceChildren();
@@ -193,7 +193,7 @@ export function createSettings() {
       refreshAtmosphere = () => {
         const s = atmosphere.settings;
         cycle.checked = s.cycle; options.hidden = !s.cycle && s.season !== 'winter'; timeRow.hidden = !s.cycle; fixed.hidden = s.cycle;   // winter has weather over a fixed look too
-        now.textContent = s.cycle ? `· ${phaseName(atmosphere.phase)}${atmosphere.rain > .5 ? { snow: ', snowing', storm: ', thunderstorm' }[atmosphere.falls] || ', raining' : ''}` : '';
+        now.textContent = s.cycle ? `· ${phaseName(atmosphere.phase)}${atmosphere.rain > .5 ? { snow: ', snowing', storm: ', thunderstorm' }[atmosphere.falls] || ', raining' : atmosphere.cloudy > .5 ? ', cloudy' : ''}` : '';
         times.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.time === atmosphere.phase)));
         weathers.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.weather === s.weather)));
         seasons.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.season === s.season)));

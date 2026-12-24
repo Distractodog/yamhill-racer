@@ -13,6 +13,11 @@ export const ATMOSPHERE_PRESETS = [
 const WEATHER_LOOKS = [
   { id: 'snow', sky: '#b9c4cd', fog: '#ccd5db', zenith: '#a3b0bb', glow: '#ffffff', shine: 0, near: 120, far: 1800, sun: '#eef2f8', power: .9, hemi: '#e6edf5', ground: '#8a929a', ambient: 1.6, night: 0, wetness: 0 },
   { id: 'storm', sky: '#5d6d76', fog: '#76878d', zenith: '#404e58', glow: '#dfe8e8', shine: 0, near: 70, far: 900, sun: '#cbd8de', power: .5, hemi: '#aebfc6', ground: '#39443e', ambient: 1.3, night: 0, wetness: .8 },
+  { id: 'cloudy', sky: '#b3bdc6', fog: '#c1cad1', zenith: '#8b98a4', glow: '#ffffff', shine: 0, near: 200, far: 1500, sun: '#eef1f4', power: .9, hemi: '#dde5ec', ground: '#4b5641', ambient: 1.5, night: 0, wetness: 0 },
+  // a misty morning seen from over the clouds: the mist stays below
+  { id: 'over', sky: '#a9c6e2', fog: '#f1d6be', zenith: '#5686bd', glow: '#ffd79c', shine: .85, near: 250, far: 1500, sun: '#ffdcae', power: 2.6, hemi: '#dce6f2', ground: '#5b5f5c', ambient: 1.2, night: 0, wetness: 0 },
+  // within the clouds: nothing but white a few vehicle lengths away
+  { id: 'inside', sky: '#e9edf0', fog: '#e9edf0', zenith: '#e9edf0', glow: '#ffffff', shine: 0, near: 8, far: 220, sun: '#f4f6f8', power: .45, hemi: '#eef2f5', ground: '#c3cbd1', ambient: 1.9, night: 0, wetness: 0 },
 ];
 
 // ---- every timing constant of the cycle (minutes of real time at speed 1)
@@ -43,12 +48,17 @@ export const MOON_LIGHT = [[30.5, 0], [33, 1], [46.5, 1], [49.5, 0]];
 export const LIGHT_MIN_Y = .22;            // the light never comes lower than this (long shadows stay readable)
 // Random showers (cycle-clock time): the next starts 30–60 min after the last ended and lasts 3–8 min
 export const WEATHER = { gap: [30, 60], length: [3, 8], fade: 30 };
-export const WEATHER_MODES = ['random', 'clear', 'rain', 'snow', 'storm'];
+export const WEATHER_MODES = ['random', 'clear', 'cloudy', 'rain', 'snow', 'storm'];
 export const SEASON_IDS = ['spring', 'summer', 'autumn', 'winter'];
 // what a random shower brings: snow in winter, otherwise a thunderstorm every STORM_EVERY-th time, else rain
 export const STORM_EVERY = 3;
-// clouds.js: the low overcast builds over this many cycle-clock minutes before a random shower starts
+// The cloud cover starts to build this many cycle-clock minutes before a random shower
 export const OVERCAST_LEAD = 4;
+// Between two showers there is also a cloudy spell without rain, most times: its share, start (as a part of the gap) and length
+export const CLOUDY = { chance: .7, start: [.12, .42], length: [6, 11] };
+// Seconds the cover takes from nothing to closed and back: when chosen or already raining, and on the cycle clock by itself
+export const COVER_TIME = { chosen: 25, random: 200 };
+const SHOWER_CHANGE = 10;        // s from one kind of shower's look to another's
 
 const clamp01 = v => v < 0 ? 0 : v > 1 ? 1 : v;
 const smooth = f => f * f * (3 - 2 * f);
@@ -148,15 +158,20 @@ export function createRng(seed = 1) {
 // Shower scheduler on the cycle clock (seconds). level fades toward the target over WEATHER.fade seconds.
 export function createShowers({ seed = 1 } = {}) {
   const rng = createRng(seed), pick = ([a, b]) => (a + (b - a) * rng()) * MINUTE;
-  let elapsed = 0, start = pick(WEATHER.gap), end = start + pick(WEATHER.length), count = 1;
+  const other = createRng(seed + 7717), part = ([a, b]) => a + (b - a) * other();      // its own numbers: the showers stay as they were
+  let elapsed = 0, start = pick(WEATHER.gap), end = start + pick(WEATHER.length), count = 1, dull = [0, 0];
+  const spell = from => { const some = other() < CLOUDY.chance, at = from + (start - from) * part(CLOUDY.start); dull = [at, at + (some ? part(CLOUDY.length) * MINUTE : 0)]; };
+  spell(0);
   return {
+    get cloudy() { return elapsed >= dull[0] && elapsed < dull[1]; },
+    get spell() { return { start: dull[0], end: dull[1] }; },
     get raining() { return elapsed >= start && elapsed < end; },
     get next() { return { start, end }; },
     get elapsed() { return elapsed; },
     get count() { return count; },            // 1 = the first shower (or the wait for it)
     update(dt) {
       elapsed += dt;
-      while (elapsed >= end) { start = end + pick(WEATHER.gap); end = start + pick(WEATHER.length); count++; }
+      while (elapsed >= end) { const from = end; start = end + pick(WEATHER.gap); end = start + pick(WEATHER.length); count++; spell(from); }
     },
   };
 }
@@ -188,43 +203,93 @@ function choose(next, own) {
   return s;
 }
 export function createDayCycle({ settings = DEFAULT_SETTINGS, seed = 1, speed = 1 } = {}) {
-  let own = cleanSettings(settings), host = null, time = JUMPS.day * MINUTE, level = 0, jumps = 0, correction = 0, hostRaining = false, hostKind = 'rain', kind = 'rain', ownSpeed = speed;
+  let own = cleanSettings(settings), host = null, time = JUMPS.day * MINUTE, level = 0, jumps = 0, correction = 0, hostRaining = false, hostCloudy = false, hostKind = 'rain', kind = 'rain', ownSpeed = speed;
   const showers = createShowers({ seed });
-  // mist: misty-morning share of the look; overcast: rain level, or more as a random shower approaches (clouds.js)
-  const out = { look: makeLook(), light: [0, 0, 0], sun: [0, 0, 0], moon: [0, 0, 0], sunUp: 0, moonUp: 0, stars: 0, rain: 0, kind: 'rain', mist: 0, overcast: 0, discs: false, glow: [0, 1, 0], glowUp: 1 };   // glow: where the sky glows (sun or moon) and how much
+  let cover = 0, above = 0, white = 0, sheet = true;
+  const shown = { rain: 0, snow: 0, storm: 0 }, clear = makeLook(), under = makeLook(), other = makeLook(), inside = makeLook();
+  // What the camera sees. rain, kind: the weather on the ground; look, stars, sunUp, moonUp, streaks and flakes (what falls
+  // around the camera), thunder: from where the camera is (view()). cover: 0..1 how far the sky is closed (cloudcover.js), overcast
+  // the same for clouds.js; belly, bellyDark: colours of its underside; mist: misty-morning share of the look.
+  const out = { cover: 0, above: 0, white: 0, sheet: true, belly: [0, 0, 0], bellyDark: [0, 0, 0], streaks: 0, flakes: 0, thunder: 0,
+    look: makeLook(), light: [0, 0, 0], sun: [0, 0, 0], moon: [0, 0, 0], sunUp: 0, moonUp: 0, stars: 0, rain: 0, kind: 'rain', mist: 0, overcast: 0, discs: false, glow: [0, 1, 0], glowUp: 1 };   // glow: where the sky glows (sun or moon) and how much
   const current = () => host || own;
   // what falls: chosen, or by season and count for a random shower; it keeps its kind until it has faded out
-  const kindNow = () => { const s = current(); return s.weather === 'snow' || s.weather === 'storm' ? s.weather : s.weather === 'rain' ? 'rain'
+  const kindNow = () => { const s = current(); return s.weather === 'snow' || s.weather === 'storm' ? s.weather : s.weather === 'rain' ? 'rain' : s.weather === 'cloudy' ? 'cloudy'
     : host ? hostKind : s.season === 'winter' ? 'snow' : showers.count % STORM_EVERY === 0 ? 'storm' : 'rain'; };
-  const target = () => { const s = current(); return ['rain', 'snow', 'storm'].includes(s.weather) ? 1 : s.weather === 'clear' ? 0 : host ? (hostRaining ? 1 : 0) : (showers.raining ? 1 : 0); };
+  const target = () => { const s = current(); return ['rain', 'snow', 'storm'].includes(s.weather) ? 1 : s.weather === 'clear' || s.weather === 'cloudy' ? 0 : host ? (hostRaining ? 1 : 0) : (showers.raining ? 1 : 0); };
+  const rainLook = () => { const s = current(); return !s.cycle && s.look === 'rain'; };
+  const falls = () => { const s = current(); return s.cycle || s.season === 'winter'; };        // a fixed look has weather only in winter
+  // is the sky meant to be closed: any rain or snow, a cloudy day, the wait for a random shower
+  function clouded() {
+    const s = current();
+    if (rainLook()) return 1;
+    if (!falls() || s.weather === 'clear') return 0;
+    if (s.weather !== 'random' || target() > 0) return 1;
+    return (host ? hostCloudy : showers.cloudy || showers.next.start - showers.elapsed < OVERCAST_LEAD * MINUTE) ? 1 : 0;
+  }
+  function gather(dt, step) {
+    const s = current(), want = clouded(), quick = s.weather !== 'random' || target() > 0 || !falls();
+    const by = quick ? Math.max(dt, step) / COVER_TIME.chosen : step / COVER_TIME.random;
+    cover = want > cover ? Math.min(want, cover + by) : Math.max(want, cover - by);
+    const now = falls() ? level : 0, still = Math.max(dt, step) / SHOWER_CHANGE;
+    for (const k in shown) {
+      const w = k === kind ? now : 0;
+      shown[k] = cover < .05 ? w : w > shown[k] ? Math.min(w, shown[k] + still) : Math.max(w, shown[k] - still);
+    }
+    // while one kind takes over from another the two never add up to more than one
+    const sum = shown.rain + shown.snow + shown.storm; if (sum > 1) for (const k in shown) shown[k] /= sum;
+  }
+  function settle() { cover = clouded(); for (const k in shown) shown[k] = k === kind && falls() ? level : 0; }
+  // Three looks of this moment: over the clouds, under them, and within
   function compute() {
-    const s = current(), o = out;
+    const s = current(), o = out, fixed = !s.cycle;
     if (target() > 0) kind = kindNow();
-    const falls = s.cycle || s.season === 'winter' && level > 0;        // a fixed look has weather only in winter
-    o.kind = falls ? kind : 'rain';
-    if (!s.cycle) {
-      const p = ATMOSPHERE_PRESETS.find(q => q.id === s.look);
-      fixedLook(s.look, o.look);
-      const d = p.direction, l = Math.hypot(d[0], d[1], d[2]);
+    o.kind = falls() && level > 0 || !fixed ? kind : 'rain';
+    if (fixed) {
+      const p = ATMOSPHERE_PRESETS.find(q => q.id === s.look), d = p.direction, l = Math.hypot(d[0], d[1], d[2]);
+      fixedLook(rainLook() ? 'midday' : s.look, clear);
       o.light[0] = d[0] / l; o.light[1] = d[1] / l; o.light[2] = d[2] / l;
-      o.sunUp = o.moonUp = 0; o.discs = false; o.stars = p.night >= .9 ? 1 : 0; o.rain = o.overcast = s.look === 'rain' ? 1 : 0;
+      o.sunUp = o.moonUp = 0; o.discs = false; o.stars = p.night >= .9 ? 1 : 0;
       o.mist = s.look === 'morning' ? 1 : 0;
       for (let k = 0; k < 3; k++) o.glow[k] = o.light[k]; o.glowUp = 1;
-      if (falls) { rainOver(o.look, level, o.look, kind); o.rain = o.overcast = level; o.stars *= 1 - level; }
-      return o;
+      o.rain = falls() && level > 0 ? level : rainLook() ? 1 : 0;
+    } else {
+      lookAt(time, clear); clear.power *= handoffDim(time);
+      lightDir(time, o.light); arcDir(time, SUN, o.sun); arcDir(time, MOON, o.moon);
+      const byMoon = moonWeight(time);
+      for (let k = 0; k < 3; k++) o.glow[k] = byMoon > .5 ? o.moon[k] : o.sun[k];
+      o.glowUp = Math.abs(1 - 2 * byMoon);            // gone while it moves over from the sun to the moon
+      o.sunUp = clamp01((o.sun[1] + .04) / .1);
+      o.moonUp = clamp01((o.moon[1] + .04) / .1) * (.25 + .75 * clamp01(clear.night / .6));
+      o.stars = clamp01((clear.night - .6) / .4); o.rain = level; o.discs = true;
+      o.mist = lookWeight(time, 'morning');
     }
-    rainOver(lookAt(time, o.look), level, o.look, kind);
-    o.look.power *= handoffDim(time);
-    lightDir(time, o.light); arcDir(time, SUN, o.sun); arcDir(time, MOON, o.moon);
-    const clear = 1 - level, byMoon = moonWeight(time);
-    for (let k = 0; k < 3; k++) o.glow[k] = byMoon > .5 ? o.moon[k] : o.sun[k];
-    o.glowUp = Math.abs(1 - 2 * byMoon);            // gone while it moves over from the sun to the moon
-    o.sunUp = clamp01((o.sun[1] + .04) / .1) * (1 - .9 * level);
-    o.moonUp = clamp01((o.moon[1] + .04) / .1) * (.25 + .75 * clamp01(o.look.night / .6)) * (1 - .8 * level);
-    o.stars = clamp01((o.look.night - .6) / .4) * clear; o.rain = level; o.discs = true;
-    o.mist = lookWeight(time, 'morning');
-    const ahead = !host && s.weather === 'random' ? clamp01(1 - (showers.next.start - showers.elapsed) / (OVERCAST_LEAD * MINUTE)) : 0;
-    o.overcast = Math.max(level, ahead);
+    const L = o.look;
+    blendLook(clear, clear, 0, L); o.cover = o.overcast = cover;
+    o.above = above; o.white = white; o.sheet = sheet;
+    o.streaks = o.flakes = o.thunder = 0;
+    if (cover <= 0) return o;
+    rainOver(clear, 1, under, 'cloudy');
+    const steady = rainLook() && !(falls() && level > 0);
+    const storm = steady ? 0 : shown.storm, snow = steady ? 0 : shown.snow, wet = steady ? 1 : shown.rain;
+    let rest = wet + snow + storm;          // each laid over the ones before with the share it has once all are on
+    for (const [id, w] of [['rain', wet], ['snow', snow], ['storm', storm]]) if (w > 0) { rest = Math.max(0, rest - w); blendLook(under, rainOver(clear, 1, other, id), Math.min(1, w / (1 - rest)), under); }
+    // a trace of the hour's own colour in the grey: warm in the evening, blue at night, none by day
+    const late = .4 * (1 - Math.min(1, lum(clear.sky) / lum(LOOKS.midday.sky)));
+    if (late > 0) for (const c of ['sky', 'fog', 'zenith']) { const own = clear[c], grey = under[c], s = lum(grey) / Math.max(1e-6, lum(own)); for (let k = 0; k < 3; k++) grey[k] += (own[k] * s - grey[k]) * (c === 'fog' ? late : late * .45); }
+    for (let k = 0; k < 3; k++) { o.belly[k] = under.sky[k]; o.bellyDark[k] = under.zenith[k]; }
+    blendLook(clear, under, smooth(clamp01((cover - .2) / .7)), L);
+    // out in the open sky the sun, moon and stars are back, and nothing falls
+    const hidden = smooth(clamp01((cover - .5) / .3)) * (1 - above), seen = (1 - hidden) * (1 - white), low = smooth(clamp01((cover - .45) / .35)) * (1 - above);
+    o.sunUp *= seen; o.moonUp *= seen; o.stars *= seen;
+    o.streaks = (wet + storm) * low; o.flakes = snow * low; o.thunder = storm * smooth(clamp01((cover - .45) / .35));
+    if (above > 0) blendLook(L, o.mist > 0 ? blendLook(clear, LOOKS.over, o.mist * smooth(clamp01((cover - .2) / .7)), other) : clear, above, L);
+    if (white > 0) {
+      rainOver(clear, 1, inside, 'inside');
+      const deep = smooth(clamp01(above * 2.5));          // grey where it meets the underside
+      for (let k = 0; k < 3; k++) inside.fog[k] = inside.sky[k] = inside.zenith[k] = under.fog[k] + (inside.fog[k] - under.fog[k]) * deep;
+      inside.night = clear.night; blendLook(L, inside, white, L);
+    }
     return o;
   }
   const api = {
@@ -234,16 +299,23 @@ export function createDayCycle({ settings = DEFAULT_SETTINGS, seed = 1, speed = 
     set speed(v) { speed = Number.isFinite(v) && v >= 0 ? Math.min(3600, v) : 1; },
     get phase() { return phaseAt(time); },
     get rain() { return level; },
+    get cover() { return cover; },
+    // where the camera is: above the clouds 0..1, in them 0..1 (cloudcover.js standing); layer false = no such layer here
+    view(over = 0, within = 0, layer = true) { above = layer ? over : 0; white = layer ? within : 0; sheet = layer; },
+    // the weather as it is after a while (pictures, tests)
+    settle() { settle(); compute(); },
     get raining() { return target() > 0; },
     get season() { return current().season; },
     get settings() { return { ...current() }; },
     get own() { return { ...own }; },
     get following() { return !!host; },
     get showers() { return showers; },
-    // player settings; a new weather choice shows at once, a shower from the scheduler fades
+    // player settings; a new weather choice counts at once on the ground, a shower from the scheduler fades; the sky fills
+    // with clouds first (gather). A fixed look is there at once, clouds and all.
     set(next) {
-      const weather = own.weather; own = choose(next, own);
+      const { weather, cycle, look } = own; own = choose(next, own);
       if (!host && own.weather !== weather) { level = target(); if (level) kind = kindNow(); }
+      if (!host && (own.cycle !== cycle || !own.cycle && own.look !== look)) settle();
       compute(); return api.settings;
     },
     // "Time now": a phase id from JUMPS, or seconds into the cycle (tests, tools/daynight_shots.mjs)
@@ -261,20 +333,22 @@ export function createDayCycle({ settings = DEFAULT_SETTINGS, seed = 1, speed = 
       showers.update(step);
       const want = target(), rate = step / WEATHER.fade;
       level = want > level ? Math.min(want, level + rate) : Math.max(want, level - rate);
+      if (want > 0) kind = kindNow();
+      gather(dt, step);
       return compute();
     },
     // multiplayer: what a host shares (changes trigger a send) and its clock (sent with it, and every so often)
-    shared() { const s = current(); return { preset: s.look, cycle: s.cycle, weather: s.weather === 'snow' || s.weather === 'storm' ? 'rain' : s.weather, raining: target() > 0, jumps,
-      season: s.season, falls: kindNow() }; },         // older games know neither: they see rain, on roads just as slippery
-    clock() { return { time: Math.round(time * 100) / 100, rain: Math.round(level * 1000) / 1000, speed }; },
+    shared() { const s = current(); return { preset: s.look, cycle: s.cycle, weather: s.weather === 'snow' || s.weather === 'storm' ? 'rain' : s.weather === 'cloudy' ? 'clear' : s.weather, raining: target() > 0, jumps,
+      season: s.season, falls: kindNow(), clouds: clouded() === 1 }; },         // older games know none of the three: they see rain, on roads just as slippery, and a clear sky for a cloudy one
+    clock() { return { time: Math.round(time * 100) / 100, rain: Math.round(level * 1000) / 1000, cover: Math.round(cover * 1000) / 1000, speed }; },
     follow(state) {
       if (!state || typeof state !== 'object') return;
       const first = !host;
       if (first) ownSpeed = speed;
       // a host without the cycle (older build) sends just its preset: that fixed look
-      host = cleanSettings({ cycle: state.cycle ?? false, look: state.preset, weather: state.weather === 'rain' && ['snow', 'storm'].includes(state.falls) ? state.falls : state.weather, season: state.season ?? 'summer' }, host || own); delete host.before;
+      host = cleanSettings({ cycle: state.cycle ?? false, look: state.preset, weather: state.weather === 'rain' && ['snow', 'storm'].includes(state.falls) || state.weather === 'clear' && state.falls === 'cloudy' ? state.falls : state.weather, season: state.season ?? 'summer' }, host || own); delete host.before;
       hostKind = ['snow', 'storm'].includes(state.falls) ? state.falls : 'rain';
-      hostRaining = state.raining === true;
+      hostRaining = state.raining === true; hostCloudy = state.clouds === true;
       if (Number.isFinite(state.speed)) api.speed = state.speed;
       if (Number.isFinite(state.time)) {
         let d = wrapTime(state.time - time); if (d > CYCLE / 2) d -= CYCLE;
@@ -282,12 +356,14 @@ export function createDayCycle({ settings = DEFAULT_SETTINGS, seed = 1, speed = 
       }
       if (Number.isFinite(state.rain) && (first || Math.abs(state.rain - level) > .5)) level = clamp01(state.rain);
       else if (!Number.isFinite(state.rain)) level = target();
+      if (target() > 0) kind = kindNow();
+      if (first) { settle(); if (Number.isFinite(state.cover)) cover = clamp01(state.cover); }
       compute();
     },
     // back to the player's own settings; the clock carries on from the host's time and rain fades to the own weather
     unfollow() { if (!host) return; host = null; correction = 0; api.speed = ownSpeed; compute(); },
   };
-  api.speed = speed; ownSpeed = api.speed; level = target();
-  compute();
+  api.speed = speed; ownSpeed = api.speed; level = target(); if (level) kind = kindNow();
+  settle(); compute();
   return api;
 }
