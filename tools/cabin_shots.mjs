@@ -12,7 +12,7 @@ const [kind, id] = values.type.split('/'), only = values.only?.split(','), jet =
 const SHOTS = [
   { name: 'ahead' }, { name: 'down', pitch: -1.2 }, { name: 'left', yaw: 1.4, pitch: -.15 }, { name: 'right', yaw: -1.4, pitch: -.15 }, { name: 'up', pitch: 1.1 },
   { name: 'back-left', yaw: 3.1 }, { name: 'back-right', yaw: -3.1 }, { name: 'down-left', yaw: .9, pitch: -.9 },
-  { name: 'turning', turn: true }, { name: 'damaged', damage: true }, { name: 'night', night: true }, { name: 'night-down', night: true, pitch: -.8 }, { name: 'wide-16x9', size: [1600, 900] },
+  { name: 'turning', turn: true }, { name: 'turning-other', turn: -1 }, { name: 'damaged', damage: true }, { name: 'night', night: true }, { name: 'night-down', night: true, pitch: -.8 }, { name: 'wide-16x9', size: [1600, 900] },
 ].filter(s => !only || only.includes(s.name));
 const out = join(values.out, id), wait = ms => new Promise(r => setTimeout(r, ms)), errors = []; await mkdir(out, { recursive: true });
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true,
@@ -38,7 +38,7 @@ try {
   for (const s of SHOTS) {
     const [w, h] = s.size || [1440, 900]; await page.setViewport({ width: w, height: h });
     if (!!s.night !== night) { night = !!s.night; await page.evaluate(n => game.atmosphere.setPreset(n ? 'night' : 'midday', false), night); await wait(900); }
-    await set({ bank: s.turn && jet ? -.7 : 0, steer: s.turn && !jet ? .8 : 0 });
+    await set({ bank: s.turn && jet ? -.7 : 0, steer: s.turn && !jet ? .8 * s.turn : 0 });
     if (s.damage) await page.evaluate(car => {
       const v = game.vehicles.current, V = v.pos.constructor; if (!car || !v.damage) return;
       v.damage.sites.push({ point: new V(.6, .3, 1.9), normal: new V(-.35, 0, -.94).normalize(), depth: .42, speed: 30 }, { point: new V(.95, .2, .1), normal: new V(-1, 0, 0), depth: .3, speed: 20 }); v.damage.revision++;
