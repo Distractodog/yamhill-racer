@@ -5,6 +5,7 @@ import { addCockpit } from './cockpit.js';
 // Paint roles: body (white), trim (orange stripes, fin, blade tips). userData: wheels (skid ends, for dust and tyre
 // shadows), lights (nav left/right/tail, strobe), wreck(on), syncMesh (shared with mp/remotes.js).
 import * as THREE from 'three';
+import { wing, upright, pair, hoops, sectionAt, ink, addLines, lampGlass } from './airparts.js';
 
 export const HELI_SKID_H = 1.6;
 // skid ends [x, z]: front-left, front-right, rear-left, rear-right (the order heli.js groundPose expects)
@@ -23,11 +24,11 @@ function add(parent, geometry, material, x = 0, y = 0, z = 0) {
   const m = new THREE.Mesh(geometry, material); m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m;
 }
 // Octagonal sections lofted nose → tail: [z, half width, bottom y, top y]; capped, flat shaded.
+const ring = ([z, w, b, t]) => {
+  const h = t - b;
+  return [[w * .62, b], [w, b + h * .28], [w, t - h * .3], [w * .62, t], [-w * .62, t], [-w, t - h * .3], [-w, b + h * .28], [-w * .62, b]].map(([x, y]) => [x, y, z]);
+};
 function loft(parent, material, sections) {
-  const ring = ([z, w, b, t]) => {
-    const h = t - b;
-    return [[w * .62, b], [w, b + h * .28], [w, t - h * .3], [w * .62, t], [-w * .62, t], [-w, t - h * .3], [-w, b + h * .28], [-w * .62, b]].map(([x, y]) => [x, y, z]);
-  };
   const rings = sections.map(ring), pts = [], tri = (a, b, c) => pts.push(...a, ...b, ...c);
   for (let j = 1; j < rings.length; j++) for (let i = 0; i < 8; i++) {
     const a = rings[j - 1][i], b = rings[j][i], c = rings[j][(i + 1) % 8], d = rings[j - 1][(i + 1) % 8];
@@ -44,19 +45,13 @@ function tube(parent, material, a, b, r) {
   m.position.copy(A).addScaledVector(d, .5); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
   return m;
 }
-// a flat side-on plate (fin) from [z, y] points, thickness th, centred on x
-function fin(parent, material, pts, th, x = 0) {
-  const g = new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([z, y]) => new THREE.Vector2(z, y))), { depth: th, bevelEnabled: false })
-    .rotateY(-Math.PI / 2).translate(x + th / 2, 0, 0);
-  return add(parent, g, material);
-}
-
 export function buildHeliModel() {
   const root = new THREE.Group(); root.name = 'heli';
   const paint = M('#eef0f2', 'body'), trim = M('#ff6a1a', 'trim'), dark = M('#2a2e36'), metal = M('#9aa0a8'),
     blade = M('#30343a'), glass = M('#1b3550', null, { emissive: 0x0a1a2a });
   // ---- fuselage: lower body, glass bubble on the front, cabin roof and rear fairing into the boom
-  loft(root, paint, [[2.55, .3, -.6, -.15], [2.2, .74, -.86, .05], [1.3, .93, -.95, .05], [-.9, .93, -.92, .05], [-1.85, .6, -.6, .1], [-2.45, .3, .3, .45]]);
+  const HULL = [[2.55, .3, -.6, -.15], [2.2, .74, -.86, .05], [1.3, .93, -.95, .05], [-.9, .93, -.92, .05], [-1.85, .6, -.6, .1], [-2.45, .3, .3, .45]];
+  loft(root, paint, HULL);
   const canopy = loft(root, glass, [[2.5, .32, -.15, .0], [2.2, .74, .05, .5], [1.35, .93, .05, .9], [.35, .93, .05, .96]]);
   loft(root, paint, [[.35, .93, .05, .96], [-.9, .9, .05, .96], [-1.85, .6, .1, .82], [-2.45, .3, .45, .7]]);
   const cockpitFrames = [];
@@ -78,10 +73,14 @@ export function buildHeliModel() {
   // ---- tail boom, stabiliser with end plates, fin, tail-rotor gearbox
   add(root, new THREE.CylinderGeometry(.27, .14, 4.4, 8).rotateX(Math.PI / 2), paint, 0, .55, -4.55);
   add(root, new THREE.BoxGeometry(.03, .08, 4), trim, .21, .55, -4.4); add(root, new THREE.BoxGeometry(.03, .08, 4), trim, -.21, .55, -4.4);
-  add(root, new THREE.BoxGeometry(2.1, .06, .55), paint, 0, .5, -5.35);
-  for (const s of [1, -1]) add(root, new THREE.BoxGeometry(.05, .42, .5), trim, s * 1.05, .58, -5.4);
-  fin(root, trim, [[-6.05, .6], [-6.55, .6], [-6.95, 1.6], [-6.62, 1.6]], .07);
-  fin(root, trim, [[-6.3, .5], [-6.62, .5], [-6.78, .1], [-6.55, .1]], .06);
+  // stabiliser (lift downward: the curved side below), end plates and fins, all with a wing's section
+  const sym = { symmetric: true };
+  const STAB = wing([[0, -5.06, -5.64, .06, .15], [1.05, -5.08, -5.62, .05, .15]]);
+  add(root, pair(STAB.geometry).rotateZ(Math.PI), paint, 0, .5, 0);
+  for (const s of [1, -1]) add(root, upright(wing([[-.21, -5.12, -5.6, .03], [0, -5.1, -5.66, .04], [.23, -5.22, -5.7, .025]], sym).geometry), trim, s * 1.06, .58, 0);
+  const FIN = wing([[.6, -6.02, -6.6, .055], [1.45, -6.55, -6.93, .042], [1.6, -6.7, -6.95, .025]], sym);
+  add(root, upright(FIN.geometry), trim);
+  add(root, upright(wing([[.1, -6.55, -6.78, .025], [.5, -6.3, -6.64, .045]], sym).geometry), trim);
   add(root, new THREE.BoxGeometry(.18, .22, .3), dark, .07, TAIL_ROTOR[1], TAIL_ROTOR[2]);
   // ---- skids and cross tubes
   for (const s of [1, -1]) {
@@ -97,8 +96,10 @@ export function buildHeliModel() {
   const blades = [];
   for (const s of [1, -1]) {
     const pivot = new THREE.Group(); pivot.rotation.y = s > 0 ? 0 : Math.PI; head.add(pivot);
-    add(pivot, new THREE.BoxGeometry(.28, .04, BLADE - .55).translate(0, 0, (BLADE - .55) / 2 + .1), blade);
-    add(pivot, new THREE.BoxGeometry(.28, .045, .45).translate(0, 0, BLADE - .22), trim);
+    // blade section: rounded leading edge (the side it turns toward), thin trailing edge; painted tip
+    const section = (from, to, t) => wing([[from, .1, -.18, t, .3], [to, .1, -.18, t, .3]]).geometry.rotateY(-Math.PI / 2);
+    add(pivot, section(.1, BLADE - .45, .032), blade);
+    add(pivot, section(BLADE - .45, BLADE, .032), trim);
     blades.push(pivot);
   }
   const blur = (r, n) => new THREE.Mesh(new THREE.CircleGeometry(r, n), new THREE.MeshBasicMaterial({ color: 0x23262b, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
@@ -108,6 +109,16 @@ export function buildHeliModel() {
   add(tailRotor, new THREE.BoxGeometry(.04, TAIL_R * 2, .13), blade);
   add(tailRotor, new THREE.BoxGeometry(.045, .2, .14), trim, 0, TAIL_R - .1, 0); add(tailRotor, new THREE.BoxGeometry(.045, .2, .14), trim, 0, -TAIL_R + .1, 0);
   const tailDisc = blur(TAIL_R, 16); tailDisc.rotation.y = Math.PI / 2; tailDisc.visible = false; tailRotor.add(tailDisc);
+  const nav = {
+    left: new THREE.Vector3(1.12, .62, -5.4), right: new THREE.Vector3(-1.12, .62, -5.4),
+    tail: new THREE.Vector3(0, 1.62, -6.98), strobe: new THREE.Vector3(0, 1.52, -.95),
+  };
+  // panel lines: hull joints, door outlines, engine cowling, boom joints
+  const lineAt = z => ring(sectionAt(HULL, z)), cowl = new THREE.BoxGeometry(.966, .02, 1.5), boom = z => {
+    const r = .14 + (.27 - .14) * (z + 6.75) / 4.4; return Array.from({ length: 8 }, (_, i) => [r * Math.cos(i * Math.PI / 4), .55 + r * Math.sin(i * Math.PI / 4), z]); };
+  addLines(root, [hoops(lineAt, [1.62, .33, -1.3], .02, { skip: (x, y) => y > 0 }), hoops(boom, [-3.4, -4.7, -5.9], .02),
+    cowl.translate(0, 1.13, -.55)], ink());
+  lampGlass(root, nav, .055);
   // skid ends: where dust and the small contact shadows go
   const wheels = HELI_SKIDS.map(([x, z], i) => {
     const holder = new THREE.Group(); holder.position.set(x, -HELI_SKID_H + .06, z); root.add(holder);
@@ -146,10 +157,7 @@ export function buildHeliModel() {
     // livery number boards and scuffs on the cabin sides (cosmetics.js)
     decalSpots: [[.62, .52, 1.0, -.45, -.25, 0, Math.PI / 2], [.62, .52, -1.0, -.45, -.25, 0, -Math.PI / 2]],
     // Subtle navigation lights only
-    lights: { head: [], tail: [], nav: {
-      left: new THREE.Vector3(1.1, .62, -5.4), right: new THREE.Vector3(-1.1, .62, -5.4),
-      tail: new THREE.Vector3(0, 1.62, -6.75), strobe: new THREE.Vector3(0, 1.52, -.95),
-    } } };
+    lights: { head: [], tail: [], nav, halo: .8 } };
   addCockpit(root, { style: 'heli', eye: [.65, .8], width: .78, depth: 1.0, blockers: [mainRotor, ...cockpitFrames] });
   return root;
 }

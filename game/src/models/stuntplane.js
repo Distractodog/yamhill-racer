@@ -5,7 +5,8 @@ import { addCockpit } from './cockpit.js';
 import * as THREE from 'three';
 import { speedBrakePanels } from '../speedbrakes.js';
 import { flapPanels } from '../flaps.js';
-import { material, put, pivot, batch, loft, ribbon, plate, fin, mirrorX, rod, wingPair, wheel, pant, propeller } from './planekit.js';
+import { material, put, pivot, batch, loft, ribbon, rod, wheel, pant, propeller } from './planekit.js';
+import { wing, upright, mirrored, pair, hoops, loftRing, ink, addLines, lampGlass } from './airparts.js';
 
 // Geometry the physics needs (jet.js FIGHTER_AIRFRAME keys); matches the model below. Tail wheel first: it steers.
 export const STUNT_AIRFRAME = {
@@ -21,7 +22,6 @@ const BODY = [
   [-1.9, 0.36, -0.36, 0.42], [-3.5, 0.17, -0.12, 0.34], [-4.95, 0.06, 0.06, 0.28],
 ];
 const BUBBLE = [[0.3, 0.08, 0.36, 0.42], [-0.2, 0.32, 0.3, 0.8], [-1.2, 0.34, 0.3, 0.88], [-2.0, 0.24, 0.3, 0.66], [-2.55, 0.06, 0.32, 0.42]];
-const LE = x => 1.25 - 0.1175 * x;      // wing leading edge (z) at span x
 
 export function buildStuntPlaneModel() {
   const root = new THREE.Group(); root.name = 'jet-stunt';
@@ -35,33 +35,34 @@ export function buildStuntPlaneModel() {
   put(root, ribbon(BODY, -0.75, 0.03, 0, 5, K), stripe);
   put(root, new THREE.BoxGeometry(0.4, 0.1, 0.3), dark, 0, -0.32, 2.5);                          // cowl intake
   for (const s of [1, -1]) put(root, new THREE.BoxGeometry(0.06, 0.06, 0.4), dark, s * 0.2, -0.47, 1.9);   // exhausts
-  // low wing; tips and sunburst stripes in the trim colour, top and bottom
-  const WING = [[0, 1.25], [4.0, 0.78], [4.05, 0.7], [4.05, -0.2], [1.1, -0.2], [1.1, -0.62], [0, -0.62]];
-  wingPair(root, white, WING, 0.2, WY, DIH);
-  const sides = [];
+  // low symmetrical wing; tips and sunburst stripes in the trim colour, top and bottom
+  const lines = ink(), inked = [], sym = { symmetric: true };
+  const W = wing([[0, 1.25, -0.62, 0.16, 0.2], [1.1, 1.121, -0.62, 0.155, 0.2], [1.101, 1.121, -0.2, 0.155, 0.4], [4, 0.78, -0.2, 0.12, 0.45]], sym);
+  const TIP = wing([[4, 0.78, -0.2, 0.12, 0.45], [4.1, 0.7, -0.2, 0.1, 0.4], [4.16, 0.55, -0.16, 0.05, 0.4]], sym);
   for (const s of [1, -1]) {
-    const side = pivot(root, 0, WY, 0); side.rotation.z = s * DIH; sides.push(side);
-    for (const x0 of [0.55, 1.55, 2.55]) {
-      const x1 = Math.min(3.95, x0 + 1.4), x2 = Math.min(3.95, x0 + 1.85);
-      const ray = [[x0, -0.17], [x0 + 0.45, -0.17], [x2, LE(x2) - 0.04], [x1, LE(x1) - 0.04]].map(([x, z]) => [s * x, z]);
-      const g = plate(ray, 0.02);
-      put(side, g, stripe, 0, 0.11, 0); put(side, g.clone(), stripe, 0, -0.11, 0);
+    const half = g => (s > 0 ? g : mirrored(g)).rotateZ(s * DIH).translate(0, WY, 0);
+    put(root, half(W.geometry.clone()), white); put(root, half(TIP.geometry.clone()), stripe);
+    for (const x0 of [1.12, 1.95, 2.75]) {          // rays from the trailing edge out to the leading edge
+      const ray = (from, to) => c => from + (to - from) * (1 - c);
+      put(root, half(W.skin({ c0: 0.02, c1: 0.98, xa: ray(x0, Math.min(3.98, x0 + 1.3)), xb: ray(x0 + 0.45, Math.min(3.99, x0 + 1.8)) })), stripe);
     }
-    put(side, new THREE.BoxGeometry(0.1, 0.22, 0.95), stripe, s * 4.1, 0, 0.27);                   // tip caps
+    inked.push(half(W.lines({ ribs: [1.1], spars: [0.7], from: 0.5, to: 3.98, width: 0.018 })));
   }
   const ay = WY + 2.575 * DIH;
   const aileronL = pivot(root, 2.575, ay, -0.2), aileronR = pivot(root, -2.575, ay, -0.2);
   aileronL.rotation.z = DIH; aileronR.rotation.z = -DIH;
-  for (const a of [aileronL, aileronR]) put(a, new THREE.BoxGeometry(2.85, 0.1, 0.42), white, 0, 0, -0.21);
+  const surface = (w, d, t) => wing([[-w / 2, 0.012, -d, t, 0.2], [w / 2, 0.012, -d, t, 0.2]], sym).geometry;
+  for (const a of [aileronL, aileronR]) put(a, surface(2.85, 0.42, 0.056), white);
   // tail: tailplane + elevator (trim colour), fin with a stripe + rudder (trim colour)
-  const TP = [[0.05, -3.95], [1.45, -4.15], [1.45, -4.45], [0.05, -4.45]];
-  put(root, plate(TP, 0.07), white, 0, 0.14, 0); put(root, mirrorX(plate(TP, 0.07)), white, 0, 0.14, 0);
+  put(root, pair(wing([[0.05, -3.95, -4.45, 0.055, 0.6], [1.35, -4.13, -4.45, 0.042, 0.6], [1.46, -4.25, -4.45, 0.03, 0.6]], sym).geometry), white, 0, 0.14, 0);
   const elevator = pivot(root, 0, 0.14, -4.45);
-  put(elevator, new THREE.BoxGeometry(3.0, 0.06, 0.4), stripe, 0, 0, -0.2);
-  put(root, fin([[-3.3, 0.32], [-4.3, 1.3], [-4.72, 1.32], [-4.75, 0.25]], 0.09), white);
-  put(root, fin([[-3.75, 0.62], [-4.1, 1.0], [-4.74, 1.0], [-4.74, 0.62]], 0.11), stripe);
-  const rudder = pivot(root, 0, 0.3, -4.75);
-  put(rudder, new THREE.BoxGeometry(0.08, 1.05, 0.45), stripe, 0, 0.52, -0.22);
+  put(elevator, surface(3.0, 0.4, 0.034), stripe);
+  const FIN = wing([[0.28, -3.28, -4.75, 0.055, 0.6], [1.2, -4.2, -4.75, 0.045, 0.6], [1.31, -4.38, -4.75, 0.03, 0.6]], sym);
+  put(root, upright(FIN.geometry), white);
+  put(root, upright(FIN.skin({ xa: 0.62, xb: 1.0 })), stripe);
+  const rudder = pivot(root, 0, 0.3, -4.76);
+  put(rudder, upright(wing([[0, 0, -0.44, 0.036, 0.25], [1.05, 0, -0.38, 0.028, 0.25]], sym).geometry), stripe);
+  addLines(root, [...inked, hoops(loftRing(BODY, K), [1.35, -2.75], 0.018)], lines);
   // big three-blade propeller
   const prop = propeller(root, { y: -0.02, z: 2.66, radius: 1.0, blades: 3, chord: 0.16, blade: dark, tip: stripe, spinner: stripe, spinnerR: 0.2, spinnerL: 0.42, idle: 16, max: 110 });
   // gear: tail wheel (steers), left main, right main
@@ -78,7 +79,7 @@ export function buildStuntPlaneModel() {
   const lights = { head: [], tail: [], nav: {
     left: new THREE.Vector3(4.18, WY + 4.1 * DIH, 0.45), right: new THREE.Vector3(-4.18, WY + 4.1 * DIH, 0.45),
     tail: new THREE.Vector3(0, 0.36, -5.0), strobe: new THREE.Vector3(0, 1.4, -4.55),
-  } };
+  }, halo: .8 };
   const mats = [white, stripe];
   let wrecked = false, base = [];          // paint is snapshotted on entering the wreck (Garage colours), restored on leaving
   const wreck = on => {
@@ -94,9 +95,9 @@ export function buildStuntPlaneModel() {
   // Garage liveries / scuffs on the fuselage sides behind the canopy (cosmetics.js)
   const tilt = 0.118;
   batch(root, new Set([canopy, cockpitHull]));
-  sides.forEach(side => batch(side));
+  lampGlass(root, lights.nav, .055);
   const setFlaps = flapPanels(root, white, [{ x: .15, y: -.36, z: -.62, w: .9, d: .3, dihedral: .02 }]);
-  const setSpeedBrake = speedBrakePanels(root, stripe, [-1, 1].map(s => ({ x: s * 2.3, y: -.20, z: .25, w: 1.5, d: .42 })));
+  const setSpeedBrake = speedBrakePanels(root, stripe, [-1, 1].map(s => ({ x: s * 2.3, y: -.13, z: .74, w: 1.5, d: .42 })));
   root.userData = { setSpeedBrake, setFlaps,
     wheels, setGear: () => {}, noseWheel: wheels[0].holder, elevator, rudder, aileronL, aileronR, wreck, canopy, propeller: prop,
     wreckMats: mats, wreckColor: WRECK, blob: [8.2, 7.9], lights,
@@ -106,6 +107,6 @@ export function buildStuntPlaneModel() {
       v.wheels?.forEach((wh, i) => { if (wheels[i]) wheels[i].spin.rotation.x = wh.spin * (i ? 1 : 2.8); });
     },
   };
-  addCockpit(root, { style: 'stunt', eye: STUNT_AIRFRAME.eye, width: .39, depth: .72, blockers: [cockpitHull] });
+  addCockpit(root, { style: 'stunt', eye: STUNT_AIRFRAME.eye, width: .44, depth: .8, blockers: [cockpitHull] });
   return root;
 }

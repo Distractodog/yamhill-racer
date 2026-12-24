@@ -21,7 +21,7 @@ for (const { id } of VEHICLE_TYPES.jet) {
   assert.equal(cockpit.group.visible, false, `${id}: no preview/chase clutter`);
   assert.equal(cockpit.group.parent, model);
   const added = triangles(cockpit.group), total = triangles(model);
-  assert(added < 900, `${id}: small interior (${added} triangles)`);
+  assert(added < 1000, `${id}: small interior (${added} triangles)`);
   assert.equal(cockpit.group.children.length, cockpit.attitude ? 4 : 3, `${id}: merged fittings and instanced instruments`);
   cockpit.group.traverse(o => {
     if (!o.geometry) return;

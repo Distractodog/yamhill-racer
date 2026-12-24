@@ -6,6 +6,7 @@ import { splitPanelGeometry } from './models/panelskin.js';
 //   lens: { head: [outline], tail: [outline] }  optional, per anchor: the drawn lamp's outline [[x, y, z], …] (flat,
 //         on the lamp's face, every corner visible from its middle); the glowing lens is that shape just proud of it.
 //         Without one: a small plate facing ±z.
+//   halo: metres     optional (aircraft): a soft glow this wide round each nav lamp and the strobe, facing the camera
 //   beam: [Vector3]  optional: the lamps the road beam starts from and the glows sit on (default: head)
 //   aim: Vector3     optional (aircraft): the landing light's direction (default: forward, 8° down)
 //   mounts: { head } optional: the part the head lamps ride on, if not the lightMount (the dirt bike's bars); head
@@ -118,6 +119,14 @@ export function createVehicleLightLenses(mesh, kind = 'car') {
   for (const [role, p] of Object.entries(anchors.nav || {})) {
     for (const point of Array.isArray(p) ? p : [p]) add(point, role === 'left' ? '#ff1828' : role === 'right' ? '#18ff54' : '#ffffff', role === 'tail' ? 'nav-tail' : role);
   }
+  // nav halos: camera-facing sprites on the nav lenses, so they show, blink and hide with them
+  const halos = [];
+  if (anchors.halo) for (const { lens, role, color } of lamps) {
+    if (role === 'head' || role === 'tail') continue;
+    const m = new THREE.SpriteMaterial({ map: glowMap(), color, transparent: true, opacity: .8, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+    const halo = new THREE.Sprite(m); halo.name = 'vehicle-halo'; halo.scale.setScalar(anchors.halo * (role === 'strobe' ? 1.6 : 1)); halo.renderOrder = 2;
+    halos.push(m); lens.add(halo);
+  }
   // glows: on the beam lamps (the head lenses themselves when they ride on another part), each a child of the nearest
   // head lens so it shows and hides with it, facing the way the light shines
   const glowAt = headGroup !== group || !anchors.beam ? anchors.head || [] : anchors.beam;
@@ -148,7 +157,7 @@ export function createVehicleLightLenses(mesh, kind = 'car') {
     },
     dispose() {
       group.removeFromParent(); headGroup.removeFromParent();
-      geometries.forEach(g => g.dispose()); materials.forEach(m => m.dispose()); glowMaterial.dispose();
+      geometries.forEach(g => g.dispose()); materials.forEach(m => m.dispose()); glowMaterial.dispose(); halos.forEach(m => m.dispose());
     },
   };
 }

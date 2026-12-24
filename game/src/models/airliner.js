@@ -1,5 +1,6 @@
 // Playable half-scale jumbo: 36 m long, 32 m span. +z nose, +x left.
 import * as THREE from 'three';
+import { wing, upright, mirrored, pair, merge, tube as skinTube, hoops, sectionAt, ink, addLines, lampGlass } from './airparts.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { addCockpit } from './cockpit.js';
 import { speedBrakePanels } from '../speedbrakes.js';
@@ -26,39 +27,52 @@ export function buildAirlinerModel() {
   const body = mat('#f2f2ee','body'), trim = mat('#1f5fae','trim'), dark = mat('#202a32'), glass = mat('#263e50'), metal = mat('#899298','wheels');
   const add = (p,g,m,x=0,y=0,z=0) => { const o = new THREE.Mesh(g,m); o.position.set(x,y,z); o.castShadow=true; p.add(o); return o; };
   const box = (p,m,w,h,d,x,y,z) => add(p,new THREE.BoxGeometry(w,h,d),m,x,y,z);
-  const window = (p,w,h,x,y,z,s,tilt=0) => add(p,new THREE.PlaneGeometry(w,h).rotateY(s*Math.PI/2).rotateZ(s*tilt),glass,x,y,z);
   const pivot = (x=0,y=0,z=0,p=root) => { const g=new THREE.Group();g.position.set(x,y,z);p.add(g);return g; };
-  const tube = (p,m,r1,r2,len,x,y,z,segments=6) =>
+  const tube = (p,m,r1,r2,len,x,y,z,segments=10) =>
     add(p,new THREE.CylinderGeometry(r1,r2,len,segments).rotateX(Math.PI/2),m,x,y,z);
-  const plate = (p,m,pts,thick=.18) => {
-    const shape = new THREE.Shape(pts.map(([x,z]) => new THREE.Vector2(x,z)));
-    return add(p,new THREE.ExtrudeGeometry(shape,{depth:thick,bevelEnabled:false})
-      .rotateX(Math.PI/2).translate(0,thick/2,0),m);
-  };
+  // Fuselage sections [z, half width, bottom, top, widest height]: a blunt rounded nose set low, a flight deck above it
+  // and an upper deck that runs back into the crown. Sixteen sides; the upper half is an ellipse up to the top.
+  const BODY = [[17.97,.36,-.8,0,-.4],[17.72,.8,-1.2,.42,-.37],[17,1.2,-1.46,.9,-.28],[16.1,1.4,-1.56,1.24,-.16],[15.2,1.47,-1.57,1.5,-.09],
+    [14.45,1.55,-1.6,2.12,-.03],[13.5,1.59,-1.6,2.42,0],[11.5,1.6,-1.6,2.52,0],[8.6,1.6,-1.6,2.46,0],[6.2,1.6,-1.6,2.04,0],[4,1.6,-1.6,1.68,0],
+    [1.5,1.6,-1.6,1.6,0],[-9.5,1.6,-1.6,1.6,0],[-13.2,1.32,-1.05,1.56,.2],[-16.4,.7,-.12,1.2,.55],[-17.95,.2,.38,.86,.62]];
+  const SIDES = 16, ring = ([z,w,b,t,m]) => Array.from({ length: SIDES }, (_, i) => {
+    const a = i / SIDES * Math.PI * 2, y = Math.sin(a); return [w*Math.cos(a), m+(y>0?t-m:m-b)*y, z]; });
+  const ringAt = z => ring(sectionAt(BODY, z));
   // Separate shell lets the cockpit hide occluding geometry without hiding the wings.
   const shell = pivot();
-  tube(shell,body,1.6,1.6,23,0,0,1,8);
-  tube(shell,body,.3,1.6,5.5,0,0,15.25,8);
-  tube(shell,body,1.6,.2,7.5,0,.15,-14.25,8);
-  const hump = add(shell,new THREE.SphereGeometry(1,8,4),body,0,1.05,10.8);hump.scale.set(1.35,1.45,5.7);
-  for (const s of [-1,1]) {
-    add(shell,new THREE.PlaneGeometry(23,.24).rotateY(s*Math.PI/2).rotateZ(s*Math.PI/8),trim,s*1.37,.57,1);
-    // Window rows sit just outside the octagonal shell, not coplanar with it.
-    for (let z=-9;z<=11;z+=1.05) window(shell,.37,.22,s*1.286,.77,z,s,Math.PI/8);
-    for (let z=8;z<=12;z+=1.05) window(shell,.34,.2,s*1.12,1.94,z,s);
-  }
+  add(shell,skinTube(BODY.map(ring)),body);
+  // Glass and paint lying on the skin: side face k (0 = just above the widest line, on the left), across it from u0 to
+  // u1, between z0 (front) and z1, split at the sections so it follows the skin; both sides of the aircraft.
+  const panel = (k,u0,u1,z0,z1,lift=.012) => {
+    const zs=[z0,...BODY.map(s=>s[0]).filter(z=>z<z0-.01&&z>z1+.01),z1], pos=[];
+    const at=(z,u) => { const r=ringAt(z),a=r[(k+SIDES)%SIDES],b=r[(k+1+SIDES)%SIDES],n=(k+.5)/SIDES*Math.PI*2;
+      return [a[0]+(b[0]-a[0])*u+Math.cos(n)*lift, a[1]+(b[1]-a[1])*u+Math.sin(n)*lift, z]; };
+    for (let i=1;i<zs.length;i++) { const F0=at(zs[i-1],u0),F1=at(zs[i-1],u1),B0=at(zs[i],u0),B1=at(zs[i],u1); pos.push(...F0,...B0,...B1,...F0,...B1,...F1); }
+    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.computeVertexNormals();return pair(g);
+  };
+  const doors=[12.6,3.4,-8.6], deck=[];
+  for (let z=11.6;z>-10.4;z-=.98) if (doors.every(d=>Math.abs(z-d)>.75)) deck.push(panel(0,.42,.84,z+.17,z-.17));
+  for (let z=12;z>7.6;z-=.8) deck.push(panel(1,.55,.8,z+.15,z-.15));
+  add(shell,merge(deck),glass);
+  add(shell,panel(-1,.45,.95,15.1,-13.1,.01),trim); add(shell,panel(0,.03,.2,14.9,-13.1,.01),trim);     // cheat lines under the windows
+  const lines=ink(0x39424a,{opacity:.6,near:34,far:75});
+  // doors as outlines, and the fuselage joints
+  const doorLines=doors.flatMap(z=>[panel(0,.1,1,z+.42,z+.37,.02),panel(0,.1,1,z-.37,z-.42,.02),panel(0,.95,1,z+.42,z-.42,.02),panel(0,.1,.15,z+.42,z-.42,.02)]);
+  addLines(shell,[...doorLines,hoops(ringAt,[15.9,6.9,-1.2,-9.6,-14.2],.05,{lift:.014})],lines);
+  // Flight-deck windows: two panes ahead and two round each side, on the slope between nose and upper deck.
   const canopy = pivot();
-  for (const s of [-1,1]) {
-    const pane=box(canopy,glass,1.03,.48,.06,s*.56,2.02,14.5);pane.rotation.y=s*.22;
-    const side=box(canopy,glass,.06,.42,1.3,s*1.08,2.02,13.8);side.rotation.y=s*.12;
-  }
+  add(canopy,merge([panel(3,.08,.93,15.12,14.52,.02),panel(2,.06,.94,15.1,14.52,.02),panel(2,.12,.94,14.4,13.86,.02),panel(1,.62,.96,15.02,14.5,.02)]),glass);
   const elevator = pivot(0,.65,-14), rudder = pivot(0,1,-13);
-  const aileronL=pivot(12,.1,-5), aileronR=pivot(-12,.1,-5);
+  const aileronL=pivot(12,0,-5), aileronR=pivot(-12,0,-5);
+  const sym={symmetric:true};
+  const W=wing([[1.2,4,-3.674,.42,.12],[8,.003,-4.742,.26,.15],[15.4,-4.35,-5.906,.1,.2],[16,-4.75,-5.98,.05,.2]]);
+  const T=wing([[.4,1,-1.5,.15],[5.6,-1.8,-2.9,.07],[6,-2.12,-2.98,.035]],sym);
+  const A=wing([[-1,-.17,-.66,.06,.2],[3,-.8,-1.2,.035,.2]],sym);
+  addLines(root,[pair(W.lines({ribs:[3,6.6,8.8,12.2],spars:[.13,.68],from:1.7,to:15.4,width:.05}))],lines);
   for (const s of [-1,1]) {
-    const ps=points=>points.map(([x,z])=>[s*x,z]);
-    plate(root,body,ps([[1.2,4],[16,-4.7],[16,-6],[2,-3.8]]),.23);
-    plate(elevator,body,ps([[.5,1],[6,-2],[6,-3],[.5,-1.5]]));
-    plate(s>0?aileronL:aileronR,trim,ps([[-1,0],[3,.1],[3,-.55],[-1,-.55]]),.12);
+    const half=g=>s>0?g.clone():mirrored(g);
+    add(root,half(W.geometry),body);add(elevator,half(T.geometry),body);
+    add(s>0?aileronL:aileronR,half(A.geometry),trim);
     for (const [x,z] of [[5.3,2],[10.3,-.6]]) {
       box(root,trim,.2,1.1,1.9,s*x,-.6,z-.45);
       tube(root,body,.8,.72,2.8,s*x,-1.35,z);
@@ -70,7 +84,7 @@ export function buildAirlinerModel() {
     }
     box(root,metal,.34,.18,.12,s*2.2,-.12,3.43);
   }
-  const fin = new THREE.ExtrudeGeometry(new THREE.Shape([[0,0],[-4.7,0],[-3.9,6],[-2.7,6]].map(([z,y])=>new THREE.Vector2(z,y))),{depth:.2,bevelEnabled:false}).rotateY(-Math.PI/2).translate(.1,0,0);
+  const fin=upright(wing([[-.4,.15,-4.7,.2],[0,0,-4.7,.2],[5.7,-2.565,-3.94,.08],[6,-2.9,-3.9,.04]],sym).geometry);
   add(rudder,fin,trim);
   const wheels=[], rolling=[];
   for (const [i,[x,z]] of AIRLINER_AIRFRAME.gear.entries()) {
@@ -100,7 +114,7 @@ export function buildAirlinerModel() {
   const groups = []; root.traverse(o => { if (o.isGroup) groups.push(o); });
   for (const g of groups) {
     const batches = new Map();
-    for (const m of [...g.children]) if (m.isMesh) {
+    for (const m of [...g.children]) if (m.isMesh && !m.material.transparent) {
       m.updateMatrix();
       const geo = (m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()).applyMatrix4(m.matrix);
       geo.deleteAttribute('uv');
@@ -111,18 +125,19 @@ export function buildAirlinerModel() {
   }
   const setFlaps = flapPanels(root,trim,[{ x:3, y:0, z:-3.96, w:7, d:.9, k:-.157 }]);
   const setSpeedBrake = speedBrakePanels(root,trim,[-1,1].flatMap(s => [4,7,10].map(x => ({
-    x:s*x, y:.17, z:1.3-x*.44, w:2.3, d:.8, axis:'x', side:0, angle:1.1,
+    x:s*x, y:.48-x*.0245, z:.75-x*.44, w:2.1, d:.8, axis:'x', side:0, angle:1.1,
   }))));
+  const nav={
+    left:new THREE.Vector3(16.02,.02,-5.1), right:new THREE.Vector3(-16.02,.02,-5.1),
+    tail:new THREE.Vector3(0,.62,-18), strobe:new THREE.Vector3(0,2.58,10),
+  };
+  lampGlass(root,nav,.09);
   root.userData = {
     setGear, setSpeedBrake, setFlaps, wheels, noseWheel:wheels[0].holder, elevator, rudder, aileronL, aileronR,
     canopy, wreck, wreckMats, wreckColor, blob:[32,36],
     animate(vehicle) { for (const w of rolling) w.axle.rotation.x = vehicle.wheels[w.i].spin; },
     lights: {
-      head:[new THREE.Vector3(2.2,-.12,3.5),new THREE.Vector3(-2.2,-.12,3.5)], tail:[],
-      nav: {
-        left:new THREE.Vector3(16,.2,-5), right:new THREE.Vector3(-16,.2,-5),
-        tail:new THREE.Vector3(0,.3,-18), strobe:new THREE.Vector3(0,2.5,10),
-      },
+      head:[new THREE.Vector3(2.2,-.12,3.5),new THREE.Vector3(-2.2,-.12,3.5)], tail:[], nav, halo:1.7,
     },
   };
   addCockpit(root,{style:'airliner',eye:AIRLINER_AIRFRAME.eye,width:1.15,depth:.8,blockers:[shell]});

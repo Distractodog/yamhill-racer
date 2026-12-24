@@ -338,11 +338,11 @@ const solo = makeRemotes({ scene, camera, minimap: null, mp: null }); solo.updat
   // brake-disc LOD meshes (7 close, 5 beyond 38 m). Budget the close detail and
   // explicitly check the disc switch below.
   // Fighter: body, 4 control surfaces, 3 legs, 3 wheels,
-  // nose steering assembly, 3 speed-brake panels, 2 flaps and flame (18); retracted gear draws fewer.
+  // nose steering assembly, 3 speed-brake panels, 2 flaps, flame and panel lines (19); retracted gear draws fewer.
   // Budget each model separately so an expensive type cannot hide behind cheaper neighbours.
   let meshBudget = 4; // shared particle meshes
   for (const r of vis) {
-    const limit = r.far ? 1 : (r.kind === 'jet' ? 18 : r.kind === 'bike' ? 7 : 5) + (r.glide ? 1 : 0);
+    const limit = r.far ? 1 : (r.kind === 'jet' ? 19 : r.kind === 'bike' ? 7 : 5) + (r.glide ? 1 : 0);
     let meshes = 0;
     R2.model(r.id)?.traverseVisible(o => { if (o.isMesh || o.isSprite) meshes++; });
     assert.ok(meshes <= limit, `${r.id} ${r.kind}: ${meshes} meshes exceed ${limit}`);
