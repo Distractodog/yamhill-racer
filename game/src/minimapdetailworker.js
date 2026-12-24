@@ -3,6 +3,7 @@
 // water: its outlines (maptilepaint.js waterOutlines) for the calm close-up map, or null for a dry tile.
 import { groundFile, gunzip } from './tilepack.js';
 import { decodeGeometry } from './geometrycodec_v3.js';
+import { repairHilltop } from './hilltop.js';
 import { paintStreets, waterNeighbours, waterOutlines } from './maptilepaint.js';
 import { traceWater, WATER } from './minimapdetail.js';
 let trackImage = null;                 // the campus running track: a model, not in the tile files
@@ -37,7 +38,7 @@ self.onmessage = async ({ data: { id, base, key, tile: T, track, available: keys
     const loops = waterOutlines((dx, dz) => around.get(`${dx},${dz}`)), water = loops.length ? loops : null;
     if (water) { ctx.fillStyle = WATER; ctx.beginPath(); traceWater(ctx, water); ctx.fill(); }
     ctx.translate(-x0, -z0);
-    paintStreets(ctx, decodeGeometry(JSON.parse(new TextDecoder().decode(json))));
+    paintStreets(ctx, repairHilltop(decodeGeometry(JSON.parse(new TextDecoder().decode(json)))));
     if (run) ctx.drawImage(run, track.x, track.z, track.w, track.h);
     const image = canvas.transferToImageBitmap();
     self.postMessage({ id, image, water }, [image, ...loops.map(l => l.buffer)]);

@@ -39,13 +39,13 @@ for(const mesh of meshes) {
 for(const p of [courtXZ(-17,-8.4),courtXZ(17,8.4)])assert.equal(td.surfaceAt(...p),7);
 assert.equal(td.surfaceAt(-607,60),6,'apron has concrete grip');
 // Deep hillside cut: the old hard-coded -3 m skirt hung above terrain.
-const r=td.renderRoads.find(r=>r.id===122),mesh=buildRoads(td,new THREE.MeshBasicMaterial(),[{r,a:0,b:r.n-1}]);
+const r=td.renderRoads.find(r=>r.id===120),mesh=buildRoads(td,new THREE.MeshBasicMaterial(),[{r,a:0,b:r.n-1}]);
 const positions=mesh.geometry.attributes.position.array;let skirtVertices=0;
 for(let i=0;i<positions.length;i+=3)if(positions[i+1]<td.terrainAt(positions[i],positions[i+2])-.14)skirtVertices++;
 assert(skirtVertices>100,'trail skirt extends into ground along steep cuts');
 console.log('PASS: satellite buildings/LOD finite; seven east-facing rows; canopy open below and roof ray matches collision; courts/apron surfaces; hillside trail skirts reach terrain');
 const trailColour=new THREE.Color(0xc98d55);
-for(const id of [59,88,112,122])for(const far of [false,true]) {
+for(const id of [58,87,111,120])for(const far of [false,true]) {
  const r=td.renderRoads.find(r=>r.id===id),g=buildRoads(td,new THREE.MeshBasicMaterial(),[{r,a:0,b:r.n-1}],far).geometry;
  const p=g.attributes.position.array,c=g.attributes.color.array;
  let tops=0;
