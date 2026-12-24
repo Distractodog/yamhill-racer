@@ -22,8 +22,9 @@ export function frame(o, u, n, y0) {
 const noise = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v) - 0.5; };
 // brick: one tone per band of courses, warm to buff, and a trace of it per panel
 const BAND = 1.2;
-const brickTone = (base = BRICK, k = 1) => (s, y) => {
-  const band = Math.floor(y / BAND), t = 1 + noise(band, 3) * 0.05 + noise(Math.floor(s / 2.4), band) * 0.03, warm = noise(band, 9) * 0.02;
+const brickTone = (base = BRICK, k0 = 1) => (s, y) => {
+  let k = k0; const band = Math.floor(y / BAND), t = 1 + noise(band, 3) * 0.05 + noise(Math.floor(s / 2.4), band) * 0.03, warm = noise(band, 9) * 0.02;
+  if (LOOK === 'c') k *= 0.9 + 0.12 * Math.min(1, Math.max(0, (y + 1) / 13));     // weathered: a little darker toward the ground
   return [base[0] * t * k, base[1] * (t - warm) * k, base[2] * (t - warm * 2) * k];
 };
 const stoneTone = (s, y) => shade(STONE, 1 + noise(Math.floor(s / 1.3 + 0.5), Math.floor(y / 1.15)) * 0.055);
@@ -44,11 +45,11 @@ function wall(m, F, s0, s1, y0, y1, d, tone, holes = [], far = false, seams = {}
   }
 }
 // a block standing on the wall: front, top, underside and both ends
-function slab(m, F, a, b, y0, y1, d0, d1, col, { top = true, under = true, ends = true } = {}) {
+function slab(m, F, a, b, y0, y1, d0, d1, col, { top = true, under = true, ends = true, dark = 0.6 } = {}) {
   face(m, F, a, b, y0, y1, d1, col);
   const q = (p, c, w) => m.quad(...p, c, w), along = [F.u[0], 0, F.u[1]];
   if (top) q([F.at(a, y1, d0), F.at(b, y1, d0), F.at(b, y1, d1), F.at(a, y1, d1)], shade(col, 1.04), [0, 1, 0]);
-  if (under) q([F.at(a, y0, d0), F.at(b, y0, d0), F.at(b, y0, d1), F.at(a, y0, d1)], shade(col, 0.6), [0, -1, 0]);
+  if (under) q([F.at(a, y0, d0), F.at(b, y0, d0), F.at(b, y0, d1), F.at(a, y0, d1)], shade(col, dark), [0, -1, 0]);
   if (ends) for (const [s, k] of [[a, -1], [b, 1]]) q([F.at(s, y0, d0), F.at(s, y0, d1), F.at(s, y1, d1), F.at(s, y1, d0)], shade(col, 0.94), along.map(v => v * k));
 }
 // the four sides of an opening, from the wall's face d back to d - deep
@@ -69,7 +70,7 @@ function glazing(m, F, h, d, far, { lights = 1, rail = 0.5, frameCol = FRAME, hi
   if (rail) { const y = h.y0 + (h.y1 - h.y0) * rail; Y.push(y - bar / 2, y + bar / 2); }
   // the lintel's shadow on the glass, built in so it is there far away and without shadows
   const shadeY = h.y1 - bar - Math.min(0.3, (h.y1 - h.y0) * 0.16);
-  Y.push(shadeY, h.y1 - bar, h.y1);
+  Y.push(Math.max(shadeY, Y.at(-1) + 0.02), h.y1 - bar, h.y1);
   for (let i = 0; i + 1 < S.length; i++) for (let j = 0; j + 1 < Y.length; j++) {
     const top = j === Y.length - 3, pane = i % 2 === 1 && (j % 2 === 1 || top);
     let col = frameCol;
@@ -77,7 +78,7 @@ function glazing(m, F, h, d, far, { lights = 1, rail = 0.5, frameCol = FRAME, hi
     face(m, F, S[i], S[i + 1], Y[j], Y[j + 1], d, col); m.glow = -1;
   }
 }
-const sillOf = (m, F, h, d, far) => { if (!far) slab(m, F, h.a - 0.07, h.b + 0.07, h.y0 - 0.15, h.y0, d - 0.02, d + 0.07, STONE); };
+const sillOf = (m, F, h, d, far) => { if (!far) slab(m, F, h.a - 0.07, h.b + 0.07, h.y0 - 0.15, h.y0, d - 0.02, d + 0.07, STONE, { dark: 0.85 }); };       // (a darker line this thin would sparkle)
 function windowIn(m, F, h, d, deep, far, revealCol, opts) {
   reveal(m, F, h, d, deep, revealCol, { sillCol: STONE_D });
   glazing(m, F, h, d - deep, far, opts); sillOf(m, F, h, d, far);
@@ -110,7 +111,7 @@ export function mainBuilding(b, ground, far) {
   const m = new Mesh(buildingSeed(b.parts.flatMap(partPts)));
   // everything that is not the front: today's builder (rear, courtyard, chapel); the front parts give their sides and backs
   buildCampusGeometry({ ...b, parts: b.parts.map(p => p.front ? { ...p, wall: BRICK, h: p.h + PARAPET, openFace: ENTRANCE.N, roof: null, boxes: null, doors: null } : p.wall[0] === 0.86 ? { ...p, wall: BRICK } : p) }, ground, far, m);
-  for (const p of b.parts) if (p.front) coping(m, partPts(p), b.floor + p.h + PARAPET, far, p.name === 'tower' ? 0.34 : 0.24);
+  for (const p of b.parts) if (p.front) coping(m, partPts(p), b.floor + p.h + PARAPET + (p.name === 'west wing' ? 0.02 : 0), far, p.name === 'tower' ? 0.34 : 0.24);
   const F = frame(ENTRANCE.at, ENTRANCE.U, ENTRANCE.N, b.floor), brick = brickTone(), low = -2.6;
   const { half, back, setback, west, east, hWing, hSet, hCore, hTower } = CORE;
   const sills = [4.6, 8.3, 12.2], winH = 2.05;
@@ -206,7 +207,7 @@ export function gym(b, ground, far) {
       wall(m, F, h.a, h.b, h.y0, h.y1, -0.22, (s, y) => shade(SAND, y > h.y1 - 0.45 ? 0.72 : 0.955), [win], true, { y: [h.y1 - 0.45] });
       reveal(m, F, win, -0.22, 0.2, SAND); glazing(m, F, win, -0.42, far, { lights: 3, rail: 0, frameCol: EDGE, lo: [0.33, 0.40, 0.45] });
     }
-    slab(m, F, -L - 0.1, L + 0.1, top, top + 0.25, -0.35, 0.1, EDGE);
+    slab(m, F, -L - 0.1, L + 0.1, top, top + 0.25, -0.35, 0.1, EDGE, { ends: false });     // the next side's front closes the corner
     if (!south) continue;
     // brick at the corner, then a narrow pilaster
     const tones = brickTone(), [a, c] = strip, in1 = F.u[0] > 0 ? c : a;
@@ -246,7 +247,7 @@ export function larson(b, ground, far) {
     for (const [c, w, n] of centres) for (const y of [-2.35, 0.85]) if (g(c - w / 2) < y - 0.25 && g(c + w / 2) < y - 0.25) holes.push({ ...hole(c, w, y, y + 1.75), n });
     wall(m, f, -len, len, low, UP - 0.2, 0, brick, holes, far);
     for (const h of holes) { reveal(m, f, h, 0, 0.26, LBRICK, { sillCol: STONE_D }); glazing(m, f, h, -0.26, far, { lights: h.n, rail: 0.68, frameCol: WHITE, hi: [0.40, 0.47, 0.52], bar: 0.09 }); sillOf(m, f, h, 0, far); }
-    slab(m, f, -len - 0.08, len + 0.08, UP - 0.2, UP, 0, 0.08, STONE_D, { top: false });
+    slab(m, f, -len - 0.08, len + 0.08, UP - 0.2, UP, 0, 0.08, STONE_D, { top: false, ends: false });
   };
   base(south, W, [[-5.9, 2.0, 2], [-2.0, 2.0, 2], [2.4, 3.0, 3], [6.2, 1.9, 2]], c => gnd(L + 0.5, c));
   base(west, L, [-10.5, -6.6, -2.7, 1.2, 5.1, 9.0, 12.9].map(c => [c, 2.0, 2]), c => gnd(c, -W - 0.5));
@@ -255,7 +256,11 @@ export function larson(b, ground, far) {
 
   // the hall: set back 3.2 m from the west edge and 2.8 m from the south, 3.4 m of covered porch at the entrance
   const s0 = -L + 3.4, s1 = L - 2.8, e0 = -W + 3.2, e1 = W - 0.12, sm = (s0 + s1) / 2, em = (e0 + e1) / 2, hl = (s1 - s0) / 2, hw = (e1 - e0) / 2, topY = eave - 0.06;
-  const deck = (a, c, e, g) => { const [x, y, z, w] = [at(a, e), at(c, e), at(c, g), at(a, g)].map(q => [q[0], b.floor + UP, q[1]]); m.quad(x, y, z, w, PAVER, [0, 1, 0]); };
+  // (brick pavers; where the hill stands higher than the terrace they lie on the hill)
+  const deck = (a, c, e, g) => {
+    const k = Math.ceil((c - a) / 2.2), l = Math.ceil((g - e) / 2.2), v = (i, j) => { const x = a + (c - a) * i / k, y = e + (g - e) * j / l, q = at(x, y); return [q[0], b.floor + Math.max(UP, gnd(x, y) + 0.05), q[1]]; };
+    for (let i = 0; i < k; i++) for (let j = 0; j < l; j++) m.quad(v(i, j), v(i + 1, j), v(i + 1, j + 1), v(i, j + 1), PAVER, [0, 1, 0]);
+  };
   deck(-L, s0, -W, W); deck(s0, s1, -W, e0); deck(s1, L, -W, W); deck(s0, s1, e1, W);
   const siding = (s, y) => shade(SIDING, y > eave - 0.75 ? 0.66 : 1 + (Math.floor((y - UP) / 0.42) % 2 ? 0.018 : -0.018));
   const boards = far ? [] : Array.from({ length: 9 }, (_, i) => UP + 0.42 * (i + 1)).filter(y => y < topY - 0.05);
@@ -292,7 +297,7 @@ export function larson(b, ground, far) {
     m.quad(v(-l, w * e, yE - thick), v(l, w * e, yE - thick), v(l, w * e, yE), v(-l, w * e, yE), BRONZE, [E[0] * e, 0, E[1] * e]);
     m.quad(v(l * e, -w, yE - thick), v(l * e, w, yE - thick), v(l * e, w, yE), v(l * e, -w, yE), BRONZE, [D[0] * e, 0, D[1] * e]);
   }
-  m.quad(v(-l, -w, yE - thick), v(l, -w, yE - thick), v(l, w, yE - thick), v(-l, w, yE - thick), [0.36, 0.33, 0.30], [0, -1, 0]);
+  m.quad(v(-l, -w, yE - thick), v(l, -w, yE - thick), v(l, w, yE - thick), v(-l, w, yE - thick), [0.66, 0.63, 0.58], [0, -1, 0]);
 
   // slim round posts along the open edge, and a dark cable rail
   const inset = 0.45, posts = [[-L + inset, -W + inset], [-L + inset, 2.2], [-5.2, -W + inset], [5.2, -W + inset], [L - inset, -W + inset], [L - inset, W - inset]];

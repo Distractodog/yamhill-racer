@@ -1,5 +1,5 @@
 // TEMPORARY: which campus look is drawn, while the options are being compared.
-//   now = today's campus (default); a = buildings only; b = a + tended grounds; c = a + the building left alone (see campusgrounds.js)
+//   now = today's campus (default); a = buildings only; b = a + tended grounds; c = a + the building alone on a dry hill between tall firs (see campusgrounds.js)
 // Choose with ?campus=a in the address, or localStorage 'yr-campus-look'. Read once, when the page loads. Node tests: YR_CAMPUS_LOOK=a.
 const LOOKS = ['now', 'a', 'b', 'c'];
 function read() {

@@ -23,6 +23,7 @@ const sum = k => lods.reduce((s, l) => s + tris(k(l)), 0), n = { near: sum(l => 
 assert(n.near < 60000, 'near models stay small');
 // no NaN, and no two faces looking the same way in one plane over each other
 let clashes = 0;
+const HERE = new THREE.Vector3(-530, 200, 400);
 for (const l of lods) for (const o of [l.near, l.far]) o.traverse(m => {
   if (!m.isMesh || m.isInstancedMesh) return;
   const p = m.geometry.attributes.position.array; assert(p.every(Number.isFinite), `${m.name}: broken numbers`);
@@ -30,12 +31,14 @@ for (const l of lods) for (const o of [l.near, l.far]) o.traverse(m => {
   const planes = new Map(), v = i => new THREE.Vector3(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]), nor = new THREE.Vector3();
   for (let i = 0; i < p.length / 3; i += 3) {
     const t = [v(i), v(i + 1), v(i + 2)]; nor.crossVectors(t[1].clone().sub(t[0]), t[2].clone().sub(t[0])); if (nor.length() < 1e-3) continue; nor.normalize();
-    const key = [nor.x, nor.y, nor.z].map(q => Math.round(q * 200)).join() + ',' + Math.round(nor.dot(t[0].clone().sub(new THREE.Vector3(-530, 200, 400))) * 100);
-    const u = Math.abs(nor.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(-nor.z, 0, nor.x).normalize(), w = new THREE.Vector3().crossVectors(nor, u);
-    (planes.get(key) || planes.set(key, []).get(key)).push([...t.map(q => [q.dot(u), q.dot(w)]), t[0].clone().add(t[1]).add(t[2]).divideScalar(3)]);
+    const key = [nor.x, nor.y, nor.z].map(q => Math.round(q * 200)).join() + ',' + Math.round(nor.dot(t[0].clone().sub(HERE)) * 100);
+    // one ruler for the whole plane, measured from close by: the faces' own normals differ a little
+    if (!planes.has(key)) { const u = Math.abs(nor.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(-nor.z, 0, nor.x).normalize(); planes.set(key, { u, w: new THREE.Vector3().crossVectors(nor, u), list: [] }); }
+    const { u, w, list } = planes.get(key);
+    list.push([...t.map(q => { q = q.clone().sub(HERE); return [q.dot(u), q.dot(w)]; }), t[0].clone().add(t[1]).add(t[2]).divideScalar(3)]);
   }
   const inTri = (t, x, y) => { const s = [0, 1, 2].map(i => { const a = t[i], b = t[(i + 1) % 3]; return (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]); }); return s.every(q => q > 1e-3) || s.every(q => q < -1e-3); };
-  for (const [key, list] of planes) {
+  for (const [key, { list }] of planes) {
     const cells = new Map(), at3 = q => Math.floor(q / 3), span = (t, k) => [at3(Math.min(t[0][k], t[1][k], t[2][k])), at3(Math.max(t[0][k], t[1][k], t[2][k]))];
     for (const t of list) { const [a, b] = span(t, 0), [c, d] = span(t, 1); for (let i = a; i <= b; i++) for (let j = c; j <= d; j++) { const id = i + ',' + j; (cells.get(id) || cells.set(id, []).get(id)).push(t); } }
     for (const t of list) {

@@ -4,18 +4,18 @@ import { mkdir } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import puppeteer from 'puppeteer-core';
 import { GAME_URL, startGame, holdCar, watchErrors } from './lib/startgame.mjs';
-const { values: v } = parseArgs({ options: { out: { type: 'string', default: '/tmp/yr-campus-look' }, looks: { type: 'string', default: 'now,a,b,c' }, views: { type: 'string' }, level: { type: 'string', default: 'high' } } });
+const { values: v } = parseArgs({ options: { out: { type: 'string', default: '/tmp/yr-campus-look' }, looks: { type: 'string', default: 'now,a,b,c' }, views: { type: 'string' }, level: { type: 'string', default: 'high' }, limit: { type: 'string', default: '100' } } });
 await mkdir(v.out, { recursive: true });
 const DAY = { m: 13, season: 'summer', weather: 'clear' }, DUSK = { m: 25.6, season: 'summer', weather: 'clear' };
 const NIGHT = { m: 38, season: 'summer', weather: 'clear' }, SNOW = { m: 13, season: 'winter', weather: 'snow' };
 // eye / look: [metres east along the front, metres out from the doors, metres above the entrance floor], or world: [x, z, metres above the ground]
 const VIEWS = {
   front: { eye: [27, 56, 1.5], look: [1, 0, 7.5], fov: 52, sky: DAY },
-  entrance: { eye: [5.5, 19, 1.1], look: [0, 0, 3.6], fov: 58, sky: DAY },
+  entrance: { eye: [2.2, 18.5, 1.0], look: [-0.3, 0, 3.9], fov: 62, sky: DAY },
   drive: { eyeW: [-479, 150, 2.2], lookW: [-486, 230, 2.4], fov: 60, sky: DAY },
-  gym: { eyeW: [-487, 226, 2.4], lookW: [-513, 200, 4.2], fov: 60, sky: DAY },
-  larsonup: { eyeW: [-449, 402, 3.0], lookW: [-463, 432, 2.2], fov: 56, sky: DAY },
-  larsonvalley: { eyeW: [-486, 489, 4], lookW: [-459, 440, 6.5], fov: 50, sky: DAY },
+  gym: { eyeW: [-508, 224, 2.2], lookW: [-516.5, 200, 4.4], fov: 60, sky: DAY },
+  larsonup: { eyeW: [-468, 404, 2.6], lookW: [-463.5, 432, 2.4], fov: 56, sky: DAY },
+  larsonvalley: { eyeW: [-492, 478, 7], lookW: [-462, 440, 5.5], fov: 48, sky: DAY },
   sunset: { eye: [27, 56, 1.5], look: [1, 0, 7.5], fov: 52, sky: DUSK },
   night: { eye: [13, 30, 1.2], look: [0, 0, 7.4], fov: 60, sky: NIGHT },
   snow: { eye: [27, 56, 1.5], look: [1, 0, 7.5], fov: 52, sky: SNOW },
@@ -23,18 +23,19 @@ const VIEWS = {
   above: { eye: [34, 74, 34], look: [0, 6, 2], fov: 50, sky: DAY },
 };
 const names = v.views ? v.views.split(',') : Object.keys(VIEWS).slice(0, 9);
-const browser = await puppeteer.launch({ executablePath: process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, protocolTimeout: 180000,
-  args: ['--enable-gpu', '--ignore-gpu-blocklist', '--use-angle=metal'] });
-const stop = setTimeout(() => { console.log('TIME LIMIT'); browser.close(); }, 4 * 60000);
+const browser = await puppeteer.launch({ executablePath: process.env.CHROME || (process.platform === 'win32' ? 'C:/Program Files/Google/Chrome/Application/chrome.exe' : '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'), headless: true, protocolTimeout: 180000,
+  args: ['--enable-gpu', '--ignore-gpu-blocklist', process.platform === 'win32' ? '--use-angle=d3d11' : '--use-angle=metal'] });
+const stop = setTimeout(() => { console.log('TIME LIMIT'); browser.close(); }, +v.limit * 1000);
 const errors = [], began = Date.now(), clock = () => ((Date.now() - began) / 1000).toFixed(0) + 's';
 try {
-  for (const look of v.looks.split(',')) {
-    const page = await browser.newPage(); await page.setViewport({ width: 1280, height: 760, deviceScaleFactor: 1 });
+  const queue = v.looks.split(',');          // two looks at a time: one loads while the other is photographed
+  await Promise.all([0, 1].map(async () => { for (let look; (look = queue.shift());) {
+    const context = await browser.createBrowserContext(), page = await context.newPage(); await page.setViewport({ width: 1280, height: 760, deviceScaleFactor: 1 });
     watchErrors(page, look, errors);
     page.on('console', m => { if (/GL_INVALID|WebGLProgram/.test(m.text())) errors.push(m.text().slice(0, 300)); });
-    await startGame(page, { url: GAME_URL, storage: { 'yr-campus-look': look, 'yr-graphics-2': JSON.stringify({ mode: v.level, auto: null, autoResolution: false }) } });
+    await startGame(page, { url: `${GAME_URL}?campus=${look}`, storage: { 'yr-graphics-2': JSON.stringify({ mode: v.level, auto: null, autoResolution: false }) } });
     await holdCar(page, { x: -505, z: 404, yaw: 1.8 });
-    await page.waitForFunction(() => game.world.pendingTiles() === 0, { timeout: 120000 });
+    await page.waitForFunction(() => game.world.pendingTiles() === 0, { timeout: 60000 });
     await page.addStyleTag({ content: 'body * { visibility: hidden !important } #game, #c, body > canvas { visibility: visible !important }' });
     await page.evaluate(() => {
       const r = game.renderer, draw = r.render, V = { eye: null };
@@ -44,6 +45,7 @@ try {
         return draw.call(this, s, c);
       };
     });
+    await page.evaluate(() => { game.scene.getObjectByName('race-markers')?.removeFromParent(); });      // the race start ring is not campus
     console.log(clock(), look, 'ready'); let sky = null;
     for (const name of names) {
       const view = VIEWS[name];
@@ -64,8 +66,8 @@ try {
       await page.screenshot({ path: `${v.out}/${name}-${look}.png` });
       console.log(clock(), look, name, await page.evaluate(() => game.renderer.info.render.triangles));
     }
-    await page.close();
-  }
+    await context.close();
+  } }));
 } catch (e) { errors.push(String(e.stack || e)); }
 finally { clearTimeout(stop); await browser.close().catch(() => {}); }
 console.log(errors.length ? 'ERRORS ' + errors.slice(0, 5).join('\n') : 'no page errors');
