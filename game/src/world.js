@@ -248,6 +248,10 @@ export async function loadWorld(renderer, detailIn = {}) {
       const far = new THREE.Mesh(restoreGeometry(cell.far), buildingMat);
       near.receiveShadow = far.receiveShadow = true;
       near.visible = far.visible = false;
+      if (cell.casts) {                        // shop fronts: the thinnest parts throw no shadow (townmodel.js shadowFirst)
+        near.onBeforeShadow = () => near.geometry.setDrawRange(0, cell.casts);
+        near.onAfterShadow = () => near.geometry.setDrawRange(0, Infinity);
+      }
       g.add(near, far); out.buildingLods.push({ near, far, cx: cell.cx, cz: cell.cz });
       if (job.previous) yield* upload(far);
       yield 'buildings';

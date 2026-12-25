@@ -5,7 +5,7 @@
 import { edges, inPoly } from './campus.js';
 
 // Tiles that have any: the file is fetched with the first of them, never at the start (tools/storefronts_test.mjs checks the list)
-export const STORE_TILES = new Set(['10_-6', '10_-5']);
+export const STORE_TILES = new Set(['10_-6', '10_-5', '18_-11']);
 let file = null;
 export function storefrontsFor(tx, tz, base) {
   if (!STORE_TILES.has(tx + '_' + tz)) return null;
@@ -59,7 +59,8 @@ function shareOut(front, shops) {
   return out;
 }
 
-// How the top of the front runs: pieces [from, to, height over the parapet] along the whole front, 0..1
+// How the top of the front runs: pieces [from, to, height over the parapet] along the whole front, 0..1; a record may
+// give its own list in place of a name
 const TOPS = { flat: [[0, 1, 0]], step: [[0, .25, 0], [.25, .75, .55], [.75, 1, 0]], crown: [[0, .36, 0], [.36, .64, .8], [.64, 1, 0]] };
 
 // Walls, fronts and raised tops of a planned store, in the form planRoofs() returns
@@ -71,11 +72,13 @@ export function storeShape(plan, floor, street) {
   let at = 0;
   for (const w of front) {
     w.shops = shops.get(w); w.units = [];
-    for (const [a, b, up] of TOPS[store.top] || TOPS.flat) { const s0 = Math.max(a * total, at) - at, s1 = Math.min(b * total, at + w.L) - at; if (s1 - s0 < .05) continue;
+    for (const [a, b, up] of Array.isArray(store.top) ? store.top : TOPS[store.top] || TOPS.flat) { const s0 = Math.max(a * total, at) - at, s1 = Math.min(b * total, at + w.L) - at; if (s1 - s0 < .05) continue;
       w.units.push({ a: readsAlong(w) ? s0 : w.L - s1, b: readsAlong(w) ? s1 : w.L - s0, top: top + PARAPET + .15 + up }); }
     // a cinema's tower sign wall and a shop of another colour stay under the same top
     w.units.sort((p, q) => p.a - q.a); at += w.L;
   }
   for (const deg of store.side || []) for (const w of wallsTowards(walls, deg)) if (!w.shops) w.show = true;
+  // a corner cut off between the front and a shown side is finished like the side
+  if (store.corner) walls.forEach((w, i) => { const a = walls.at(i - 1), b = walls[(i + 1) % walls.length]; if (!w.shops && !w.show && w.L > 1 && (a.shops && b.show && !b.corner || b.shops && a.show && !a.corner)) w.show = w.corner = true; });
   return { sort: 'fronts', small: false, r: [], front: front[0] || walls[0], parts: [{ part, top, garage: false, roofs: null, parapet: PARAPET, walls }] };
 }

@@ -6,10 +6,10 @@ import * as THREE from '../vendor/three/three.module.js';
 export const STOP = 0, SPEED = 1, NAMES = 2, ROUTE = 3;
 const BLOCK = 250;
 // the alphabet picture: 16 × 8 cells of 64 px, letters FONT px high (signsmodel.js draws it)
-export const GLYPHS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-.'&/";
+export const GLYPHS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-.'&/!";
 export const ATLAS = { cols: 16, rows: 8, cell: 64, font: 50 };
 // advance widths of a bold sans serif, in letter heights; the picture is squeezed to them, so no font is measured here
-const WIDTH = { I: .3, J: .56, L: .61, M: .83, W: .94, i: .28, j: .28, l: .28, f: .33, t: .33, r: .39, m: .89, w: .78, '-': .33, '.': .28, "'": .24, '/': .28, ' ': .28 };
+const WIDTH = { I: .3, J: .56, L: .61, M: .83, W: .94, i: .28, j: .28, l: .28, f: .33, t: .33, r: .39, m: .89, w: .78, '-': .33, '.': .28, "'": .24, '/': .28, '!': .33, ' ': .28 };
 export const glyphWidth = ch => WIDTH[ch] ?? (/[A-Z&]/.test(ch) ? .72 : /[ckszvxy]/.test(ch) ? .56 : .6);
 export const textWidth = text => [...text].reduce((w, ch) => w + glyphWidth(ch), 0);
 

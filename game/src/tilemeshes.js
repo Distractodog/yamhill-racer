@@ -8,7 +8,7 @@ import { placeProps } from './props.js';
 import { dropProps, signBlocks, stopSigns, tagPaint } from './signs.js';
 import { floorOf } from './townbuild.js';
 import { drawnTop, planRoofs } from './townroofs.js';
-import { townBlocks, footprintMeshes, mergeBlock, planFootprint, roadContext, streetGrid, farmFinder } from './townmodel.js';
+import { townBlocks, footprintMeshes, mergeBlock, shadowFirst, planFootprint, roadContext, streetGrid, farmFinder } from './townmodel.js';
 
 // How high the buildings of a tile are drawn, for the power lines over them: add(building, its plan), then of(building).
 // The drawn roofs (townroofs.js) are worked out only for a house that a wire passes. eaves: how far they stand out.
@@ -180,7 +180,8 @@ export function* tileMeshes(td, W, focus) {
     }
     const nearG = mergeBlock(near), farG = mergeBlock(far);
     if (!nearG || !farG) { nearG?.dispose(); farG?.dispose(); continue; }
-    out.buildingLods.push({ near: packGeometry(nearG), far: packGeometry(farG), cx: cell.cx, cz: cell.cz });
+    const casts = cell.buildings.some(b => b.store) ? shadowFirst(nearG) : undefined;
+    out.buildingLods.push({ near: packGeometry(nearG), far: packGeometry(farG), cx: cell.cx, cz: cell.cz, casts });
     yield 'buildings';
   }
   out.props = dropProps(placeProps({ paths: td.sourcePaths, junctions: td.renderJunctions, buildings: td.buildings },

@@ -1,15 +1,30 @@
 // Pictures of a street with storefronts (assets/storefronts.json) from fixed cameras. Serve game/ at YR_URL:
-//   node tools/storefront_shots.mjs --out <dir> [--only west,seat] [--level low] [--extra '{"name":{"eye":[x,h,z,x,h,z]}}']
+//   node tools/storefront_shots.mjs --out <dir> [--only west,seat] [--street newberg] [--level low] [--extra '{"name":{"eye":[x,h,z,x,h,z]}}']
 // eye: x, height over the ground there, z, then the point looked at the same way; t: minute of the day cycle; seat: from
 // the car standing at x, z, with the game's own camera. Look at the PNGs.
 import { mkdir } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import puppeteer from 'puppeteer-core';
 import { GAME_URL, startGame, holdCar, watchErrors } from './lib/startgame.mjs';
-const { values: v } = parseArgs({ options: { out: { type: 'string' }, only: { type: 'string' }, level: { type: 'string', default: 'high' }, extra: { type: 'string' } } });
+const { values: v } = parseArgs({ options: { out: { type: 'string' }, only: { type: 'string' }, level: { type: 'string', default: 'high' }, extra: { type: 'string' }, street: { type: 'string', default: 'mcminnville' } } });
 const out = v.out || 'storefront-shots', only = v.only?.split(','), CHROME = process.env.CHROME || (process.platform === 'win32' ? 'C:/Program Files/Google/Chrome/Application/chrome.exe' : '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome');
 await mkdir(out, { recursive: true });
-const VIEWS = {
+const STREETS = { newberg: {                       // E 1st Street
+  west: { eye: [36437, 3, -21108, 36500, 4, -21105] },
+  seat: { seat: [36638, -21107, Math.PI / 2] },
+  block: { eye: [36660, 7, -21118, 36660, 4, -21096] },
+  north: { eye: [36634, 5, -21098, 36634, 3.6, -21119] },
+  union: { eye: [36786, 2.4, -21113, 36762, 5, -21092] },
+  bank: { eye: [36446, 2.4, -21113, 36424, 5, -21092] },
+  cameo: { eye: [36486, 2.4, -21114, 36474, 5.2, -21096] },
+  hall: { eye: [36600, 2.4, -21114, 36582, 5, -21094] },
+  edwards: { eye: [36884, 2.4, -21108, 36850, 4, -21098] },
+  meridian: { eye: [36952, 2.6, -21108, 36900, 4, -21110] },
+  plane: { eye: [36560, 45, -21150, 36690, 0, -21095] },
+  night: { eye: [36545, 2.4, -21109, 36480, 4.2, -21099], t: 40 },
+  snow: { eye: [36690, 2.6, -21109, 36760, 4, -21102], sky: { season: 'winter', weather: 'snow' } },
+  rain: { eye: [36610, 2.6, -21108, 36680, 4, -21104], sky: { weather: 'rain' } },
+}, mcminnville: {
   west: { eye: [19098, 3, -11029, 19160, 3.6, -11033] },
   seat: { seat: [19288, -11028.5, Math.PI / 2] },
   block: { eye: [19366, 9, -11030, 19340, 3.2, -11036] },
@@ -20,8 +35,8 @@ const VIEWS = {
   night: { eye: [19392, 2.4, -11029, 19340, 3.4, -11033], t: 40 },
   snow: { eye: [19178, 2.6, -11029, 19240, 3.8, -11034], sky: { season: 'winter', weather: 'snow' } },
   rain: { eye: [19452, 2.6, -11029, 19400, 3.8, -11034], sky: { weather: 'rain' } },
-  ...(v.extra ? JSON.parse(v.extra) : {}),
-};
+} };
+const VIEWS = { ...STREETS[v.street], ...(v.extra ? JSON.parse(v.extra) : {}) };
 const errors = [], wait = ms => new Promise(r => setTimeout(r, ms));
 const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, protocolTimeout: 120000,
   args: ['--enable-gpu', '--ignore-gpu-blocklist', `--use-angle=${process.platform === 'darwin' ? 'metal' : 'd3d11'}`] });

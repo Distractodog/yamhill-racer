@@ -104,6 +104,21 @@ export function mergeBlock(geos) {
   return slim(merged);
 }
 
+// Shop fronts have many bars and frames thinner than two dots of the shadow map (6 cm each on High). They go to the end
+// of the index, and the shadow pass stops before them (world.js). Returns how much of the index still casts.
+export function shadowFirst(g, thin = .12) {
+  const p = g.attributes.position.array, index = g.index?.array; if (!index) return Infinity;
+  const thick = [], rest = [];
+  for (let i = 0; i < index.length; i += 3) {
+    const a = index[i] * 3, b = index[i + 1] * 3, c = index[i + 2] * 3;
+    const ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2];
+    const twice = Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
+    const long = Math.max(Math.hypot(ux, uy, uz), Math.hypot(vx, vy, vz), Math.hypot(ux - vx, uy - vy, uz - vz));
+    (twice < thin * long ? rest : thick).push(index[i], index[i + 1], index[i + 2]);
+  }
+  index.set(thick); index.set(rest, thick.length); return thick.length;
+}
+
 // One footprint → its plan. Used by the tile builder so a tile can yield between buildings.
 export function planFootprint(footprint, roads) {
   const plan = planBuilding(footprint, { roads });

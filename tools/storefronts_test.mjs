@@ -17,17 +17,17 @@ import { planFootprint, roadContext, streetGrid } from '../game/src/townmodel.js
 
 const read = f => JSON.parse(fs.readFileSync(new URL(f, ASSETS))), data = read('storefronts.json'), signs = read('signs.json'), races = read('challenges.json'), v = process.argv.includes('--v');
 // ---- the file
-const FIELDS = new Set('at addr floors tall mat wall low sideWall pier trim hood roof win cornice top front side form src general shops out'.split(' ')), SHOP = new Set('name kind w wall front pier style door awning sign board blade tower'.split(' '));
-const COLOURS = ['wall', 'low', 'sideWall', 'pier', 'trim', 'hood', 'roof', 'board'], hex = /^#[0-9a-f]{3}([0-9a-f]{3})?$/i;
+const FIELDS = new Set('at addr floors tall mat wall low sideWall pier trim hood roof win cornice top front side form src general shops out quoin crest sideShop corner'.split(' ')), SHOP = new Set('name kind w wall front pier style door awning sign board blade tower look'.split(' ')), LOOK = new Set('mat wall low pier trim hood win cornice floors quoin crest'.split(' '));
+const COLOURS = ['wall', 'low', 'sideWall', 'pier', 'trim', 'hood', 'roof', 'board', 'quoin', 'crest'], hex = /^#[0-9a-f]{3}([0-9a-f]{3})?$/i;
 assert.doesNotMatch(JSON.stringify(data.buildings), /logo|brand|trademark|https?:|www\.|\.(png|jpe?g|svg|webp)/i, 'no logos, brands, links or pictures');
 let named = 0;
 for (const b of data.buildings) {
   for (const k of Object.keys(b)) assert(FIELDS.has(k), `${b.addr}: field ${k}`);
-  assert(b.general || b.src.some(s => /^[nvme]/.test(s)), `${b.addr}: a look needs a source, or general`);
+  assert(b.general || b.src.some(s => /^[nvmeNVMS]/.test(s)), `${b.addr}: a look needs a source, or general`);
   for (const s of b.src) assert(data.sources[s] || data.sources[s[0]], `${b.addr}: unknown source ${s}`);
-  for (const o of [b, ...(b.shops || [])]) for (const k of COLOURS) if (o[k] !== undefined) assert.match(o[k], hex, `${b.addr}: ${k}`);
-  for (const s of b.shops || []) {
-    for (const k of Object.keys(s)) assert(SHOP.has(k), `${b.addr}: shop field ${k}`);
+  for (const o of [b, ...(b.shops || []), ...(b.shops || []).map(s => s.look || {}), b.sideShop || {}]) for (const k of COLOURS) if (o[k] != null) assert.match(o[k], hex, `${b.addr}: ${k}`);
+  for (const s of [...(b.shops || []), ...(b.sideShop ? [b.sideShop] : [])]) {
+    for (const k of Object.keys(s)) assert(SHOP.has(k), `${b.addr}: shop field ${k}`); for (const k of Object.keys(s.look || {})) assert(LOOK.has(k), `${b.addr}: look field ${k}`);
     if (!s.name) continue; named++;
     assert(s.name === s.name.trim() && s.name.length <= 36 && !/\s\s|\d{5}|\bllc\b|\binc\b/i.test(s.name), `not clean: "${s.name}"`);
     for (const ch of s.name) assert(ch === ' ' || GLYPHS.includes(ch), `"${s.name}": the signs have no "${ch}"`);
@@ -43,7 +43,7 @@ for (const name of STORE_TILES) {
     if (!b.store) continue; here++; const { addr } = b.store; assert(!seen.has(addr), `${addr} stands twice`); seen.set(addr, name);
     const plan = planFootprint(b, roads), floor = floorOf(plan.parts[0].pts, td.terrainAt), draw = bare => { const m = townMeshes(plan.parts), names = drawTown(plan, m, floor, td.terrainAt, street, undefined, bare); return { m, names }; };
     const { m, names } = draw(false), shell = draw(true).m; assert(m.p.every(Number.isFinite) && m.distant.p.every(Number.isFinite), addr); worst.tris = Math.max(worst.tris, m.indices.length / 3);
-    const want = (b.store.shops || []).filter(q => q.name); letters += names.length;
+    const want = [...(b.store.shops || []), b.store.sideShop || {}].filter(q => q.name); letters += names.length;
     for (const q of want) assert(names.some(n => n.lines.join(' ') === q.name || n.lines.length > 1 && n.lines.join(' ') === q.name), `${addr}: ${q.name} has no sign`);
     if (b.store.form !== 'house') assert(Math.abs(plan.parts[0].h - storeHeight(b.store)) < 1e-9 && drawnTop(planRoofs(plan, floor, street)) >= floor + plan.top, addr);
     const wallsAt = edges(b.pts), off = (x, z) => inPoly(b.pts, x, z) ? 0 : Math.min(...wallsAt.map(e => { const u = Math.max(0, Math.min(e.L, (x - e.p[0]) * e.ux + (z - e.p[1]) * e.uz)); return Math.hypot(x - e.p[0] - e.ux * u, z - e.p[1] - e.uz * u); }));

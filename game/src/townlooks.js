@@ -129,7 +129,7 @@ export function drawTown(plan, m, floor, ground, street, role, bare = false) {
   const parts = shape.parts.map(p => {
     let low = Infinity; for (const [x, z] of p.part.pts) low = Math.min(low, ground(x, z));
     const walls = p.walls.map(e => {
-      const w = Object.assign(new Front(m, e, floor, p.top, ground), { gap: e.gap, faces: e.faces, units: e.units, road: e.road, shops: e.shops, show: e.show });
+      const w = Object.assign(new Front(m, e, floor, p.top, ground), { gap: e.gap, faces: e.faces, units: e.units, road: e.road, shops: e.shops, show: e.show, corner: e.corner });
       if (e === shape.front) front = w; return w;
     });
     return { ...p, walls, low: Math.min(low, floor) - 1.5 };
