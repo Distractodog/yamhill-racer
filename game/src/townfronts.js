@@ -234,7 +234,7 @@ function furnish(c, walls) {
   const { m } = c, slots = walls.flatMap(w => w.shops.flatMap(q => [[w, q.a + .55], [w, q.b - .55]])).filter(([w, s]) => s > .4 && s < w.L - .4), list = c.look.s.out || [], used = new Set();
   // free: clear of the roads on every side (a corner has two), and of the sidewalk's walking line
   const SIZE = { tree: [1.05, .6], bench: [.42, .85], planter: [.42, .55], barrel: [.4, .45], board: [.45, .35] };
-  const free = ([w, s], item) => { const [o, r] = SIZE[item] || [.5, .5], out = item === 'tree' ? Math.min(o, w.gap - .25) : o; return [[0, r], [0, -r], [Math.min(r, .42), 0], [-.2, 0]].every(([l, t]) => { const p = w.at(s + t, 0, out + l), g = c.street(p[0], p[2]); return g.gap > .06; }); };
+  const free = ([w, s], item) => { const [o, r] = SIZE[item] || [.5, .5], out = item === 'tree' ? Math.min(o, w.gap - .5) : o; return [[0, r], [0, -r], [Math.min(r, .42), 0], [-.2, 0]].every(([l, t]) => { const p = w.at(s + t, 0, out + l), g = c.street(p[0], p[2]); return g.gap > .06; }); };
   list.forEach((item, i) => {
     const want = (i + .5) / list.length * slots.length - .5, at = slots.map((q, k) => [Math.abs(k - want), k]).sort((a, b) => a[0] - b[0]).find(([, k]) => !used.has(k) && free(slots[k], item))?.[1]; if (at === undefined) return; used.add(at);
     const [w, s] = slots[at], room = w.gap, turn = Math.atan2(w.e.uz, w.e.ux) * 180 / Math.PI, y = w.soil(s, .5);
@@ -250,7 +250,7 @@ function furnish(c, walls) {
 }
 // a slim street tree: its crown starts above head height and stays off the road
 function tree(c, w, s, leaf) {
-  const o = Math.min(1.05, w.gap - .25), p = w.at(s, 0, o), y = w.soil(s, o), n = 8, r = Math.min(1.15, c.street(p[0], p[2]).gap + c.street(p[0], p[2]).walk - .15), size = 1 + ((Math.round(s * 13) % 5) - 2) * .07, rings = [[2.7, .35], [3.3, .85], [4.7, 1], [6.3, .86], [7.6, .5], [8.4, .04]].map(([h, k]) => [h * size, k * r]);
+  const o = Math.min(1.05, w.gap - .5), p = w.at(s, 0, o), y = w.soil(s, o), n = 8, r = Math.min(1.15, c.street(p[0], p[2]).gap + c.street(p[0], p[2]).walk - .15), size = 1 + ((Math.round(s * 13) % 5) - 2) * .07, rings = [[2.7, .35], [3.3, .85], [4.7, 1], [6.3, .86], [7.6, .5], [8.4, .04]].map(([h, k]) => [h * size, k * r]);
   box(c.m, { c: [p[0], p[2]], L: .2, W: .2, a: 20, y0: y - .3, y1: y + 3.4, color: [.42, .37, .31] }, 0); box(c.m, { c: [p[0], p[2]], L: .8, W: .8, a: 0, y0: y - .2, y1: y + .06, color: [.40, .33, .26] }, 0);
   const at = (q, [h, R], i) => { const j = q % n; const a = (j + i * .5) * Math.PI * 2 / n + s, k = R * (1 + .16 * Math.sin(j * 2.4 + i * 1.7 + s)), push = clamp(k, 0, r); return [p[0] + Math.cos(a) * push, y + h + .22 * Math.sin(j * 3.1 + i), p[2] + Math.sin(a) * push]; };
   for (let i = 1; i < rings.length; i++) for (let j = 0; j < n; j++) { const a = at(j, rings[i - 1], i - 1), b = at(j + 1, rings[i - 1], i - 1), d = at(j, rings[i], i), e = at(j + 1, rings[i], i), k = shade(leaf, .86 + .28 * (i / 5) + .06 * Math.sin(j * 4 + i)), to = q => [(q[0][0] + q[1][0] + q[2][0]) / 3 - p[0], .05, (q[0][2] + q[1][2] + q[2][2]) / 3 - p[2]]; for (const m of i === 1 ? [c.m] : [c.m, c.far]) { m.tri(a, b, d, k, to([a, b, d])); m.tri(b, e, d, shade(k, .94), to([b, e, d])); } }
