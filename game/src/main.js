@@ -575,6 +575,7 @@ const pad = createPad({
 });
 settings.bindPad(pad);
 // Fingers (touchmode.js, touch.js): held buttons count as held keys, a tap goes through the same handlers as its key
+renderer.domElement.addEventListener('webglcontextrestored', () => { if (world.forget()) respawnHold.request(vehicles.current); });
 const touch = createTouchMode({ canvas: renderer.domElement, camera: () => look, vehicle: () => vehicles.current, stage: () => stage, settings, mp,
   audio: () => { if (!stage) audio.start(); }, playing: () => gameFocus.playing(), racing: () => challenges.state !== 'idle',
   act: (action, code = 'Pad') => { for (const type of ['keydown', 'keyup']) document.body.dispatchEvent(padEvent(type, code, code === 'Pad' ? action : null)); } });

@@ -1,8 +1,9 @@
 // Module workers do not inherit the document import map. Use the same vendored Three URL.
 import * as THREE from '../vendor/three/three.module.js';
+import { mergeGeometries } from '../vendor/three/addons/utils/BufferGeometryUtils.js';
 import { treeCode } from './treeshapes.js';
 import { terrainGeometry, TERRAIN_CHUNK, TERRAIN_STEPS } from './terrainmesh.js';
-import { roadLODSteps, roadBatches, drawnJunctions, buildJunctions } from './roads.js';
+import { FAR_AT as ROAD_FAR_AT, roadLODSteps, roadBatches, drawnJunctions, buildJunctions } from './roads.js';
 import { mergeRoadBatches, placeRoadBlockSteps } from './meshmerge.js';
 import { placeProps } from './props.js';
 import { dropProps, signBlocks, stopSigns, tagPaint } from './signs.js';
@@ -28,25 +29,65 @@ function packGeometry(g) {
   const s = g.boundingSphere;
   return { attributes, index: g.index?.array, sphere: s && [s.center.toArray(), s.radius] };
 }
-export function restoreGeometry({ attributes, index, sphere }) {
+// once: the arrays are let go when the graphics card has them (phones; world.js forget)
+function letGo() { this.array = null; }
+export function restoreGeometry({ attributes, index, sphere }, once = false) {
   const g = new THREE.BufferGeometry();
   for (const [name, args] of Object.entries(attributes)) g.setAttribute(name, new THREE.BufferAttribute(...args));
   if (index) g.setIndex(new THREE.BufferAttribute(index, 1));
+  if (once) for (const a of [...Object.values(g.attributes), g.index]) a?.onUpload(letGo);
   if (sphere) g.boundingSphere = new THREE.Sphere(new THREE.Vector3().fromArray(sphere[0]), sphere[1]);
   return g;
+}
+// Phones (W.lite): the same triangles with every shared corner kept once and 2-byte colours, a third of the bytes.
+function weld(g) {
+  const P = g.attributes.position.array, C = g.attributes.color.array, n = P.length / 3;
+  let size = 1024; while (size < n * 2) size *= 2;
+  const slots = new Int32Array(size).fill(-1), bits = new Int32Array(P.buffer, P.byteOffset, P.length), first = new Uint32Array(n), index = new Uint32Array(n);
+  const colour = new Uint16Array(n * 4); let m = 0;
+  for (let i = 0; i < n; i++) {
+    const a = i * 3, r = Math.round(Math.min(1, C[a]) * 65535), v = Math.round(Math.min(1, C[a + 1]) * 65535), b = Math.round(Math.min(1, C[a + 2]) * 65535);
+    let h = Math.imul(bits[a], 73856093) ^ Math.imul(bits[a + 1], 19349663) ^ Math.imul(bits[a + 2], 83492791) ^ Math.imul(r + v * 7 + b * 31, 2654435761); h = (h ^ h >>> 15) & size - 1;
+    for (;; h = h + 1 & size - 1) {
+      const k = slots[h]; if (k < 0) break;
+      const f = first[k] * 3, c = k * 4;
+      if (bits[f] === bits[a] && bits[f + 1] === bits[a + 1] && bits[f + 2] === bits[a + 2] && colour[c] === r && colour[c + 1] === v && colour[c + 2] === b) break;
+    }
+    if (slots[h] < 0) { slots[h] = m; first[m] = i; colour.set([r, v, b, 65535], m * 4); m++; }
+    index[i] = slots[h];
+  }
+  const position = new Float32Array(m * 3); for (let k = 0; k < m; k++) position.set(P.subarray(first[k] * 3, first[k] * 3 + 3), k * 3);
+  const out = new THREE.BufferGeometry(); out.boundingSphere = g.boundingSphere;
+  out.setAttribute('position', new THREE.BufferAttribute(position, 3)); out.setAttribute('color', new THREE.BufferAttribute(colour.slice(0, m * 4), 4, true));
+  out.setIndex(new THREE.BufferAttribute(m < 65536 ? new Uint16Array(index) : index, 1)); return out;
+}
+// ... and a junction is drawn with the nearest block of roads, not all of a tile's at any distance.
+function joinJunctions(lods, junctions, material) {
+  const own = lods.map(() => []);
+  for (const j of junctions) {
+    let best = 0, d = Infinity;
+    lods.forEach((l, i) => { const q = Math.hypot(l.position.x - j.c[0], l.position.z - j.c[1]); if (q < d) { d = q; best = i; } });
+    own[best].push(j);
+  }
+  lods.forEach((lod, i) => lod.levels.forEach(({ object }, far) => {
+    const parts = [object.geometry]; if (own[i].length) parts.push(buildJunctions(own[i], material, far > 0).geometry);
+    const joined = parts.length > 1 ? mergeGeometries(parts) : parts[0]; joined.computeBoundingSphere(); object.geometry = weld(joined);
+  }));
 }
 function packRoad(o) {
   return { position: o.position.toArray(), geometry: o.geometry && packGeometry(o.geometry),
     distances: o.levels?.map(l => l.distance), children: (o.levels ? o.levels.map(l => l.object) : o.children).map(packRoad) };
 }
-export function restoreRoad(r, material) {
-  const o = r.geometry ? new THREE.Mesh(restoreGeometry(r.geometry), material) : r.distances ? new THREE.LOD() : new THREE.Group();
+// phone: { roadNear, roadFar } moves the change to the plain version closer and ends the road at roadFar (graphics.js PHONE)
+export function restoreRoad(r, material, phone = null) {
+  const o = r.geometry ? new THREE.Mesh(restoreGeometry(r.geometry, !!phone), material) : r.distances ? new THREE.LOD() : new THREE.Group();
   o.position.fromArray(r.position);
   if (r.geometry) o.receiveShadow = true;
   r.children.forEach((child, i) => {
-    const m = restoreRoad(child, material);
-    if (r.distances) o.addLevel(m, r.distances[i]); else o.add(m);
+    const m = restoreRoad(child, material, phone);
+    if (r.distances) o.addLevel(m, r.distances[i] && phone ? r.distances[i] - ROAD_FAR_AT + phone.roadNear : r.distances[i]); else o.add(m);
   });
+  if (phone && r.distances) o.addLevel(new THREE.Object3D(), Math.max(...r.distances) - ROAD_FAR_AT + phone.roadFar);
   return o;
 }
 
@@ -119,10 +160,13 @@ export function* tileMeshes(td, W, focus) {
   if (strips.length === td.renderRoads.length) strips.forEach((p, i) => { td.renderRoads[i].lanes = p.lanes || 0; });
   tagPaint(td.renderRoads, td.signs?.paint, td.signs?.texts);
   const material = new THREE.MeshBasicMaterial();
+  const blocks = [];
   for (const batch of mergeRoadBatches(roadBatches(td.renderRoads))) {
-    out.roads.push(packRoad(yield* placeRoadBlockSteps(td, material, batch, roadLODSteps)));
+    const block = yield* placeRoadBlockSteps(td, material, batch, roadLODSteps);
+    if (W.lite) blocks.push(block); else out.roads.push(packRoad(block));
   }
-  const junctions = drawnJunctions(td.renderRoads, td.renderJunctions);
+  let junctions = drawnJunctions(td.renderRoads, td.renderJunctions);
+  if (blocks.length) { joinJunctions(blocks, junctions, material); junctions = []; out.roads.push(...blocks.map(packRoad)); yield 'junctions'; }
   for (let k = 0; k < junctions.length; k += 300) {
     out.roads.push(packRoad(buildJunctions(junctions.slice(k, k + 300), material)));
     yield 'junctions';

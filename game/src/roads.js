@@ -30,7 +30,7 @@ export function campusRoad(x, z, kind) {
 //  - signs file: stop lines of country roads, crossings and turn arrows marked in the map data (roadPaint)
 // Each batch has a cheap far version (no markings, half the samples) used beyond FAR_AT m.
 const PAVE = 0x8f9196, WALK = 0xb9bab5, KERBC = 0xcfd0cb, SLAB = 0x9a9b95;      // SLAB: a sidewalk's outer side
-const FAR_AT = 350;
+export const FAR_AT = 350;
 // loose edges: gravel and dirt fade to bare soil over the outer SOFT m, unevenly
 const SOIL = { gravel: 0x958a63, trail: 0x9a7c4b }, SOFT = 1.3;
 const BIG = /^(motorway|trunk|primary|secondary)$/;

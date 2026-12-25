@@ -54,6 +54,7 @@ export async function loadWorld(renderer, detailIn = {}) {
   const W = await fetch(base + 'world.json').then(r => r.json());
   // names, limits and routes for the road signs, and paint on the roads (signs.js); without the file there are none
   const signs = fetch(base + 'signs.json').then(r => r.ok ? r.json() : null).catch(() => null);
+  W.lite = !!detail.lite;                         // phones: smaller meshes (tilemeshes.js)
   const world = makeWorld(W), workers = createTileWorkers();
   const T = W.tile, HS = W.hstep;
   const group = new THREE.Group();
@@ -179,7 +180,7 @@ export async function loadWorld(renderer, detailIn = {}) {
         // strength 0..1, and the distances from the camera (m) between which it takes over;
         // z: 1 = its water too, 0 = not under the tile's own transparent water
         out.aerial = { map, origin: new THREE.Vector2(td.x0, td.z0), strength: { value: 0 }, edge: { value: new THREE.Vector3(-2, -1, 1) } };
-        renderer.initTexture(map); yield 'texture';
+        renderer.initTexture(map); if (W.lite) map.image.data = null; yield 'texture';
       }
     }
     for (const bmp of img) {
@@ -188,6 +189,7 @@ export async function loadWorld(renderer, detailIn = {}) {
       tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.needsUpdate = true;
       const m = groundMaterial(tex, T, TERRAIN_CHUNK * HS, out.aerial, farPicture); out.textures.push(tex); out.materials.push(m); quarterMats.push(m);
       renderer.initTexture(tex);                   // upload now, one quarter per slice, not on the tile's first frame
+      if (W.lite) bmp.close();
       yield 'texture';
     }
     const { NN } = td, HM = W.hm, HN = W.hn;
@@ -209,7 +211,7 @@ export async function loadWorld(renderer, detailIn = {}) {
         aerial: out.aerial, textures: out.textures.splice(0), materials: out.materials.splice(0) };
       first.group.add(first.detail);
       for (const chunk of (raw.simple || (yield* simpleChunks(W, tx, tz, td.H.buffer))).chunks) {
-        const m = new THREE.Mesh(restoreGeometry(chunk.levels[0]), quarterMats[chunk.quarter]);
+        const m = new THREE.Mesh(restoreGeometry(chunk.levels[0], W.lite), quarterMats[chunk.quarter]);
         m.receiveShadow = true; m.visible = false; first.group.add(m);
         first.chunks.push({ levels: [m], cx: chunk.cx, cz: chunk.cz, lv: -1 });
       }
@@ -230,7 +232,7 @@ export async function loadWorld(renderer, detailIn = {}) {
     for (const chunk of pack.chunks) {
       const levels = [];
       for (const geo of chunk.levels) {
-        const m = new THREE.Mesh(restoreGeometry(geo), quarterMats[chunk.quarter]);
+        const m = new THREE.Mesh(restoreGeometry(geo, W.lite), quarterMats[chunk.quarter]);
         m.receiveShadow = true; m.visible = false; out.group.add(m); levels.push(m);
       }
       if (paced) yield* upload(levels[levelAt(chunk)]);
@@ -239,8 +241,8 @@ export async function loadWorld(renderer, detailIn = {}) {
     }
     if (job.simple) { out.treeSlots = []; return out; }
     for (const road of pack.roads) {
-      const o = restoreRoad(road, stripMat); g.add(o);
-      if (paced) for (const lod of [o, ...o.children]) if (lod.isLOD) yield* upload(lod.levels.at(-1).object);
+      const o = restoreRoad(road, stripMat, W.lite ? detail : null); g.add(o);
+      if (paced) for (const lod of [o, ...o.children]) if (lod.isLOD) yield* upload(lod.levels[1].object);
       yield 'roads';
     }
     out.treeMats = pack.treeMats; out.treeSlots = pack.treeSlots;
@@ -260,8 +262,8 @@ export async function loadWorld(renderer, detailIn = {}) {
       yield 'trees';
     }
     for (const cell of pack.buildingLods) {
-      const near = new THREE.Mesh(restoreGeometry(cell.near), buildingMat);
-      const far = new THREE.Mesh(restoreGeometry(cell.far), buildingMat);
+      const near = new THREE.Mesh(restoreGeometry(cell.near, W.lite), buildingMat);
+      const far = new THREE.Mesh(restoreGeometry(cell.far, W.lite), buildingMat);
       near.receiveShadow = far.receiveShadow = true;
       near.visible = far.visible = false;
       if (cell.casts) {                        // shop fronts: the thinnest parts throw no shadow (townmodel.js shadowFirst)
@@ -318,7 +320,7 @@ export async function loadWorld(renderer, detailIn = {}) {
       lGeos.forEach(x => x.dispose());
     }
     for (const { cx, cz, geometry } of pack.signs) {
-      const geo = restoreGeometry(geometry), mesh = new THREE.Mesh(geo, signMaterial());
+      const geo = restoreGeometry(geometry, W.lite), mesh = new THREE.Mesh(geo, signMaterial());
       mesh.name = 'road-signs'; mesh.position.set(cx, 0, cz); mesh.visible = false; g.add(mesh);
       out.signBlocks.push({ mesh, cx, cz, y: geo.boundingSphere.center.y });
       if (paced) yield* upload(mesh);
@@ -532,7 +534,7 @@ export async function loadWorld(renderer, detailIn = {}) {
     for (const v of vis.values()) {
       v.group.userData.aerial = agl > FIRST_AGL;
       if (v.aerial) {
-        v.aerial.strength.value = v.simple ? 1 : THREE.MathUtils.smoothstep(agl, 100, 250);
+        v.aerial.strength.value = v.simple || detail.paint ? 1 : THREE.MathUtils.smoothstep(agl, 100, 250);
         if (v.simple) v.aerial.edge.value.set(-2, -1, 1); else v.aerial.edge.value.set(edge - 150, edge, reach > 0 ? 0 : 1);
       }
       v.detail.visible = !v.simple && reach > 0;
@@ -572,6 +574,14 @@ export async function loadWorld(renderer, detailIn = {}) {
     }
     notePerf();
   }
+  // Phones let go of a mesh's data once the graphics card has it. When the phone has taken that memory back (a lost
+  // context) every tile is loaded again.
+  function forget() {
+    if (!W.lite) return false;
+    for (const job of [...queue.active.values()]) queue.cancel(job);
+    for (const [k, v] of vis) { const { tx, tz } = v.td; dispose(v); vis.delete(k); world.remove(tx, tz); }
+    keepers.clear(); version++; lastShadowAt = null; return true;
+  }
   // Settings → Graphics: new distances from the next updateLOD; props and campus items are copied again at once
   function setDetail(next = {}) {
     Object.assign(detail, next);
@@ -579,7 +589,7 @@ export async function loadWorld(renderer, detailIn = {}) {
     for (const v of vis.values()) for (const t of [...v.propLods, ...v.campusItemLods]) t.x = t.z = Infinity;
     if (lastShadowAt !== 'off') lastShadowAt = null;
   }
-  return Object.assign(world, { treeFX, group, updateLOD, updateShadows, townRange, setDetail, graphicsDetail: () => ({ ...detail }), setWetness(value) { world.wetness = Math.max(0, Math.min(1, Number(value) || 0)); stripMat.color.setScalar(1 - world.wetness * .24); }, setNight(value) { nightAmount = Math.max(0, Math.min(1, Number(value) || 0)); nightUniform.value = nightAmount; },
+  return Object.assign(world, { treeFX, group, updateLOD, updateShadows, townRange, setDetail, forget, graphicsDetail: () => ({ ...detail }), setWetness(value) { world.wetness = Math.max(0, Math.min(1, Number(value) || 0)); stripMat.color.setScalar(1 - world.wetness * .24); }, setNight(value) { nightAmount = Math.max(0, Math.min(1, Number(value) || 0)); nightUniform.value = nightAmount; },
     tick(t) { treeFX.update(t); waterUniforms.time.value = t; windTime.value = t; sceneryTime = t; },
     // Keep the departure ground resident until loading finishes or is cancelled. It is not part of race readiness.
     setRaceReturnPoint(point) {

@@ -28,7 +28,16 @@ export const GRAPHICS = {
 };
 // Phones and tablets: every level loads ground less far, lets it go sooner (keep: m past where it is loaded, world.js) and has
 // no distant shadow picture, so the browser does not close the page for its memory; and never more than 1.5 pixels per point.
+// Each level's own numbers stay where they are smaller. roadNear: markings and full detail inside (m from a block of roads);
+// roadFar: past it the road is only in the ground's picture; paint: past treeFar the ground shows the picture with the
+// trees painted on it (aerialpaint.js), so woods do not turn into bare grass; lite: small meshes, freed once uploaded (world.js)
 export const PHONE = { load: 0.7, keep: 350, farShadow: 0, farShadowRadius: 0, pixelCap: 1.5, shadow: 1024 };
+const PHONE_LEVELS = {
+  low: { treeNear: 90, treeFar: 450, terrain: 0.6, townNear: 0.4, townFar: 0.5, roadNear: 60, roadFar: 450 },
+  medium: { treeNear: 130, treeFar: 750, terrain: 0.7, townNear: 0.55, townFar: 0.8, roadNear: 110, roadFar: 750 },
+  high: { treeNear: 220, treeFar: 1000, roadNear: 200, roadFar: 1000 },
+  ultra: { treeNear: 350, treeFar: 1200, roadNear: 350, roadFar: 1200 },
+};
 export const WEAK_PIXEL_RATIO = 0.85;     // Low on a very weak device
 export const MIN_CAMERA_FAR = 1600;       // the sun / moon discs sit 1500 m out (atmosphere.js)
 
@@ -36,7 +45,10 @@ export const MIN_CAMERA_FAR = 1600;       // the sun / moon discs sit 1500 m out
 // (and the window's CSS size, for maxPixels)
 export function graphicsFor(level, { dpr = 1, weak = false, width = 0, height = 0, mobile = false } = {}) {
   let p = GRAPHICS[LEVELS.includes(level) ? level : 'high'];
-  if (mobile) p = { ...p, ...PHONE, shadow: Math.min(p.shadow, PHONE.shadow), pixelCap: Math.min(p.pixelCap, PHONE.pixelCap) };
+  if (mobile) {
+    p = { ...p, lite: true, paint: true };
+    for (const [k, v] of Object.entries({ ...PHONE, ...PHONE_LEVELS[level] || PHONE_LEVELS.high })) p[k] = Math.min(p[k] ?? Infinity, v);
+  }
   const ratio = Number.isFinite(dpr) && dpr > 0 ? dpr : 1;
   let pixelRatio = level === 'low' ? (weak ? WEAK_PIXEL_RATIO : 1) : Math.min(ratio, p.pixelCap);
   if (p.maxPixels && width * height > 0) pixelRatio = Math.max(Math.min(pixelRatio, GRAPHICS.high.pixelCap), Math.min(pixelRatio, Math.sqrt(p.maxPixels / (width * height))));

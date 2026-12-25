@@ -77,7 +77,7 @@ export function createGraphics({ renderer, scene, camera, sun, storage = browser
   }
   const worldDetail = (p = current) => ({ load: p.load, terrain: p.terrain, treeNear: p.treeNear, treeFar: p.treeFar, props: p.props,
     scenery: p.scenery, campusItems: p.campusItems, townNear: p.townNear, townFar: p.townFar, campusNear: p.campusNear,
-    shadows: p.shadow > 0, water: p.water, keep: p.keep });
+    shadows: p.shadow > 0, water: p.water, keep: p.keep, lite: p.lite, paint: p.paint, roadNear: p.roadNear, roadFar: p.roadFar });
 
   function set(mode) {
     if (!MODES.includes(mode)) return false;

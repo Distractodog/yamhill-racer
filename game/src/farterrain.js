@@ -4,7 +4,8 @@ import * as THREE from 'three';
 import { weathered } from './groundlook.js';
 import { BLEND, GLOW, MELT, airClear, hazeTop } from './skyglow.js';
 
-const SIDE = 64, GRID = 32, ROW = GRID + 1, TILE = 2000, EDGE = 16;
+const SIDE = 64, TILE = 2000, EDGE = 16;
+let GRID = 32, ROW = GRID + 1;                 // phones: 16, without the finest ring (createHorizon)
 // Up to MELT[1] (skyglow.js) the land melts into the sky; then the fog eases back to its normal range by CEILING, where
 // main.js stops drawing them and nothing changes on screen.
 const CEILING = 14000;
@@ -49,15 +50,30 @@ function buildTile(tile, positions, base) {
 }
 
 const dx = [1, 0, -1, 0], dz = [0, 1, 0, -1];
-const start = [0, GRID, ROW * ROW - 1, GRID * ROW];
-const along = [1, ROW, -1, -ROW], inward = [ROW, -1, -ROW, 1];
+let start, along, inward;
+function setGrid(n) {
+  GRID = n; ROW = n + 1;
+  start = [0, GRID, ROW * ROW - 1, GRID * ROW]; along = [1, ROW, -1, -ROW]; inward = [ROW, -1, -ROW, 1];
+}
+setGrid(GRID);
 
 function landscape(tiles, world, positions, texture, skyColor, melt, haze, glow) {
+  const lite = world.W.lite, blocks = [];          // phones: squares of 16 km, drawn only when in view
   const byKey = new Map();
   for (const tile of tiles) {
     tile.key = world.key(tile.tx, tile.tz);
     byKey.set(tile.key, tile);
     delete tile.heights;
+  }
+  if (lite) {
+    const of = t => Math.floor(t.tz / 8) * 4096 + Math.floor(t.tx / 8);
+    tiles.sort((a, b) => of(a) - of(b));
+    for (const tile of tiles) {
+      let b = blocks.at(-1); if (b?.key !== of(tile)) blocks.push(b = { key: of(tile), box: new THREE.Box3(), sphere: new THREE.Sphere(), start: 0, count: 0 });
+      tile.block = b; const p = new THREE.Vector3();
+      for (let k = tile.base; k < tile.base + ROW * ROW; k++) b.box.expandByPoint(p.fromArray(positions, k * 3));
+    }
+    for (const b of blocks) b.box.expandByScalar(60).getBoundingSphere(b.sphere);
   }
   function real(tx, tz) {
     const key = world.key(tx, tz);
@@ -68,7 +84,7 @@ function landscape(tiles, world, positions, texture, skyColor, melt, haze, glow)
   // The outer grid costs 160 triangles per square (8 cells per side,
   // stitched to 16 edge segments). The two denser rings have fixed radii.
   // Reserve headroom for those and up to 64 full-resolution edge strips.
-  const indices = new Uint32Array(Math.max(600000, tiles.length * 480 + 360000));
+  const indices = new Uint32Array(Math.max(600000, tiles.length * 480 + (lite ? 250000 : 360000)));
   const index = new THREE.BufferAttribute(indices, 1).setUsage(THREE.DynamicDrawUsage);
   geo.setAttribute('position', pos);
   geo.setIndex(index);
@@ -83,7 +99,7 @@ function landscape(tiles, world, positions, texture, skyColor, melt, haze, glow)
     shader.fragmentShader = `uniform vec3 sky, haze; uniform float melt;\n${GLOW}\n` + shader.fragmentShader.replace('#include <fog_fragment>',
       'vec3 ray = normalize((vec4(-vViewPosition, 0.0) * viewMatrix).xyz);\n gl_FragColor.rgb = mix(gl_FragColor.rgb, linearToOutputTexel(vec4(withGlow(haze, ray), 1.0)).rgb, smoothstep(fogNear, fogFar, vFogDepth));\n gl_FragColor.rgb = mix(gl_FragColor.rgb, linearToOutputTexel(vec4(sky, 1.0)).rgb, melt);');
   };
-  const mesh = new THREE.Mesh(geo, weathered(mat, 'far'));
+  const look = weathered(mat, 'far'), mesh = new THREE.Mesh(geo, lite ? [look] : look);
   mesh.name = 'far-terrain';
   mesh.frustumCulled = false;
   const fixed = tiles.length * ROW * ROW;
@@ -132,6 +148,8 @@ function landscape(tiles, world, positions, texture, skyColor, melt, haze, glow)
     n = 0; vertex = fixed;
     for (let t = 0; t < tiles.length; t++) {
       const tile = tiles[t], step = tile.step;
+      if (lite && tile.block !== tiles[t - 1]?.block) tile.block.start = n;
+      if (lite) tile.block.count = n - tile.block.start;
       if (!step) continue;
       for (let i = step; i < GRID - step; i += step) for (let j = step; j < GRID - step; j += step) {
         const a = tile.base + i * ROW + j, b = a + ROW * step;
@@ -139,6 +157,7 @@ function landscape(tiles, world, positions, texture, skyColor, melt, haze, glow)
       }
       for (let s = 0; s < 4; s++) tile.corners[s] = cornerVertex(tile, s);
       for (let s = 0; s < 4; s++) strip(tile, s, step);
+      if (lite) tile.block.count = n - tile.block.start;
     }
     geo.setDrawRange(0, n);
     index.clearUpdateRanges(); index.addUpdateRange(0, n); index.needsUpdate = true;
@@ -163,7 +182,7 @@ function landscape(tiles, world, positions, texture, skyColor, melt, haze, glow)
       // Streaming also holds look-ahead, race and recently passed tiles.
       // Replace their entire groups atomically, including roads and trees.
       const group = world.tileGroup(tile.key);
-      let step = d < 4000**2 ? 1 : !low && d < 9000**2 ? 2 : 4;
+      let step = lite ? (d < (low ? 4000 : 9000)**2 ? 1 : 2) : d < 4000**2 ? 1 : !low && d < 9000**2 ? 2 : 4;
       if (group?.visible) {
         const rx = Math.max(0, Math.abs(x) - 1000), rz = Math.max(0, Math.abs(z) - 1000);
         // The near tile may be a single textured terrain level. Keep it
@@ -177,7 +196,23 @@ function landscape(tiles, world, positions, texture, skyColor, melt, haze, glow)
     }
     if (dirty) rebuild();
   }
-  return { mesh, update, restore };
+  // Phones: the squares in view that are not wholly behind the haze (there the land has exactly the backdrop's colour).
+  const frustum = new THREE.Frustum(), matrix = new THREE.Matrix4(), at = new THREE.Vector3(), groups = [];
+  function cull(camera, reach) {
+    if (!lite) return;
+    camera.updateMatrixWorld();
+    frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    let used = 0, last = null;
+    for (const b of blocks) {
+      if (!b.count) continue;
+      const seen = frustum.intersectsSphere(b.sphere) && frustum.intersectsBox(b.box) && -at.copy(b.sphere.center).applyMatrix4(camera.matrixWorldInverse).z - b.sphere.radius < reach;
+      if (!seen) continue;
+      if (last && last.start + last.count === b.start) { last.count += b.count; continue; }
+      last = groups[used++] ||= { start: 0, count: 0, materialIndex: 0 }; last.start = b.start; last.count = b.count;
+    }
+    geo.groups.length = 0; for (let i = 0; i < used; i++) geo.groups.push(groups[i]);
+  }
+  return { mesh, update, restore, cull };
 }
 
 // The sky behind everything: the fog colour at and below the horizon, blending up to the sky colour, so fully hazed
@@ -232,9 +267,11 @@ export function highest(peaks) {
 }
 
 export async function createHorizon(world, scene) {
+  setGrid(world.W.lite ? 16 : 32);
   const [buffer, bitmap] = await Promise.all([
     fetch('./assets/far.bin.gz').then(r => new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()),
-    fetch('./assets/far.webp').then(r => r.blob()).then(b => createImageBitmap(b)),
+    // phones: half as wide, a quarter of its 90 MB
+    fetch('./assets/far.webp').then(r => r.blob()).then(b => world.W.lite ? createImageBitmap(b, { resizeWidth: 2048, resizeHeight: 2048, resizeQuality: 'high' }) : createImageBitmap(b)),
   ]);
   const texture = new THREE.Texture(bitmap);
   texture.anisotropy = 4; texture.flipY = false; texture.colorSpace = THREE.SRGBColorSpace; texture.needsUpdate = true;
@@ -287,6 +324,7 @@ export async function createHorizon(world, scene) {
     const p = camera.projectionMatrix.elements, old = p[10];
     p[10] = p[14] / farPlane - 1;
     camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+    land.cull(camera, fog.far);
     try { space.render(camera); }
     finally {
       p[10] = old; camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
