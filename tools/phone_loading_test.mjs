@@ -30,6 +30,7 @@ const measure = (page, root) => page.evaluate(root => {
     if (!own && !e.matches('button, canvas, progress, .load-bar')) continue;
     const name = e.id || e.className || e.tagName, r = e.getBoundingClientRect();
     if (r.left < -.5 || r.top < -.5 || r.right > innerWidth + .5 || r.bottom > innerHeight + .5) out.push(`${name} is outside the screen (${[r.left, r.top, r.right, r.bottom].map(Math.round)})`);
+    else if (r.left < 6 || r.top < 6 || r.right > innerWidth - 6 || r.bottom > innerHeight - 6) out.push(`${name} touches the edge of the screen (${[r.left, r.top, r.right, r.bottom].map(Math.round)})`);
     for (let up = e.parentElement; up && box.contains(up); up = up.parentElement) { const u = up.getBoundingClientRect();
       if (getComputedStyle(up).overflowY !== 'visible' && (r.bottom > u.bottom + .5 || r.top < u.top - .5)) { out.push(`${name} is cut off by ${up.id || up.className}`); break; } }
     if (e.tagName === 'BUTTON' && Math.min(r.width, r.height) < 43.5) out.push(`${name} is small: ${Math.round(r.width)}x${Math.round(r.height)}`);

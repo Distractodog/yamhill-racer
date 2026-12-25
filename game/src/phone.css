@@ -27,7 +27,7 @@
 #touch-controls .tc-flip { top: var(--line2); } .touch.sideways #mp-round { left: calc(var(--tl) + 50px); }
 
 /* the speed and the vehicle's line: beside the row, in at most two lines */
-.touch #hud, .touch:is(.seat-dials, .seat-ground) #hud, .touch.big-text:is(.seat-dials, .seat-ground, .race-box) #hud { left: calc(var(--row) / var(--text, 1)); top: calc(var(--tt) / var(--text, 1)); max-width: calc((100vw - var(--row) - var(--tr) - var(--mini) - 8px) / var(--text, 1)); min-height: 44px; padding: 0 10px; flex-wrap: nowrap; border-color: #f8efdc26; background: #102a25a0; }
+.touch #hud, .touch:is(.seat-dials, .seat-ground) #hud, .touch.big-text:is(.seat-dials, .seat-ground, .race-box) #hud { left: calc(var(--row) / var(--text, 1)); top: calc(var(--tt) / var(--text, 1)); max-width: calc((100vw - var(--row) - var(--tr) - var(--mini) - 8px) / var(--text, 1)); min-height: calc(44px / var(--text, 1)); padding: 0 10px; flex-wrap: nowrap; border-color: #f8efdc26; background: #102a25a0; }
 .touch.big-text #hud { min-height: calc(44px / var(--text)); }
 .touch #speed { font-size: 23px; flex: none; } .touch #speed-unit { font-size: 13px; margin-left: 4px; }
 .touch #info, .touch #veh-line, .touch #hud :is(#glide, #wind-hud) { font-size: 13px !important; line-height: 1.2; white-space: normal; text-wrap: balance; }
@@ -50,6 +50,11 @@
 .touch .weapons-corner, .touch.seat-dials .weapons-corner { top: var(--line2); bottom: auto; max-width: min(300px, calc(100vw - 2 * var(--mini) - 60px)); padding: 4px 10px; font-size: 13px; line-height: 1.3; background: #102a2590; } .touch .weapons-hud .weapons-ready { font-size: 13px; }
 .touch #combat-feed { top: calc(var(--line2) + 50px); right: calc(var(--tr) + var(--mini) + 8px); font-size: 13px; }
 .touch #replay-offer, .touch.seat-inside #replay-offer { bottom: calc(var(--tb) / var(--text, 1)); padding: 0 14px; background: #122b26d0; }
+
+/* 3, 2, 1 right under the race's box, above the car; a message under the number */
+.touch { --count: calc(var(--line2) + 62px * var(--hud, 1) + 38px); }
+.touch #ch-count, .touch.big-text #ch-count { top: var(--count); font-size: 64px; } .touch #ch-split { top: calc((var(--line2) + 62px * var(--hud, 1)) / var(--text, 1)); }
+.touch #ch-split:has(+ #ch-count[style*='block']), .touch.big-text #ch-split:has(+ #ch-count[style*='block']) { zoom: 1; top: calc(var(--count) + 36px); }
 
 /* hold it sideways: a slim line at the bottom, between the thumbs and under the car */
 #touch-hint { top: auto; bottom: 4px; transform: translateX(-50%); max-width: calc(100vw - var(--tl) - var(--tr) - 340px); gap: 6px; padding: 5px 11px; border-radius: 10px; font-size: 13px; line-height: 1.25; background: #122b26d0; text-wrap: balance; } #touch-hint svg { width: 20px; height: 20px; }
@@ -160,7 +165,7 @@
 .touch #ch-menu .rm-cards { grid-area: 2 / 1; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); align-content: start; gap: 6px; margin: 0; padding: 0; } .touch #ch-menu .rm-card.ch-item { padding: 5px 6px 7px; border-radius: 12px; transform: none; transition: none; } .touch #ch-menu .rm-card .rm-name { margin-top: 4px; font-size: 14px; line-height: 1.2; white-space: normal; } .touch #ch-menu :is(.rm-facts, .rm-best, .rm-target, .rm-you, .rm-badge) { font-size: 13px; line-height: 1.3; text-transform: none; letter-spacing: 0; }
 .touch #ch-menu .rm-foot { grid-area: 2 / 2; flex-direction: column; align-items: stretch; gap: 8px; min-height: 0; margin: 0; padding: 0; border: 0; } .touch #ch-menu .rm-detail { overflow-y: auto; touch-action: pan-y; font-size: 14px; line-height: 1.35; } .touch #ch-menu .rm-detail strong { display: block; } .touch #ch-menu .rm-actions { width: auto; flex-flow: row wrap; gap: 6px; } .touch #ch-menu .rm-actions button { flex: 1 1 100%; margin: 0; padding: 0 8px; } .touch #ch-menu .rm-actions .rm-start { min-height: 52px; font-size: 18px; }
 .sideways #ch-menu .rm-detail { touch-action: pan-x pan-y; }
-.touch #race-loading .rl-panel { width: auto; max-width: none; height: 100%; border: 0; border-radius: 0; background: none; padding: 0; } .touch #race-loading { padding: var(--tt) var(--tr) var(--tb) var(--tl); }
+.touch #race-loading .rl-panel { width: auto; max-width: none; height: 100%; border: 0; border-radius: 0; background: none; padding: 0; } .touch.touch #race-loading { padding: var(--tt) var(--tr) var(--tb) var(--tl); }
 
 /* a race's result: the time on the left, targets and splits on the right, what next along the bottom */
 .touch #ch-done.ch-panel[style*='block'] { display: grid !important; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) minmax(0, 1.1fr); gap: 8px 16px; }
@@ -192,7 +197,7 @@
 }
 .touch #mp-say kbd { display: none; }
 /* over the game: a request, the chat, a round, watching */
-.touch #mp-requests { left: 50%; right: auto; top: calc(var(--line2) / var(--text, 1)); transform: translateX(-50%); width: max-content; max-width: calc((100vw - 2 * var(--mini) - 24px) / var(--text, 1)); max-height: 40dvh; box-sizing: border-box; padding: 4px 6px 4px 12px; font-size: 14px; border-radius: 12px; z-index: 45; } .touch #mp-requests > div { display: flex; align-items: center; gap: 6px; } .touch #mp-requests > div + div { margin-top: 4px; padding-top: 4px; } .touch #mp-requests p { flex: 1; margin: 0; } .touch #mp-requests button { margin: 0; padding: 0 12px; }
+.touch #mp-requests { left: 50%; right: auto; top: calc(var(--line2) / var(--text, 1)); transform: translateX(-50%); width: max-content; max-width: calc((100vw - 2 * var(--mini) - 48px) / var(--text, 1)); max-height: 40dvh; box-sizing: border-box; padding: 4px 6px 4px 12px; font-size: 14px; border-radius: 12px; z-index: 45; } .touch #mp-requests > div { display: flex; align-items: center; gap: 6px; } .touch #mp-requests > div + div { margin-top: 4px; padding-top: 4px; } .touch #mp-requests p { flex: 1; margin: 0; } .touch #mp-requests button { margin: 0; padding: 0 12px; }
 .touch #mp-panel #mp-requests { position: static; transform: none; width: auto; max-width: none; zoom: 1; margin: 4px 0; }
 .touch #mp-chat { top: calc(var(--line2) / var(--text, 1)); width: min(320px, 38vw); } .touch:has(#mp-requests:not([hidden])) #mp-chat { top: calc(var(--line2) / var(--text, 1) + 64px); } .touch #mp-chat-lines { max-height: 72px; }
 .touch #mp-round { top: var(--line2); width: 190px; padding: 8px 10px; max-height: calc(100dvh - var(--line2) - 90px); } .touch #mp-round strong { font-size: 15px; } .touch #mp-round :is(button, select) { min-height: 44px; margin-top: 6px; }
@@ -212,3 +217,14 @@
 .touch #backup-panel { display: flex; flex-direction: column; } .touch #backup-panel[hidden] { display: none; } .touch #backup-panel p { margin: 0 0 4px; line-height: 1.3; font-size: 13px; } .touch #backup-panel p:empty { display: none; } .touch #backup-panel h2 { line-height: 30px; } .touch #backup-panel table { margin-bottom: 4px; } .touch #backup-panel :is(th, td) { padding: 2px 10px 2px 0; line-height: 1.35; } .touch #backup-panel .backup-actions { margin-top: auto; background: #132e27; } .touch #backup-panel .backup-actions button { min-height: 48px; padding: 6px; }
 .touch > [role='status'][style*='top: 14%'] { top: calc(var(--line2) + 2px) !important; padding: 5px 14px !important; font-size: 13px !important; line-height: 1.3 !important; }
 .touch #builder-panel { right: 0; top: 0; bottom: 0; width: calc(300px + var(--sr)); padding: var(--tt) var(--tr) var(--tb) 12px; border-radius: 0; border-width: 0 0 0 1px; } .touch #builder-panel :is(button, select, input) { min-height: 44px; } .touch #builder-open { top: var(--line2); right: calc(var(--tr) + var(--mini) + 8px); min-height: 44px; box-shadow: none; }
+
+/* ---- larger text (Settings → More): pages grow by all of it, the boxes over the road only as far as they stay apart */
+.touch.big-text { --hud: min(var(--text), 1.2); } @media (max-width: 640px) { .touch.big-text { --hud: 1; } }
+.touch.big-text :is(#hud, #ch-hud, #pin-hud, #mp-requests, #mp-chat, .weapons-corner, .weapons-hud, #first-drive) { --text: var(--hud); }
+.touch.big-text #menu-bar, .touch.big-text #first-drive { zoom: 1; } .touch.big-text #hud :is(#autoland-btn, #speed) { min-height: 0; } .touch.big-text #hud #autoland-btn { height: calc(44px / var(--text)); }
+.touch.big-text.start-open #fullmap { left: calc(250px + var(--sl)); } .touch.big-text #start-screen { width: calc((250px + var(--sl)) / var(--text)); } .touch.big-text #start-screen h1 { font-size: 18px; margin-bottom: 6px; } .touch.big-text #start-screen p { font-size: 13px; margin-bottom: 4px; } .touch.big-text #start-screen .start-main { min-height: 40px; }
+.touch.big-text.start-open #fullmap .fp { width: calc((100vw - 250px - var(--sl)) / var(--text)); max-width: 320px; }
+.touch.big-text #veh-menu .vp-desc { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; font-size: 13px; } .touch.big-text #veh-menu .vp-chip .vp-name { font-size: 11px; }
+.touch.big-text #ch-done :is(.ch-one) { max-height: 100%; overflow-y: auto; touch-action: pan-y; } .touch.big-text #ch-done h2 { font-size: 15px; } .touch.big-text #ch-done .ch-big { font-size: 28px; } .touch.big-text #ch-done .ch-medal { padding: 1px 12px 1px 8px; font-size: 14px; } .touch.big-text #ch-done .ch-actions button { min-height: 32px; font-size: 13px; }
+.touch.big-text #share-panel p { margin-bottom: 8px; line-height: 1.3; font-size: 13px; } .touch.big-text #share-panel input { height: 32px; } .touch.big-text #share-panel .start-main { padding: 8px; font-size: 16px; }
+@media (orientation: portrait) { .touch.big-text.start-open #fullmap { left: 0; } .touch.big-text #start-screen { width: auto; } .touch.big-text.start-open #fullmap .fp { width: calc(100vw / var(--text)); max-width: none; } }
