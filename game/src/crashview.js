@@ -4,7 +4,7 @@
 // steady until the respawn, which is in first person again at once. Only the drawing: the vehicle is read, never changed;
 // the model's own pose is written again by syncMesh every frame.
 import * as THREE from 'three';
-import { roofSurfaceAt } from './roofs.js';
+import { roofSurfaceAt, solidTopAt } from './roofs.js';
 
 export const HIT = .3;                           // s felt from the seat
 const GLIDE = 1.5, BLEND = 1;                   // s: seat -> behind the wreck; held cabin -> the wreck's own tumbling pose
@@ -16,20 +16,50 @@ const FOV = 68, ROOM = 1;                        // m kept from walls
 const UP = new THREE.Vector3(0, 1, 0), AROUND = [[0, 0], [ROOM, 0], [-ROOM, 0], [0, ROOM], [0, -ROOM]];
 const ease = t => { t = Math.min(1, Math.max(0, t)); return t * t * t * (t * (t * 6 - 15) + 10); };
 
+// the few buildings with a corner within reach m, asked again every 8 m and when the world round here changes
+function createNear(reach) {
+  let near = [], nx = NaN, nz = NaN, tiles = -1, placed = -1;
+  const buildings = (W, x, z) => {
+    if (!(Math.hypot(x - nx, z - nz) < 8) || W.tiles?.size !== tiles || W.placedPiecesRevision !== placed) {
+      nx = x; nz = z; tiles = W.tiles?.size; placed = W.placedPiecesRevision; near = [];
+      for (const b of W.buildingsNear?.(x, z, 60) || []) if (b.pts?.some(p => Math.abs(p[0] - x) < reach && Math.abs(p[1] - z) < reach)) near.push(b);
+    }
+    return near;
+  };
+  buildings.reset = () => { near = []; nx = NaN; };
+  return buildings;
+}
+
+// Cars and bikes stay in the seat when they roll over or fall, but the seat is bolted to the body: on its roof or side the
+// eye of an open car or a bike came under the ground, or into the wall beside it. After the camera of a frame is placed the
+// eye is moved the least that keeps it clear: up off the ground; out of a wall toward the vehicle, or up over a low one. It
+// remembers nothing, so upright again it is the usual view at once. ground(x, z, y): terrain, roads and decks, no roofs.
+export const EYE_ROOM = .12;                     // m; the near plane's corners are .1 m from the eye
+const RING = [[0, 0], [EYE_ROOM, 0], [-EYE_ROOM, 0], [0, EYE_ROOM], [0, -EYE_ROOM]];
+const seatBuildings = createNear(90);
+export function keepSeatClear(camera, v, ground) {
+  const p = camera.position, c = v.renderPos, W = v.world, ref = c.y + 1; if (!ground || !W) return;
+  let low = -Infinity; for (const [x, z] of RING) low = Math.max(low, ground(p.x + x, p.z + z, ref));
+  if (p.y < low + EYE_ROOM) p.y = low + EYE_ROOM;
+  const near = seatBuildings(W, p.x, p.z); if (!near.length) return;
+  const top = (x, z) => { let h = -Infinity; for (const b of near) if (b.pts?.length && !(p.y < b.bottom - EYE_ROOM)) for (const [ax, az] of RING) h = Math.max(h, solidTopAt(b, x + ax, z + az, W)); return h + EYE_ROOM; };
+  const up = top(p.x, p.z) - p.y; if (!(up > 0)) return;
+  const dx = c.x - p.x, dz = c.z - p.z, far = Math.hypot(dx, dz); let a = 0, b = 0;
+  while (b < 1) { a = b; b = Math.min(1, b + .1); if (top(p.x + dx * b, p.z + dz * b) <= p.y) break; }
+  if (top(p.x + dx * b, p.z + dz * b) > p.y || a * far > up) { p.y += up; return; }      // on its roof, or a low wall
+  for (let i = 0; i < 7; i++) { const m = (a + b) / 2; if (top(p.x + dx * m, p.z + dz * m) > p.y) a = m; else b = m; }
+  if (b * far > up) { p.y += up; return; }
+  p.x += dx * b; p.z += dz * b;
+  for (const [x, z] of RING) p.y = Math.max(p.y, ground(p.x + x, p.z + z, ref) + EYE_ROOM);
+}
+
 export function createCrashView(camera) {
   let who = null, mesh = null, seated = false, active = false, outside = false, held = false, start = 0, out = 0, landed = false, shake = false, lift = 0, gone = false;
   const eye = new THREE.Vector3(), turn = new THREE.Quaternion(), seat = new THREE.Vector3(), from = new THREE.Vector3(), anchor = new THREE.Vector3();
   const mark = new THREE.Vector3(), lastPos = new THREE.Vector3(), lastQuat = new THREE.Quaternion(), lastVel = new THREE.Vector3(), dir = new THREE.Vector3();
   const want = new THREE.Vector3(), step = new THREE.Vector3(), look = new THREE.Vector3(), goal = new THREE.Quaternion(), matrix = new THREE.Matrix4(), jolt = new THREE.Quaternion(), tilt = new THREE.Euler();
-  let near = [], nx = NaN, nz = NaN;
+  const buildings = createNear(90);
 
-  function buildings(W, x, z) {                  // the few round here, asked again every 8 m
-    if (!(Math.hypot(x - nx, z - nz) < 8)) {
-      nx = x; nz = z; near = [];
-      for (const b of W.buildingsNear?.(x, z, 60) || []) if (b.pts?.some(p => Math.abs(p[0] - x) < 90 && Math.abs(p[1] - z) < 90)) near.push(b);
-    }
-    return near;
-  }
   function solid(W, x, y, z) {                   // in a building, or in the slab of a bridge
     for (const b of buildings(W, x, z)) if (!(y < b.bottom - ROOM)) for (const [ax, az] of AROUND) if (y < roofSurfaceAt(b, x + ax, z + az, W) + ROOM) return true;
     const deck = W.heightAt(x, z);
@@ -59,7 +89,7 @@ export function createCrashView(camera) {
     eye.y = Math.max(eye.y, Math.max(W.heightAt(eye.x, eye.z, eye.y), W.waterLevelAt?.(eye.x, eye.z) ?? -Infinity) + room);
   }
   function begin(v) {
-    active = true; mesh = v.mesh; shake = seated; landed = gone = false; lift = 0; nx = NaN;
+    active = true; mesh = v.mesh; shake = seated; landed = gone = false; lift = 0; buildings.reset();
     anchor.copy(v.renderPos); mark.copy(anchor); eye.copy(camera.position); turn.copy(camera.quaternion);
     dir.copy(seated ? lastVel : look.set(0, 0, -1).applyQuaternion(turn)).setY(0);
     if (dir.length() < 5 && seated) dir.set(0, 0, 1).applyQuaternion(lastQuat).setY(0);
@@ -75,7 +105,7 @@ export function createCrashView(camera) {
   function end() {
     if (!active) return;
     if (held && who?.mode === 'crashed' && who.mesh === mesh) mesh.userData.wreck?.(true);
-    active = outside = held = seated = false; near = [];
+    active = outside = held = seated = false; buildings.reset();
   }
   return {
     end,

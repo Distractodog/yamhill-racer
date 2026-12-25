@@ -55,7 +55,7 @@ import { createStartScreen } from './startscreen.js';
 import { createFirstDrive, isNewPlayer } from './firstdrive.js';
 import { typeInfo, vehicleTypes } from './vehicletypes.js';
 import { makeRim } from './rim.js';
-import { createCrashView } from './crashview.js';
+import { createCrashView, keepSeatClear } from './crashview.js';
 import { toggleUnits, onUnits, fmtDist, speedUnit, speedValue, aircraftSpeed, fmtKmh } from './units.js';
 import { createGraphics } from './graphicsapply.js';
 import { bindGraphicsSettings } from './graphicsui.js';
@@ -956,6 +956,7 @@ function frame(now) {
   if (stage) { stage.frame(dt, weaponPad); camera.updateMatrixWorld(); }
   else if (builder.open) builder.update(dt); else if (!space.updateCamera(camera, camMode, dt)) { updateCamera(dt); lookAround(dt); }
   if (!stage) weapons.shakeCamera(dt, shakeScale);
+  if (seat?.interior && !space.away) keepSeatClear(camera, vehicles.current, groundAt);      // rolled over: the eye stays out of the ground
   party?.draw();
   combat.draw();
   space.prepare(camera);
