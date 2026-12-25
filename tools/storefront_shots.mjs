@@ -1,5 +1,5 @@
 // Pictures of a street with storefronts (assets/storefronts.json) from fixed cameras. Serve game/ at YR_URL:
-//   node tools/storefront_shots.mjs --out <dir> [--only west,seat] [--street newberg|forest-grove|woodburn] [--level low] [--extra '{"name":{"eye":[x,h,z,x,h,z]}}']
+//   node tools/storefront_shots.mjs --out <dir> [--only west,seat] [--street newberg|forest-grove|woodburn|salem] [--level low] [--extra '{"name":{"eye":[x,h,z,x,h,z]}}']
 // eye: x, height over the ground there, z, then the point looked at the same way; t: minute of the day cycle; seat: from
 // the car standing at x, z, with the game's own camera. Look at the PNGs.
 import { mkdir } from 'node:fs/promises';
@@ -9,7 +9,26 @@ import { GAME_URL, startGame, holdCar, watchErrors } from './lib/startgame.mjs';
 const { values: v } = parseArgs({ options: { out: { type: 'string' }, only: { type: 'string' }, level: { type: 'string', default: 'high' }, extra: { type: 'string' }, street: { type: 'string', default: 'mcminnville' } } });
 const out = v.out || 'storefront-shots', only = v.only?.split(','), CHROME = process.env.CHROME || (process.platform === 'win32' ? 'C:/Program Files/Google/Chrome/Application/chrome.exe' : '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome');
 await mkdir(out, { recursive: true });
-const STREETS = { woodburn: {                       // N Front Street along the railroad, and round the plaza
+const STREETS = { salem: {                       // State, Court, Commercial, Liberty and High Street
+  west: { eye: [31352, 3, 18927, 31440, 5, 18951] },
+  seat: { seat: [31485, 18973, 1.22] },
+  block: { eye: [31507, 5, 18912, 31470, 5.4, 18899] },
+  bank: { eye: [31462, 2.6, 18956, 31488, 5, 18992] },
+  corner: { eye: [31474, 2.6, 18980, 31448, 6.5, 18920] },
+  liberty: { eye: [31598, 3, 18998, 31622, 6, 18915] },
+  reed: { eye: [31640, 2.6, 18886, 31600, 6.5, 18905] },
+  adolph: { eye: [31545, 3, 18993, 31541, 5, 19015] },
+  court: { eye: [31640, 3, 18883, 31560, 5, 18838] },
+  courteast: { eye: [31672, 3, 18901, 31740, 5, 18890] },
+  commercial: { eye: [31518, 3, 18815, 31490, 5, 18770] },
+  grand: { eye: [31762, 2.6, 18926, 31722, 6, 18948] },
+  high: { eye: [31752, 3, 18965, 31715, 8, 19012] },
+  elsinore: { eye: [31697, 2.6, 19116, 31733, 7.5, 19127] },
+  plane: { eye: [31440, 60, 19060, 31570, 0, 18900] },
+  night: { eye: [31720, 2.4, 18913, 31690, 4.4, 18920], t: 40 },
+  snow: { eye: [31603, 2.6, 18985, 31580, 5, 18945], sky: { season: 'winter', weather: 'snow' } },
+  rain: { eye: [31560, 2.6, 18861, 31500, 4, 18815], sky: { weather: 'rain' } },
+}, woodburn: {                       // N Front Street along the railroad, and round the plaza
   south: { eye: [45838, 3, -3412, 45872, 4, -3462] },
   seat: { seat: [45866, -3444, 2.42] },
   block: { eye: [45884, 7, -3441, 45863, 3.8, -3459] },

@@ -27,13 +27,13 @@ if (v.fetch) { await fetchSources(read(v.fetch), path.basename(v.fetch, '.json')
 const KINDS = { coffee_shop: 'cafe', cafe: 'cafe', smoothie_juice_bar: 'cafe', restaurant: 'restaurant', casual_eatery: 'restaurant', bar: 'bar', pub: 'bar', brewery: 'bar', winery: 'wine', books_music_and_video_store: 'books', books: 'books', pharmacy_and_drug_store: 'pharmacy', pharmacy: 'pharmacy', bank_or_credit_union: 'bank', bank: 'bank',
   hotel: 'hotel', movie_theater: 'cinema', cinema: 'cinema', theatre_venue: 'theater', theatre: 'theater', music_venue: 'theater', fashion_and_apparel_store: 'clothes', clothes: 'clothes', second_hand_store: 'antiques', art_gallery: 'gallery', flowers_and_gifts_store: 'gifts', gift: 'gifts', food_and_beverage_store: 'grocery', convenience_store: 'grocery',
   personal_or_beauty_service: 'salon', hairdresser: 'salon', arts_crafts_and_hobby_store: 'crafts', toys_and_games_store: 'toys', sporting_goods_store: 'bikes', automotive_service: 'garage', arcade: 'arcade' };
-const FORMS = /^(addr|at|floors|tall|mat|wall|low|sideWall|pier|trim|hood|roof|win|cornice|top|front|side|form|src|general|shops|out|quoin|crest|sideShop|sideTop|sideLook|column|corner|attic|up)$/, LOOK = /^(mat|wall|low|sideWall|pier|trim|hood|win|cornice|floors|quoin|crest|column|attic|up)$/;
+const FORMS = /^(addr|at|floors|tall|mat|wall|low|sideWall|pier|trim|hood|roof|win|cornice|top|front|side|form|src|general|shops|out|quoin|crest|sideShop|sideTop|sideLook|column|corner|attic|up|second|arcade|turret)$/, LOOK = /^(mat|wall|low|sideWall|pier|trim|hood|win|cornice|floors|quoin|crest|column|attic|up)$/;
 const bare = t => String(t).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]/g, '');
 const street = t => String(t || '').toLowerCase().replace(/\bfirst\b/, '1st').replace(/\bthird\b/, '3rd').replace(/\bstreet\b/, 'st').replace(/\bavenue\b/, 'ave').replace(/[.,].*$/, '').replace(/\s+/g, ' ').trim();
 const problems = [], tiles = new Map();
 const buildingsOf = async name => { if (!tiles.has(name)) tiles.set(name, fs.existsSync(new URL(`tiles/${name}/`, ASSETS)) ? (await decodeTile(name)).tile.buildings : []); return tiles.get(name); };
 
-const out = { v: 1, credit: 'Shop names and addresses: OpenStreetMap contributors (ODbL) and Overture Maps Foundation places (CDLA-Permissive 2.0 and others). Building looks: National Register of Historic Places texts, Oregon Historic Sites Database records, Wikimedia Commons photographs (CC BY 2.0 and 3.0, CC BY-SA 3.0 and 4.0 and public domain; Visitor7, M.O. Stevens, Eric Shabaj, Another Believer, Richard Bauer, Andrew Parodi, Kingofthedead, Ian Poellet, Hrystiv).', sources: {}, buildings: [] };
+const out = { v: 1, credit: 'Shop names and addresses: OpenStreetMap contributors (ODbL) and Overture Maps Foundation places (CDLA-Permissive 2.0 and others). Building looks: National Register of Historic Places texts, Oregon Historic Sites Database records, Wikimedia Commons photographs (CC BY 2.0, 3.0 and 4.0, CC BY-SA 3.0 and 4.0 and public domain; Visitor7, M.O. Stevens, Eric Shabaj, Another Believer, Richard Bauer, Andrew Parodi, Kingofthedead, Ian Poellet, Hrystiv, Melissa Mansour, Katr67, Joe Mabel, Roman Eugeniusz).', sources: {}, buildings: [] };
 for (const file of fs.readdirSync(HERE).filter(f => f.endsWith('.json')).sort()) {
   const town = read(new URL(file, HERE)), stem = path.basename(file, '.json'), places = sources(stem), used = new Set(), taken = new Map();
   Object.assign(out.sources, town.sources, { o: 'OpenStreetMap', p: `Overture Maps places ${v.release}` });
@@ -56,6 +56,7 @@ for (const file of fs.readdirSync(HERE).filter(f => f.endsWith('.json')).sort())
       return { ...shop, kind: shop.kind || KINDS[hit?.kind] || 'shop' };
     };
     e.shops = (entry.shops || []).map(checked); if (entry.sideShop) e.sideShop = Array.isArray(entry.sideShop) ? entry.sideShop.map(q => q && checked(q)) : checked(entry.sideShop);
+    if (e.second) e.second = { ...e.second, shops: e.second.shops.map(checked) };
     if (!e.shops.length) delete e.shops; out.buildings.push(e);
   }
   if (v.list) for (const p of places) if (p.no && !used.has(p) && p.sure >= .9 && town.streets.some(s => street(s) === street(p.street))) console.log('not shown:', p.no, p.street, '|', p.name, '|', p.kind);
@@ -69,7 +70,7 @@ if (problems.length) { console.log(problems.join('\n')); process.exitCode = 1; }
 else {
   const text = JSON.stringify({ ...out, buildings: 0 }).replace('"buildings":0', () => `"buildings":[\n${out.buildings.map(b => JSON.stringify(b)).join(',\n')}\n]`) + '\n';
   fs.writeFileSync(new URL('storefronts.json', ASSETS), text);
-  const names = out.buildings.flatMap(b => (b.shops || []).filter(s => s.name)).length;
+  const names = out.buildings.flatMap(b => [...(b.shops || []), ...(b.second?.shops || [])].filter(s => s.name)).length;
   console.log(`${out.buildings.length} buildings, ${out.buildings.filter(b => b.shops?.some(s => s.name)).length} with a name (${names} names), ${out.buildings.filter(b => !b.general).length} with a sourced look, ${(text.length / 1024).toFixed(1)} kB (${(zlib.gzipSync(text).length / 1024).toFixed(1)} kB packed)`);
 }
 
@@ -77,7 +78,7 @@ function* PLAINS() { for (const wall of ['#cbb99c', '#b9a08a', '#c4c0b2', '#ab84
 var PLAIN;
 function sources(stem) {
   PLAIN = [...PLAINS()]; const list = [], osm = path.join(v.raw, `${stem}-osm.json`), over = path.join(v.raw, `${stem}-overture.json`);
-  if (fs.existsSync(osm)) for (const { tags: t } of read(osm).elements) if (t?.name) list.push({ from: 'o', name: t.name, no: +t['addr:housenumber'] || 0, street: (t['addr:street'] || '').replace('Northeast', 'NE').replace(/^(North|South|East|West)\b/, s => s[0]), kind: t.amenity || t.shop || t.tourism || t.office || '', sure: 1 });
+  if (fs.existsSync(osm)) for (const { tags: t } of read(osm).elements) if (t?.name) list.push({ from: 'o', name: t.name, no: +t['addr:housenumber'] || 0, street: (t['addr:street'] || '').replace('Northeast', 'NE').replace('Southeast', 'SE').replace(/^(North|South|East|West)\b/, s => s[0]), kind: t.amenity || t.shop || t.tourism || t.office || '', sure: 1 });
   if (fs.existsSync(over)) for (const p of read(over)) {
     const m = /^(\d+)\s+(.*?)(\s+(Ste|Suite|Unit|#).*)?$/i.exec(p.addr || ''); list.push({ from: 'p', name: p.name, no: +m?.[1] || 0, street: m?.[2] || '', kind: p.kind, sure: p.sure });
   }

@@ -5,7 +5,7 @@
 import { edges, inPoly } from './campus.js';
 
 // Tiles that have any: the file is fetched with the first of them, never at the start (tools/storefronts_test.mjs checks the list)
-export const STORE_TILES = new Set(['10_-6', '10_-5', '18_-11', '13_-23', '23_-2']);
+export const STORE_TILES = new Set(['10_-6', '10_-5', '18_-11', '13_-23', '23_-2', '16_9', '16_10']);
 let file = null;
 export function storefrontsFor(tx, tz, base) {
   if (!STORE_TILES.has(tx + '_' + tz)) return null;
@@ -70,13 +70,16 @@ export function storeShape(plan, floor, street) {
     return { ...e, gap: here.gap, road: here.gap + (here.walk || 0), main: here.main, faces: here.gap < 45 && e.L > 1.5 && here.gap - street(x + e.ox * 3, z + e.oz * 3).gap > 1.5 }; });
   const front = store.front === undefined ? [] : wallsTowards(walls, store.front), shops = shareOut(front, store.shops), total = front.reduce((s, w) => s + w.L, 0);
   let at = 0;
-  for (const w of front) {
+  dress(front, shops, store.top, total);
+  // second: a corner house with shops on two streets has another front, with its own shops and top
+  if (store.second) { const list = wallsTowards(walls, store.second.front).filter(w => !w.shops); at = 0; dress(list, shareOut(list, store.second.shops), store.second.top, list.reduce((s, w) => s + w.L, 0)); }
+  function dress(front, shops, tops, total) { for (const w of front) {
     w.shops = shops.get(w); w.units = [];
-    for (const [a, b, up] of Array.isArray(store.top) ? store.top : TOPS[store.top] || TOPS.flat) { const s0 = Math.max(a * total, at) - at, s1 = Math.min(b * total, at + w.L) - at; if (s1 - s0 < .05) continue;
+    for (const [a, b, up] of Array.isArray(tops) ? tops : TOPS[tops] || TOPS.flat) { const s0 = Math.max(a * total, at) - at, s1 = Math.min(b * total, at + w.L) - at; if (s1 - s0 < .05) continue;
       w.units.push({ a: readsAlong(w) ? s0 : w.L - s1, b: readsAlong(w) ? s1 : w.L - s0, top: top + PARAPET + .15 + up }); }
     // a cinema's tower sign wall and a shop of another colour stay under the same top
     w.units.sort((p, q) => p.a - q.a); at += w.L;
-  }
+  } }
   // sideShop and sideTop (metres the top of that wall stands higher): one for all sides, or a list in the order of `side`
   const each = (v, i) => Array.isArray(v) ? v[i] : v;
   (store.side || []).forEach((deg, i) => { for (const w of wallsTowards(walls, deg)) if (!w.shops) { w.show = true; w.sideShop = each(store.sideShop, i); const up = each(store.sideTop, i); if (up) w.units = [{ a: 0, b: w.L, top: top + PARAPET + .15 + up }]; } });
