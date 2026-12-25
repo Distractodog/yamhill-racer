@@ -51,10 +51,9 @@ export function createTreeBreakFX(world, group, geometries, views, invalidateSha
     // Canopy lands on the local slope, then stays still until its final two-second fade.
     const endY = world.terrainAt(x + dx * h, z + dz * h);
     top.angle = Math.max(.35, Math.min(1.8, Math.acos(Math.max(-1, Math.min(1, ((Number.isFinite(endY) ? endY : y) - y) / h))) - (broad ? .28 : .13)));
-    top.mesh.geometry = chunk.near.geometry;
     matrix.decompose(top.mesh.position, top.mesh.quaternion, top.mesh.scale); top.mesh.position.set(0, -.5, 0);
     top.baseY = y + .5; top.radius = top.mesh.scale.x * (index >= td.plantedFrom ? .2 : .5); top.crownBase = h * (broad ? .245 : .18);
-    chunk.near.getColorAt(slot, color); top.mesh.material.color.copy(color); top.mesh.material.opacity = 1;
+    chunk.near.getColorAt(slot, color); top.mesh.geometry = chunk.top ? chunk.top(color) : chunk.near.geometry; top.mesh.material.color.copy(color); top.mesh.material.opacity = 1;
     for (let i = 0; i < 24; i++) {
       const n = nextChip++ % particles.length, p = particles[n];
       p.age = 0; p.floor = y; p.size = .08 + Math.random() * .22;

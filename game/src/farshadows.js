@@ -38,11 +38,12 @@ export function createFarShadows({ renderer, world }) {
     let s = stands.get(mesh);
     if (!s) {
       if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
-      s = mesh.isInstancedMesh ? new THREE.InstancedMesh(mesh.geometry, material, 0) : new THREE.Mesh(mesh.geometry, material);
-      if (mesh.isInstancedMesh) { s.instanceMatrix = mesh.instanceMatrix; s.count = mesh.count; s.boundingSphere = mesh.boundingSphere; }
+      const own = mesh.userData.stand?.(material) || { geometry: mesh.geometry, material };      // trees with shapes (treestyles.js)
+      s = mesh.isInstancedMesh ? new THREE.InstancedMesh(own.geometry, own.material, 0) : new THREE.Mesh(mesh.geometry, material);
+      if (mesh.isInstancedMesh) { s.instanceMatrix = mesh.instanceMatrix; if (mesh.userData.stand) s.instanceColor = mesh.instanceColor; s.count = mesh.count; s.boundingSphere = mesh.boundingSphere; }
       mesh.updateWorldMatrix(true, false); s.matrixAutoUpdate = s.matrixWorldAutoUpdate = false;
       s.matrixWorld.copy(mesh.matrixWorld); s.matrixWorld.elements[13] -= sink; s.frustumCulled = false;
-      const g = mesh.geometry; s.userData.triangles = (g.index ? g.index.count : g.attributes.position.count) / 3 * (mesh.isInstancedMesh ? mesh.count : 1);
+      const g = own.geometry; s.userData.triangles = (g.index ? g.index.count : g.attributes.position.count) / 3 * (mesh.isInstancedMesh ? mesh.count : 1);
       stands.set(mesh, s);
     }
     return s;

@@ -5,6 +5,8 @@ import * as THREE from 'three';
 import { roadJoin } from './roads.js';
 import { weathered, GRAIN, grainPixels, lookUniforms } from './groundlook.js';
 import { createTreeBreakFX } from './treebreakfx.js';
+import { treeStyle, treeCode } from './treeshapes.js';
+import { createTreeStyle } from './treestyles.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeWorld, makeTileDataSteps } from './data.js';
 import { readTileRaw, decodeTileSteps, fetchReader, groundFile } from './tilepack.js';
@@ -52,6 +54,8 @@ export async function loadWorld(renderer, detailIn = {}) {
   // names, limits and routes for the road signs, and paint on the roads (signs.js); without the file there are none
   const signs = fetch(base + 'signs.json').then(r => r.ok ? r.json() : null).catch(() => null);
   const world = makeWorld(W), workers = createTileWorkers();
+  // ?trees=a|b|c: one of the tree styles to choose from; W goes to the tile workers with every job
+  const style = treeStyle(globalThis.location?.search); if (style) W.treeStyle = style;
   const T = W.tile, HS = W.hstep;
   const group = new THREE.Group();
   const available = new Set(W.tiles.map(([tx, tz]) => world.key(tx, tz)));
@@ -59,10 +63,9 @@ export async function loadWorld(renderer, detailIn = {}) {
   // shared by every tile
   const stripMat = groundMaterial(null);
   const [conifer, broadleaf, coniferFar, broadFar, ...plantedTrees] = [coniferGeometry(), broadleafGeometry(), farConifer(), farBroadleaf(), ...plantedGeometries()].map(shareCorners);
-  const treeMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   const windTime = { value: 0 };
   // Sway only the upper canopy. Shader animation avoids rebuilding instance matrices.
-  treeMat.onBeforeCompile = shader => {
+  const sway = material => { material.onBeforeCompile = shader => {
     shader.uniforms.windTime = windTime;
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform float windTime;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -72,8 +75,9 @@ export async function loadWorld(renderer, detailIn = {}) {
           transformed.x += sin(windTime * 1.15 + windPhase) * 0.012 * canopy;
           transformed.z += cos(windTime * 0.85 + windPhase) * 0.008 * canopy;
         #endif`);
-  };
-  weathered(treeMat, 'tree');
+  }; return material; };
+  const treeMat = weathered(sway(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })), 'tree');
+  const styled = style && createTreeStyle(style, { sway, finish: material => weathered(material, 'tree') });
   let sceneryTime = 0, nightAmount = 0;
   const buildingMat = weathered(nightMaterial(new THREE.MeshLambertMaterial({ vertexColors: true })), 'roof');
   const campusMat = weathered(nightMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })), 'roof');
@@ -93,12 +97,12 @@ export async function loadWorld(renderer, detailIn = {}) {
   const propGeos = propGeometries();
   const campusItemGeos = campusItemGeometries();
   const propMat = weathered(nightMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })), 'roof');
-  const SHARED = new Set([conifer, broadleaf, coniferFar, broadFar, ...plantedTrees, ...Object.values(propGeos), ...Object.values(campusItemGeos)]);
+  const SHARED = new Set([conifer, broadleaf, coniferFar, broadFar, ...plantedTrees, ...Object.values(propGeos), ...Object.values(campusItemGeos), ...(styled?.geometries || [])]);
 
   const vis = new Map();            // key -> { group, chunks, treeLods, treeMats, textures, materials }
   let version = 0;                  // counts tiles arriving and leaving (farshadows.js)
   let lastShadowAt = null;          // where the shadow casters were last rebuilt
-  const treeFX = createTreeBreakFX(world, group, [conifer, broadleaf], vis, () => { lastShadowAt = null; });
+  const treeFX = createTreeBreakFX(world, group, styled ? styled.whole : [conifer, broadleaf], vis, () => { lastShadowAt = null; });
   SHARED.add(treeFX.stumpGeo);
 
   // data and ground bitmaps together; if either fails, the bitmaps made are closed (tilequeue.js fetchTileParts)
@@ -223,14 +227,16 @@ export async function loadWorld(renderer, detailIn = {}) {
     out.treeMats = pack.treeMats; out.treeSlots = pack.treeSlots;
     for (const { planted, broad, cx, cz, matrices, colors } of pack.treeLods) {
       const own = planted && plantedTrees[broad ? 1 : 0];
-      const near = new THREE.InstancedMesh(own || (broad ? broadleaf : conifer), treeMat, matrices.length / 16);
-      const far = new THREE.InstancedMesh(own || (broad ? broadFar : coniferFar), treeMat, near.count);
+      const shaped = !own && styled, kind = broad ? 1 : 0;
+      const near = new THREE.InstancedMesh(own || (shaped ? shaped.near[kind] : broad ? broadleaf : conifer), shaped ? shaped.levels.near.material : treeMat, matrices.length / 16);
+      const far = new THREE.InstancedMesh(own || (shaped ? shaped.far[kind] : broad ? broadFar : coniferFar), shaped ? shaped.material : treeMat, near.count);
       near.instanceMatrix.array = matrices;
       far.instanceMatrix = near.instanceMatrix;
       near.instanceColor = far.instanceColor = new THREE.InstancedBufferAttribute(colors, 3);
       near.boundingSphere = treeBounds(matrices); far.boundingSphere = near.boundingSphere.clone();
       near.receiveShadow = true; near.castShadow = !!own; near.visible = far.visible = false;
-      g.add(near, far); out.treeLods.push({ near, far, cx, cz });
+      g.add(near, far); out.treeLods.push({ near, far, cx, cz, ...(shaped && { broad: kind, top: shaped.top }) });
+      if (shaped) shaped.stand(far, kind);
       if (job.previous) yield* upload(far);
       yield 'trees';
     }
@@ -452,8 +458,9 @@ export async function loadWorld(renderer, detailIn = {}) {
   // shadow casters: only trees near the car (that's all the shadow area covers); invisible in the normal view
   const SHADOW_R = 75;
   const ghost = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
-  const casters = [conifer, broadleaf].map(geo => {
-    const m = new THREE.InstancedMesh(geo, ghost, 4000); m.count = 0; m.castShadow = true; m.frustumCulled = false; group.add(m); return m;
+  const casters = (styled ? styled.near : [conifer, broadleaf]).map(geo => {
+    const m = new THREE.InstancedMesh(geo, ghost, 4000);
+    if (styled) { m.customDepthMaterial = styled.depth; m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(12000), 3); } m.count = 0; m.castShadow = true; m.frustumCulled = false; group.add(m); return m;
   });
   function updateShadows(p) {
     if (!detail.shadows) { if (lastShadowAt !== 'off') { casters.forEach(m => { m.count = 0; }); lastShadowAt = 'off'; } return; }
@@ -471,10 +478,12 @@ export async function loadWorld(renderer, detailIn = {}) {
         const x = tr[i * 4], z = tr[i * 4 + 1];
         if (Math.abs(x - p.x) > SHADOW_R || Math.abs(z - p.z) > SHADOW_R || Math.hypot(x - p.x, z - p.z) > SHADOW_R) continue;
         const kind = tr[i * 4 + 3] > 0 ? 1 : 0; if (n[kind] >= 4000) continue;
-        casters[kind].instanceMatrix.array.set(v.treeMats.subarray(i * 16, i * 16 + 16), n[kind] * 16); n[kind]++;
+        casters[kind].instanceMatrix.array.set(v.treeMats.subarray(i * 16, i * 16 + 16), n[kind] * 16);
+        if (styled) treeCode(style, x, z, tr[i * 4 + 2], kind === 1, casters[kind].instanceColor.array, n[kind] * 3);
+        n[kind]++;
       }
     }
-    casters.forEach((m, i) => { m.count = n[i]; m.instanceMatrix.needsUpdate = true; });
+    casters.forEach((m, i) => { m.count = n[i]; m.instanceMatrix.needsUpdate = true; if (styled) m.instanceColor.needsUpdate = true; });
   }
 
   function updateLOD(cam, vel, extraMs = 0) {
@@ -484,6 +493,7 @@ export async function loadWorld(renderer, detailIn = {}) {
     const reach = climb <= 0 ? Infinity : Math.max(0, 1 - climb) * CLIMB_R;
     const townFar = Math.min(reach, townRange.far * detail.townFar), treeFar = Math.min(reach, detail.treeFar);
     const edge = Math.min(townFar, treeFar);
+    styled?.range(Math.min(reach, detail.treeNear));
     farPicture.edge.value.set(900 * detail.load, 1330 * detail.load, farPicture.map.value ? THREE.MathUtils.smoothstep(agl, 1300, 1700) : 0);
     for (const v of vis.values()) {
       v.group.userData.aerial = agl > FIRST_AGL;
@@ -501,6 +511,7 @@ export async function loadWorld(renderer, detailIn = {}) {
       v.scenery?.update(cam, sceneryTime, nightAmount, 650 * detail.scenery);
       for (const l of v.treeLods) {
         const d = Math.hypot(l.cx - cam.x, l.cz - cam.z), near = d < Math.min(reach, detail.treeNear);
+        if (l.top) { styled.show(l, d, Math.min(reach, detail.treeNear), treeFar, !detail.shadows); continue; }
         l.near.visible = near; l.far.visible = !near && d < treeFar;
       }
       for (const b of v.buildingLods) {

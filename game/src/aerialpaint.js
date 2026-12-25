@@ -7,6 +7,7 @@ import { applyCampus, partPts } from './campus.js';
 import { applyLandmarks } from './landmarks.js';
 import { campusRoad, sidewalkSides, ROAD_COLOURS } from './roads.js';
 import { planFootprint, roadContext } from './townmodel.js';
+import { crownLooks, treeShape, treeTint } from './treeshapes.js';
 import { TRACK, trackXZ } from './campustrack.js';
 
 export const AERIAL_PX = 1024, AERIAL_WATER = 128;
@@ -119,14 +120,21 @@ function* paintWater(out, W, tile, H, pond, levels) {
   }
 }
 
-function* paintTrees(out, trees, x0, z0, scale) {
+function* paintTrees(out, trees, x0, z0, scale, style) {
+  const looks = style && crownLooks(style), tint = [0, 0, 0], colour = new THREE.Color();
   // two rounds: the shade beside every tree (once per pixel: alpha 254 marks it), then the crowns over it
   for (const shade of [true, false]) for (let t = 0; t < trees.length; t += 4) {
     if (t % 32000 === 0) yield 'aerial-trees';
-    const broad = trees[t + 3] > 0, h = trees[t + 2];
-    const r = h * (broad ? .325 : .13) * scale * (shade ? 1.25 : 1);     // mean crown radius of the meshes
+    const broad = trees[t + 3] > 0, h = trees[t + 2], look = style && looks[treeShape(style, trees[t], trees[t + 1], h, broad)];
+    const r = h * (look ? look.radius : broad ? .325 : .13) * scale * (shade ? 1.25 : 1);     // mean crown radius of the meshes
     const cx = (trees[t] - x0) * scale + (shade ? r * .3 : 0), cz = (trees[t + 1] - z0) * scale - (shade ? r * .25 : 0);
-    const c = (broad ? BROAD : CONIFER)[(Math.abs(trees[t] * 13 + trees[t + 1] * 7) | 0) & 15];
+    let c = (broad ? BROAD : CONIFER)[(Math.abs(trees[t] * 13 + trees[t + 1] * 7) | 0) & 15];
+    if (look && !shade) {
+      treeTint(style, trees[t], trees[t + 1], broad, tint, 0);
+      const light = broad ? .86 : .72, k = look.colour;
+      colour.setRGB(k[0] * tint[0] * light, k[1] * tint[1] * light, k[2] * tint[2] * light).convertLinearToSRGB();
+      c = [colour.r * 255, colour.g * 255, colour.b * 255];
+    }
     const x1 = Math.max(0, Math.floor(cx - r)), x2 = Math.min(N - 1, Math.floor(cx + r));
     const z1 = Math.max(0, Math.floor(cz - r)), z2 = Math.min(N - 1, Math.floor(cz + r));
     for (let z = z1; z <= z2; z++) for (let x = x1; x <= x2; x++) {
@@ -179,6 +187,6 @@ export function* aerialPaint(W, tx, tz, { tile, hbuf, tbuf, pbuf }, images) {
     if (a > 38) out[o + 3] = 255;
   }
   yield 'aerial-trees';
-  yield* paintTrees(out, new Float32Array(tbuf), x0, z0, scale);
+  yield* paintTrees(out, new Float32Array(tbuf), x0, z0, scale, W.treeStyle);
   return new Uint8Array(out.buffer);
 }

@@ -1,5 +1,6 @@
 // Module workers do not inherit the document import map. Use the same vendored Three URL.
 import * as THREE from '../vendor/three/three.module.js';
+import { treeCode } from './treeshapes.js';
 import { terrainGeometry, TERRAIN_CHUNK, TERRAIN_STEPS } from './terrainmesh.js';
 import { roadLODSteps, roadBatches, drawnJunctions, buildJunctions } from './roads.js';
 import { mergeRoadBatches, placeRoadBlockSteps } from './meshmerge.js';
@@ -149,7 +150,7 @@ export function* tileMeshes(td, W, focus) {
       m4.compose(tp.set(x, td.terrainAt(x, z) - 0.3, z), q, sc.set(w, h, w));
       m4.toArray(matrices, n * 16); m4.toArray(treeMats, t * 16);
       if (broad) col.setHSL(0.24 + rnd() * 0.06, 0.45, 0.85 + rnd() * 0.3); else col.setHSL(0.30 + rnd() * 0.05, 0.25, 0.75 + rnd() * 0.35);
-      col.toArray(colors, n * 3);
+      if (W.treeStyle) treeCode(W.treeStyle, x, z, h, broad, colors, n * 3); else col.toArray(colors, n * 3);
     });
     out.treeLods.push({ broad, matrices, colors, cx: td.x0 + (cell % NC + 0.5) * CH, cz: td.z0 + (((cell / NC) | 0) + 0.5) * CH });
     yield 'trees';
