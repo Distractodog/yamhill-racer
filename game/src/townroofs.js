@@ -120,7 +120,7 @@ export function planRoofs(plan, floor, street, role) {
   let front = null, best = Infinity;
   for (const p of parts) if (!p.garage) for (const w of p.walls) { const s = w.gap - Math.min(w.L, 9) * .6; if (w.faces && w.L > 3 && s < best) { best = s; front = w; } }
   front ??= parts[0].walls[(plan.parts[0].doors[0]?.edge ?? 0) % parts[0].walls.length];
-  const flat = plan.parts[0].roof.type === 'flat', sort = role === 'barn' || role === 'shed' || kind === 'outbuilding' ? 'barn' : kind === 'warehouse' ? 'shed'
+  const flat = plan.parts[0].roof.type === 'flat', sort = plan.store ? 'homes' : role === 'barn' || role === 'shed' || kind === 'outbuilding' ? 'barn' : kind === 'warehouse' ? 'shed'
     : kind === 'commercial' && (front.gap > 9 || front.L > 38) ? 'store' : kind === 'commercial' || flat && front.main && front.gap < 6 && kind !== 'school' ? 'shops' : 'homes';
   const small = sort === 'barn' && (role === 'shed' || kind === 'outbuilding');
   for (const p of parts) {

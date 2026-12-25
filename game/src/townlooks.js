@@ -134,7 +134,7 @@ export function drawTown(plan, m, floor, ground, street, role, bare = false) {
     });
     return { ...p, walls, low: Math.min(low, floor) - 1.5 };
   });
-  const c = { plan, m, far, floor, r, parts, front, role, small: shape.small, bare };
+  const c = { plan, m, far, floor, r, parts, front, role, small: shape.small, bare, street };
   return { barn, shed, store, shops, homes, fronts }[shape.sort](c);
 }
 

@@ -51,7 +51,7 @@ function upper(c, w, a, b, shops, thin) {
   const { s, trim, hood } = c.look, wall = w.show ? c.look.side : c.look.wall, { floor } = c, levels = s.floors || 1, size = WINDOWS[s.win || 'sash'], y1 = floor + GROUND, tall = s.tall || 0;
   // the blank wall over a one-storey shop: panels between boards, or bare
   if (levels === 1 || !size) {
-    w.rect(0, w.L, y1, w.top, 0, wall);
+    w.rect(0, w.L, y1, w.top, 0, wall); if (!shops?.some(q => q.shop.wall || q.shop.sign === 'wall') && s.win !== 'panel') bricks(c, w, y1 + .1, w.top, wall);
     for (const q of shops || []) if (q.shop.wall) { w.rect(q.a, q.b, y1, w.top, .03, c.paint(q.shop.wall)); w.rect(q.a, q.b, y1, w.top, .2, c.paint(q.shop.wall), c.far); }
     if (s.win === 'panel' && tall > .8) { const n = Math.max(2, Math.round(w.L / 2.6)), k = w.L / n; for (let i = 0; i < n; i++) for (const [x0, x1, u, v] of [[i * k + .15, i * k + .27, y1 + .25, w.top - .1], [i * k + k - .27, i * k + k - .15, y1 + .25, w.top - .1], [i * k + .27, i * k + k - .27, y1 + .25, y1 + .37], [i * k + .27, i * k + k - .27, w.top - .22, w.top - .1]]) w.rect(x0, x1, u, v, .035, trim); }
     return;
@@ -61,7 +61,7 @@ function upper(c, w, a, b, shops, thin) {
     const y0 = y1 + (l - 1) * UPPER, end = l === levels - 1 ? w.top : y0 + UPPER, sill = y0 + .85, holes = [];
     const spans = shops ? shops.map(q => [Math.max(a, q.a), Math.min(b, q.b), q]) : [[a, b]];
     for (const [u, v, q] of spans) if (!cinema.includes(q)) for (const x of w.even(u + .2, v - .2, every * thin, wide)) holes.push(w.sunk(x, sill, wide, high, { deep: .24, trim: shade(trim, 1.12), bars: bars === 'three' ? 'plain' : bars, head: false, sides: false, sill: trim }));
-    w.holed(0, w.L, y0, end, wall, holes, shade(wall, .78));
+    w.holed(0, w.L, y0, end, wall, holes, shade(wall, .78)); bricks(c, w, y0 + .1, end, wall, holes);
     for (const h of holes) {
       if (bars === 'three') for (const k of [1 / 3, 2 / 3]) { const x = h.s0 + (h.s1 - h.s0) * k; w.rect(x - .05, x + .05, h.y0, h.y1, -.19, shade(trim, 1.12)); }
       if (s.win === 'arch') arch(w, (h.s0 + h.s1) / 2, h.y1, wide / 2, GLASS, hood); else w.ledge(h.s0 - .14, h.s1 + .14, h.y1, h.y1 + .22, .08, hood, false);
@@ -69,6 +69,12 @@ function upper(c, w, a, b, shops, thin) {
     if (l > 1) w.ledge(0, w.L, y0 - .04, y0 + .1, .06, trim, false);
   }
   for (const q of cinema) { const k = c.paint(q.shop.wall); w.rect(q.a, q.b, y1, w.top, .05, k); w.rect(q.a, q.b, y1, w.top, .2, k, c.far); }
+}
+// single bricks that show lighter or darker, clear of the openings
+function bricks(c, w, y0, y1, colour, holes = []) {
+  if (!/brick|stone/.test(c.look.s.mat) || y1 - y0 < .8) return;
+  const n = Math.min(44, Math.round(w.L * (y1 - y0) / 2.1)), at = i => { const v = Math.sin(i * 12.9898 + w.e.p[0] * .37 + y0) * 43758.5453; return v - Math.floor(v); };
+  for (let i = 0; i < n; i++) { const wide = .34 + at(i + 80) * .3, x = .3 + at(i) * (w.L - .9 - wide), y = y0 + .2 + Math.floor(at(i + 40) * (y1 - y0 - .5) / .16) * .16; if (holes.some(h => x + wide > h.s0 - .3 && x < h.s1 + .3 && y + .13 > h.y0 - .3 && y < h.y1 + .85)) continue; w.rect(x, x + wide, y, y + .13, .012, shade(colour, i % 3 ? .87 : 1.1)); }
 }
 // a half round window head with its hood, r wide each side
 function arch(w, x, y, r, glass, hood, off = .02) {
@@ -153,9 +159,9 @@ function shopFront(c, p, w, q) {
 const reach = (w, most) => Math.min(most, w.road + .25);
 
 function awning(c, w, s0, s1, [sort, colour, second], floor) {
-  const { m, far } = c, cloth = c.paint(colour), y1 = floor + 3.24, d = reach(w, sort === 'shingle' ? 1.4 : 1.2), up = [0, 1, 0], out = [w.e.ox, 0, w.e.oz]; if (d < .4) return;
-  if (sort === 'flat') { w.ledge(s0, s1, floor + 2.82, floor + 3.04, d, cloth); w.rect(s0, s1, floor + 2.82, floor + 3.04, d, cloth, far); for (const x of w.even(s0, s1, 2.6, .2)) m.quad(w.at(x - .02, floor + 3.95, .02), w.at(x + .02, floor + 3.95, .02), w.at(x + .02, floor + 3.04, d - .1), w.at(x - .02, floor + 3.04, d - .1), DARK, up); return; }
-  const roof = sort === 'shingle', top = roof ? floor + 3.95 : y1, bottom = floor + (roof ? 2.95 : 2.78), hem = Math.max(floor + HEAD + .05, bottom - .28), line = sort === 'round' ? [[.1, top], [d * .55, top - .07], [d * .88, bottom + .2], [d, bottom]] : [[.1, top], [d, bottom]];
+  const { m, far } = c, cloth = c.paint(colour), y1 = floor + 3.24, d = reach(w, sort === 'shingle' ? 1.4 : 1.2), over = Math.max(w.soil(s0, d), w.soil(s1, d), w.soil(s0, .1), w.soil(s1, .1)) + HEAD, up = [0, 1, 0], out = [w.e.ox, 0, w.e.oz]; if (d < .4) return;
+  if (sort === 'flat') { const y = Math.max(floor + 2.82, over); w.ledge(s0, s1, y, y + .22, d, cloth); w.rect(s0, s1, y, y + .22, d, cloth, far); for (const x of w.even(s0, s1, 2.6, .2)) m.quad(w.at(x - .02, floor + 3.95, .02), w.at(x + .02, floor + 3.95, .02), w.at(x + .02, y + .22, d - .1), w.at(x - .02, y + .22, d - .1), DARK, up); return; }
+  const roof = sort === 'shingle', top = roof ? floor + 3.95 : y1, bottom = Math.min(top - .2, Math.max(floor + (roof ? 2.95 : 2.78), over + .2)), hem = Math.min(bottom - .05, Math.max(over, bottom - .28)), line = sort === 'round' ? [[.1, top], [d * .55, top - .07], [d * .88, bottom + .2], [d, bottom]] : [[.1, top], [d, bottom]];
   const n = sort === 'stripe' ? Math.max(3, Math.round((s1 - s0) / .55)) | 1 : 1, other = second ? c.paint(second) : cloth;
   for (let i = 0; i < n; i++) { const a = s0 + (s1 - s0) * i / n, b = s0 + (s1 - s0) * (i + 1) / n, k = i % 2 ? other : cloth;
     for (let j = 1; j < line.length; j++) { const [o0, u] = line[j - 1], [o1, v] = line[j]; m.quad(w.at(a, u, o0), w.at(b, u, o0), w.at(b, v, o1), w.at(a, v, o1), k, up); }
@@ -196,7 +202,7 @@ function blade(c, w, s, y, d, high, text, colour) {
 }
 // A cinema: the lit board over the doors and the tall sign with its letters one below the other
 function marquee(c, p, w, q) {
-  const { floor } = c, { a, b, shop } = q, d = reach(w, 1.5), y = floor + 3, k = [.95, .92, .82], edge = [.35, .30, .45], x0 = a + .3, x1 = b - .3;
+  const { floor } = c, { a, b, shop } = q, d = reach(w, 1.5), y = Math.max(floor + 3, w.soil(a, d) + HEAD, w.soil(b, d) + HEAD), k = [.95, .92, .82], edge = [.35, .30, .45], x0 = a + .3, x1 = b - .3;
   w.ledge(x0, x1, y, y + 1, d, edge); w.rect(x0, x1, y, y + 1, d, edge, c.far); c.m.glow = .1; w.rect(x0 + .1, x1 - .1, y + .1, y + .9, d + .02, k); c.m.glow = -1;
   board(c, w, (x0 + x1) / 2, y + .5, x1 - x0 - .3, .72, d + .035, shop.name, k, true);
   const text = shop.tower; if (!text) return;
@@ -226,8 +232,11 @@ function side(c, p, w) {
 // ---- what stands before a shop, between the wall and the walking line of the sidewalk; left out where there is no room
 function furnish(c, walls) {
   const { m } = c, slots = walls.flatMap(w => w.shops.flatMap(q => [[w, q.a + .55], [w, q.b - .55]])).filter(([w, s]) => s > .4 && s < w.L - .4), list = c.look.s.out || [], used = new Set();
+  // free: clear of the roads on every side (a corner has two), and of the sidewalk's walking line
+  const SIZE = { tree: [1.05, .6], bench: [.42, .85], planter: [.42, .55], barrel: [.4, .45], board: [.45, .35] };
+  const free = ([w, s], item) => { const [o, r] = SIZE[item] || [.5, .5], out = item === 'tree' ? Math.min(o, w.gap - .25) : o; return [[0, r], [0, -r], [Math.min(r, .42), 0], [-.2, 0]].every(([l, t]) => { const p = w.at(s + t, 0, out + l), g = c.street(p[0], p[2]); return g.gap > .06; }); };
   list.forEach((item, i) => {
-    let at = Math.round((i + .5) / list.length * slots.length - .5); while (used.has(at) && at < slots.length) at++; if (!slots[at]) return; used.add(at);
+    const want = (i + .5) / list.length * slots.length - .5, at = slots.map((q, k) => [Math.abs(k - want), k]).sort((a, b) => a[0] - b[0]).find(([, k]) => !used.has(k) && free(slots[k], item))?.[1]; if (at === undefined) return; used.add(at);
     const [w, s] = slots[at], room = w.gap, turn = Math.atan2(w.e.uz, w.e.ux) * 180 / Math.PI, y = w.soil(s, .5);
     const put = (ds, o, L, W, y0, y1, color, a = turn) => { const p = w.at(s + ds, 0, o); box(m, { c: [p[0], p[2]], L, W, a, y0: y + y0, y1: y + y1, color }, 0); };
     const bush = (o, r, y0, y1, k) => { const p = w.at(s, 0, o), at = j => [p[0] + Math.cos(j * Math.PI / 3 + s) * r, y + y0 + (y1 - y0) * .4, p[2] + Math.sin(j * Math.PI / 3 + s) * r], tip = [p[0], y + y1, p[2]], foot = [p[0], y + y0, p[2]]; for (let j = 0; j < 6; j++) { const a = at(j), b = at(j + 1), d = [(a[0] + b[0]) / 2 - p[0], .4, (a[2] + b[2]) / 2 - p[2]]; m.tri(a, b, tip, k, d); m.tri(a, b, foot, shade(k, .75), [d[0], -.4, d[2]]); } };
@@ -241,9 +250,9 @@ function furnish(c, walls) {
 }
 // a slim street tree: its crown starts above head height and stays off the road
 function tree(c, w, s, leaf) {
-  const o = Math.min(1.05, w.gap - .25), p = w.at(s, 0, o), y = w.soil(s, o), n = 8, r = Math.min(1.15, w.road - o - .1), size = 1 + ((Math.round(s * 13) % 5) - 2) * .07, rings = [[2.7, .35], [3.3, .85], [4.7, 1], [6.3, .86], [7.6, .5], [8.4, .04]].map(([h, k]) => [h * size, k * r]);
+  const o = Math.min(1.05, w.gap - .25), p = w.at(s, 0, o), y = w.soil(s, o), n = 8, r = Math.min(1.15, c.street(p[0], p[2]).gap + c.street(p[0], p[2]).walk - .15), size = 1 + ((Math.round(s * 13) % 5) - 2) * .07, rings = [[2.7, .35], [3.3, .85], [4.7, 1], [6.3, .86], [7.6, .5], [8.4, .04]].map(([h, k]) => [h * size, k * r]);
   box(c.m, { c: [p[0], p[2]], L: .2, W: .2, a: 20, y0: y - .3, y1: y + 3.4, color: [.42, .37, .31] }, 0); box(c.m, { c: [p[0], p[2]], L: .8, W: .8, a: 0, y0: y - .2, y1: y + .06, color: [.40, .33, .26] }, 0);
-  const at = (j, [h, R], i) => { const a = (j + i * .5) * Math.PI * 2 / n + s, k = R * (1 + .16 * Math.sin(j * 2.4 + i * 1.7 + s)), push = clamp(k, 0, r); return [p[0] + Math.cos(a) * push, y + h + .22 * Math.sin(j * 3.1 + i), p[2] + Math.sin(a) * push]; };
+  const at = (q, [h, R], i) => { const j = q % n; const a = (j + i * .5) * Math.PI * 2 / n + s, k = R * (1 + .16 * Math.sin(j * 2.4 + i * 1.7 + s)), push = clamp(k, 0, r); return [p[0] + Math.cos(a) * push, y + h + .22 * Math.sin(j * 3.1 + i), p[2] + Math.sin(a) * push]; };
   for (let i = 1; i < rings.length; i++) for (let j = 0; j < n; j++) { const a = at(j, rings[i - 1], i - 1), b = at(j + 1, rings[i - 1], i - 1), d = at(j, rings[i], i), e = at(j + 1, rings[i], i), k = shade(leaf, .86 + .28 * (i / 5) + .06 * Math.sin(j * 4 + i)), to = q => [(q[0][0] + q[1][0] + q[2][0]) / 3 - p[0], .05, (q[0][2] + q[1][2] + q[2][2]) / 3 - p[2]]; for (const m of i === 1 ? [c.m] : [c.m, c.far]) { m.tri(a, b, d, k, to([a, b, d])); m.tri(b, e, d, shade(k, .94), to([b, e, d])); } }
 }
 // The sign of a house that is a shop: a small board beside the door

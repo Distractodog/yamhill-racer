@@ -254,7 +254,7 @@ export function planBuilding(footprint, context = {}) {
   const box = bounds(rotate(src, -ang));
   const aspect = Math.max(box.L, box.W) / Math.max(0.5, Math.min(box.L, box.W));
   const near = closestRoad(cx, cz, context.roads);
-  const kind = classify(area, aspect, footprint.h || 0, near.mainD);
+  const kind = footprint.store ? 'house' : classify(area, aspect, footprint.h || 0, near.mainD);
   let quads = decompose(src, ang).filter(q => areaOf(q) > 1 && insideFoot(src, q));
   const covered = quads.reduce((s, q) => s + areaOf(q), 0);
   // A rejected wing must not leave only its neighbour standing. Fall back

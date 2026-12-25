@@ -51,6 +51,11 @@ export function townBlocks(buildings, focus) {
     cell.buildings.push(b);
   }
   const list = [...cells.values()];
+  // a block with named shops keeps its detail as long as one is near the shops, not the middle of the block
+  for (const cell of list) {
+    const mids = cell.buildings.filter(b => b.store).map(b => b.pts.reduce((s, p) => [s[0] + p[0] / b.pts.length, s[1] + p[1] / b.pts.length], [0, 0])); if (!mids.length) continue;
+    cell.cx = mids.reduce((s, q) => s + q[0], 0) / mids.length; cell.cz = mids.reduce((s, q) => s + q[1], 0) / mids.length;
+  }
   if (focus) {
     const distance = b => (b.cx - focus.x) ** 2 + (b.cz - focus.z) ** 2;
     list.sort((a, b) => distance(a) - distance(b));

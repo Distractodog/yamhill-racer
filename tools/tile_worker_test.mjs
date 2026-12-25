@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { makeTileData } from '../game/src/data.js';
+import { applyStorefronts, STORE_TILES } from '../game/src/storefronts.js';
 import { readTileRaw, decodeTileSteps } from '../game/src/tilepack.js';
 import { tileMeshes } from '../game/src/tilemeshes.js';
 import { createTileWorkers } from '../game/src/tileworkers.js';
@@ -50,6 +51,7 @@ for (const name of process.argv.length > 2 ? process.argv.slice(2) : ['0_0', '10
   const decoded = await workers.decode(raw);
   assert.deepEqual(decoded, drain(decodeTileSteps(raw)));
   const td = makeTileData(W, tx, tz, decoded);
+  if (STORE_TILES.has(name)) applyStorefronts(td, JSON.parse(fs.readFileSync(new URL('../game/assets/storefronts.json', import.meta.url))));      // as world.js does
   const actual = await workers.meshes(td, W);
   assert.deepEqual(actual, drain(tileMeshes(td, W)));
   console.log('PASS', name, actual.chunks.length, 'chunks', actual.roads.length, 'road batches', actual.buildingLods.length, 'town blocks');
