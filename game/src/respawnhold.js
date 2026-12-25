@@ -11,7 +11,8 @@
 //   const hold = createRespawnHold({ world, vehicles: [...], current });  hold.update(dt) each frame; hold.blocked pauses
 //   physics (main.js).
 export const HOLD_REACH = 250;     // ground needed this far around the spot (m), where the map has tiles
-const WAIT = 'Loading the ground here…', LONG = 'Still loading the ground here… (H goes home)';
+const WAIT = 'Loading the ground here…', LONG = 'Still loading the ground here…', KEYS = ' (H goes home)';
+const long = () => LONG + (globalThis.document?.body?.classList?.contains('touch') ? '' : KEYS);
 
 export function createRespawnHold({ world, vehicles, current = () => null, timeout = 30 }) {
   let hold = null;
@@ -71,7 +72,7 @@ export function createRespawnHold({ world, vehicles, current = () => null, timeo
       if (now && now !== hold.v) {           // switched vehicle while held: the new one waits here instead
         hold.v.say?.('', 0);
         hold.v = now; hold.air = hold.air && !!now.placeInAir; if (hold.req?.ground) hold.req = null;
-        now.say?.(hold.t > timeout ? LONG : WAIT, 30);
+        now.say?.(hold.t > timeout ? long() : WAIT, 30);
       }
       const v = hold.v;
       hold.t += dt;
@@ -79,7 +80,7 @@ export function createRespawnHold({ world, vehicles, current = () => null, timeo
       if (hold.t > timeout) {
         const f = fallback();
         if (f) { place(v, { x: f[0], z: f[1], yaw: f[2] ?? hold.yaw, refY: f[3] }, false); return; }
-        if (hold.t - dt <= timeout) v.say?.(LONG, 1e9);
+        if (hold.t - dt <= timeout) v.say?.(long(), 1e9);
       }
       freeze();
     },
