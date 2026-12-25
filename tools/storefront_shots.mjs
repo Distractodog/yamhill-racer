@@ -1,5 +1,5 @@
-// Pictures of a street with storefronts (assets/storefronts.json) from fixed cameras. Serve game/ at YR_URL:
-//   node tools/storefront_shots.mjs --out <dir> [--only west,seat] [--street newberg|forest-grove|woodburn|salem] [--level low] [--extra '{"name":{"eye":[x,h,z,x,h,z]}}']
+// Pictures of a street with storefronts (assets/storefronts/) from fixed cameras. Serve game/ at YR_URL:
+//   node tools/storefront_shots.mjs --out <dir> [--only west,seat] [--street newberg|forest-grove|woodburn|salem|sheridan|carlton|yamhill|dayton|amity] [--level low] [--extra '{"name":{"eye":[x,h,z,x,h,z]}}']
 // eye: x, height over the ground there, z, then the point looked at the same way; t: minute of the day cycle; seat: from
 // the car standing at x, z, with the game's own camera. Look at the PNGs.
 import { mkdir } from 'node:fs/promises';
@@ -9,7 +9,49 @@ import { GAME_URL, startGame, holdCar, watchErrors } from './lib/startgame.mjs';
 const { values: v } = parseArgs({ options: { out: { type: 'string' }, only: { type: 'string' }, level: { type: 'string', default: 'high' }, extra: { type: 'string' }, street: { type: 'string', default: 'mcminnville' } } });
 const out = v.out || 'storefront-shots', only = v.only?.split(','), CHROME = process.env.CHROME || (process.platform === 'win32' ? 'C:/Program Files/Google/Chrome/Application/chrome.exe' : '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome');
 await mkdir(out, { recursive: true });
-const STREETS = { salem: {                       // State, Court, Commercial, Liberty and High Street
+const STREETS = { sheridan: {                    // S Bridge Street, W Main Street
+  seat: { seat: [3582, 1452, 0] },
+  block: { eye: [3588, 3, 1506, 3564, 4.6, 1515] },
+  tire: { eye: [3600, 3, 1515, 3604, 3, 1540] },
+  market: { eye: [3612, 4, 1385, 3640, 3, 1405] },
+  american: { eye: [3585, 3, 1298, 3575, 3, 1272] },
+  plane: { eye: [3680, 60, 1620, 3600, 0, 1480] },
+}, carlton: {                       // Main Street
+  seat: { seat: [20610, -20428, Math.PI / 2] },
+  block: { eye: [20680, 6, -20411, 20680, 4, -20434] },
+  west: { eye: [20730, 3, -20428, 20690, 4.5, -20434] },
+  bank: { eye: [20740, 3, -20424, 20715, 4.5, -20436] },
+  south: { eye: [20690, 3, -20433, 20702, 4, -20417] },
+  market: { eye: [20660, 3, -20433, 20665, 3, -20410] },
+  depot: { eye: [20757, 3, -20436, 20752, 3, -20450] },
+  plane: { eye: [20790, 45, -20380, 20690, 0, -20435] },
+  night: { eye: [20735, 2.4, -20428, 20690, 4, -20434], t: 40 },
+}, yamhill: {                       // Maple Street
+  seat: { seat: [19889, -25600, Math.PI] },
+  block: { eye: [19893, 5, -25672, 19873, 3.8, -25680] },
+  store: { eye: [19892, 3, -25712, 19868, 4.5, -25700] },
+  hall: { eye: [19889, 3, -25590, 19906, 3, -25607] },
+  north: { eye: [19889, 3, -25712, 19880, 4, -25750] },
+  plane: { eye: [19960, 45, -25580, 19880, 0, -25680] },
+  snow: { eye: [19889, 2.6, -25628, 19872, 3.6, -25690], sky: { season: 'winter', weather: 'snow' } },
+}, dayton: {                        // Ferry Street
+  seat: { seat: [28735, -12257, -.67] },
+  block: { eye: [28680, 6, -12218, 28698, 4, -12196] },
+  east: { eye: [28725, 3, -12243, 28705, 4.5, -12208] },
+  foster: { eye: [28738, 3, -12265, 28754, 3, -12248] },
+  fourth: { eye: [28610, 3, -12143, 28586, 4, -12165] },
+  bypass: { eye: [28610, 3, -12160, 28622, 3.5, -12140] },
+  hall: { eye: [28548, 3, -12125, 28570, 3, -12106] },
+  bay: { eye: [28645, 4, -12300, 28618, 5, -12322] },
+  plane: { eye: [28780, 50, -12290, 28690, 0, -12200] },
+}, amity: {                         // S Trade Street
+  seat: { seat: [18448, -405, Math.PI] },
+  block: { eye: [18452, 6, -470, 18428, 3.8, -470] },
+  fifth: { eye: [18440, 3, -505, 18420, 4, -526] },
+  east: { eye: [18440, 3, -515, 18466, 3, -495] },
+  toro: { eye: [18446, 3, -450, 18478, 3, -432] },
+  plane: { eye: [18510, 45, -400, 18425, 0, -480] },
+}, salem: {                       // State, Court, Commercial, Liberty and High Street
   west: { eye: [31352, 3, 18927, 31440, 5, 18951] },
   seat: { seat: [31485, 18973, 1.22] },
   block: { eye: [31507, 5, 18912, 31470, 5.4, 18899] },
