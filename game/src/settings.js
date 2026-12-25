@@ -139,7 +139,7 @@ export function createSettings() {
     },
     bindBuilder(builder) {
       const section = document.createElement('section');
-      section.innerHTML = '<label class="set-switch"><span>Builder mode<small>Place ramps, roads and scenery. <kbd data-key="build"></kbd> to build or drive.</small></span><input type="checkbox" id="builder-enabled"></label><button type="button" class="atmo-option builder-open">Open builder</button><p class="builder-host-note" hidden>The host controls the shared layout.</p>';
+      section.innerHTML = '<label class="set-switch"><span>Builder mode<small>Place ramps, roads and scenery.<span class="no-touch"> <kbd data-key="build"></kbd> to build or drive.</span></small></span><input type="checkbox" id="builder-enabled"></label><button type="button" class="atmo-option builder-open">Open builder</button><p class="builder-host-note" hidden>The host controls the shared layout.</p>';
       more.append(section); fillKeys(section); onKeys(() => fillKeys(section));
       const toggle = section.querySelector('input'), open = section.querySelector('button'), note = section.querySelector('p.builder-host-note');
       toggle.addEventListener('change', () => builder.setEnabled(toggle.checked));

@@ -1,10 +1,11 @@
 // Every loading state on phones and tablets: each visible part must be inside the screen, readable, and 44 px where it is pressed.
-//   YR_URL=http://127.0.0.1:<port>/ node tools/phone_loading_test.mjs [--sizes 844x390,390x750] [--out <directory for pictures>] [--only race,start]
+//   YR_URL=http://127.0.0.1:<port>/ node tools/phone_loading_test.mjs [--sizes 844x390,390x750] [--out <directory for pictures>] [--only race,start] [--lock]
+// --lock: the page stays upright, as with a phone's rotation lock on, and the game turns its own picture; sizes stay the game's.
 import { mkdir } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
-import { launch, openPhone, wait } from './lib/touchpage.mjs';
+import { launch, openPhone, enterGame, wait } from './lib/touchpage.mjs';
 import { GAME_URL } from './lib/startgame.mjs';
-const { values: o } = parseArgs({ options: { out: { type: 'string', default: '' }, only: { type: 'string', default: 'race,start' },
+const { values: o } = parseArgs({ options: { out: { type: 'string', default: '' }, only: { type: 'string', default: 'race,start' }, lock: { type: 'boolean', default: false },
   sizes: { type: 'string', default: '844x390,750x330,667x331,568x320,932x430,390x750,1180x820,820x1180' } } });
 if (o.out) await mkdir(o.out, { recursive: true });
 const errors = [], bad = [], browser = await launch();
@@ -29,6 +30,7 @@ const measure = (page, root) => page.evaluate(root => {
     if (!own && !e.matches('button, canvas, progress, .load-bar')) continue;
     const name = e.id || e.className || e.tagName, r = e.getBoundingClientRect();
     if (r.left < -.5 || r.top < -.5 || r.right > innerWidth + .5 || r.bottom > innerHeight + .5) out.push(`${name} is outside the screen (${[r.left, r.top, r.right, r.bottom].map(Math.round)})`);
+    else if (r.left < 6 || r.top < 6 || r.right > innerWidth - 6 || r.bottom > innerHeight - 6) out.push(`${name} touches the edge of the screen (${[r.left, r.top, r.right, r.bottom].map(Math.round)})`);
     for (let up = e.parentElement; up && box.contains(up); up = up.parentElement) { const u = up.getBoundingClientRect();
       if (getComputedStyle(up).overflowY !== 'visible' && (r.bottom > u.bottom + .5 || r.top < u.top - .5)) { out.push(`${name} is cut off by ${up.id || up.className}`); break; } }
     if (e.tagName === 'BUTTON' && Math.min(r.width, r.height) < 43.5) out.push(`${name} is small: ${Math.round(r.width)}x${Math.round(r.height)}`);
@@ -41,7 +43,14 @@ const measure = (page, root) => page.evaluate(root => {
 }, root);
 
 const sizes = o.sizes.split(',').map(s => s.split('x').map(Number)), [first] = sizes;
-const view = (page, [width, height]) => page.setViewport({ width, height, deviceScaleFactor: 2, isMobile: true, hasTouch: true, isLandscape: width > height }).then(() => wait(250));
+// The game turns itself once driving has begun. Here the size decides: a tablet has no such page and stays as it is.
+const turn = (page, on) => page.outer?.evaluate(on => { const v = window.yrView; if (!v) return; window.realTurn ??= Object.getOwnPropertyDescriptor(v, 'sideways').set;
+  Object.defineProperty(v, 'sideways', { configurable: true, set() {} }); realTurn.call(v, on); }, on);
+const view = async (page, [width, height]) => {
+  const swap = o.lock && width > height && height < 600, [w, h] = swap ? [height, width] : [width, height];
+  await page.setViewport({ width: w, height: h, deviceScaleFactor: 2, isMobile: true, hasTouch: true, isLandscape: w > h }); await turn(page, swap); await wait(250);
+  if (page.game) { const got = await page.evaluate(() => [innerWidth, innerHeight]); if (got[0] !== width || got[1] !== height) throw Error(`the game is ${got.join('x')}, not ${width}x${height}`); }
+};
 const check = async (page, size, name, root) => {
   const found = root ? await measure(page, root) : [], label = size.join('x');
   if (o.out) await page.screenshot({ path: `${o.out}/${label}-${name}.jpg`, type: 'jpeg', quality: 88 });
@@ -55,10 +64,10 @@ const TILES = /\/assets\/tiles\//;
 
 try {
   if (o.only.includes('start')) {
-    const boot = await (await browser.createBrowserContext()).newPage();              // the page before the game itself is there
+    const boot = await (await browser.createBrowserContext()).newPage(); boot.outer = { evaluate: boot.evaluate.bind(boot) };   // the page before the game itself is there
     await view(boot, first); const bootNet = await gate(boot); bootNet.hold(/\/src\/main\.js/);
     boot.goto(GAME_URL + '?nostats', { waitUntil: 'domcontentloaded' }).catch(() => {});
-    await boot.waitForSelector('#boot-text'); await boot.evaluate(() => yrBoot(.4)); await everywhere(boot, 'boot', '#loading');
+    await enterGame(boot); await view(boot, first); await boot.waitForSelector('#boot-text'); await boot.evaluate(() => yrBoot(.4)); await everywhere(boot, 'boot', '#loading');
     bootNet.fail(/\/src\/main\.js/); await boot.waitForSelector('#boot-retry:not([hidden])', { timeout: 20000 });
     await boot.$eval('#boot-text', e => { e.textContent = 'The game is taking a long time to load. Check your internet connection.'; }); await everywhere(boot, 'boot-failed', '#loading');
     await boot.browserContext().close();
@@ -131,5 +140,5 @@ try {
     }
     await page.browserContext().close();
   }
-} catch (e) { console.log('FAIL', e.message); bad.push(e.message); } finally { clearTimeout(limit); await browser.close(); }
-console.log(`${bad.length} faults, ${errors.length} page errors`); if (bad.length || errors.length) process.exitCode = 1;
+} catch (e) { console.log('FAIL', e.message); bad.push(e.message); } finally { await browser.close(); clearTimeout(limit); }
+console.log(`${o.lock ? 'upright page: ' : ''}${bad.length} faults, ${errors.length} page errors`); if (bad.length || errors.length) process.exitCode = 1;
