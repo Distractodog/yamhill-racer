@@ -8,6 +8,7 @@ import { createTilt, sideOf } from './touchtilt.js';
 import { editingInput } from './chatkeys.js';
 import { host, view } from './phoneview.js';
 const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = new URL('./touch.css', import.meta.url).href;
+const phone = css.cloneNode(); phone.href = new URL('./phone.css', import.meta.url).href; phone.media = '(max-height: 520px), (max-width: 520px)';
 const STORE = 'yr-touch-1', LAYOUTS = { a: 'Thumb pad', b: 'Arrow buttons', c: 'Tilt the phone' };
 const REACH = 58, DEAD = 5;               // px from the middle of the pad to full, and to anything at all
 const ARMED = { fighter: 'Missile', stealth: 'Missile', heli: 'Rocket' };
@@ -25,9 +26,10 @@ const ICON = {
 const hold = (actions, label, face = label, look = '') => ({ actions, label, face, look });
 
 // env: canvas · camera(): mouselook · vehicle() · stage(): photo mode or the replay · settings · mp · playing(): nothing open over
-// the game · racing() · act(action, code): a press of that action's key · audio()
+// the game · racing() · starting(): a race
+// is loading or counts down · act(action, code): a press of that action's key · audio()
 export function createTouch(env) {
-  document.head.append(css);
+  document.head.append(css, phone);
   // the home screen's icon and name: only a touch device asks for them
   host.document.head.insertAdjacentHTML('beforeend', '<link rel="manifest" href="./app/manifest.webmanifest"><link rel="apple-touch-icon" href="./app/icon-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Yamhill Racer"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#122b26">');
   const root = document.createElement('div');
@@ -322,7 +324,8 @@ export function createTouch(env) {
         view.sideways = true;
         if (!writes(document.activeElement) && !document.querySelector('#mp-panel:not([hidden]), #settings-panel:not([hidden])')) view.typing = false;
       }
-      hint.hidden = !(play && view?.turned && (hintFor -= .1) > 0);
+      // not over a race's 3, 2, 1: it waits until the race runs
+      hint.hidden = !(play && view?.turned && hintFor > 0 && !env.starting() && (hintFor -= .1) > 0);
       const show = (play || photo) && card.hidden;
       if (show !== live) { live = show; root.hidden = !show; if (!show) letGo(); rects = null; }
       if (retry <= 0) awake(play);

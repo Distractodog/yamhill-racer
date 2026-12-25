@@ -353,7 +353,7 @@ const garage = createGarage({ cosmetics, vehicles, gliderColors, rewards: challe
 const vehicleThumbs = createVehicleThumbs({ cosmetics });
 createVehiclePicker({ vehicles, thumbs: vehicleThumbs,
   onOpen: () => { settings.close(); garage.close(); challenges.closeMenu(); if (minimap.open) minimap.toggle(false); clearKeys(); },
-  racing: () => challenges.state !== 'idle',      // types locked like the Garage's (a vehicle switch still ends the race)
+  racing: () => challenges.state !== 'idle', starting: () => challenges.state === 'placing' || challenges.state === 'countdown',      // types locked like the Garage's (a vehicle switch still ends the race)
   canOpen: () => sessionSpawn.pickerAllowed,
   onGarage: garage.show, canGarage: () => challenges.state === 'idle' && !sessionSpawn.blocked,
 });
