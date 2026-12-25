@@ -224,7 +224,7 @@ export async function loadWorld(renderer, detailIn = {}) {
       td.signs = paint ? { paint: { s: [], ...paint }, texts: known.texts } : null;
       yield 'mesh-request';
     }
-    const paced = (job.previous || W.lite) && !job.groundFirst;    // (fast and low the roads must be there in time: no waiting for uploads)
+    const paced = job.previous && !job.groundFirst;    // (fast and low the roads must be there in time: no waiting for uploads)
     const focus = { x: view.aheadX ?? view.x, z: view.aheadZ ?? view.z };
     const request = !job.simple && workers.meshes(td, W, job, focus);
     const pack = job.simple ? raw.simple || (yield* simpleChunks(W, tx, tz, td.H.buffer))
