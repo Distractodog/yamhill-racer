@@ -6,10 +6,12 @@ import { gunzipSync } from 'node:zlib';
 import { performance } from 'node:perf_hooks';
 import { decodeHeightsV3 } from '../game/src/heightcodec_v3.js';
 import { terrainGeometry, TERRAIN_STEPS } from '../game/src/terrainmesh.js';
-const W = JSON.parse(await fs.readFile(new URL('../game/assets/world.json', import.meta.url)));
+// YR_ASSETS=<dir> tests another map; --at 7_-20,5_-15 adds every border of those squares.
+import { ASSETS } from './lib/disktile.mjs';
+const W = JSON.parse(await fs.readFile(new URL('world.json', ASSETS)));
 const NN = W.hn + 2 * W.hm, HS = W.hstep;
 async function tile(tx, tz) {
-  const raw = gunzipSync(await fs.readFile(new URL(`../game/assets/tiles/${tx}_${tz}/height.bin.gz`, import.meta.url)));
+  const raw = gunzipSync(await fs.readFile(new URL(`tiles/${tx}_${tz}/height.bin.gz`, ASSETS)));
   const H = new Float32Array(decodeHeightsV3(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength)));
   return { H, NN, x0: tx * W.tile - W.tile / 2, z0: tz * W.tile - W.tile / 2 };
 }
@@ -50,7 +52,9 @@ function checkMesh(g, td, i0, j0, st) {
   }
 }
 let pairs = 0;
-for (const [tx,tz,axis] of [[0,0,0],[1,0,0],[0,0,2],[9,-6,0],[0,-1,2]]) {
+const at = process.argv.indexOf('--at'), more = at < 0 ? [] : process.argv[at+1].split(',').map(n => n.split('_').map(Number))
+  .flatMap(([x,z]) => [[x,z,0],[x-1,z,0],[x,z,2],[x,z-1,2]]);
+for (const [tx,tz,axis] of [[0,0,0],[1,0,0],[0,0,2],[9,-6,0],[0,-1,2],...more]) {
   const a = await tile(tx,tz), b = await tile(tx+(axis===0),tz+(axis===2));
   const coord = (axis === 0 ? a.x0 : a.z0)+W.tile;
   for (let along=0; along<500; along+=125) {

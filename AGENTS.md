@@ -231,6 +231,10 @@ rim, size limits), see `tools/check_expansion.py`. `tools/fetch_ring.py` gets ro
 new squares in resumable pieces (old objects keep their shape). `tools/expand_tiles.py` prepare and bake need no finished
 tiles, so another computer can do them; `tools/region_parcels.py` packs what it needs and brings the finished regions back
 for `--phase join`. `tools/check_derived.py GAME --changed changed-tiles.txt` compares every finished square byte for byte.
+After the join, `YR_ASSETS=<copy> tools/repair_borders.py --out DIR` mends the last named faults at old map rims (stray road
+ends, one track, one dip) and copies only the changed files plus `list.txt`; a second run changes nothing. Check with
+`check_derived.py --repaired list.txt`, `seam_test.mjs --at 7_-20,5_-15` and `repair_borders_drive.mjs --check`.
+Rebuild the minimap and the navigation graph afterwards.
 
 For a staged expansion, finish the regional join first. Once the joined map has
 `world.json`, places, signs and challenges, run the building pass through the heavy gate
