@@ -1,0 +1,44 @@
+{
+ "town": "Amity",
+ "street": "S Trade St",
+ "area": [
+  17710,
+  -1173,
+  19010,
+  127
+ ],
+ "streets": [
+  "S Trade St",
+  "Trade St",
+  "5th St"
+ ],
+ "sources": {
+  "S664151": "Oregon Historic Sites Database (Oregon State Historic Preservation Office): record 664151, 502 Trade Street (Amity Downtown survey of 2011)",
+  "S19738": "Oregon Historic Sites Database (Oregon State Historic Preservation Office): record 19738, 504 Trade Street (Ranchers Market) (Amity Downtown survey of 2011)",
+  "S664164": "Oregon Historic Sites Database (Oregon State Historic Preservation Office): record 664164, 508-510 Trade Street (Amity Downtown survey of 2011)",
+  "S664178": "Oregon Historic Sites Database (Oregon State Historic Preservation Office): record 664178, 514-516 Trade Street (IOOF Building) (Amity Downtown survey of 2011)",
+  "S664162": "Oregon Historic Sites Database (Oregon State Historic Preservation Office): record 664162, 520 Trade Street (Liquor Store) (Amity Downtown survey of 2011)",
+  "S664175": "Oregon Historic Sites Database (Oregon State Historic Preservation Office): record 664175, 515 Trade Street (Amity Downtown survey of 2011)",
+  "S664176": "Oregon Historic Sites Database (Oregon State Historic Preservation Office): record 664176, 615 Trade Street (Amity Downtown survey of 2011)",
+  "S664168": "Oregon Historic Sites Database (Oregon State Historic Preservation Office): record 664168, 418 Trade Street (Amity Downtown survey of 2011)",
+  "S664169": "Oregon Historic Sites Database (Oregon State Historic Preservation Office): record 664169, 416 Trade Street (Amity Downtown survey of 2011)",
+  "S664170": "Oregon Historic Sites Database (Oregon State Historic Preservation Office): record 664170, 412 Trade Street (Amity Downtown survey of 2011)",
+  "S664166": "Oregon Historic Sites Database (Oregon State Historic Preservation Office): record 664166, 111 5th Street (Amity Downtown survey of 2011)",
+  "A1": "Wikimedia Commons, 2017-11-26 Amity 05.jpg / 06.jpg by Kingofthedead, 2017, CC BY-SA 4.0: Trade Street northbound"
+ },
+ "note": "Hand-made layer over the sources: Trade Street from Fourth to Sixth Street and the shops on Fifth Street. The survey of 2011 gives storeys and walls in a few words, the photographs of 2017 show the street from a car; brick colours are quiet guesses. general: true = no picture shows the front; a record named in src then only gives storeys and material. No name = no source says which shop is there now. Colours are plain words turned into numbers, never a firm's own colours. Shops run from the reader's left to right.",
+ "buildings": [
+{"at":[18423,-493],"addr":"502 South Trade Street","front":90,"side":[360],"general":true,"floors":1,"tall":0.5,"mat":"brick","wall":"#8f5a49","trim":"#cdbfa6","win":"none","cornice":"brick","shops":[{"no":502,"street":"Trade St","name":"Vitis Terra","kind":"wine"}],"src":["S664151"]},
+{"at":[18424,-485],"addr":"504 South Trade Street","front":91,"general":true,"floors":2,"mat":"wood","wall":"#c3b79c","trim":"#6f6350","win":"sash","cornice":"plain","shops":[{"kind":"shop"}],"src":["S19738"]},
+{"at":[18427,-476],"addr":"506 South Trade Street","front":95,"general":true,"floors":1,"tall":0.6,"mat":"brick","wall":"#9a6450","trim":"#d2c4aa","win":"none","cornice":"dentil","shops":[{"no":506,"name":"Blue Goat Farm Market","kind":"grocery"}],"src":["S664164"]},
+{"at":[18421,-466],"addr":"510 South Trade Street","front":90,"general":true,"floors":1,"tall":0.9,"mat":"brick","wall":"#7f4a3d","trim":"#c9bca3","win":"none","cornice":"brick","shops":[{"no":510,"street":"Trade St","name":"Retro Pizza Co.","kind":"restaurant"}],"src":["S664164"]},
+{"at":[18421,-453],"addr":"514-518 South Trade Street","front":90,"general":true,"floors":2,"mat":"brick","wall":"#94604e","low":"#7d5143","trim":"#cfc3ab","win":"arch","cornice":"bracket","shops":[{"no":518,"street":"S Trade St","name":"The Common Cup","kind":"cafe"},{"no":516,"street":"S Trade St","name":"Tacos Burros","kind":"restaurant"}],"src":["S664178","A1"]},
+{"at":[18417,-436],"addr":"520-522 South Trade Street","front":90,"side":[180],"general":true,"floors":1,"tall":0.7,"mat":"brick","wall":"#a5715a","trim":"#d6cab2","win":"none","cornice":"brick","shops":[{"no":520,"name":"Amity Market","kind":"grocery","w":1.5},{"kind":"shop"}],"src":["S664162"]},
+{"at":[18415,-529],"addr":"416-418 South Trade Street, 100-108 5th Street","front":88,"general":true,"floors":1,"tall":2.4,"mat":"brick","wall":"#8a5545","trim":"#cdbfa6","cornice":"brick","top":[[0,0.5,1.1],[0.5,1,-0.75]],"shops":[{"no":418,"street":"Trade St","name":"The Hall at Amity Flats","kind":"cafe","look":{"mat":"brick","wall":"#8a5545","trim":"#cdbfa6","win":"arch","cornice":"bracket","floors":2}},{"no":416,"name":"Amity Bakery and Cafe","kind":"cafe","look":{"mat":"wood","wall":"#cfc7b2","trim":"#7d745f","win":"none","cornice":"plain","floors":1}}],"second":{"front":180,"top":[[0,0.6,-0.75],[0.6,1,1.1]],"shops":[{"no":108,"street":"5th St","name":"Amity Cut & Style","kind":"salon","w":1.1,"look":{"mat":"wood","wall":"#cfc7b2","trim":"#7d745f","win":"none","cornice":"plain","floors":1}},{"kind":"office","w":1,"look":{"mat":"wood","wall":"#bfb49b","trim":"#7d745f","win":"none","cornice":"plain","floors":1}},{"no":100,"street":"5th St","name":"Silas Wines","kind":"wine","w":1.4,"look":{"mat":"brick","wall":"#8a5545","trim":"#cdbfa6","win":"arch","cornice":"bracket","floors":2}}]},"src":["S664168","S664169"]},
+{"at":[18426,-551],"addr":"412 South Trade Street","front":91,"form":"house","floors":1,"wall":"#8e8880","trim":"#d9d6cf","roof":"#4a4745","shops":[{"no":412,"name":"Earth & Wood","kind":"gallery"}],"src":["S664170","A1"],"signFront":true},
+{"at":[18473,-495],"addr":"515 South Trade Street","front":270,"side":[180],"general":true,"floors":1,"tall":0.4,"mat":"stone","wall":"#bcb5a4","trim":"#6d675b","win":"none","cornice":"plain","shops":[{"no":515,"name":"La-Vel Draperies","kind":"crafts","w":1.4},{"kind":"shop"}],"src":["S664175"]},
+{"at":[18487,-431],"addr":"615 South Trade Street","front":270,"general":true,"floors":1,"tall":0.6,"mat":"wood","wall":"#a98f6c","trim":"#5e4c38","win":"ribs","cornice":"plain","shops":[{"no":615,"name":"Amity Foods & Coffee House","kind":"cafe"},{"kind":"shop"},{"no":615,"name":"El Toro Loco","kind":"restaurant"}],"src":["S664176"]},
+{"at":[18375,-466],"addr":"111 5th Street","front":0,"general":true,"floors":1,"tall":1,"mat":"metal","wall":"#9c8468","trim":"#54493d","win":"ribs","cornice":"plain","shops":[{"no":111,"street":"5th St","name":"Coelho Winery","kind":"wine"},{"kind":"wine"}],"src":["S664166"]},
+{"at":[18482,-624],"addr":"109 Maddox Avenue","front":270,"general":true,"shops":[{"no":109,"street":"Maddox Ave","name":"City of Amity","kind":"office","style":"windows"}]}
+]
+}
