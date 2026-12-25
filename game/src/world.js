@@ -449,10 +449,12 @@ export async function loadWorld(renderer, detailIn = {}) {
       if (sp >= JET_SPEED && !pin && ((tx * T - cam.x) * vel.x + (tz * T - cam.z) * vel.z) / sp < -T / 2) continue;
       if (startLoad(tx, tz, false)) upgrades++;
     }
+    // a phone lets ground go soon after it stops being wanted (graphics.js PHONE)
+    const drop = detail.keep ? Math.min(DROP_R, R + la * sp + detail.keep) : DROP_R;
     for (const [k, v] of vis) {
       const t = world.tiles.get(k); if (!t) continue;
       const dx = Math.max(t.x0 - cam.x, 0, cam.x - (t.x0 + T)), dz = Math.max(t.z0 - cam.z, 0, cam.z - (t.z0 + T));
-      if (Math.hypot(dx, dz) > DROP_R && !pinned.has(k)) { dispose(v); vis.delete(k); world.remove(t.tx, t.tz); version++; lastShadowAt = null; }
+      if (Math.hypot(dx, dz) > drop && !pinned.has(k)) { dispose(v); vis.delete(k); world.remove(t.tx, t.tz); version++; lastShadowAt = null; }
     }
     // build steps within this frame's budget, nearest tile first, by the same point the loads are ordered by (after a
     // respawn / teleport the queue can still hold tiles from where the vehicle was)

@@ -50,7 +50,7 @@ export function createChat({ mp, clearKeys, canOpen = () => true, doc = document
       e.stopImmediatePropagation();
       if (e.isComposing) return;
       if (e.code === 'Escape') { e.preventDefault(); close(); }
-      else if (e.code === 'Enter' || e.code === 'NumpadEnter') {
+      else if (e.code === 'Enter' || e.code === 'NumpadEnter' || e.key === 'Enter') {
         e.preventDefault(); if (e.repeat) return;
         const text = chatText(input.value);
         if (!text) return;

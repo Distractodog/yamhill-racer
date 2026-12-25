@@ -4,6 +4,7 @@ import { editingInput, protectChatKeys } from './chatkeys.js';
 import { calmFlashes, createComfortSettings, onComfort } from './comfort.js';
 import { createMouseLook } from './mouselook.js';
 import { createPad, padValue, padDown } from './gamepad.js';
+import { createTouchMode, letGoTouch } from './touchmode.js';
 import { createMoments, createReplayBuffer } from './replaybuffer.js';
 import { isKey, keyDown, keyText, onKeys, ownKey, promptText } from './keys.js';
 import { createSpaceUnlock } from './spaceunlock.js';
@@ -414,7 +415,7 @@ const keys = new Set();                 // physical keys held (e.code)
 // (there it sends code KeyZ / Comma). Physical WASD keeps working as well.
 const letters = new Map();              // e.code → 'KeyW' etc. from e.key
 let weapons = { update() {}, clearInput() {}, shakeCamera() {} };
-const clearKeys = () => { stage?.letGo(); keys.clear(); letters.clear(); weapons?.clearInput(); };
+const clearKeys = () => { stage?.letGo(); letGoTouch(); keys.clear(); letters.clear(); weapons?.clearInput(); };
 const builderListeners = new Set();
 let wantBuilder = false;
 const loadBuilder = lazy(async () => {
@@ -571,6 +572,10 @@ const pad = createPad({
   },
 });
 settings.bindPad(pad);
+// Fingers (touchmode.js, touch.js): held buttons count as held keys, a tap goes through the same handlers as its key
+const touch = createTouchMode({ canvas: renderer.domElement, camera: () => look, vehicle: () => vehicles.current, stage: () => stage, settings, mp,
+  audio: () => { if (!stage) audio.start(); }, playing: () => gameFocus.playing(), racing: () => challenges.state !== 'idle',
+  act: (action, code = 'Pad') => { for (const type of ['keydown', 'keyup']) document.body.dispatchEvent(padEvent(type, code, code === 'Pad' ? action : null)); } });
 let padFlapsPrev = 0;
 let weaponPad = null;
 const input = { throttle: 0, brake: 0, steer: 0, handbrake: false, lean: false, jet: { thr: 0, pitch: 0, roll: 0, yaw: 0 } };
@@ -591,7 +596,9 @@ function readInput(dt = 0) {
   J.pitch = (k('noseUp') ? 1 : 0) - (k('noseDown') ? 1 : 0);
   J.roll = (k('rollRight') ? 1 : 0) - (k('rollLeft') ? 1 : 0);
   J.yaw = (k('rudderRight') ? 1 : 0) - (k('rudderLeft') ? 1 : 0);
+  if (free) touch.read(input);
   const gp = pad.step(dt); weaponPad = gp;
+  if (gp && pad.using) touch.pad();
   if (gp && free) {
     const gas = padValue(gp, 'throttle'), stop = padValue(gp, 'brake');
     const ax = gp.axes[0]; if (Math.abs(ax) > 0.12) input.steer = ax;
@@ -894,7 +901,7 @@ function frame(now) {
   if (stage && (stage.vehicle !== vehicles.current || !stageHolds())) closeStage(true);     // a multiplayer race began, or a respawn
   if (!stage) wind.update(Math.max(0, (now - last) / 1000));
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
-  readInput(dt);
+  readInput(dt); touch.frame(dt);
   space.update(dt);
   const home = !space.away && !earth.active;           // in Yamhill (not in space, on a planet or on Earth)
   minimap.setSpaceAway?.(space.away);
@@ -905,7 +912,7 @@ function frame(now) {
   if (!stage || mp.inGame) combat.update(dt);
   // the V picker and the race menu pause the game like the Garage (race clock too), except in multiplayer where the
   // others play on
-  const picking = (vehicles.open || challenges.menuOpen) && !mp.inGame, frozen = !!net?.watching || garage.open || picking || builder.open || !!stage;
+  const picking = (vehicles.open || challenges.menuOpen || touch.turned) && !mp.inGame, frozen = !!net?.watching || garage.open || picking || builder.open || !!stage;
   if (challenges.blocked || crossing) acc = 0;
   acc += crossing || sessionSpawn.blocked || frozen || respawnHold.blocked || challenges.blocked || earth.blocked ? 0 : dt;
   while (acc >= STEP && !crossing && !challenges.blocked && !respawnHold.blocked && !earth.blocked && !builder.open) { car.savePrev(); if (!combat.stopped) { autoland.step(STEP, input); car.step(STEP, input); if (earth.active && !space.away) challenges.constrain(); if (home) { builder.step(vehicles.current); mpCollisions?.step(STEP); challenges.constrain(); rim?.constrain(car); } } acc -= STEP; }
@@ -1040,7 +1047,7 @@ window.game = { scene, sun, mirrors, effects, setCam: m => { camMode = m; }, tel
 window.game.inputState = () => ({ keys: [...keys], letters: [...letters] });
 window.game.glider = glider; window.game.bikeGlider = bikeGlider;
 window.game.vehicles = vehicles;
-Object.defineProperty(window.game, 'stage', { get: () => stage }); Object.assign(window.game, { look, closeStage, replayBuffer });
+Object.defineProperty(window.game, 'stage', { get: () => stage }); Object.assign(window.game, { look, closeStage, replayBuffer, touch });
 window.game.space = space;
 // debug hook (tools/earth_browser_test.mjs): game.earth.go(lat, lon, name), .mode, .world
 window.game.earth = { go: (lat, lon, name) => goEarth({ lat, lon, name }), home: goHome,

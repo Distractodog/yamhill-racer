@@ -2,6 +2,7 @@
 // (minimapdetailworker.js) from the tile's own files, so nothing is stored or downloaded for the map alone.
 // Keep decoded images bounded (at most twelve 2000px tiles) and two requests in flight.
 // loadImage(key 'tx_tz') → { image, water: outlines | null } (1 px per metre; tests pass their own).
+import { handheld } from './device.js';
 export const WATER = 'rgb(86,150,205)';
 // add outlines to a canvas context or Path2D; fill with the default (nonzero) rule
 export function traceWater(path, loops) {
@@ -17,7 +18,7 @@ export function createMapDetail(meta, base, loadImage = workerLoader(meta, base)
   const available = new Set(spec.tiles.map(([x,z])=>`${x}_${z}`));
   const cache = new Map(), retry = new Map();
   let visible = new Set(), pending = 0, queue = [], stamp = 0, revision = 0;
-  const LIMIT = 12, T = spec.tile;
+  const LIMIT = handheld ? 4 : 12, T = spec.tile;
   function prune() {
     const unused = [...cache].filter(([key,entry])=>!visible.has(key) && entry.image).sort((a,b)=>a[1].used-b[1].used);
     while(cache.size>LIMIT && unused.length) {

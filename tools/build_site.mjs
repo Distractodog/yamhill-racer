@@ -112,6 +112,7 @@ const html = (await readFile(resolve(game, 'index.html'), 'utf8'))
 await writeFile(resolve(out, 'index.html'), html);
 await cp(resolve(game, 'assets'), resolve(out, 'assets'), { recursive: true });
 await cp(resolve(game, 'sw.js'), resolve(out, 'sw.js'));
+await cp(resolve(game, 'app'), resolve(out, 'app'), { recursive: true });
 // Invalidate mutable map URLs only when asset contents change.
 const assets = createHash('sha256');
 async function hashAssets(dir) {

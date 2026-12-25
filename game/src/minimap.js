@@ -13,7 +13,7 @@ import { drawMapImage, prepareMapImage, mapImageRevision, mapImageReady, warmMap
 import { createMapDetail, mapDetailLevel } from './mapdetail.js';
 import { createMapDetail as createMapImagery } from './minimapdetail.js';
 import { createSettle, placeNames, snapshotPlace, createQuiet, easeZoom, wheelEases, drawRatio } from './mapview.js';
-import { isKey, keyText, onKeys } from './keys.js';
+import { isKey, keyText, onKeys, onTouch, tapText } from './keys.js';
 // Map: a small north-up corner map that follows the car, and a full map of the whole area (M, or click it).
 // The full map zooms (scroll / pinch / + −, around the pointer) and pans (drag). A click drops a pin
 // (click it again, 📍 or P to clear); pin.js guides you to it.
@@ -198,7 +198,7 @@ export async function createMinimap(base = './assets/', { lazyTabs = false } = {
   function nameKeys() {
     for (const [el, title] of named) el.title = keyText(title);
     const hint = full.querySelector('.fm-hint'), plain = hint.textContent === normalHint || !normalHint;
-    normalHint = keyText(hintText); if (plain) hint.textContent = normalHint;
+    normalHint = onTouch() ? 'Tap to drop a pin · pinch to zoom · drag to move' : keyText(hintText); if (plain) hint.textContent = normalHint;
   }
   nameKeys(); onKeys(nameKeys);
   let cornerSpaceMap = null;
@@ -239,7 +239,7 @@ export async function createMinimap(base = './assets/', { lazyTabs = false } = {
       earthPicker = createPlacePicker({ container: earthPanel, route: () => earthRoute, onPick: place => { for (const fn of earthListeners) fn(place); } });
     }
     const hint = spaceView ? 'Click a planet or moon to start in space' : earthView ? 'Search for a place, or zoom in and click a city on the map, then Go here' : spawnHint;
-    full.querySelector(".fm-hint").textContent = spawnPicker || earthView ? hint : normalHint;
+    full.querySelector(".fm-hint").textContent = tapText(spawnPicker || earthView ? hint : normalHint);
     full.classList.toggle('space-view', spaceView || earthView);
     full.classList.toggle('earth-view', earthView);
     if (spacePanel) spacePanel.hidden = !spaceView;
@@ -662,13 +662,13 @@ export async function createMinimap(base = './assets/', { lazyTabs = false } = {
     setDirectionMode(value) {
       directionMode=value;
       full.querySelector('[data-z="directions"]').setAttribute('aria-pressed', String(value));
-      if (!spawnPicker) full.querySelector('.fm-hint').textContent=value ? 'Click a road to get directions · scroll to zoom · drag to move' : normalHint;
+      if (!spawnPicker) full.querySelector('.fm-hint').textContent=value ? tapText('Click a road to get directions · scroll to zoom · drag to move') : normalHint;
     },
     pickSpawn(callback, message = 'Where do you want to start? Click a point on the map · scroll to zoom · drag to move', spaceCallback = null) {
       spawnPicker = callback; spawnSpacePicker = spaceCallback; spawnHint = message;
       refreshSpace(); selectSpace(false);
       full.classList.toggle('spawn-picker', !!callback);
-      full.querySelector('.fm-hint').textContent = callback ? message : normalHint;
+      full.querySelector('.fm-hint').textContent = callback ? tapText(message) : normalHint;
       for (const command of ['close', 'unpin', 'car', 'directions']) full.querySelector(`[data-z="${command}"]`).hidden = !!callback;
       if (callback && !open) toggle(true);
     }, setOverlay: o => { overlay = o; earthLine(o?.route || directions); }, get open() { return open; },

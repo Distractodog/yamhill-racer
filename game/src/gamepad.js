@@ -144,7 +144,7 @@ export function createPad(env, nav = globalThis.navigator) {
     try { gp.vibrationActuator?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: Math.min(1, strong * strength), weakMagnitude: Math.min(1, weak * strength) })?.catch?.(() => {}); } catch {}
   }
   return {
-    active, step, live: index => rest.get(index) === 'live',
+    active, step, get using() { return clock - usedAt < .1; }, live: index => rest.get(index) === 'live',
     ask(fn) { asking = fn; },            // the next button pressed goes to fn (the Controls page); null: no longer
     // crash, landing, loose ground. Only for a pad in use in the last 10 seconds
     feel(v, gp) {
