@@ -23,7 +23,6 @@ export function createTouchMode(env) {
   if (matchMedia('(hover: none) and (pointer: coarse)').matches) set(true);
   return {
     get on() { return on; }, get part() { return part; },
-    get turned() { return on && !!part?.turned; },       // held upright: the game waits (not in multiplayer)
     pad() { if (on) set(false); },                       // a controller was used
     read(input) { if (on) part?.read(input); },
     frame(dt) { if (on) part?.frame(dt); },

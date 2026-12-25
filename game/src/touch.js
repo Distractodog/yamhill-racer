@@ -4,7 +4,9 @@
 // part-way values like a controller's stick, and a tap is sent as its action. Loaded by touchmode.js on the first touch.
 import { setTouchNames, touchHeld } from './keys.js';
 import { isTank } from './tankgun.js';
-import { createTilt } from './touchtilt.js';
+import { createTilt, sideOf } from './touchtilt.js';
+import { editingInput } from './chatkeys.js';
+import { host, view } from './phoneview.js';
 const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = new URL('./touch.css', import.meta.url).href;
 const STORE = 'yr-touch-1', LAYOUTS = { a: 'Thumb pad', b: 'Arrow buttons', c: 'Tilt the phone' };
 const REACH = 58, DEAD = 5;               // px from the middle of the pad to full, and to anything at all
@@ -14,6 +16,7 @@ const svg = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const ICON = {
   camera: svg('<path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.4"/>'),
   reset: svg('<path d="M5 12a7 7 0 1 0 2.2-5.1M4.6 4v4h4"/>'),
+  flip: svg('<rect x="8" y="6.5" width="8" height="11" rx="1.6"/><path d="M4 9.5A9 9 0 0 1 19 6M20 14.5A9 9 0 0 1 5 18M19.4 2.6V6.2H15.8M4.6 21.4v-3.6h3.6"/>'),
   more: svg('<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>'),
   left: svg('<path d="M15 5l-7 7 7 7"/>'), right: svg('<path d="M9 5l7 7-7 7"/>'),
   up: svg('<path d="M5 15l7-7 7 7"/>'), down: svg('<path d="M5 9l7 7 7-7"/>'),
@@ -26,18 +29,18 @@ const hold = (actions, label, face = label, look = '') => ({ actions, label, fac
 export function createTouch(env) {
   document.head.append(css);
   // the home screen's icon and name: only a touch device asks for them
-  document.head.insertAdjacentHTML('beforeend', '<link rel="manifest" href="./app/manifest.webmanifest"><link rel="apple-touch-icon" href="./app/icon-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Yamhill Racer"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#122b26">');
+  host.document.head.insertAdjacentHTML('beforeend', '<link rel="manifest" href="./app/manifest.webmanifest"><link rel="apple-touch-icon" href="./app/icon-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Yamhill Racer"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#122b26">');
   const root = document.createElement('div');
   root.id = 'touch-controls'; root.hidden = true;
   root.innerHTML = `<div class="tc-zone"><div class="tc-pad"><i></i></div></div><div class="tc-left"></div><div class="tc-right"></div>
     <div class="tc-top"><button type="button" data-tap="camera" aria-label="Change camera">${ICON.camera}</button><button type="button" data-tap="reset" aria-label="Back to a safe spot">${ICON.reset}</button><button type="button" data-tap="more" aria-label="More" aria-expanded="false">${ICON.more}</button></div>
-    <div class="tc-tray" hidden></div>`;
-  const turn = document.createElement('div');
-  turn.id = 'touch-turn'; turn.hidden = true;
-  turn.innerHTML = '<svg viewBox="0 0 64 64" aria-hidden="true"><rect x="8" y="12" width="22" height="40" rx="4"/><rect x="28" y="30" width="32" height="22" rx="4"/><path d="M38 12c8 0 13 4 13 11M46 19l5 5 5-5"/></svg><h2>Turn your ' + (Math.min(screen.width, screen.height) < 600 ? 'phone' : 'tablet') + '</h2><p>Hold it sideways to drive. The game waits for you.</p>';
+    <button type="button" class="tc-flip" data-tap="flip" aria-label="Turn the picture the other way round">${ICON.flip}</button><div class="tc-tray" hidden></div>`;
+  const hint = document.createElement('p');
+  hint.id = 'touch-hint'; hint.hidden = true; hint.setAttribute('role', 'status');
+  hint.innerHTML = `Hold your phone sideways. Upside down? Tap ${ICON.flip}`;
   const card = document.createElement('div');
   card.id = 'touch-card'; card.hidden = true; card.setAttribute('role', 'dialog');
-  document.body.append(root, turn, card);
+  document.body.append(root, hint, card);
   const $ = c => root.querySelector(c), zone = $('.tc-zone'), pad = $('.tc-pad'), knob = pad.firstElementChild, left = $('.tc-left'), right = $('.tc-right'), tray = $('.tc-tray'), more = $('[data-tap="more"]');
 
   // ---- which way to steer
@@ -45,7 +48,7 @@ export function createTouch(env) {
   let layout = new URLSearchParams(location.search).get('touch');
   if (!Object.hasOwn(LAYOUTS, layout || '')) try { layout = storage?.getItem(STORE); } catch {}
   if (!Object.hasOwn(LAYOUTS, layout || '')) layout = 'a';
-  const tilt = createTilt();
+  const tilt = createTilt(globalThis, () => (view?.turned ? 90 * view.side : 0));
   let tiltAsked = false;
   function setLayout(next, save = true) {
     layout = next; tiltAsked = false; built = ''; choice.value = next;
@@ -61,9 +64,10 @@ export function createTouch(env) {
   function askTilt() {
     if (layout !== 'c' || tilt.on || tiltAsked) return;
     tiltAsked = true;
-    const begin = () => tilt.start().then(ok => { if (!ok) { setLayout('a', false); say('This device does not report how it is tilted. Steer with the thumb pad.', [['OK', () => {}]]); } else built = ''; });
-    if (tilt.needsAsking) say('Steer by tilting your phone like a steering wheel.', [['Use tilt', begin], ['Use the thumb pad', () => setLayout('a')]]);
-    else begin();
+    // (a new listener gets the first reading at once, a second one only when the phone moves)
+    const begin = () => { removeEventListener('deviceorientation', feel); return tilt.start(); }, started = () => begin().then(ok => { feelSide(); if (!ok) { setLayout('a', false); say('This device does not report how it is tilted. Steer with the thumb pad.', [['OK', () => {}]]); } else built = ''; });
+    if (tilt.needsAsking) say('Steer by tilting your phone like a steering wheel.', [['Use tilt', started], ['Use the thumb pad', () => setLayout('a')]]);
+    else started();
   }
   function say(text, choices) {
     card.replaceChildren(Object.assign(document.createElement('p'), { textContent: text }), ...choices.map(([label, fn]) => {
@@ -89,14 +93,14 @@ export function createTouch(env) {
   }
   const help = document.createElement('div'); help.className = 'touch-only touch-help';
   help.innerHTML = '<h3>Touch</h3><p>Steering is under your left thumb, the pedals under your right. Slide between Gas and Drift, or press both at their edge. Drag on the view to look around. Tap the small map to open the big one; pinch it to zoom.</p><p>Choose a thumb pad, arrow buttons or tilting in <strong>Settings → Driving</strong>.</p>' +
-    (document.fullscreenEnabled || matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches ? '' : '<p>For the whole screen, add the game to your home screen from the browser’s Share menu and open it there.</p>');
+    (host.document.fullscreenEnabled || matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches ? '' : '<p>For the whole screen, add the game to your home screen from the browser’s Share menu and open it there.</p>');
   document.querySelector('#help-driving .help-actions').after(help);
   // Sentences that speak of keys and clicks. The words they had come back with the keyboard
   const words = [['.rl-cancel', 'Cancel'], ['.start-map', 'Or tap any place on the map to start there.'], ['#start-welcome p:last-child', 'Go by car, dirt bike or plane. Explore, or pick a race. Short tips help you as you drive.']]
     .map(([where, text]) => { const el = document.querySelector(where); return el && { el, text, before: el.textContent }; }).filter(Boolean);
 
   // ---- the buttons for the vehicle and moment
-  let built = '', kind = '', stick = null, shown = false, turned = false, live = false;
+  let built = '', kind = '', stick = null, shown = false, live = false;
   const wordFor = v => (isTank(v) ? 'tank' : v.kind === 'jet' ? (v.type === 'heli' || v.mesh?.userData.mainRotor ? 'heli' : 'plane') : v.glide?.active ? 'glide' : v.kind);
   function build(v, photo) {
     letGo(); closeTray();
@@ -226,10 +230,10 @@ export function createTouch(env) {
   document.addEventListener('dblclick', e => { if (shown) e.preventDefault(); });
 
   // ---- taps
-  const canFull = document.fullscreenEnabled;
-  const full = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape'))).catch(() => {});
+  const page = host.document, canFull = page.fullscreenEnabled;
+  const full = () => (page.fullscreenElement ? page.exitFullscreen() : page.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape'))).catch(() => {});
   const SELF = {
-    more: () => (tray.hidden ? openTray() : closeTray()), full, straight: () => tilt.straight(),
+    more: () => (tray.hidden ? openTray() : closeTray()), full, straight: () => tilt.straight(), flip: () => { chosen = true; view.side = -view.side; },
     flapsDown: () => env.vehicle().stepFlaps?.(1), flapsUp: () => env.vehicle().stepFlaps?.(-1), raceLeave: () => env.act(null, 'Escape'),
   };
   function tapped(id) { if (id !== 'more') closeTray(); if (SELF[id]) SELF[id](); else env.act(id); }
@@ -242,7 +246,7 @@ export function createTouch(env) {
     if (kind === 'plane') items.push(['flapsDown', 'Flaps down'], ['flapsUp', 'Flaps up']);
     items.push(['lights', 'Lights'], ['radio', 'Radio']);
     if (env.mp.inGame) items.push(['quickChat', 'Quick chat'], ['chat', 'Write a message']);
-    if (canFull) items.push(['full', document.fullscreenElement ? 'Leave full screen' : 'Full screen']);
+    if (canFull) items.push(['full', page.fullscreenElement ? 'Leave full screen' : 'Full screen']);
     tray.innerHTML = items.map(([id, label]) => `<button type="button" data-tap="${id}">${label}</button>`).join('');
     tray.hidden = false; more.setAttribute('aria-expanded', 'true');
   }
@@ -261,14 +265,49 @@ export function createTouch(env) {
   }, 3000));
   addEventListener('resize', () => { rects = null; });
   // some phones report the new size a moment after they were turned
-  addEventListener('orientationchange', () => { letGo(); for (const ms of [120, 500]) setTimeout(() => dispatchEvent(new Event('resize')), ms); });
-  const upright = matchMedia('(orientation: portrait)');
+  addEventListener('orientationchange', () => { letGo(); for (const ms of [120, 500, 1200]) setTimeout(() => { home(); dispatchEvent(new Event('resize')); }, ms); });
+  // the page itself never stays scrolled (a phone moves it for its keyboard)
+  const home = () => { if (shown && (scrollX || scrollY) && !writes(document.activeElement)) scrollTo(0, 0); };
+  addEventListener('scroll', home, { passive: true }); addEventListener('focusout', () => setTimeout(home, 60));
+
+  // ---- a phone whose page stays upright (its rotation lock is on): the page around the game turns the picture
+  let hintFor = 0, hinted = false, chosen = false;
+  const pressed = new Map(), dropped = new Set();         // every finger on the page and what it landed on; those let go for it
+  function turned() {
+    letGo();
+    for (const [id, target] of pressed) { dropped.add(id); target.dispatchEvent(new PointerEvent('pointercancel', { pointerId: id, pointerType: 'touch', bubbles: true })); }
+    pressed.clear(); rects = null;
+    document.body.classList.toggle('sideways', view.turned);
+    if (view.turned && !hinted) { hinted = true; hintFor = 7; }
+    if (layout === 'c') tilt.straight();
+  }
+  // where the phone's readings come without asking (or tilt steering has asked), they choose the side
+  let to = 0, since = 0;
+  function feel(e) {
+    const s = chosen || !view.turned ? 0 : sideOf(e.beta, e.gamma);
+    if (s !== to) { to = s; since = e.timeStamp; }
+    if (s && s !== view.side && e.timeStamp - since > 600) view.side = s;
+  }
+  // listening asks nothing: an iPhone just sends nothing until it was allowed
+  function feelSide() { if (view) { removeEventListener('deviceorientation', feel); addEventListener('deviceorientation', feel); } }
+  if (view) {
+    addEventListener('pointerdown', e => { dropped.delete(e.pointerId); if (e.pointerType === 'touch') pressed.set(e.pointerId, e.target); }, true);
+    for (const type of ['pointermove', 'pointerup', 'pointercancel']) addEventListener(type, e => {
+      if (e.isTrusted && dropped.has(e.pointerId)) e.stopImmediatePropagation();
+      if (type !== 'pointermove') pressed.delete(e.pointerId);
+    }, true);
+    // the phone's keyboard is upright: so is the page, from the first letter until the game goes on
+    addEventListener('focusin', e => { if (shown && writes(e.target)) view.typing = true; });
+    view.changed = turned; view.layout(); document.body.classList.toggle('sideways', view.turned);
+    feelSide();
+  }
+  const writes = el => editingInput(el) && el.matches('textarea, input:not([type="range"], [type="checkbox"], [type="radio"], [type="color"], [type="file"], [type="button"])');
 
   let wait = 0;
   return {
-    get layout() { return layout; }, setLayout, get turned() { return turned; }, get kind() { return kind; }, get stick() { return stick; }, tilt, letGo, get awake() { return !!lock; },
+    get layout() { return layout; }, setLayout, get turned() { return !!view?.turned; }, get kind() { return kind; }, get stick() { return stick; }, tilt, letGo, get awake() { return !!lock; },
     show(on) {
-      shown = on; if (!on) { letGo(); closeTray(); live = turned = false; root.hidden = turn.hidden = card.hidden = true; awake(false); }
+      shown = on; if (!on) { letGo(); closeTray(); live = false; root.hidden = hint.hidden = card.hidden = true; awake(false); }
       for (const w of words) w.el.textContent = on ? w.text : w.before;
       setTouchNames(on ? names() : null); wait = 0;
     },
@@ -278,8 +317,13 @@ export function createTouch(env) {
       if ((wait -= dt) > 0) return;
       wait = .1; retry = Math.max(0, retry - .1);
       const photo = env.stage()?.kind === 'photo', play = env.playing(), v = env.vehicle();
-      turned = play && upright.matches; turn.hidden = !turned;
-      const show = (play && !turned || photo) && card.hidden;
+      // upright until driving begins, then sideways, menus too: that is how the phone is held by now
+      if (view && (play || env.stage())) {
+        view.sideways = true;
+        if (!writes(document.activeElement) && !document.querySelector('#mp-panel:not([hidden]), #settings-panel:not([hidden])')) view.typing = false;
+      }
+      hint.hidden = !(play && view?.turned && (hintFor -= .1) > 0);
+      const show = (play || photo) && card.hidden;
       if (show !== live) { live = show; root.hidden = !show; if (!show) letGo(); rects = null; }
       if (retry <= 0) awake(play);
       if (!show) return;

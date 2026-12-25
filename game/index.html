@@ -4,9 +4,53 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Yamhill Racer</title>
+<!-- A phone: this page only holds the game, in a frame of the same page. With the phone's rotation lock on the page stays
+     upright, so the frame is turned instead, and everything inside it (sizes, touches, lists, media rules) is an ordinary
+     sideways page. src/phoneview.js is the game's side of it. Tablets and computers get the game itself. -->
+<script>
+if (window === top && navigator.maxTouchPoints > 0 && Math.min(screen.width, screen.height) < 600) (() => {
+  const STORE = 'yr-turn-1', stage = document.createElement('div'), frame = document.createElement('iframe'), root = document.documentElement;
+  let side = 1, sideways = false, typing = false, turned = false, was = '';       // side 1: the phone's top to the left; -1: to the right
+  try { if (localStorage.getItem(STORE) === '-1') side = -1; } catch {}
+  // the notch and the home bar, at the edges of what the frame shows
+  const edges = document.createElement('div');
+  edges.style.cssText = 'position:fixed;visibility:hidden;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
+  function layout() {
+    const w = stage.clientWidth, h = stage.clientHeight; if (!w || !h) return;
+    turned = sideways && !typing && h > w;
+    frame.style.width = (turned ? h : w) + 'px'; frame.style.height = (turned ? w : h) + 'px';
+    frame.style.transform = !turned ? 'none' : side > 0 ? `translate(${w}px,0) rotate(90deg)` : `translate(0,${h}px) rotate(-90deg)`;
+    const s = getComputedStyle(edges), [t, r, b, l] = [s.paddingTop, s.paddingRight, s.paddingBottom, s.paddingLeft];
+    const inside = !turned ? [t, r, b, l] : side > 0 ? [r, b, l, t] : [l, t, r, b], page = frame.contentDocument?.documentElement;
+    if (page) ['--st', '--sr', '--sb', '--sl'].forEach((name, i) => page.style.setProperty(name, inside[i]));
+    const now = `${turned} ${side} ${w > h}`; if (now !== was) { was = now; view.changed?.(); }
+  }
+  const view = window.yrView = {
+    changed: null, layout,                     // changed: called when the picture was turned
+    get turned() { return turned; }, get side() { return side; },
+    set sideways(on) { if (on !== sideways) { sideways = on; layout(); } },          // driving has begun
+    set typing(on) { if (on !== typing) { typing = on; home(); layout(); } },                // the phone's keyboard comes up upright
+    set side(to) { if (to === side) return; side = to; try { localStorage.setItem(STORE, side); } catch {} layout(); },
+  };
+  root.style.cssText = 'background:#122b26'; stage.style.cssText = 'position:fixed;inset:0;overflow:hidden;touch-action:none';
+  frame.style.cssText = 'position:absolute;left:0;top:0;border:0;transform-origin:0 0'; frame.title = 'Yamhill Racer';
+  frame.allow = 'fullscreen; screen-wake-lock; accelerometer; gyroscope; gamepad; autoplay; clipboard-write; web-share';
+  frame.src = location.href; stage.append(frame);
+  frame.addEventListener('load', () => { layout(); frame.contentWindow.focus(); });
+  new ResizeObserver(layout).observe(stage); addEventListener('resize', layout); visualViewport?.addEventListener('resize', layout);
+  const home = () => { if (!typing && (scrollX || scrollY)) scrollTo(0, 0); }; addEventListener('scroll', home, { passive: true });
+  // some phones report the new size a moment after they were turned
+  addEventListener('orientationchange', () => { for (const ms of [0, 120, 500, 1200]) setTimeout(() => { home(); layout(); }, ms); });
+  addEventListener('hashchange', () => location.reload());                             // a link opened in this same tab
+  // the rest of this page is the game's: here it stays text that is never read
+  document.write('<body style="margin:0;overflow:hidden"><plaintext hidden>'); document.body.prepend(edges, stage);
+})();
+</script>
 <style>
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #9cc3df; font-family: system-ui, sans-serif; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #122b26; font-family: system-ui, sans-serif; }
   canvas { display: block; }
+  /* the whole screen, behind the notch too, whatever size the browser last reported */
+  #view { position: fixed; inset: 0; width: 100% !important; height: 100% !important; }
   #hud { position: fixed; left: 16px; bottom: 14px; color: #fff; text-shadow: 0 1px 3px #000a; pointer-events: none; }
   #speed { font-size: 46px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; }
   #speed-unit { display: inline-block; font: 600 16px system-ui, sans-serif; letter-spacing: .4px; white-space: nowrap; margin-left: 4px; color: inherit; text-shadow: inherit; vertical-align: 2px; }

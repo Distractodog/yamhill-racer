@@ -14,7 +14,7 @@ function browserEnv() {
   const nav = globalThis.navigator || {};
   return {
     dpr: globalThis.devicePixelRatio || 1,
-    size: () => [globalThis.innerWidth || 0, globalThis.innerHeight || 0],
+    size: () => { const v = globalThis.document?.getElementById?.('view'); return [v?.clientWidth || globalThis.innerWidth || 0, v?.clientHeight || globalThis.innerHeight || 0]; },
     cores: nav.hardwareConcurrency || 0,
     mobile: handheld,
   };
