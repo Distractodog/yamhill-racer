@@ -1,8 +1,8 @@
-// Draws the tree styles of treeshapes.js. All trees of a kind in a 250 m block stay one draw call, as before: every tree
+// Draws the trees of treeshapes.js. All trees of a kind in a 250 m block stay one draw call, as before: every tree
 // carries its shape's number in its colour, and the vertex shader takes the points of that shape from a small table.
 // Three levels: near, middle, far; before a block changes level its trees grow into the outline of the next one.
 import * as THREE from 'three';
-import { SHAPE_STEP, treeTable } from './treeshapes.js';
+import { SHAPE_STEP, TREE_SHAPES, treeTable } from './treeshapes.js';
 
 const BLOCK = '250.0';                       // m, tilemeshes.js CH
 const FADE = .72;                            // the change begins at this share of a level's range
@@ -43,7 +43,7 @@ function shaped(material, table, fade, shadow) {
 }
 
 // sway: adds the wind to a material; finish: seasons, snow and shade (groundlook.js)
-export function createTreeStyle(style, { sway, finish }) {
+export function createTrees({ sway, finish }) {
   const geometries = new Set(), levels = {};
   const geometry = (faces, points) => {
     const g = new THREE.BufferGeometry();
@@ -51,7 +51,7 @@ export function createTreeStyle(style, { sway, finish }) {
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, .5, 0), 1); geometries.add(g); return g;
   };
   const make = (name, next) => {
-    const t = treeTable(style, name, next), table = new THREE.DataTexture(t.data, t.width, t.rows, THREE.RGBAFormat, THREE.FloatType);
+    const t = treeTable(name, next), table = new THREE.DataTexture(t.data, t.width, t.rows, THREE.RGBAFormat, THREE.FloatType);
     table.needsUpdate = true;
     const fade = { value: new THREE.Vector2(1e8, 2e8) }, material = shaped(sway(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })), table, fade);
     levels[name] = { material: finish(material), fade, table, data: t, geometry: t.faces.map((f, i) => geometry(f, t.points[i])) };
@@ -67,7 +67,7 @@ export function createTreeStyle(style, { sway, finish }) {
   const depth = shaped(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), near.table, near.fade, true);
   let shade = null;
   return {
-    style, geometries, levels, whole, depth, near: near.geometry, far: far.geometry, material: far.material,
+    geometries, levels, whole, depth, near: near.geometry, far: far.geometry, material: far.material,
     // colour of one tree → its own geometry; the colour is left as the plain tint
     top(color) { const n = Math.floor(color.r / SHAPE_STEP); color.r -= n * SHAPE_STEP; return whole[n]; },
     // what stands in for a block in the coarse shadow picture (farshadows.js); its material is that picture's own, shaped
@@ -86,4 +86,11 @@ export function createTreeStyle(style, { sway, finish }) {
       near.fade.value.set(r * FADE, r); plain.fade.value.set(r * FADE, r); middle.fade.value.set(r * 1.9 * FADE, r * 1.9);
     },
   };
+}
+
+// one tree on its own as an ordinary flat-shaded mesh geometry (the track builder's trees)
+export function treeGeometry(name) {
+  const s = treeTable('near').shapes[TREE_SHAPES.indexOf(name)], at = k => s.faces.flatMap(f => s.points[f].slice(k, k + 3)), g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(at(0), 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(at(3), 3));
+  g.computeVertexNormals(); return g;
 }

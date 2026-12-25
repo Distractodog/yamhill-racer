@@ -1,13 +1,13 @@
 // Draw time of two builds of the game in alternating bursts in one browser, so other work on the machine hits both alike.
-//   node tools/render_ab.mjs <before url> <after url> [--place campus,town] [--level low,high] [--parts]
+//   node tools/render_ab.mjs <before url> <after url> [--place campus,town,woods] [--level low,high] [--parts]
 // --parts: also with one kind of thing hidden at a time, to see what a difference comes from. Run through the heavy gate.
 import { parseArgs } from 'node:util';
 import puppeteer from 'puppeteer-core';
 import { startGame, holdCar } from './lib/startgame.mjs';
 const { values: v, positionals: urls } = parseArgs({ allowPositionals: true, options: { place: { type: 'string', default: 'campus,town' }, level: { type: 'string', default: 'low,high' }, parts: { type: 'boolean' } } });
-const PLACES = { campus: { x: -542, z: 440, yaw: 1.8 }, town: { x: 19451, z: -11032, yaw: -1.573 } };
+const PLACES = { campus: { x: -542, z: 440, yaw: 1.8 }, town: { x: 19451, z: -11032, yaw: -1.573 }, woods: { x: -2270, z: 15252, yaw: -3.07 } };
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, protocolTimeout: 180000,
-  args: ['--enable-gpu', '--ignore-gpu-blocklist', '--use-angle=metal', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'] });
+  args: ['--enable-gpu', '--ignore-gpu-blocklist', `--use-angle=${process.platform === 'darwin' ? 'metal' : 'd3d11'}`, '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'] });
 const stop = setTimeout(() => { console.log('TIME LIMIT'); browser.close(); }, 5 * 60000);
 try {
   const pages = [];

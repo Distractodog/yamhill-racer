@@ -3,11 +3,12 @@
 //         it can be seen with; "was" is the same count for shapes that ended 0.15 (conifer) and 0.22 (broadleaf) up
 //  roads: drawn road samples lying under the finest ground
 import { loadTile, tileNames, myShare } from './lib/disktile.mjs';
-import { coniferGeometry, broadleafGeometry, farConifer, farBroadleaf } from '../game/src/world.js';
+import { isLeafy, treeTable } from '../game/src/treeshapes.js';
 import { TERRAIN_STEPS } from '../game/src/terrainmesh.js';
-const foot = g => { g.computeBoundingBox(); return g.boundingBox.min.y; };
-const NOW = [foot(farConifer()), foot(farBroadleaf())], WAS = [0.15, 0.22], SINK = 0.3, SEEN = 0.5; // metres of air that show
-const near = [foot(coniferGeometry()), foot(broadleafGeometry())];
+// the highest foot among the shapes of a kind
+const foot = (level, leafy) => Math.max(...treeTable(level).shapes.filter((s, n) => isLeafy(n) === leafy).map(s => Math.min(...s.points.map(p => p[1]))));
+const NOW = [foot('far', false), foot('far', true)], WAS = [0.15, 0.22], SINK = 0.3, SEEN = 0.5; // metres of air that show
+const near = [foot('near', false), foot('near', true)];
 const zeros = () => TERRAIN_STEPS.map(() => 0);
 const out = { tiles: 0, trees: 0, steps: TERRAIN_STEPS, nearFoot: near, farFoot: NOW, floating: zeros(), was: zeros(), worst: 0, samples: 0, roadUnder: 0 };
 for (const name of myShare(tileNames())) {

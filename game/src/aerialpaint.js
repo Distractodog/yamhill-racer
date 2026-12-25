@@ -15,16 +15,6 @@ const N = AERIAL_PX, STEP = 1.5;                    // STEP: data.js road sampli
 const css = hex => '#' + hex.toString(16).padStart(6, '0');
 const rgb = c => `rgb(${c.map(v => Math.round(Math.min(1, v) * 255)).join()})`;
 
-// Crown colours: the tree meshes' own vertex colour times the range of instance tints (tilemeshes.js), darkened by the
-// share of light a crown's sloping sides and the shade between them lose against flat ground at midday.
-function crowns(hex, light, tint) {
-  return Array.from({ length: 16 }, (_, i) => {
-    const c = new THREE.Color(hex).multiply(tint((i * 5 % 16) / 15, i / 15)).multiplyScalar(light);
-    return c.convertLinearToSRGB().toArray().map(v => v * 255);
-  });
-}
-const CONIFER = crowns(0x2f5a34, .64, (a, b) => new THREE.Color().setHSL(.30 + a * .05, .25, .75 + b * .35));
-const BROAD = crowns(0x4f7d34, .80, (a, b) => new THREE.Color().setHSL(.24 + a * .06, .45, .85 + b * .3));
 const WATER = [61, 143, 196], WATER_ALPHA = .84;    // world.js waterMat
 
 const line = (ctx, pts) => { ctx.beginPath(); for (const [x, z] of pts) ctx.lineTo(x, z); };
@@ -120,20 +110,19 @@ function* paintWater(out, W, tile, H, pond, levels) {
   }
 }
 
-function* paintTrees(out, trees, x0, z0, scale, style) {
-  const looks = style && crownLooks(style), tint = [0, 0, 0], colour = new THREE.Color();
+function* paintTrees(out, trees, x0, z0, scale) {
+  const looks = crownLooks(), tint = [0, 0, 0], c = [0, 0, 0], colour = new THREE.Color();
   // two rounds: the shade beside every tree (once per pixel: alpha 254 marks it), then the crowns over it
   for (const shade of [true, false]) for (let t = 0; t < trees.length; t += 4) {
     if (t % 32000 === 0) yield 'aerial-trees';
-    const broad = trees[t + 3] > 0, h = trees[t + 2], look = style && looks[treeShape(style, trees[t], trees[t + 1], h, broad)];
-    const r = h * (look ? look.radius : broad ? .325 : .13) * scale * (shade ? 1.25 : 1);     // mean crown radius of the meshes
+    const broad = trees[t + 3] > 0, h = trees[t + 2], look = looks[treeShape(trees[t], trees[t + 1], h, broad)];
+    const r = h * look.radius * scale * (shade ? 1.25 : 1);     // mean crown radius of the meshes
     const cx = (trees[t] - x0) * scale + (shade ? r * .3 : 0), cz = (trees[t + 1] - z0) * scale - (shade ? r * .25 : 0);
-    let c = (broad ? BROAD : CONIFER)[(Math.abs(trees[t] * 13 + trees[t + 1] * 7) | 0) & 15];
-    if (look && !shade) {
-      treeTint(style, trees[t], trees[t + 1], broad, tint, 0);
+    if (!shade) {       // darkened by the light a crown's sloping sides lose against flat ground at midday
+      treeTint(trees[t], trees[t + 1], broad, tint, 0);
       const light = broad ? .86 : .72, k = look.colour;
       colour.setRGB(k[0] * tint[0] * light, k[1] * tint[1] * light, k[2] * tint[2] * light).convertLinearToSRGB();
-      c = [colour.r * 255, colour.g * 255, colour.b * 255];
+      c[0] = colour.r * 255; c[1] = colour.g * 255; c[2] = colour.b * 255;
     }
     const x1 = Math.max(0, Math.floor(cx - r)), x2 = Math.min(N - 1, Math.floor(cx + r));
     const z1 = Math.max(0, Math.floor(cz - r)), z2 = Math.min(N - 1, Math.floor(cz + r));
@@ -187,6 +176,6 @@ export function* aerialPaint(W, tx, tz, { tile, hbuf, tbuf, pbuf }, images) {
     if (a > 38) out[o + 3] = 255;
   }
   yield 'aerial-trees';
-  yield* paintTrees(out, new Float32Array(tbuf), x0, z0, scale, W.treeStyle);
+  yield* paintTrees(out, new Float32Array(tbuf), x0, z0, scale);
   return new Uint8Array(out.buffer);
 }

@@ -1,19 +1,23 @@
-// The tree styles (?trees=a|b|c) in the real game, next to today's trees: the same spots, camera and light.
-//   YR_URL=http://127.0.0.1:8173/ node tools/tree_styles_shots.mjs --out <dir> [--styles today,a,b,c] [--only road,oaks] [--level high]
-// --bench: frame times standing in the densest woods, driving through them, and what is drawn; --flight 1733,2170: across
-// the map, counting frames without ground; --switch: how much of the picture changes when blocks of trees change level; --cpu: the profile of tile building. CHROME: the browser. Heavy gate; review the pictures.
+// The trees in the real game, next to an older build: the same spots, camera and light.
+//   YR_URL=http://127.0.0.1:8173/ node tools/tree_styles_shots.mjs --out <dir> [--before <url of the older build>] [--only road,oaks] [--level high]
+// --bench: frame times standing in the densest woods and driving through them, and what is drawn, builds in turn for
+// --rounds; --flight 1733,2170: across the map, counting frames without ground; --switch: how much of the picture changes
+// when blocks of trees change level. CHROME: the browser. Heavy gate; review the pictures.
 import { mkdir, writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import puppeteer from 'puppeteer-core';
 import { GAME_URL, startGame, holdCar, watchErrors } from './lib/startgame.mjs';
-const { values: v } = parseArgs({ options: { out: { type: 'string', default: '/tmp/yr-tree-styles' }, styles: { type: 'string', default: 'today,a,b,c' }, only: { type: 'string' }, level: { type: 'string', default: 'high' }, bench: { type: 'boolean' }, benchlevels: { type: 'string', default: 'high,low' }, switch: { type: 'boolean' }, flight: { type: 'string' }, angle: { type: 'string', default: process.platform === 'darwin' ? 'metal' : 'd3d11' } } });
+const { values: v } = parseArgs({ options: { out: { type: 'string', default: '/tmp/yr-tree-styles' }, before: { type: 'string' }, rounds: { type: 'string', default: '1' }, only: { type: 'string' }, level: { type: 'string', default: 'high' }, bench: { type: 'boolean' }, benchlevels: { type: 'string', default: 'high,low' }, switch: { type: 'boolean' }, flight: { type: 'string' }, angle: { type: 'string', default: process.platform === 'darwin' ? 'metal' : 'd3d11' } } });
+const BUILDS = { ...(v.before && { before: v.before }), now: GAME_URL };
 const only = v.only?.split(','), wait = ms => new Promise(r => setTimeout(r, ms));
 // air: a plane held that high (m) above the ground; crop: middle x, y and width of the part of that picture that is drawn, as shares
 const VIEWS = {
   road: { x: -2270, z: 15252, yaw: -3.07 }, oaks: { x: 32211, z: 3408, yaw: 2.05 }, low: { x: -633, z: 13800, yaw: -2.6, air: 60 },
   far: { x: -633, z: 13800, yaw: -2.6, air: 60, crop: [.72, .70, .3] }, snow: { x: -2270, z: 15252, yaw: -3.07, snow: true },
   autumn1: { x: -2270, z: 15252, yaw: 1.2, season: 'autumn', air: 50 }, high1: { x: -633, z: 13800, yaw: -2.6, air: 1250 },
-  road2: { x: -3710, z: 25522, yaw: -2.11 }, oaks2: { x: 25327, z: 15148, yaw: 2.94 },
+  dusk: { x: -2270, z: 15252, yaw: -3.07, hour: 27.5 }, night: { x: -2270, z: 15252, yaw: -3.07, hour: 40 }, rain: { x: -2270, z: 15252, yaw: -3.07, weather: 'rain' },
+  autumn: { x: 32211, z: 3408, yaw: 2.05, season: 'autumn' },
+  edge: { x: -3710, z: 25522, yaw: -2.11 }, oaks2: { x: 25327, z: 15148, yaw: 2.94 },
 };
 await mkdir(v.out, { recursive: true });
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, protocolTimeout: 300000,
@@ -28,23 +32,23 @@ const place = (page, p) => page.evaluate(async p => {
   const end = performance.now() + 90000; await wait(1000); while ((!g.world.loadedAt(p.x, p.z) || g.world.pendingTiles()) && performance.now() < end) await wait(100);
 }, p);
 try {
-  for (const style of v.styles.split(',')) {
+  for (let round = 0; round < +v.rounds; round++) for (const style of round % 2 ? Object.keys(BUILDS).reverse() : Object.keys(BUILDS)) {
     const page = await browser.newPage(); await page.setViewport({ width: 1280, height: 720, deviceScaleFactor: v.bench ? 1.5 : 1 });
     watchErrors(page, style, errors);
     page.on('console', m => { if ((m.type() === 'error' || /GL_INVALID|shader/i.test(m.text())) && !/404|cloudflare|ERR_/.test(m.text()) && errors.length < 6) errors.push(m.text().slice(0, 900)); });
-    await startGame(page, { url: GAME_URL + (style === 'today' ? '' : (GAME_URL.includes('?') ? '&' : '?') + 'trees=' + style), storage: { 'yr-graphics-2': JSON.stringify({ mode: v.level, auto: null, autoResolution: false }) } });
+    await startGame(page, { url: BUILDS[style], storage: { 'yr-graphics-2': JSON.stringify({ mode: v.level, auto: null, autoResolution: false }) } });
     await page.waitForFunction(() => game.warmup.done, { timeout: 120000 });
     await page.evaluate(() => { const a = game.atmosphere; a.speed = 0; a.set({ cycle: true, weather: 'clear', season: 'summer' }, false); a.jump(15 * 60); a.settle?.(); a.cycle.out.overcast = 0; });
     const programs = await page.evaluate(() => game.renderer.info.programs.length);
-    if (v.bench) report[style] = await bench(page, style);
+    if (v.bench) (report[style] ||= []).push(await bench(page, style));
     else if (v.switch) { report[style] = await levels(page); console.log(style, JSON.stringify(report[style])); }
-    else if (v.flight) { report[style] = []; for (const kmh of v.flight.split(',').map(Number)) { const r = await flight(page, kmh); report[style].push(r); console.log(style, JSON.stringify(r)); } }
+    else if (v.flight) { report[style] ||= []; for (const kmh of v.flight.split(',').map(Number)) { const r = await flight(page, kmh); report[style].push(r); console.log(style, JSON.stringify(r)); } }
     else {
       await page.addStyleTag({ content: 'body *{visibility:hidden!important} canvas{visibility:visible!important} #minimap,#minimap *,#fullmap,#fullmap *{visibility:hidden!important}' });
       await page.evaluate(() => { const r = game.renderer, draw = r.render.bind(r); r.render = (s, c) => { const k = game.cropTo; if (c !== game.camera || !k) return draw(s, c); const w = innerWidth, h = innerHeight; c.setViewOffset(w, h, (k[0] - k[2] / 2) * w, (k[1] - k[2] / 2) * h, w * k[2], h * k[2]); draw(s, c); c.clearViewOffset(); }; });
       for (const [name, p] of Object.entries(VIEWS)) {
         if (only ? !only.includes(name) : /\d/.test(name)) continue;
-        await page.evaluate((snow, crop, season) => { const a = game.atmosphere; a.set({ season: snow ? 'winter' : season || 'summer', weather: snow ? 'snow' : 'clear' }, false); a.settle?.(); a.cycle.out.overcast = 0; game.cropTo = crop; }, p.snow, p.crop, p.season);
+        await page.evaluate((snow, crop, season, weather, hour) => { const a = game.atmosphere; a.jump((hour || 15) * 60); a.set({ season: snow ? 'winter' : season || 'summer', weather: snow ? 'snow' : weather || 'clear' }, false); a.settle?.(); if (!weather) a.cycle.out.overcast = 0; game.cropTo = crop; }, p.snow, p.crop, p.season, p.weather, p.hour);
         if (p.air) await place(page, p);
         else { await page.evaluate(() => { game.letGo = (game.letGo || 0) + 1; if (game.vehicles.current.kind !== 'car') game.vehicles.switchTo('car'); }); await holdCar(page, p); await page.evaluate(() => game.setCam(0)); }
         await wait(p.snow ? 7000 : 3000); await page.screenshot({ path: `${v.out}/${name}-${style}.png` });
@@ -54,7 +58,7 @@ try {
     console.log(style, 'new shader programs', await page.evaluate(n => game.renderer.info.programs.length - n, programs)); await page.close();
   }
 } catch (e) { errors.push(String(e.stack || e)); }
-finally { clearTimeout(stop); await writeFile(`${v.out}/report${v.bench ? '-bench' : v.flight ? '-flight' : ''}-${v.styles}-${v.level}.json`, JSON.stringify({ report, errors }, null, 1)); await browser.close().catch(() => {}); }
+finally { clearTimeout(stop); await writeFile(`${v.out}/report${v.bench ? '-bench' : v.flight ? '-flight' : ''}-${v.level}.json`, JSON.stringify({ report, errors }, null, 1)); await browser.close().catch(() => {}); }
 if (errors.length) { console.log('ERRORS', errors.slice(0, 5).join('\n')); process.exitCode = 1; } else console.log('page errors 0');
 
 async function bench(page, style) {

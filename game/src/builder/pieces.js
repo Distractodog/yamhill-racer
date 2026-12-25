@@ -5,7 +5,7 @@ import { RAMP_LEN, rampShape } from '../data.js';
 import { buildRoads } from '../roads.js';
 import { buildBridgeSteps } from '../bridges.js';
 import { buildCampusGeometry } from '../campusmodel.js';
-import { coniferGeometry, broadleafGeometry } from '../world.js';
+import { treeGeometry } from '../treestyles.js';
 
 const definitions = [
   ['ramp-small', 'Small jump', 'Ramps', 6, 16, 1.1, 'jump'],
@@ -115,7 +115,7 @@ function model(d) {
   const mesh=(g,col)=>{ const m=new THREE.Mesh(col === undefined ? g : paint(g,col),material); m.castShadow=m.receiveShadow=true;group.add(m);return m; };
   const box=(w,h,l,x,y,z,col)=>mesh(new THREE.BoxGeometry(w,h,l).translate(x,y,z),col);
   if(d.shape==='tree') {
-    mesh((d.id==='conifer'?coniferGeometry():broadleafGeometry()).scale(d.w,d.h,d.w));
+    mesh(treeGeometry(d.id==='conifer'?'full broad fir':'full oak').scale(d.w,d.h,d.w));
   } else if(d.category==='Roads') {
     const n=d.shape==='curve'?25:Math.ceil(d.l/1.5)+1;
     const r={n,kind:'asphalt',osm:'primary',hw:d.shape==='curve'?6:d.w/2,sw:[0,0],x:[],z:[],y:[],c:[],lx:[],lz:[],bridge:d.shape==='bridge'};

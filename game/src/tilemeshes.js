@@ -134,7 +134,7 @@ export function* tileMeshes(td, W, focus) {
     const k = (cz * NC + cx) * 2 + trees[t * 4 + 3]; let l = buckets.get(k); if (!l) buckets.set(k, l = []); l.push(t);
   }
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), tp = new THREE.Vector3();
-  const col = new THREE.Color(), up = new THREE.Vector3(0, 1, 0);
+  const up = new THREE.Vector3(0, 1, 0);
   let seed = 1 + Math.abs(td.tx * 7919 + td.tz * 104729);
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   const treeMats = new Float32Array(nT * 16);
@@ -149,8 +149,8 @@ export function* tileMeshes(td, W, focus) {
       q.setFromAxisAngle(up, rnd() * Math.PI * 2);
       m4.compose(tp.set(x, td.terrainAt(x, z) - 0.3, z), q, sc.set(w, h, w));
       m4.toArray(matrices, n * 16); m4.toArray(treeMats, t * 16);
-      if (broad) col.setHSL(0.24 + rnd() * 0.06, 0.45, 0.85 + rnd() * 0.3); else col.setHSL(0.30 + rnd() * 0.05, 0.25, 0.75 + rnd() * 0.35);
-      if (W.treeStyle) treeCode(W.treeStyle, x, z, h, broad, colors, n * 3); else col.toArray(colors, n * 3);
+      rnd(); rnd();                             // unused numbers: without them every tree's width and turn would change
+      treeCode(x, z, h, broad, colors, n * 3);
     });
     out.treeLods.push({ broad, matrices, colors, cx: td.x0 + (cell % NC + 0.5) * CH, cz: td.z0 + (((cell / NC) | 0) + 0.5) * CH });
     yield 'trees';

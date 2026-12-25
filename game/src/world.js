@@ -5,8 +5,8 @@ import * as THREE from 'three';
 import { roadJoin } from './roads.js';
 import { weathered, GRAIN, grainPixels, lookUniforms } from './groundlook.js';
 import { createTreeBreakFX } from './treebreakfx.js';
-import { treeStyle, treeCode } from './treeshapes.js';
-import { createTreeStyle } from './treestyles.js';
+import { treeCode } from './treeshapes.js';
+import { createTrees } from './treestyles.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeWorld, makeTileDataSteps } from './data.js';
 import { readTileRaw, decodeTileSteps, fetchReader, groundFile } from './tilepack.js';
@@ -54,15 +54,13 @@ export async function loadWorld(renderer, detailIn = {}) {
   // names, limits and routes for the road signs, and paint on the roads (signs.js); without the file there are none
   const signs = fetch(base + 'signs.json').then(r => r.ok ? r.json() : null).catch(() => null);
   const world = makeWorld(W), workers = createTileWorkers();
-  // ?trees=a|b|c: one of the tree styles to choose from; W goes to the tile workers with every job
-  const style = treeStyle(globalThis.location?.search); if (style) W.treeStyle = style;
   const T = W.tile, HS = W.hstep;
   const group = new THREE.Group();
   const available = new Set(W.tiles.map(([tx, tz]) => world.key(tx, tz)));
 
   // shared by every tile
   const stripMat = groundMaterial(null);
-  const [conifer, broadleaf, coniferFar, broadFar, ...plantedTrees] = [coniferGeometry(), broadleafGeometry(), farConifer(), farBroadleaf(), ...plantedGeometries()].map(shareCorners);
+  const plantedTrees = plantedGeometries().map(shareCorners);
   const windTime = { value: 0 };
   // Sway only the upper canopy. Shader animation avoids rebuilding instance matrices.
   const sway = material => { material.onBeforeCompile = shader => {
@@ -77,7 +75,7 @@ export async function loadWorld(renderer, detailIn = {}) {
         #endif`);
   }; return material; };
   const treeMat = weathered(sway(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })), 'tree');
-  const styled = style && createTreeStyle(style, { sway, finish: material => weathered(material, 'tree') });
+  const woods = createTrees({ sway, finish: material => weathered(material, 'tree') });
   let sceneryTime = 0, nightAmount = 0;
   const buildingMat = weathered(nightMaterial(new THREE.MeshLambertMaterial({ vertexColors: true })), 'roof');
   const campusMat = weathered(nightMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })), 'roof');
@@ -97,12 +95,15 @@ export async function loadWorld(renderer, detailIn = {}) {
   const propGeos = propGeometries();
   const campusItemGeos = campusItemGeometries();
   const propMat = weathered(nightMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })), 'roof');
-  const SHARED = new Set([conifer, broadleaf, coniferFar, broadFar, ...plantedTrees, ...Object.values(propGeos), ...Object.values(campusItemGeos), ...(styled?.geometries || [])]);
+  const SHARED = new Set([...plantedTrees, ...Object.values(propGeos), ...Object.values(campusItemGeos), ...woods.geometries]);
 
   const vis = new Map();            // key -> { group, chunks, treeLods, treeMats, textures, materials }
   let version = 0;                  // counts tiles arriving and leaving (farshadows.js)
   let lastShadowAt = null;          // where the shadow casters were last rebuilt
-  const treeFX = createTreeBreakFX(world, group, styled ? styled.whole : [conifer, broadleaf], vis, () => { lastShadowAt = null; });
+  const standing = [[plantedTrees[0], treeMat], [woods.near[0], woods.levels.near.material]].map(([geometry, material]) => {
+    const m = new THREE.InstancedMesh(geometry, material, 1); m.setColorAt(0, new THREE.Color(1, 1, 1)); m.receiveShadow = true; return m;
+  });
+  const treeFX = createTreeBreakFX(world, group, woods.whole, vis, () => { lastShadowAt = null; }, standing);
   SHARED.add(treeFX.stumpGeo);
 
   // data and ground bitmaps together; if either fails, the bitmaps made are closed (tilequeue.js fetchTileParts)
@@ -227,16 +228,16 @@ export async function loadWorld(renderer, detailIn = {}) {
     out.treeMats = pack.treeMats; out.treeSlots = pack.treeSlots;
     for (const { planted, broad, cx, cz, matrices, colors } of pack.treeLods) {
       const own = planted && plantedTrees[broad ? 1 : 0];
-      const shaped = !own && styled, kind = broad ? 1 : 0;
-      const near = new THREE.InstancedMesh(own || (shaped ? shaped.near[kind] : broad ? broadleaf : conifer), shaped ? shaped.levels.near.material : treeMat, matrices.length / 16);
-      const far = new THREE.InstancedMesh(own || (shaped ? shaped.far[kind] : broad ? broadFar : coniferFar), shaped ? shaped.material : treeMat, near.count);
+      const kind = broad ? 1 : 0;
+      const near = new THREE.InstancedMesh(own || woods.near[kind], own ? treeMat : woods.levels.near.material, matrices.length / 16);
+      const far = new THREE.InstancedMesh(own || woods.far[kind], own ? treeMat : woods.material, near.count);
       near.instanceMatrix.array = matrices;
       far.instanceMatrix = near.instanceMatrix;
       near.instanceColor = far.instanceColor = new THREE.InstancedBufferAttribute(colors, 3);
       near.boundingSphere = treeBounds(matrices); far.boundingSphere = near.boundingSphere.clone();
       near.receiveShadow = true; near.castShadow = !!own; near.visible = far.visible = false;
-      g.add(near, far); out.treeLods.push({ near, far, cx, cz, ...(shaped && { broad: kind, top: shaped.top }) });
-      if (shaped) shaped.stand(far, kind);
+      g.add(near, far); out.treeLods.push({ near, far, cx, cz, ...(!own && { broad: kind, top: woods.top }) });
+      if (!own) woods.stand(far, kind);
       if (job.previous) yield* upload(far);
       yield 'trees';
     }
@@ -458,9 +459,10 @@ export async function loadWorld(renderer, detailIn = {}) {
   // shadow casters: only trees near the car (that's all the shadow area covers); invisible in the normal view
   const SHADOW_R = 75;
   const ghost = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
-  const casters = (styled ? styled.near : [conifer, broadleaf]).map(geo => {
+  const casters = woods.near.map(geo => {
     const m = new THREE.InstancedMesh(geo, ghost, 4000);
-    if (styled) { m.customDepthMaterial = styled.depth; m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(12000), 3); } m.count = 0; m.castShadow = true; m.frustumCulled = false; group.add(m); return m;
+    m.customDepthMaterial = woods.depth; m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(12000), 3);
+    m.count = 0; m.castShadow = true; m.frustumCulled = false; group.add(m); return m;
   });
   function updateShadows(p) {
     if (!detail.shadows) { if (lastShadowAt !== 'off') { casters.forEach(m => { m.count = 0; }); lastShadowAt = 'off'; } return; }
@@ -479,11 +481,11 @@ export async function loadWorld(renderer, detailIn = {}) {
         if (Math.abs(x - p.x) > SHADOW_R || Math.abs(z - p.z) > SHADOW_R || Math.hypot(x - p.x, z - p.z) > SHADOW_R) continue;
         const kind = tr[i * 4 + 3] > 0 ? 1 : 0; if (n[kind] >= 4000) continue;
         casters[kind].instanceMatrix.array.set(v.treeMats.subarray(i * 16, i * 16 + 16), n[kind] * 16);
-        if (styled) treeCode(style, x, z, tr[i * 4 + 2], kind === 1, casters[kind].instanceColor.array, n[kind] * 3);
+        treeCode(x, z, tr[i * 4 + 2], kind === 1, casters[kind].instanceColor.array, n[kind] * 3);
         n[kind]++;
       }
     }
-    casters.forEach((m, i) => { m.count = n[i]; m.instanceMatrix.needsUpdate = true; if (styled) m.instanceColor.needsUpdate = true; });
+    casters.forEach((m, i) => { m.count = n[i]; m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; });
   }
 
   function updateLOD(cam, vel, extraMs = 0) {
@@ -493,7 +495,7 @@ export async function loadWorld(renderer, detailIn = {}) {
     const reach = climb <= 0 ? Infinity : Math.max(0, 1 - climb) * CLIMB_R;
     const townFar = Math.min(reach, townRange.far * detail.townFar), treeFar = Math.min(reach, detail.treeFar);
     const edge = Math.min(townFar, treeFar);
-    styled?.range(Math.min(reach, detail.treeNear));
+    woods.range(Math.min(reach, detail.treeNear));
     farPicture.edge.value.set(900 * detail.load, 1330 * detail.load, farPicture.map.value ? THREE.MathUtils.smoothstep(agl, 1300, 1700) : 0);
     for (const v of vis.values()) {
       v.group.userData.aerial = agl > FIRST_AGL;
@@ -511,7 +513,7 @@ export async function loadWorld(renderer, detailIn = {}) {
       v.scenery?.update(cam, sceneryTime, nightAmount, 650 * detail.scenery);
       for (const l of v.treeLods) {
         const d = Math.hypot(l.cx - cam.x, l.cz - cam.z), near = d < Math.min(reach, detail.treeNear);
-        if (l.top) { styled.show(l, d, Math.min(reach, detail.treeNear), treeFar, !detail.shadows); continue; }
+        if (l.top) { woods.show(l, d, Math.min(reach, detail.treeNear), treeFar, !detail.shadows); continue; }
         l.near.visible = near; l.far.visible = !near && d < treeFar;
       }
       for (const b of v.buildingLods) {
@@ -563,18 +565,6 @@ export async function loadWorld(renderer, detailIn = {}) {
 }
 
 
-// unit-height low-poly conifer: trunk + three stacked cones, vertex coloured
-export function coniferGeometry() {
-  const parts = [];
-  const trunk = new THREE.CylinderGeometry(0.05, 0.07, 0.25, 5); trunk.translate(0, 0.125, 0);
-  parts.push(paint(trunk, 0x5a4030));
-  const tiers = [[0.18, 0.5, 1.0, 0.36], [0.42, 0.42, 0.8, 0.30], [0.64, 0.36, 0.55, 0.22]];
-  for (const [y, hgt, rad, _] of tiers) {
-    const c = new THREE.ConeGeometry(rad * 0.5, hgt, 7); c.translate(0, y + hgt / 2, 0);
-    parts.push(paint(c, 0x2f5a34));
-  }
-  return mergeGeometries(parts);
-}
 // From the air the ground's coarser levels cut through what lies in them, and depth steps grow to a metre: roads and
 // creeks flicker. Beyond 80 m such a surface is tested as if this share of its distance closer. Nothing moves on screen.
 function towardsCamera(vertexShader, share) {
@@ -645,37 +635,4 @@ function grainTexture() {
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.NoColorSpace;
   t.anisotropy = 8;
   return (_grain = lookUniforms.grainMap.value = t);
-}
-export function farConifer() {
-  // It has no trunk, so it reaches into the ground: a gap under it shows as a floating bush.
-  // A pentagonal base needs three triangles, not five around a centre.
-  // Preserve all silhouette vertices, winding and the closed underside.
-  const c = new THREE.ConeGeometry(0.36, 1.04, 5, 1, true);
-  const rim = c.index.array;
-  c.setIndex([...rim, rim[6], rim[3], rim[0], rim[9], rim[6], rim[0], rim[12], rim[9], rim[0]]);
-  c.clearGroups();
-  c.translate(0, -0.04 + 0.52, 0);
-  return paint(c, 0x2f5a34);
-}
-export function farBroadleaf() {
-  const c = new THREE.OctahedronGeometry(0.5, 0); c.scale(1, 0.8, 1); c.translate(0, 0.62, 0);
-  const p = c.attributes.position;             // its lowest point is in the ground, in place of a trunk
-  for (let i = 0; i < p.count; i++) if (p.getY(i) < 0.3) p.setY(i, -0.15);
-  c.computeVertexNormals();
-  return paint(c, 0x4f7d34);
-}
-export function broadleafGeometry() {
-  const trunk = new THREE.CylinderGeometry(0.045, 0.07, 0.45, 5); trunk.translate(0, 0.225, 0);
-  const crown = new THREE.IcosahedronGeometry(0.5, 0); crown.scale(1, 0.75, 1); crown.translate(0, 0.62, 0);
-  const crown2 = new THREE.IcosahedronGeometry(0.33, 0); crown2.translate(0.22, 0.8, 0.1);
-  return mergeGeometries([paint(trunk, 0x5c4532), paint(crown.toNonIndexed(), 0x4f7d34), paint(crown2.toNonIndexed(), 0x5a8a3a)]
-    .map(g => g.index ? g.toNonIndexed() : g));
-}
-function paint(g, hex) {
-  g = g.index ? g.toNonIndexed() : g;
-  const c = new THREE.Color(hex), a = new Float32Array(g.attributes.position.count * 3);
-  for (let i = 0; i < a.length; i += 3) { a[i] = c.r; a[i + 1] = c.g; a[i + 2] = c.b; }
-  g.setAttribute('color', new THREE.BufferAttribute(a, 3));
-  g.deleteAttribute('uv');
-  return g;
 }

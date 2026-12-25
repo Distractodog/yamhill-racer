@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import { trunkRadius } from './data.js';
 import { weathered } from './groundlook.js';
 
+// standing: a mesh of every kind of tree in the woods and on campus, compiled with the rest before the start.
 // Only the affected chunk uploads. Original matrices stay intact for regrowth and falling tops.
-export function createTreeBreakFX(world, group, geometries, views, invalidateShadows) {
+export function createTreeBreakFX(world, group, geometries, views, invalidateShadows, standing = []) {
   const matrix = new THREE.Matrix4(), zero = new THREE.Matrix4().makeScale(0, 0, 0);
   const color = new THREE.Color(), stumpGeo = new THREE.CylinderGeometry(.8, 1, 1, 7);
   const stumpMat = new THREE.MeshLambertMaterial({ color: 0x785137, flatShading: true });
@@ -77,12 +78,12 @@ export function createTreeBreakFX(world, group, geometries, views, invalidateSha
       if (!warmup) warmup = (async () => {
         const models = new THREE.Group();
         for (const top of tops) models.add(new THREE.Mesh(top.mesh.geometry, top.mesh.material));
-        const chipCopy = chips.clone(); models.add(chipCopy);
+        const chipCopy = chips.clone(); models.add(chipCopy, ...standing);
         try {
           if (renderer.compileAsync) await renderer.compileAsync(models, camera, scene);
           else renderer.compile(models, camera, scene);
           warmed = true;
-        } finally { chipCopy.dispose(); }
+        } finally { chipCopy.dispose(); standing.forEach(m => m.dispose()); }
       })();
       return warmup;
     },

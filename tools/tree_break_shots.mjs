@@ -7,7 +7,7 @@ const arg = (name, fallback) => process.argv.includes(name) ? process.argv[proce
 const out = arg('--out', '/tmp/yr-tree-break'), url = arg('--url', 'http://127.0.0.1:8173/');
 await mkdir(out, { recursive: true });
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true,
-  args: ['--enable-gpu', '--ignore-gpu-blocklist', '--use-angle=metal'] });
+  args: ['--enable-gpu', '--ignore-gpu-blocklist', `--use-angle=${process.platform === 'darwin' ? 'metal' : 'd3d11'}`] });
 const errors = [], shots = [], report = { errors, shots, visualReview: 'NOT REVIEWED' };
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 try {
@@ -52,6 +52,9 @@ try {
     const file = `${name}.png`; await page.screenshot({ path: join(out, file) }); shots.push({ file, state }); return state;
   };
   await page.waitForFunction(() => game.world.treeFX.warmed && game.warmup.done, { timeout: 120000 });
+  // Jumping here loads other things (far ground, its shadows) whose shaders come within a few seconds, tree or no tree:
+  // wait for those, so that the count below is about the break alone.
+  await page.evaluate(async () => { let n = -1, since = performance.now(); while (performance.now() - since < 3000) { const now = game.renderer.info.programs.length; if (now !== n) { n = now; since = performance.now(); } await new Promise(r => setTimeout(r, 100)); } });
   const before = await shot('before');
   await page.evaluate(() => { const c = game.vehicles.current; c.vel.set(0, 0, 100 / 3.6); c.step = treeShot.step; });
   await page.waitForFunction(() => treeShot.brokenAt, { timeout: 15000 });
