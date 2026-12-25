@@ -1,0 +1,44 @@
+{
+ "town": "Dayton",
+ "street": "Ferry St",
+ "area": [
+  28010,
+  -12873,
+  29310,
+  -11573
+ ],
+ "streets": [
+  "Ferry St",
+  "3rd St",
+  "4th St",
+  "Main St"
+ ],
+ "sources": {
+  "S19412": "Oregon Historic Sites Database (Oregon State Historic Preservation Office): record 19412, 216 Ferry Street (Foster Oil Company) (Dayton survey of 2016)",
+  "S19460": "Oregon Historic Sites Database (Oregon State Historic Preservation Office): record 19460, 302 Ferry Street (Harris Building) (Dayton survey of 2016)",
+  "S19302": "Oregon Historic Sites Database (Oregon State Historic Preservation Office): record 19302, 304 Ferry Street (Commercial Club and Stuckey Building) (Dayton survey of 2016)",
+  "S19699": "Oregon Historic Sites Database (Oregon State Historic Preservation Office): record 19699, 308 Ferry Street (Oregon Mutual Merchant Fire Insurance Association Office) (Dayton survey of 2016)",
+  "S19621": "Oregon Historic Sites Database (Oregon State Historic Preservation Office): record 19621, 310-312 Ferry Street (McNamar Building) (Dayton survey of 2016)",
+  "S19402": "Oregon Historic Sites Database (Oregon State Historic Preservation Office): record 19402, 400 Ferry Street (Carl Fischer Meats) (Dayton survey of 2016)",
+  "S19394": "Oregon Historic Sites Database (Oregon State Historic Preservation Office): record 19394, 301 Main Street (First Baptist Church) (Dayton survey of 2016)",
+  "V1": "Wikimedia Commons, Ferry St buildings / Commercial Club-Stuckey Building / Harris Building - Dayton Oregon.jpg by Doug Kerr, 2012, CC BY-SA 2.0",
+  "V2": "Wikimedia Commons, Commercial Club-Stuckey Building 2 / Oregon Mutual Merchant Fire Insurance Association Office - Dayton Oregon.jpg by Ian Poellet, 2014, CC BY-SA 3.0",
+  "V3": "Wikimedia Commons, McNamar Building - Dayton Oregon.jpg by Ian Poellet, 2014, CC BY-SA 4.0",
+  "V4": "Wikimedia Commons, Stuckey Building / City Hall / Former fire station - Dayton, Oregon.JPG by M.O. Stevens, 2013, CC BY-SA 3.0",
+  "V5": "Wikimedia Commons, Foster Oil Company / Fourth and Ferry Streets (Dayton, Oregon).jpg by Visitor7, 2013, CC BY-SA 3.0",
+  "V6": "Wikimedia Commons, Dayton, Oregon.jpg / Dayton, Oregon - 7419178880.jpg by Doug Kerr, 2012, CC BY-SA 2.0: the former First Baptist Church",
+  "V7": "Wikimedia Commons, Harris Building, Dayton, Oregon.JPG by SveaA, 2013, CC BY-SA 3.0"
+ },
+ "note": "Hand-made layer over the sources: Ferry Street from Third to Fifth Street and the shops round Courthouse Square. In the map the 300 block is one outline; the widths of its houses are measured from V1 and V4. The photographs are of 2012 to 2014: paint and awnings may differ today. The steeple of the former church at 301 Main Street is not drawn. general: true = no picture shows the front; a record named in src then only gives storeys and material. No name = no source says which shop is there now. Colours are plain words turned into numbers, never a firm's own colours. Shops run from the reader's left to right.",
+ "buildings": [
+{"at":[28700,-12186],"addr":"300-312 Ferry Street","front":322,"side":[52,233],"sideLook":true,"sideTop":[1.3,0],"floors":1,"tall":2.4,"mat":"brick","wall":"#8d4537","trim":"#6d3229","cornice":"brick","top":[[0,0.605,1.3],[0.605,0.735,-0.75],[0.735,0.86,-0.45],[0.86,1,-0.75]],"out":["tree","planter","tree","tree","planter","tree"],"shops":[{"no":300,"name":"U.S. Bank","kind":"bank","w":10.5,"style":"windows","front":"#5b5a58","look":{"mat":"brick","wall":"#8f4a3a","low":"#d6cdb8","trim":"#6b625a","hood":"#a55a48","win":"wide","cornice":"brick","floors":2,"up":0.15}},{"kind":"cafe","w":9.6,"front":"#2f2c2c","board":"#6f2c2e","door":"mid","look":{"mat":"brick","wall":"#8e3f33","trim":"#4a4140","hood":"#9c4c3f","win":"wide","cornice":"brick","floors":2,"up":0.39}},{"no":304,"name":"Satyr Fire","kind":"wine","w":8.6,"front":"#e3e0d8","awning":["flat","#8d8f8c"],"look":{"mat":"brick","wall":"#a14f38","low":"#94453a","trim":"#6b5a4c","hood":"#b3614a","win":"pair","cornice":"brick","floors":2,"up":0.53}},{"kind":"grocery","w":8.6,"front":"#e3e0d8","awning":["flat","#8d8f8c"],"look":{"mat":"brick","wall":"#a14f38","low":"#94453a","trim":"#6b5a4c","hood":"#b3614a","win":"pair","cornice":"brick","floors":2,"up":0.63}},{"no":306,"name":"Loam","kind":"restaurant","w":8,"front":"#6a3a34","awning":["slope","#4b5a3a"],"look":{"mat":"brick","wall":"#8a3a35","trim":"#5e2a28","win":"none","cornice":"plain","floors":1,"up":0.71}},{"kind":"shop","w":7.7,"front":"#3f4a50","look":{"mat":"brick","wall":"#cdb798","trim":"#a78f70","win":"none","cornice":"diamond","floors":1,"up":0.77}},{"no":312,"name":"Lonestar BBQ","kind":"restaurant","w":8.6,"front":"#2f6a66","look":{"mat":"brick","wall":"#7d4a40","low":"#a8474a","trim":"#2f6a66","win":"none","cornice":"brick","floors":1,"up":0.84}}],"src":["S19460","S19302","S19699","S19621","V1","V2","V3","V4","V7"]},
+{"at":[28584,-12172],"addr":"401-407 Ferry Street","front":142,"side":[54],"floors":1,"tall":2.4,"mat":"brick","wall":"#7b5547","trim":"#5b3d33","cornice":"diamond","top":[[0,0.36,-0.75],[0.36,0.7,0.9],[0.7,1,-0.75]],"sideShop":{"no":401,"name":"Archie's Ice Cream Shoppe","kind":"icecream"},"out":["board"],"shops":[{"no":407,"name":"San Martin de Porres","kind":"office","w":8.6,"front":"#4c5a66","look":{"mat":"brick","wall":"#7b5547","trim":"#5b3d33","win":"none","cornice":"diamond","floors":1}},{"no":401,"name":"Juanita's Cafe y Neveria","kind":"restaurant","w":8.2,"front":"#4a3a30","awning":["slope","#c4563a"],"look":{"mat":"brick","wall":"#7b5547","trim":"#5b3d33","win":"wide","cornice":"diamond","floors":2}},{"kind":"shop","w":7.1,"front":"#4a3a30","look":{"mat":"brick","wall":"#7b5547","trim":"#5b3d33","win":"none","cornice":"diamond","floors":1}}],"src":["V5"]},
+{"at":[28626,-12132],"addr":"400 Ferry Street","front":322,"side":[54],"floors":1,"tall":0.6,"mat":"brick","wall":"#8a5a46","trim":"#4e4a46","win":"none","cornice":"brick","shops":[{"no":400,"name":"The By-Pass Bar & Grill","kind":"bar","front":"#3f3d3b","awning":["flat","#4f5355"]}],"src":["S19402","V5"],"up":0.24},
+{"at":[28598,-12110],"addr":"408 Ferry Street","front":325,"floors":1,"tall":0.2,"mat":"plaster","wall":"#8f3a36","low":"#8f3a36","trim":"#a2937a","win":"none","cornice":"plain","shops":[{"kind":"office","style":"windows","front":"#cfc8b8"},{"kind":"garage","w":2}],"src":["V4"]},
+{"at":[28567,-12098],"addr":"416 Ferry Street","front":323,"floors":1,"tall":0.3,"mat":"wood","wall":"#93423f","low":"#93423f","trim":"#6b2f2e","win":"ribs","cornice":"plain","top":[[0,0.4,-0.3],[0.4,0.5,0.3],[0.5,0.6,0.9],[0.6,0.8,1.4],[0.8,0.9,0.9],[0.9,1,0.3]],"out":["tree","bench","bench"],"shops":[{"kind":"office","style":"windows","front":"#d8d4c8","w":1,"look":{"mat":"stone","wall":"#93423f","low":"#b9b3a8","trim":"#6b2f2e","win":"ribs","cornice":"plain"}},{"no":416,"name":"Dayton City Hall","kind":"office","w":1.1,"front":"#d8d4c8","door":"mid","sign":"wall"}],"src":["V4"]},
+{"at":[28756,-12245],"addr":"216 Ferry Street","front":322,"floors":1,"tall":0.2,"mat":"plaster","wall":"#b9b6c4","low":"#b9b6c4","trim":"#e6e6e6","win":"ribs","cornice":"plain","crest":"#e6e6e6","out":["barrel"],"shops":[{"no":216,"name":"Taqueria la Herradura","kind":"restaurant","front":"#7f3a45","awning":["flat","#dcdce0"]},{"no":216,"name":"Alacrity Salon & Spa","kind":"salon","front":"#7f3a45","awning":["flat","#dcdce0"]}],"src":["S19412","V5"],"up":0.18},
+{"at":[28774,-12196],"addr":"Ferry Street at Third Street, southeast corner","front":324,"general":true,"side":[235],"shops":[{"kind":"shop"},{"kind":"shop"}]},
+{"at":[28620,-12324],"addr":"301 Main Street","front":154,"form":"house","floors":2,"wall":"#8a4a3c","trim":"#d9d5ca","roof":"#6d655c","shops":[{"no":301,"street":"Main Street","name":"The Bay House","kind":"restaurant"}],"src":["S19394","V6"],"signFront":true},
+{"at":[28606,-12325],"addr":"303 Main Street","front":154,"general":true,"side":[245],"shops":[{"no":303,"street":"Main St","name":"Soiree Dayton","kind":"gifts"}],"up":-0.2}
+]
+}
