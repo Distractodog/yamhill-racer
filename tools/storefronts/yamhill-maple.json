@@ -1,0 +1,40 @@
+{
+ "town": "Yamhill",
+ "street": "S Maple St",
+ "area": [
+  19281,
+  -26362,
+  20581,
+  -25062
+ ],
+ "streets": [
+  "S Maple St",
+  "N Maple St",
+  "W Main St",
+  "E Main St"
+ ],
+ "sources": {
+  "S686976": "Oregon Historic Sites Database (Oregon State Historic Preservation Office): record 686976, 110 South Maple Street (T & E Store)",
+  "M1": "Wikimedia Commons, Yamhill Oregon brick building Maple Street.JPG by M.O. Stevens, public domain",
+  "M2": "Wikimedia Commons, Yamhill Oregon commerical district Maple Street.JPG by M.O. Stevens, public domain: the west side of South Maple Street",
+  "M3": "Wikimedia Commons, Yamhill City Hall (yamDA0139).jpg by Gary Halvorson, Oregon State Archives, 2010"
+ },
+ "note": "Hand-made layer over the sources: Maple Street from the 200 block south to the 100 block north and the shops at Main Street. The photographs are of about 2009 and 2010: paint and awnings may differ today. general: true = no picture shows the front; a record named in src then only gives storeys and material. No name = no source says which shop is there now. Colours are plain words turned into numbers, never a firm's own colours. Shops run from the reader's left to right.",
+ "buildings": [
+{"at":[19863,-25699],"addr":"110 South Maple Street","front":90,"side":[0],"floors":2,"mat":"brick","wall":"#a04a37","low":"#e6e2d6","trim":"#e9e5da","hood":"#e9e5da","column":"#9c4635","quoin":"#8a3f30","win":"pair","cornice":"band","crest":"#e9e5da","out":["bench"],"shops":[{"no":110,"name":"T & E General Store","kind":"antiques","style":"windows","front":"#4a4744"}],"src":["S686976","M1"],"up":0.38},
+{"at":[19864,-25677],"addr":"140 South Maple Street","front":90,"floors":1,"tall":1.6,"mat":"wood","wall":"#dfe1df","trim":"#a9aeb0","win":"none","cornice":"none","top":[[0,0.72,0.5],[0.72,1,-0.7]],"out":["bench"],"shops":[{"kind":"antiques","w":2.6,"front":"#44527c","door":"mid","awning":["flat","#b5b0a6"]},{"kind":"office","style":"windows","front":"#c9ccca"}],"src":["M2"],"up":0.5},
+{"at":[19869,-25665],"addr":"150 South Maple Street","front":90,"floors":1,"tall":0.7,"mat":"brick","wall":"#b09264","trim":"#8a7049","win":"none","cornice":"brick","top":"crown","out":["planter","bench"],"shops":[{"no":150,"name":"Country Touch Massage","kind":"salon","front":"#3c5f4a","awning":["slope","#2f6a4c"]}],"src":["M2"],"up":0.42},
+{"at":[19865,-25646],"addr":"180 South Maple Street","front":90,"form":"house","floors":1,"wall":"#b1604a","trim":"#8d9a84","roof":"#6c6b63","shops":[{"no":180,"name":"Zippy's Pizza","kind":"restaurant"}],"src":["M2"],"signFront":true},
+{"at":[19910,-25609],"addr":"205 South Maple Street","front":270,"side":[0],"floors":1,"tall":1.2,"mat":"stone","wall":"#e4e5e4","trim":"#b9bcbc","win":"none","cornice":"none","out":["planter"],"shops":[{"no":205,"name":"City of Yamhill","kind":"office","style":"windows","sign":"wall","front":"#6b625a"}],"src":["M3"],"up":-0.55},
+{"at":[19866,-25612],"addr":"210 South Maple Street","front":90,"general":true,"shops":[{"no":210,"name":"Valley Market","kind":"grocery"}],"up":0.34},
+{"at":[19865,-25582],"addr":"240 South Maple Street","front":92,"general":true,"shops":[{"no":240,"street":"S Maple St","name":"Lago De Chapala","kind":"restaurant"}],"up":0.28},
+{"at":[19868,-25565],"addr":"262 South Maple Street","front":90,"general":true,"shops":[{"no":262,"name":"Scoggins Creek Coffee","kind":"cafe"}],"up":0.34},
+{"at":[19873,-25735],"addr":"120-150 North Maple Street","front":90,"side":[179],"general":true,"shops":[{"no":120,"street":"N Maple St","name":"Berkshire Hathaway","kind":"office","look":{"up":0.1}},{"no":150,"street":"N Maple St","name":"Out West Tax Service","kind":"office","look":{"up":0.45}}]},
+{"at":[19915,-25733],"addr":"125-145 North Maple Street","front":270,"side":[180],"general":true,"shops":[{"no":145,"street":"N Maple St","name":"Ember & Essence Hair & Nails","kind":"salon"},{"no":125,"street":"N Maple St","name":"Bellwether Insurance","kind":"office"}],"up":-0.62},
+{"at":[19911,-25764],"addr":"165 North Maple Street","front":270,"general":true,"shops":[{"no":165,"street":"North Maple St","name":"Columbia Bank","kind":"bank"}],"up":-0.95},
+{"at":[19871,-25787],"addr":"180 North Maple Street","front":90,"general":true,"shops":[{"no":180,"street":"N Maple St","name":"Edge Electric","kind":"shop"}],"up":0.5},
+{"at":[19843,-25757],"addr":"140-150 West Main Street","front":178,"general":true,"mat":"metal","shops":[{"no":150,"street":"W Main St","name":"G / R Massage & Boutique","kind":"salon"},{"no":140,"street":"W Main St","name":"Treasure Traders","kind":"antiques"}],"up":-0.4},
+{"at":[19791,-25692],"addr":"195 West Main Street","front":0,"general":true,"shops":[{"no":195,"street":"W Main St","name":"Trask Mountain Outpost","kind":"restaurant","w":1.4},{"kind":"bar"}]},
+{"at":[19910,-25647],"addr":"185 South Maple Street","front":270,"general":true,"form":"house","wall":"#d6cbb2","roof":"#5f5a55","shops":[{"no":185,"name":"Bella Luna","kind":"cafe"}],"signFront":true}
+]
+}
