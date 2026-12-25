@@ -353,7 +353,7 @@ const garage = createGarage({ cosmetics, vehicles, gliderColors, rewards: challe
 const vehicleThumbs = createVehicleThumbs({ cosmetics });
 createVehiclePicker({ vehicles, thumbs: vehicleThumbs,
   onOpen: () => { settings.close(); garage.close(); challenges.closeMenu(); if (minimap.open) minimap.toggle(false); clearKeys(); },
-  racing: () => challenges.state !== 'idle', starting: () => challenges.state === 'placing' || challenges.state === 'countdown',      // types locked like the Garage's (a vehicle switch still ends the race)
+  racing: () => challenges.state !== 'idle',      // types locked like the Garage's (a vehicle switch still ends the race)
   canOpen: () => sessionSpawn.pickerAllowed,
   onGarage: garage.show, canGarage: () => challenges.state === 'idle' && !sessionSpawn.blocked,
 });
@@ -576,7 +576,7 @@ const pad = createPad({
 settings.bindPad(pad);
 // Fingers (touchmode.js, touch.js): held buttons count as held keys, a tap goes through the same handlers as its key
 const touch = createTouchMode({ canvas: renderer.domElement, camera: () => look, vehicle: () => vehicles.current, stage: () => stage, settings, mp,
-  audio: () => { if (!stage) audio.start(); }, playing: () => gameFocus.playing(), racing: () => challenges.state !== 'idle',
+  audio: () => { if (!stage) audio.start(); }, playing: () => gameFocus.playing(), racing: () => challenges.state !== 'idle', starting: () => challenges.state === 'placing' || challenges.state === 'countdown',
   act: (action, code = 'Pad') => { for (const type of ['keydown', 'keyup']) document.body.dispatchEvent(padEvent(type, code, code === 'Pad' ? action : null)); } });
 let padFlapsPrev = 0;
 let weaponPad = null;
