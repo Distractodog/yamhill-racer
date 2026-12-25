@@ -1,4 +1,4 @@
-// Pictures of a street with storefronts (assets/storefronts.json) from fixed cameras. Serve game/ at YR_URL:
+// Pictures of a street with storefronts (assets/storefronts/) from fixed cameras. Serve game/ at YR_URL:
 //   node tools/storefront_shots.mjs --out <dir> [--only west,seat] [--street newberg|forest-grove|woodburn|salem] [--level low] [--extra '{"name":{"eye":[x,h,z,x,h,z]}}']
 // eye: x, height over the ground there, z, then the point looked at the same way; t: minute of the day cycle; seat: from
 // the car standing at x, z, with the game's own camera. Look at the PNGs.

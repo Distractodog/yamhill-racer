@@ -1,10 +1,11 @@
-// Makes game/assets/storefronts.json: what stands on single buildings of a main street (game/src/storefronts.js).
+// Makes game/assets/storefronts/<town>.json, one per file of tools/storefronts/: what stands on single buildings of a main street (game/src/storefronts.js).
 //   node tools/build_storefronts.mjs --fetch tools/storefronts/<street>.json --raw <dir>     downloads the sources once
-//   node tools/build_storefronts.mjs --raw <dir> [--list]                                    all streets → the file
+//   node tools/build_storefronts.mjs --raw <dir> [--list]                                    all streets → their files
+//                                                                                          (--only <town>: that one)
 // Sources: OpenStreetMap (Overpass) and Overture Maps places (public tiles, read by byte range). On top of them comes
 // one hand-made file per street in tools/storefronts/: which building has which address, its look with the source of
 // each, and the shops to show. The tool checks each shop against the sources (its name must be there, at that house
-// number), works out its kind, finds the building in the map and writes a point inside its outline, so the file goes on
+// number), works out its kind, finds the building in the map and writes a point inside its outline, so it goes on
 // working after a map rebuild. --list also prints places of the streets that no shop shows. Raw data is not committed.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -13,8 +14,9 @@ import { parseArgs } from 'node:util';
 import { decodeTile, ASSETS } from './lib/disktile.mjs';
 import { inPoly } from '../game/src/campus.js';
 import { GLYPHS } from '../game/src/signs.js';
+import { storeFile } from '../game/src/storefronts.js';
 
-const { values: v } = parseArgs({ options: { fetch: { type: 'string' }, raw: { type: 'string' }, list: { type: 'boolean' }, release: { type: 'string', default: '2026-12-16.0' } } });
+const { values: v } = parseArgs({ options: { fetch: { type: 'string' }, raw: { type: 'string' }, list: { type: 'boolean' }, only: { type: 'string' }, release: { type: 'string', default: '2026-12-16.0' } } });
 if (!v.raw) { console.log('--raw <dir> is needed'); process.exit(2); }
 const HERE = new URL('storefronts/', import.meta.url), read = f => JSON.parse(fs.readFileSync(f, 'utf8'));
 // The map's own frame (web mercator round the first satellite picture, scaled to metres at this latitude)
@@ -33,10 +35,10 @@ const street = t => String(t || '').toLowerCase().replace(/\bfirst\b/, '1st').re
 const problems = [], tiles = new Map();
 const buildingsOf = async name => { if (!tiles.has(name)) tiles.set(name, fs.existsSync(new URL(`tiles/${name}/`, ASSETS)) ? (await decodeTile(name)).tile.buildings : []); return tiles.get(name); };
 
-const out = { v: 1, credit: 'Shop names and addresses: OpenStreetMap contributors (ODbL) and Overture Maps Foundation places (CDLA-Permissive 2.0 and others). Building looks: National Register of Historic Places texts, Oregon Historic Sites Database records, Wikimedia Commons photographs (CC BY 2.0, 3.0 and 4.0, CC BY-SA 3.0 and 4.0 and public domain; Visitor7, M.O. Stevens, Eric Shabaj, Another Believer, Richard Bauer, Andrew Parodi, Kingofthedead, Ian Poellet, Hrystiv, Melissa Mansour, Katr67, Joe Mabel, Roman Eugeniusz).', sources: {}, buildings: [] };
-for (const file of fs.readdirSync(HERE).filter(f => f.endsWith('.json')).sort()) {
-  const town = read(new URL(file, HERE)), stem = path.basename(file, '.json'), places = sources(stem), used = new Set(), taken = new Map();
-  Object.assign(out.sources, town.sources, { o: 'OpenStreetMap', p: `Overture Maps places ${v.release}` });
+const CREDIT = 'Shop names and addresses: OpenStreetMap contributors (ODbL) and Overture Maps Foundation places (CDLA-Permissive 2.0 and others). Building looks: the texts and photographs named in sources, with their authors and licences.', made = [];
+for (const file of fs.readdirSync(HERE).filter(f => f.endsWith('.json') && (!v.only || f === v.only + '.json')).sort()) {
+  const town = read(new URL(file, HERE)), stem = path.basename(file, '.json'), out = { v: 1, credit: CREDIT, sources: { ...town.sources, o: 'OpenStreetMap', p: `Overture Maps places ${v.release}` }, buildings: [] }, places = sources(stem), used = new Set(), taken = new Map();
+  made.push([stem, out]);
   for (const entry of town.buildings) {
     const say = t => problems.push(`${entry.addr}: ${t}`), [x, z] = entry.at;
     const b = await find(x, z); if (!b) { say('no building there'); continue; }
@@ -67,11 +69,11 @@ for (const file of fs.readdirSync(HERE).filter(f => f.endsWith('.json')).sort())
   }
 }
 if (problems.length) { console.log(problems.join('\n')); process.exitCode = 1; }
-else {
-  const text = JSON.stringify({ ...out, buildings: 0 }).replace('"buildings":0', () => `"buildings":[\n${out.buildings.map(b => JSON.stringify(b)).join(',\n')}\n]`) + '\n';
-  fs.writeFileSync(new URL('storefronts.json', ASSETS), text);
+else for (const [stem, out] of made) {
+  const text = JSON.stringify({ ...out, buildings: 0 }).replace('"buildings":0', () => `"buildings":[\n${out.buildings.map(b => JSON.stringify(b)).join(',\n')}\n]`) + '\n', to = new URL(storeFile(stem), ASSETS);
+  fs.mkdirSync(new URL('.', to), { recursive: true }); fs.writeFileSync(to, text);
   const names = out.buildings.flatMap(b => [...(b.shops || []), ...(b.second?.shops || [])].filter(s => s.name)).length;
-  console.log(`${out.buildings.length} buildings, ${out.buildings.filter(b => b.shops?.some(s => s.name)).length} with a name (${names} names), ${out.buildings.filter(b => !b.general).length} with a sourced look, ${(text.length / 1024).toFixed(1)} kB (${(zlib.gzipSync(text).length / 1024).toFixed(1)} kB packed)`);
+  console.log(`${stem}: ${out.buildings.length} buildings, ${out.buildings.filter(b => b.shops?.some(s => s.name)).length} with a name (${names} names), ${out.buildings.filter(b => !b.general).length} with a sourced look, ${(text.length / 1024).toFixed(1)} kB (${(zlib.gzipSync(text).length / 1024).toFixed(1)} kB packed)`);
 }
 
 function* PLAINS() { for (const wall of ['#cbb99c', '#b9a08a', '#c4c0b2', '#ab8468']) yield { floors: 1, mat: 'plaster', wall, win: 'sash', cornice: 'plain' }; }

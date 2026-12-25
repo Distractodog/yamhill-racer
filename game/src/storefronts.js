@@ -1,15 +1,18 @@
-// Named storefronts: assets/storefronts.json (made by tools/build_storefronts.mjs) says for single buildings of a town's
+// Named storefronts: assets/storefronts/<town>.json (made by tools/build_storefronts.mjs) say for single buildings of a town's
 // main street what stands there: storeys, wall, cornice, and shop by shop the name, kind, awning and sign. A building
-// is found by a point inside its outline, so the file survives a map rebuild. The shape worked out here is what
+// is found by a point inside its outline, so the files survive a map rebuild. The shape worked out here is what
 // roofs.js makes solid and townfronts.js draws. No three.js and no DOM.
 import { edges, inPoly } from './campus.js';
 
-// Tiles that have any: the file is fetched with the first of them, never at the start (tools/storefronts_test.mjs checks the list)
-export const STORE_TILES = new Set(['10_-6', '10_-5', '18_-11', '13_-23', '23_-2', '16_9', '16_10']);
-let file = null;
+// Tiles that have any, by town: a town's file is fetched with the first of its tiles, never at the start (tools/storefronts_test.mjs checks the list)
+const TOWNS = { 'mcminnville-third': ['10_-6', '10_-5'], 'newberg-first': ['18_-11'], 'forest-grove-main': ['13_-23'], 'woodburn-front': ['23_-2'], 'salem-core': ['16_9', '16_10'] };
+export const STORE_TILES = new Map(Object.entries(TOWNS).flatMap(([town, tiles]) => tiles.map(t => [t, town])));
+export const storeFile = town => `storefronts/${town}.json`;
+const files = new Map();
 export function storefrontsFor(tx, tz, base) {
-  if (!STORE_TILES.has(tx + '_' + tz)) return null;
-  return file ??= fetch(base + 'storefronts.json').then(r => r.ok ? r.json() : null).catch(() => null).then(d => { if (!d) file = null; return d; });
+  const town = STORE_TILES.get(tx + '_' + tz); if (!town) return null;
+  if (!files.has(town)) files.set(town, fetch(base + storeFile(town)).then(r => r.ok ? r.json() : null).catch(() => null).then(d => { if (!d) files.delete(town); return d; }));
+  return files.get(town);
 }
 
 export const GROUND = 4.25, UPPER = 3.4, PARAPET = .7;

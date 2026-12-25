@@ -25,7 +25,7 @@ const SRC = path.resolve(srcArg ? srcArg.slice(6) : process.env.YR_SRC || 'game/
 const imp = f => import(pathToFileURL(path.join(SRC, f)).href);
 const { makeWorld, makeTileData } = await imp('data.js');
 const { readTileData } = await imp('tilepack.js');
-const { applyStorefronts, STORE_TILES } = await imp('storefronts.js').catch(() => ({ STORE_TILES: new Set() }));      // --src may be older
+const { applyStorefronts, STORE_TILES, storeFile = () => 'storefronts.json' } = await imp('storefronts.js').catch(() => ({ STORE_TILES: new Set() }));      // --src may be older
 const { Car, TUNING_DEFAULTS } = await imp('car.js');
 const { Bike } = await imp('bike.js');
 const { Jet } = await imp('jet.js');
@@ -39,7 +39,7 @@ const ab = f => { const b = fs.readFileSync(f); return b.buffer.slice(b.byteOffs
 for (const [tx, tz] of [[0, 0], [10, -6], [12, -5]]) {
   const d = `${A}tiles/${tx}_${tz}/`;
   const td = makeTileData(WJ, tx, tz, await readTileData(async f => ab(d + f), WJ.packed));
-  if (STORE_TILES.has(tx + '_' + tz)) applyStorefronts(td, JSON.parse(fs.readFileSync(A + 'storefronts.json')));      // as world.js does
+  if (STORE_TILES.has(tx + '_' + tz)) applyStorefronts(td, JSON.parse(fs.readFileSync(A + storeFile(STORE_TILES.get?.(tx + '_' + tz)))));      // as world.js does
   W.add(td);
 }
 const DT = 1 / 120, V = !!process.env.V || process.argv.includes('--v');
