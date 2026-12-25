@@ -11,12 +11,19 @@ export function tiltOf(beta, gamma, screenAngle) {
   const x = ux * Math.cos(a) - uy * Math.sin(a), y = ux * Math.sin(a) + uy * Math.cos(a);
   return { turn: Math.asin(clamp(-x)), lean: Math.atan2(uz, y) };
 }
-export function createTilt(target = globalThis) {
+// held sideways: 1 with the phone's top to the left, -1 to the right, 0 when it is not clear
+export function sideOf(beta, gamma) {
+  if (!Number.isFinite(beta) || !Number.isFinite(gamma)) return 0;
+  const right = -Math.cos(beta * rad) * Math.sin(gamma * rad), top = Math.sin(beta * rad);
+  return Math.abs(right) > .5 && Math.abs(right) > 2 * Math.abs(top) ? Math.sign(right) : 0;
+}
+// turned(): degrees the game turned the picture itself, on a page that stays upright
+export function createTilt(target = globalThis, turned = () => 0) {
   const Sensor = target.DeviceOrientationEvent;
   let on = false, turn = 0, lean = 0, level = null, seen = null;
   function read(e) {
     if (!Number.isFinite(e.beta) || !Number.isFinite(e.gamma)) return;
-    const t = tiltOf(e.beta, e.gamma, target.screen?.orientation?.angle ?? target.orientation ?? 0);
+    const t = tiltOf(e.beta, e.gamma, (target.screen?.orientation?.angle ?? target.orientation ?? 0) + turned());
     if (!on) { on = true; turn = t.turn; lean = t.lean; seen?.(true); }
     turn += (t.turn - turn) * .4; lean += (t.lean - lean) * .4;
     level ??= lean;

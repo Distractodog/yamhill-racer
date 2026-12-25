@@ -5,6 +5,7 @@ import { calmFlashes, createComfortSettings, onComfort } from './comfort.js';
 import { createMouseLook } from './mouselook.js';
 import { createPad, padValue, padDown } from './gamepad.js';
 import { createTouchMode, letGoTouch } from './touchmode.js';
+import { clearHash } from './phoneview.js';
 import { createMoments, createReplayBuffer } from './replaybuffer.js';
 import { isKey, keyDown, keyText, onKeys, ownKey, promptText } from './keys.js';
 import { createSpaceUnlock } from './spaceunlock.js';
@@ -111,9 +112,10 @@ const settings = createSettings();
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
 renderer.setSize(innerWidth, innerHeight);
+renderer.domElement.id = 'view';                 // index.html: fixed to the whole screen
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-document.body.appendChild(renderer.domElement);
+document.body.prepend(renderer.domElement);        // under everything else on the page
 
 const scene = new THREE.Scene();
 const SKY = new THREE.Color(0xa9cbe3);
@@ -912,7 +914,7 @@ function frame(now) {
   if (!stage || mp.inGame) combat.update(dt);
   // the V picker and the race menu pause the game like the Garage (race clock too), except in multiplayer where the
   // others play on
-  const picking = (vehicles.open || challenges.menuOpen || touch.turned) && !mp.inGame, frozen = !!net?.watching || garage.open || picking || builder.open || !!stage;
+  const picking = (vehicles.open || challenges.menuOpen) && !mp.inGame, frozen = !!net?.watching || garage.open || picking || builder.open || !!stage;
   if (challenges.blocked || crossing) acc = 0;
   acc += crossing || sessionSpawn.blocked || frozen || respawnHold.blocked || challenges.blocked || earth.blocked ? 0 : dt;
   while (acc >= STEP && !crossing && !challenges.blocked && !respawnHold.blocked && !earth.blocked && !builder.open) { car.savePrev(); if (!combat.stopped) { autoland.step(STEP, input); car.step(STEP, input); if (earth.active && !space.away) challenges.constrain(); if (home) { builder.step(vehicles.current); mpCollisions?.step(STEP); challenges.constrain(); rim?.constrain(car); } } acc -= STEP; }
@@ -1037,10 +1039,16 @@ function frame(now) {
 requestAnimationFrame(frame);
 onKeys(() => { clearKeys(); vlineEl._last = vmsgEl._last = null; });    // a changed key: held ones let go, messages redrawn
 
-addEventListener('resize', () => {
-  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
-  renderer.setSize(innerWidth, innerHeight); graphics.resize(); drawn3D = false;    // resizing cleared it: draw one behind an open map
-});
+// The size is the canvas's own on the page: after a phone is turned innerWidth can still be the old one for a while
+let fitted = [innerWidth, innerHeight];
+function fit() {
+  const { clientWidth: w, clientHeight: h } = renderer.domElement; if (!w || !h) return;
+  fitted = [w, h];
+  camera.aspect = w / h; camera.updateProjectionMatrix();
+  renderer.setSize(w, h); graphics.resize(); drawn3D = false;    // resizing cleared it: draw one behind an open map
+}
+addEventListener('resize', fit);
+new ResizeObserver(() => { const v = renderer.domElement; if (v.clientWidth !== fitted[0] || v.clientHeight !== fitted[1]) fit(); }).observe(renderer.domElement);
 // for debugging / automated test drives
 window.game = { scene, sun, mirrors, effects, setCam: m => { camMode = m; }, teleport: (x, z, cls = 2) => { car.reset(...world.placeOn(x, z, cls)); car.safe = []; }, car, world, input, keys, tuning, camera, renderer, minimap, challenges, pinGuide, directions, autoland };
 // Read-only snapshots let input stress tests distinguish physical keys, layout aliases and smoothed steering.
@@ -1082,7 +1090,7 @@ sessionSpawn.start({ world, car, minimap, challenges, clearKeys, rim, vehicles, 
   say: firstDrive.note,
   onStart: () => firstDrive.startIfNew(),
   // used: a reload is a normal start again; there: false when the message about an unsafe spot is up
-  onShared(there) { history.replaceState(null, '', location.pathname + location.search); if (there && vehicles.current.kind !== 'jet') firstDrive.startIfNew(); },
+  onShared(there) { clearHash(); if (there && vehicles.current.kind !== 'jet') firstDrive.startIfNew(); },
   // The streaming focus had no ground height. Start the chase view at the actual destination.
   onPlaced() { camY = camYaw = null; camPitch = 0; camCeiling = Infinity; jFollowing = false; },
 });
@@ -1097,7 +1105,7 @@ if (window.YR_MP_RELAY || new URLSearchParams(location.search).has('relay')) loa
 
 if (location.hash.startsWith('#join=')) {
   const hash = location.hash;
-  history.replaceState(null, '', location.pathname + location.search);
+  clearHash();
   const ready = setInterval(() => {
     if (sessionSpawn.blocked) return;
     clearInterval(ready);

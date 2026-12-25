@@ -2,7 +2,7 @@
    body.touch: with a mouse or keyboard nothing of it counts. */
 :root { --st: env(safe-area-inset-top, 0px); --sr: env(safe-area-inset-right, 0px); --sb: env(safe-area-inset-bottom, 0px); --sl: env(safe-area-inset-left, 0px);
   --tl: max(12px, var(--sl)); --tr: max(12px, var(--sr)); --tt: max(10px, var(--st)); --tb: max(12px, var(--sb)); --mini: 108px; }
-.touch-only, #touch-controls, #touch-turn, #touch-card { display: none; }
+.touch-only, #touch-controls, #touch-hint, #touch-card { display: none; }
 .touch .touch-only { display: revert; } .touch #tuning-content .touch-only { display: grid; }
 .touch .no-touch { display: none; }
 .touch, .touch canvas { touch-action: none; }
@@ -41,11 +41,13 @@
 .tc-tray { position: absolute; left: var(--tl); top: calc(var(--tt) + 104px); display: grid; grid-template-columns: repeat(2, 132px); gap: 7px; padding: 9px; border-radius: 14px; border: 1px solid #f8efdc40; background: #122b26f5; pointer-events: auto; } .tc-tray[hidden] { display: none; }
 #touch-controls .tc-tray button { height: 44px; border-radius: 10px; background: #234638; font-size: 14px; }
 
-.touch #touch-turn:not([hidden]) { display: grid; }
-#touch-turn { position: fixed; inset: 0; z-index: 19; place-content: center; justify-items: center; gap: 12px; padding: 24px; background: #122b26e8; color: var(--yr-paper); text-align: center; }
-#touch-turn svg { width: 116px; fill: none; stroke: var(--yr-gold); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
-#touch-turn svg rect:first-child { opacity: .45; }
-#touch-turn h2 { margin: 0; font-size: 26px; } #touch-turn p { margin: 0; max-width: 300px; font-size: 16px; line-height: 1.5; color: #d6e0d7; }
+/* the picture turned by the game itself (rotation lock): the button that turns it the other way round, and a line that goes away */
+#touch-controls .tc-flip { display: none; position: absolute; left: var(--tl); top: calc(var(--tt) + 104px); min-width: 46px; width: 46px; height: 44px; padding: 0; border-radius: 10px; }
+.sideways #touch-controls:not(.photo) .tc-flip { display: grid; }
+.touch.sideways #mp-round { left: calc(var(--tl) + 54px); }
+.touch #touch-hint:not([hidden]) { display: flex; }
+#touch-hint { position: fixed; left: 50%; top: 46%; transform: translate(-50%, -50%); z-index: 21; pointer-events: none; align-items: center; gap: 8px; width: max-content; max-width: calc(100vw - 260px); box-sizing: border-box; margin: 0; padding: 11px 18px; border-radius: 12px; background: #122b26f0; color: var(--yr-paper); font-size: 16px; line-height: 1.4; }
+#touch-hint svg { flex: none; width: 26px; height: 26px; fill: none; stroke: var(--yr-gold); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .touch #touch-card:not([hidden]) { display: flex; }
 #touch-card { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 40; flex-wrap: wrap; gap: 10px; justify-content: center; width: min(400px, calc(100vw - 40px)); box-sizing: border-box; padding: 20px; border-radius: 16px; border: 1px solid #eac17c66; background: #122b26f7; color: var(--yr-paper); }
 #touch-card p { flex: 1 0 100%; margin: 0 0 6px; font-size: 17px; line-height: 1.45; text-align: center; }
@@ -82,6 +84,9 @@
 
 /* ---- panels: they scroll under the finger, stay inside the notch and have room to tap */
 .touch :is(#settings-panel, #menu-panel, #start-screen, #mp-panel, #mp-requests, #mp-round, #ch-done, .ch-splits, .garage-controls, #cosmetic-garage, .rl-panel, .rm-list, .vp-panel, .rm-panel, .pp-list, #mp-chat-lines, #scores, .stage-panel) { touch-action: pan-y; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+.touch :is(.rm-cards, .vp-body) canvas { touch-action: pan-y; }      /* a finger that lands on a card's picture scrolls too */
+/* turned by the game: the browser still counts "up and down" along the phone, so both ways are let through */
+.sideways :is(#settings-panel, #menu-panel, #start-screen, #mp-panel, #mp-requests, #mp-round, #ch-done, .ch-splits, .garage-controls, #cosmetic-garage, .rl-panel, .rm-list, .vp-panel, .vp-body, .rm-panel, .rm-cards, .rm-detail, .pp-list, #mp-chat-lines, #scores, .stage-panel), .sideways :is(.rm-cards, .vp-body) canvas { touch-action: pan-x pan-y !important; }
 .touch #settings-panel, .touch #mp-panel { left: var(--tl); top: var(--tt); width: min(560px, calc(100vw - var(--tl) - var(--tr))); max-height: calc(100dvh - var(--tt) - var(--tb)); padding: 14px 18px; }
 .touch #settings-panel { z-index: 26; } .touch .help-tabs { top: -14px; margin: 0 -18px 12px; padding: 6px 18px 0; } .touch .help-tabs button { min-height: 44px; }
 .touch :is(#settings-close, #settings-back, #mp-close) { width: 44px; height: 44px; }
@@ -117,7 +122,6 @@
   .touch .start-landscape { height: 90px; }
   .touch.start-open #fullmap { left: 0; top: 50dvh; }
   .touch #start-screen { height: 50dvh; }
-  .touch #ch-hud, .touch #first-drive { visibility: hidden; }
 }
 /* tablets: room for bigger pedals and the usual small map */
 @media (min-width: 900px) and (min-height: 600px) { .touch { --mini: 170px; } #touch-controls { --big: 104px; --small: 68px; } .touch #speed { font-size: 32px; } .tc-right, .tc-left { margin-bottom: 40px; } .tc-pad { margin-bottom: 40px; } }

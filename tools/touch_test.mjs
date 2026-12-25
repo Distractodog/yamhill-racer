@@ -1,14 +1,16 @@
 // The game played with fingers on phone and tablet screens in headless Chrome (real touch events, several at once).
-//   YR_URL=http://127.0.0.1:<port>/ node tools/touch_test.mjs [part ...] [--size 844x390]
-// Parts: drive layouts vehicles fly race map panels switch back portrait speed join (join needs YR_MP_RELAY). Each prints its numbers.
+//   YR_URL=http://127.0.0.1:<port>/ node tools/touch_test.mjs [part ...] [--size 844x390] [--lock]
+// Parts: drive layouts vehicles fly race map panels switch back turn lists notch tablet speed join (join needs YR_MP_RELAY). Each prints its numbers.
 import assert from 'node:assert/strict';
 import { launch, openPhone, drive, wait } from './lib/touchpage.mjs';
-const args = process.argv.slice(2), at = args.indexOf('--size'), [width, height] = (at < 0 ? '844x390' : args.splice(at, 2)[1]).split('x').map(Number);
-const parts = args.length ? args : ['drive', 'layouts', 'vehicles', 'fly', 'race', 'map', 'panels', 'switch', 'back', 'portrait', 'speed'];
+const args = process.argv.slice(2), at = args.indexOf('--size'), size = (at < 0 ? '844x390' : args.splice(at, 2)[1]).split('x').map(Number);
+// --lock: the page stays upright, as with a phone's rotation lock on, and the game turns its own picture. Points stay the game's
+const lockAt = args.indexOf('--lock'), lock = lockAt >= 0 && !!args.splice(lockAt, 1), [width, height] = lock ? [Math.max(...size), Math.min(...size)] : size;
+const parts = args.length ? args : ['drive', 'layouts', 'vehicles', 'fly', 'race', 'map', 'panels', 'switch', 'back', 'turn', 'lists', 'notch', 'tablet', 'speed'];
 const seen = { 'yr-first-drive-1': '1', 'yr-welcome-hidden-1': '1' }, errors = [], failed = [], browser = await launch();
 const limit = setTimeout(() => { console.log('TIME LIMIT'); browser.process()?.kill('SIGKILL'); process.exit(1); }, 280000);
 const speed = p => p.evaluate(() => game.car.vel.length() * 3.6), input = p => p.evaluate(() => ({ t: game.input.throttle, b: game.input.brake, s: +game.input.steer.toFixed(2), h: game.input.handbrake, jet: { ...game.input.jet } }));
-const open = (query = '', o = {}) => openPhone(browser, { width, height, query, storage: seen, errors, ...o });
+const open = (query = '', o = {}) => openPhone(browser, { width: lock ? height : width, height: lock ? width : height, query, storage: seen, errors, ...o });
 const road = p => p.evaluate(async () => { const c = game.vehicles.current; const [x, z, yaw] = game.world.placeOn(387, 470, 2); c.reset(x, z, yaw); c.vel.set(0, 0, 0); await new Promise(r => setTimeout(r, 500)); });
 const TESTS = {
   async drive() {
@@ -41,10 +43,11 @@ const TESTS = {
     await p.hold(1, '[data-hold="throttle"]'); await p.hold(2, '[data-hold="right"]'); await wait(600); let i = await input(p); assert(i.t === 1 && i.s === 1, JSON.stringify(i));
     await p.finger.move(2, ...await p.at('[data-hold="left"]')); await wait(150); assert.equal((await input(p)).s, -1, 'sliding to the other arrow'); await p.finger.allUp(); out.push('b arrows ok');
     await p.browserContext().close();
-    let sensor; const angles = gamma => sensor.send('DeviceOrientation.setDeviceOrientationOverride', { alpha: 0, beta: 0, gamma });
+    let sensor; // the phone's own sensor, so that a frame gets it too: beta then gamma, as one rotation
+    const feel = (beta, gamma) => { const [a, b] = [beta / 2, gamma / 2], [sa, ca, sb, cb] = [Math.sin(a), Math.cos(a), Math.sin(b), Math.cos(b)]; return sensor.send('Emulation.setSensorOverrideReadings', { type: 'relative-orientation', reading: { quaternion: { x: sa * cb, y: ca * sb, z: sa * sb, w: ca * cb } } }); };
     // held sideways (the screen turned 90°), leaning back 40°, then turned like a wheel
-    const tilt = turn => { const l = 40 * Math.PI / 180, t = turn * Math.PI / 180, x = -Math.sin(t), y = Math.cos(t) * Math.cos(l), z = Math.cos(t) * Math.sin(l); return sensor.send('DeviceOrientation.setDeviceOrientationOverride', { alpha: 0, beta: Math.asin(-x) / Math.PI * 180, gamma: Math.atan2(-y, z) / Math.PI * 180 }); }; void angles;
-    p = await open('&touch=c', { before: async q => { sensor = await q.createCDPSession(); await tilt(0); } }); await drive(p); await road(p);
+    const tilt = turn => { const l = 40 * Math.PI / 180, t = turn * Math.PI / 180, x = -Math.sin(t), y = Math.cos(t) * Math.cos(l), z = Math.cos(t) * Math.sin(l); return feel(Math.asin(-x), Math.atan2(-y, z)); };
+    p = await open('&touch=c', { before: async q => { sensor = await q.createCDPSession(); await sensor.send('Emulation.setSensorOverrideEnabled', { enabled: true, type: 'relative-orientation', metadata: { available: true } }); await tilt(0); } }); await drive(p); await road(p);
     await wait(300); if (await p.$eval('#touch-card', e => !e.hidden)) await p.tapOn('#touch-card button'); await wait(700);
     assert.equal(await p.evaluate(() => game.touch.part.tilt.on), true, 'tilt works'); assert.equal((await input(p)).s, 0);
     await p.hold(1, '[data-hold="throttle"]'); for (let k = 0; k < 8; k++) { await tilt(20 + k * .1); await wait(60); } i = await input(p); assert(i.s > .4 && i.s < .9 && i.t === 1, 'tilted right: ' + JSON.stringify(i));
@@ -69,7 +72,7 @@ const TESTS = {
     }
     // the picker, as a player: Menu → Vehicles → the bike
     await p.tapOn('#menu-button'); await p.tapOn('#vehicles-button'); await wait(900);
-    for (let i = 0; i < 3 && await p.evaluate(() => game.vehicles.current.kind) !== 'bike'; i++) { const c = (await p.$$('.vp-card'))[1]; if (!c || !await c.isVisible()) break; const b = await c.boundingBox(); await p.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2); await wait(500); }
+    for (let i = 0; i < 3 && await p.evaluate(() => game.vehicles.current.kind) !== 'bike'; i++) { const c = (await p.$$('.vp-card'))[1]; if (!c || !await c.isVisible()) break; const b = await c.evaluate(e => e.getBoundingClientRect().toJSON()); await p.tap(b.x + b.width / 2, b.y + b.height / 2); await wait(500); }
     assert.equal(await p.evaluate(() => game.vehicles.current.kind), 'bike', 'picked by touch'); assert.equal(await p.evaluate(() => game.vehicles.open), false); out.push('picker ok');
     // the glider: pushed forward the nose goes down, like the plane's stick
     await p.evaluate(() => { const v = game.vehicles.current; v.pos.y += 150; v.vel.set(0, 0, 40); v.savePrev?.(); }); await p.tapOn('[data-tap="glider"]'); await wait(500);
@@ -153,12 +156,63 @@ const TESTS = {
     await p.evaluate(() => game.renderer.getContext().getExtension('WEBGL_lose_context').loseContext()); await wait(3600); assert.match(await p.$eval('#touch-card', e => e.hidden ? '' : e.innerText), /Start again/, 'lost for good: a way back');
     return `drove on at ${v.toFixed(0)} km/h; picture back after a lost context (${calls} triangles)`;
   },
-  async portrait() {
-    const p = await openPhone(browser, { width: height, height: width, storage: seen, errors }); await drive(p); await wait(300);
-    assert(await p.$eval('#touch-turn', e => e.getClientRects().length > 0), 'asks to turn the phone'); assert(!await p.$eval('.tc-right', e => e.getClientRects().length > 0));
-    const a = await p.evaluate(() => { game.car.vel.set(0, 0, 10); return game.car.pos.z; }); await wait(500); assert(Math.abs(await p.evaluate(() => game.car.pos.z) - a) < .5, 'the game waits');
-    for (const id of ['settings-button', 'help-button']) { await p.tapOn('#menu-button'); await p.tapOn('#' + id); await p.tapOn('#settings-close'); }
-    await p.setViewport({ width, height, deviceScaleFactor: 3, isMobile: true, hasTouch: true, isLandscape: true }); await wait(900); assert(await p.$eval('.tc-right', e => e.getClientRects().length > 0), 'turned: the controls are there'); return 'waits upright, menus work, plays when turned';
+  // the page upright, then really turned, then upright again; the other way round; readings choose the side
+  async turn() {
+    const [w, h] = [Math.min(width, height), Math.max(width, height)], size = (a, b) => p.setViewport({ width: a, height: b, deviceScaleFactor: 3, isMobile: true, hasTouch: true, isLandscape: a > b });
+    const at = () => p.evaluate(() => ({ on: document.body.classList.contains('sideways'), w: innerWidth, h: innerHeight, pads: document.querySelector('.tc-right').getClientRects().length, held: game.input.throttle, canvas: game.renderer.domElement.clientWidth }));
+    const p = await openPhone(browser, { width: w, height: h, storage: seen, errors }); let s = await at(); assert(!s.on && s.w === w, 'the start screen is upright');
+    await drive(p); await road(p); s = await at(); assert(s.on && s.w === h && s.h === w && s.canvas === h && s.pads, 'sideways when driving begins: ' + JSON.stringify(s));
+    assert.equal(await p.$eval('#touch-hint', e => e.getClientRects().length), 1, 'the hint'); assert.equal(await p.evaluate(() => document.getElementById('touch-turn')), null);
+    const flip = await p.$eval('.tc-flip', e => e.getBoundingClientRect().toJSON()); assert(flip.width >= 44 && flip.height >= 44);
+    await p.hold(1, '[data-hold="throttle"]'); await wait(900); assert.equal((await at()).held, 1, 'gas'); const v = await speed(p); assert(v > 20, 'drives: ' + v);
+    await size(h, w); await wait(500); s = await at(); assert(!s.on && s.w === h && s.held === 0, 'really turned: ordinary layout, gas let go ' + JSON.stringify(s)); assert.equal(await p.look(), null); await p.finger.allUp();
+    await p.hold(1, '[data-hold="throttle"]'); await wait(300); assert.equal((await at()).held, 1); await size(w, h); await wait(500); s = await at(); assert(s.on && s.w === h && s.held === 0, 'and back: ' + JSON.stringify(s)); await p.finger.allUp();
+    // the top left of the view is at the page's top right, or its bottom left the other way round
+    await p.look(); const before = p.onPage(await p.at('.tc-flip')); await p.tapOn('.tc-flip'); await wait(200); await p.look(); const after = p.onPage(await p.at('.tc-flip')); assert(before[0] > w / 2 && before[1] < h / 2 && after[0] < w / 2 && after[1] > h / 2, 'turned round: ' + before + ' → ' + after);
+    await p.hold(1, '[data-hold="throttle"]'); await p.finger.down(2, ...await p.at('.tc-pad')); const [x, y] = await p.at('.tc-pad'); await p.finger.move(2, x + 60, y); await wait(300); const i = await input(p); assert(i.t === 1 && i.s > .8, 'and steers: ' + JSON.stringify(i)); await p.finger.allUp();
+    assert.equal(await p.evaluate(() => localStorage.getItem('yr-turn-1')), '-1', 'remembered'); await wait(7000); assert.equal(await p.$eval('#touch-hint', e => e.getClientRects().length), 0, 'the hint goes away'); await p.browserContext().close();
+    const q = await openPhone(browser, { width: w, height: h, storage: seen, errors }); await drive(q); const side = () => q.outer.evaluate(() => yrView.side), feel = async (beta, gamma) => { for (let k = 0; k < 12; k++) { await q.evaluate((beta, gamma) => dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: 0, beta, gamma })), beta, gamma); await wait(90); } };
+    assert.equal(await side(), 1); await feel(0, 60); assert.equal(await side(), -1, 'its top to the right'); await feel(70, 5); assert.equal(await side(), -1, 'upright says nothing'); await feel(0, -60); assert.equal(await side(), 1, 'its top to the left');
+    return `upright start, sideways at ${v.toFixed(0)} km/h, turned and back, other way round, hint gone, readings choose`;
+  },
+  // what a finger drags or scrolls: a list, a slider, the garage's car; and typing, which is upright
+  async lists() {
+    const p = await open(), out = [], swipe = async (x, y, dx, dy) => { await p.finger.down(1, x, y); for (let k = 1; k <= 10; k++) { await p.finger.move(1, x + dx * k / 10, y + dy * k / 10); await wait(16); } await p.finger.allUp(); await wait(500); };
+    await drive(p); await p.tapOn('#menu-button'); await p.tapOn('#settings-button'); await p.tapOn('#group-sound').catch(() => {});
+    const r = await p.evaluate(() => { const e = [...document.querySelectorAll('#settings-panel input[type=range]')].find(e => e.getClientRects().length); if (!e) return null; e.scrollIntoView({ block: 'center' }); const b = e.getBoundingClientRect(); return { x: b.x, y: b.y + b.height / 2, w: b.width, part: (e.value - e.min) / (e.max - e.min), id: e.id }; }); assert(r, 'a slider in Settings');
+    const part = () => p.evaluate(id => { const e = id ? document.getElementById(id) : [...document.querySelectorAll('#settings-panel input[type=range]')].find(e => e.getClientRects().length); return (e.value - e.min) / (e.max - e.min); }, r.id);
+    await swipe(r.x + 8 + (r.w - 16) * r.part, r.y, r.w * (.25 - r.part), 0); const low = await part(); await swipe(r.x + r.w * .25, r.y, r.w * .5, 0); const high = await part(); assert(Math.abs(low - .25) < .1 && Math.abs(high - .75) < .1, `the slider follows the finger: ${low}, ${high}`); out.push(`slider ${low.toFixed(2)} → ${high.toFixed(2)}`);
+    await p.tapOn('#settings-close'); await p.tapOn('#menu-button'); await p.tapOn('#help-button'); const b = await p.$eval('#settings-panel', e => e.getBoundingClientRect().toJSON()), top = () => p.$eval('#settings-panel', e => e.scrollTop);
+    await swipe(b.x + 200, b.bottom - 40, 0, -160); const down = await top(); assert(down > 100, 'the list follows the finger up: ' + down); await swipe(b.x + 200, b.y + 80, 0, 120); const up = await top(); assert(up < down - 60, 'and down: ' + up); await swipe(b.x + 100, b.y + 150, 160, 0); assert(Math.abs(await top() - up) < 25, 'not sideways'); out.push(`list ${Math.round(down)} → ${Math.round(up)}`); await p.evaluate(() => { document.getElementById('settings-panel').scrollTop = 0; }); await p.tapOn('#settings-close');
+    await p.tapOn('#menu-button'); await p.tapOn('#races-button'); await wait(900); const c = await p.$eval('.rm-cards', e => ({ ...e.getBoundingClientRect().toJSON(), more: e.scrollHeight - e.clientHeight })); if (c.more > 60) { await swipe(c.left + 90, c.bottom - 20, 0, -100); const n = await p.$eval('.rm-cards', e => e.scrollTop); assert(n > 40, 'races scroll: ' + n); out.push('races ' + Math.round(n)); } await p.tapOn('.rm-close');
+    await p.tapOn('#menu-button'); await p.tapOn('#vehicles-button'); await p.tapOn('#garage-button'); await wait(900); const g = await p.at('.garage-canvas'), pic = () => p.evaluate(() => { const e = document.querySelector('.garage-canvas canvas'); return new Promise(d => requestAnimationFrame(() => d(e.getBoundingClientRect().width > 0))); }); assert(await pic()); await swipe(g[0] - 50, g[1], 100, 0); await p.tapOn('.garage-close');
+    await p.tapOn('#menu-button'); await p.tapOn('#mp-button'); await p.waitForSelector('#mp-panel input', { visible: true }); await p.tapOn('#mp-panel input:not([type=radio], [type=checkbox])'); await wait(300); assert.equal(await p.look(), null, 'typing is upright'); await p.keyboard.type('Dog'); await wait(300);
+    assert.match(await p.evaluate(() => document.activeElement.value), /Dog/); assert.equal(await p.look(), null, 'and stays so'); if (process.env.TYPE_SHOT) await p.screenshot({ path: process.env.TYPE_SHOT, type: 'jpeg' }); await p.tapOn('#mp-close'); await wait(400); if (lock) assert(await p.look(), 'then sideways again'); out.push('typed upright');
+    return out.join(', ');
+  },
+  // a notch, a size that arrives late and a page that was scrolled: the picture still fills the screen, the controls stay off the notch
+  async notch() {
+    const p = await open(), out = []; await drive(p);
+    const covers = async why => {
+      const s = await p.evaluate(() => { const c = game.renderer.domElement, r = c.getBoundingClientRect(); return { r: [r.left, r.top, r.right, r.bottom], page: [innerWidth, innerHeight], buffer: c.width / c.height, aspect: game.camera.aspect, scroll: [scrollX, scrollY], bg: getComputedStyle(document.body).backgroundColor }; });
+      const f = await p.outer.evaluate(() => { const r = document.querySelector('iframe').getBoundingClientRect(); return { r: [r.left, r.top, r.right, r.bottom].map(Math.round), page: [innerWidth, innerHeight], scroll: [scrollX, scrollY] }; });
+      assert.deepEqual(s.r, [0, 0, width, height], why + ': canvas ' + JSON.stringify(s)); assert.deepEqual(f.r, [0, 0, ...f.page], why + ': frame ' + JSON.stringify(f)); assert(Math.abs(s.aspect - width / height) < .01 && Math.abs(s.buffer - width / height) < .02, why + ': shape ' + JSON.stringify(s)); assert.deepEqual([...s.scroll, ...f.scroll], [0, 0, 0, 0]); assert.equal(s.bg, 'rgb(18, 43, 38)'); out.push(why);
+    };
+    await p.look(); const pads = lock ? '59px 0 34px 0' : '0 59px 21px 59px';
+    await p.outer.evaluate(pads => { document.querySelector('[style*="safe-area"]').style.padding = pads; yrView.layout(); }, pads); await wait(200); await covers('notch');
+    const [l, r] = await p.evaluate(() => [document.querySelector('.tc-pad').getBoundingClientRect().left, innerWidth - document.querySelector('.tc-right').getBoundingClientRect().right]); assert(l >= 59 && r >= (lock ? 34 : 59), `controls off the notch: ${l}, ${r}`);
+    if (process.env.NOTCH_SHOT) await p.screenshot({ path: process.env.NOTCH_SHOT, type: 'jpeg' });
+    // the browser still reports the size from before it was turned
+    await p.evaluate(() => { const w = innerWidth, h = innerHeight; window.real = ['innerWidth', 'innerHeight'].map(k => [k, Object.getOwnPropertyDescriptor(window, k)]); for (const [k, v] of [['innerWidth', h], ['innerHeight', w]]) Object.defineProperty(window, k, { configurable: true, get: () => v }); dispatchEvent(new Event('resize')); }); await wait(200); await p.evaluate(() => { for (const [k, d] of window.real) Object.defineProperty(window, k, d); }); await covers('old size');
+    // the holder is told late
+    await p.outer.evaluate(() => { const s = document.querySelector('iframe').parentElement; s.style.right = '120px'; setTimeout(() => { s.style.right = 0; }, 700); }); await wait(1100); await covers('late size');
+    await p.outer.evaluate(() => { document.documentElement.style.overflow = document.body.style.overflow = 'visible'; const d = document.createElement('div'); d.style.cssText = 'width:10px;height:3000px'; document.body.append(d); scrollTo(0, 200); }); await wait(300); await p.outer.evaluate(() => document.body.lastElementChild.remove()); await covers('scrolled');
+    return out.join(', ');
+  },
+  // a tablet held upright plays as it is
+  async tablet() {
+    const p = await openPhone(browser, { width: 820, height: 1180, scale: 2, storage: seen, errors }); await drive(p); await road(p); assert.equal(await p.outer.evaluate(() => !!window.yrView), false);
+    await p.hold(1, '[data-hold="throttle"]'); await wait(1200); const v = await speed(p); await p.finger.allUp(); assert(v > 20, 'drives upright: ' + v); assert.equal(await p.evaluate(() => innerWidth), 820); return `820x1180 drove ${v.toFixed(0)} km/h`;
   },
   async join() {
     const relay = process.env.YR_MP_RELAY, before = q => q.evaluateOnNewDocument(r => { window.YR_MP_RELAY = r; }, relay);
@@ -175,5 +229,6 @@ const TESTS = {
 };
 try {
   for (const name of parts) { const t0 = Date.now(); try { const r = await TESTS[name](); console.log('PASS', name, '-', r, `(${((Date.now() - t0) / 1000).toFixed(0)} s)`); } catch (e) { failed.push(name); console.log('FAIL', name, '-', e.message.slice(0, 400)); } for (const c of browser.browserContexts().slice(1)) await c.close().catch(() => {}); }
-} finally { clearTimeout(limit); await browser.close(); }
-console.log(`${width}x${height}: ${parts.length - failed.length}/${parts.length} parts, page errors ${errors.length}`); if (failed.length || errors.length) process.exitCode = 1;
+} finally { await Promise.race([browser.close().catch(() => {}), wait(5000)]); browser.process()?.kill('SIGKILL'); clearTimeout(limit); }
+console.log(`${lock ? 'upright page ' : ''}${width}x${height}: ${parts.length - failed.length}/${parts.length} parts, page errors ${errors.length}`);
+process.exit(failed.length || errors.length ? 1 : 0);              // a connection left open must not keep it running

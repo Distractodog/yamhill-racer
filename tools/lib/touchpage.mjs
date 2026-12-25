@@ -12,10 +12,18 @@ export async function openPhone(browser, { width = 844, height = 390, scale = 3,
   await page.evaluateOnNewDocument(s => { for (const k in s) if (localStorage.getItem(k) === null) localStorage.setItem(k, s[k]); }, storage);
   if (before) await before(page);
   const cdp = await page.createCDPSession(), down = new Map();
-  const send = type => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: [...down].map(([id, [x, y]]) => ({ id, x, y })) });
+  const send = type => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: [...down].map(([id, at]) => { const [x, y] = onPage(at); return { id, x, y }; }) });
   page.cdp = cdp;
+  // On a phone the game is in a frame of the page (index.html), which may be turned: everything below, and evaluate, $eval
+  // and the like, is about the game's own page; page.outer is the page around it. Points are the game's, sent where they show
+  let game = page.mainFrame(), turn = null;
+  const outer = { evaluate: page.evaluate.bind(page), $eval: page.$eval.bind(page) }, onPage = ([x, y]) => (!turn ? [x, y] : turn.side > 0 ? [turn.w - y, x] : [y, turn.h - x]);
+  page.outer = outer; page.onPage = onPage;
+  page.look = async () => { turn = await outer.evaluate(() => (window.yrView?.turned ? { side: yrView.side, w: innerWidth, h: innerHeight } : null)); return turn; };
+  page.tap = async (x, y) => { await page.look(); down.set(99, [x, y]); await send('touchStart'); down.delete(99); await send('touchEnd'); };
+  page.touchscreen.tap = page.tap;
   page.finger = {
-    async down(id, x, y) { down.set(id, [x, y]); await send('touchStart'); },
+    async down(id, x, y) { await page.look(); down.set(id, [x, y]); await send('touchStart'); },
     async move(id, x, y) { down.set(id, [x, y]); await send('touchMove'); },
     async up(id) { down.delete(id); await send(down.size ? 'touchMove' : 'touchEnd'); if (down.size) await send('touchEnd').catch(() => {}); },
     async allUp() { down.clear(); await send('touchEnd'); },
@@ -25,6 +33,10 @@ export async function openPhone(browser, { width = 844, height = 390, scale = 3,
   page.tapOn = async sel => { await page.waitForSelector(sel, { visible: true, timeout: 20000 }).catch(() => { throw Error('not on the screen: ' + sel); }); await page.touchscreen.tap(...await page.at(sel)); await wait(150); };
   page.hold = async (id, sel) => { await page.waitForSelector(sel, { visible: true, timeout: 20000 }); await page.finger.down(id, ...await page.at(sel)); };
   await page.goto(GAME_URL + '?nostats' + query, { waitUntil: 'load' });
+  if (await outer.evaluate(() => !!window.yrView)) {
+    game = await (await page.waitForSelector('iframe')).contentFrame(); page.game = game;
+    for (const name of ['evaluate', 'evaluateHandle', '$', '$$', '$eval', '$$eval', 'waitForSelector', 'waitForFunction', 'select']) page[name] = (...a) => game[name](...a);
+  }
   await page.waitForFunction(() => window.game?.sessionSpawn && !document.getElementById('start-screen').hidden && game.touch.part);
   await wait(500);
   return page;
