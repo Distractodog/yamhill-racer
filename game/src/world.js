@@ -27,7 +27,7 @@ import { placeLandmarks } from './landmarksmodel.js';
 import { townRange } from './townmodel.js';
 import { aerialPaint, AERIAL_PX } from './aerialpaint.js';
 import { createTileWorkers } from './tileworkers.js';
-import { tileMeshes, simpleChunks, restoreGeometry, restoreRoad } from './tilemeshes.js';
+import { tileMeshes, simpleChunks, nearHouses, restoreGeometry, restoreRoad } from './tilemeshes.js';
 import { PROP_R, addProps, propGeometries, showProps } from './propsmodel.js';
 import { SIGN_R, signMaterial, showSigns } from './signsmodel.js';
 import { CAMPUS_ITEM_R, addCampusItems, campusItemGeometries, showCampusItems } from './campusitemsmodel.js';
@@ -55,7 +55,7 @@ export async function loadWorld(renderer, detailIn = {}) {
   // names, limits and routes for the road signs, and paint on the roads (signs.js); without the file there are none
   const signs = fetch(base + 'signs.json').then(r => r.ok ? r.json() : null).catch(() => null);
   W.lite = !!detail.lite;                         // phones: smaller meshes (tilemeshes.js)
-  const world = makeWorld(W), workers = createTileWorkers();
+  const world = makeWorld(W), workers = createTileWorkers(W.lite ? 4000 : 0);
   const T = W.tile, HS = W.hstep;
   const group = new THREE.Group();
   const available = new Set(W.tiles.map(([tx, tz]) => world.key(tx, tz)));
@@ -180,7 +180,7 @@ export async function loadWorld(renderer, detailIn = {}) {
         // strength 0..1, and the distances from the camera (m) between which it takes over;
         // z: 1 = its water too, 0 = not under the tile's own transparent water
         out.aerial = { map, origin: new THREE.Vector2(td.x0, td.z0), strength: { value: 0 }, edge: { value: new THREE.Vector3(-2, -1, 1) } };
-        renderer.initTexture(map); if (W.lite) map.image.data = null; yield 'texture';
+        renderer.initTexture(map); if (W.lite) map.image.data = null; yield W.lite ? HOLD : 'texture';
       }
     }
     for (const bmp of img) {
@@ -190,7 +190,7 @@ export async function loadWorld(renderer, detailIn = {}) {
       const m = groundMaterial(tex, T, TERRAIN_CHUNK * HS, out.aerial, farPicture); out.textures.push(tex); out.materials.push(m); quarterMats.push(m);
       renderer.initTexture(tex);                   // upload now, one quarter per slice, not on the tile's first frame
       if (W.lite) bmp.close();
-      yield 'texture';
+      yield W.lite ? HOLD : 'texture';
     }
     const { NN } = td, HM = W.hm, HN = W.hn;
     if (job.previous) yield 'bridges';
@@ -262,7 +262,7 @@ export async function loadWorld(renderer, detailIn = {}) {
       yield 'trees';
     }
     for (const cell of pack.buildingLods) {
-      const near = new THREE.Mesh(restoreGeometry(cell.near, W.lite), buildingMat);
+      const near = new THREE.Mesh(cell.near ? restoreGeometry(cell.near) : new THREE.BufferGeometry(), buildingMat);
       const far = new THREE.Mesh(restoreGeometry(cell.far, W.lite), buildingMat);
       near.receiveShadow = far.receiveShadow = true;
       near.visible = far.visible = false;
@@ -270,7 +270,7 @@ export async function loadWorld(renderer, detailIn = {}) {
         near.onBeforeShadow = () => near.geometry.setDrawRange(0, cell.casts);
         near.onAfterShadow = () => near.geometry.setDrawRange(0, Infinity);
       }
-      g.add(near, far); out.buildingLods.push({ near, far, cx: cell.cx, cz: cell.cz });
+      g.add(near, far); out.buildingLods.push({ near, far, cx: cell.cx, cz: cell.cz, ids: cell.ids });
       if (paced) yield* upload(far);
       yield 'buildings';
     }
@@ -522,8 +522,33 @@ export async function loadWorld(renderer, detailIn = {}) {
     casters.forEach((m, i) => { m.count = n[i]; m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; });
   }
 
+  // Phones: the detailed houses of the nearest block that has none yet, a little per frame (tilemeshes.js nearHouses)
+  const HOUSES_AHEAD = 140, HOUSES_KEEP = 380; let making = null, wish = null, wishD = Infinity;
+  function makeHouses(budget) {
+    if (making && (vis.get(making.k) !== making.v || !making.v.group.parent)) { making.steps.return(); making = null; }
+    if (!making && wish) making = { ...wish, steps: nearHouses(wish.v.td, wish.b.ids) };
+    wish = null; wishD = Infinity;
+    if (!making) return;
+    const until = performance.now() + budget; let r;
+    try { do r = making.steps.next(); while (!r.done && performance.now() < until); } catch (e) { console.warn('houses:', e); r = { done: true }; }
+    if (!r.done) return;
+    const { b } = making; making = null; b.state = 'done';
+    if (!r.value) return;
+    const { geometry, casts } = r.value, { near } = b;
+    near.geometry.dispose(); near.geometry = geometry; b.state = 'ready';
+    near.onBeforeShadow = casts ? () => geometry.setDrawRange(0, casts) : () => {};
+    near.onAfterShadow = casts ? () => geometry.setDrawRange(0, Infinity) : () => {};
+  }
+  // may the block's detailed houses be drawn?
+  function housesReady(k, v, b, d, nearR) {
+    if (b.state === 'ready' && d > nearR + HOUSES_KEEP) { b.near.geometry.dispose(); b.near.geometry = new THREE.BufferGeometry(); b.state = null; }
+    if (!b.state && d < nearR + HOUSES_AHEAD && d < wishD && making?.b !== b) { wish = { k, v, b }; wishD = d; }
+    return b.state === 'ready';
+  }
+
   function updateLOD(cam, vel, extraMs = 0) {
     update(cam, vel, extraMs);
+    if (W.lite) makeHouses(extraMs || 2);
     // reach: how far from the camera houses and trees are drawn. The picture takes over where the first of them ends.
     const { agl } = view, climb = (agl - CLIMB[0]) / (CLIMB[1] - CLIMB[0]);
     const reach = climb <= 0 ? Infinity : Math.max(0, 1 - climb) * CLIMB_R;
@@ -531,7 +556,7 @@ export async function loadWorld(renderer, detailIn = {}) {
     const edge = Math.min(townFar, treeFar);
     woods.range(Math.min(reach, detail.treeNear));
     farPicture.edge.value.set(900 * detail.load, 1330 * detail.load, farPicture.map.value ? THREE.MathUtils.smoothstep(agl, 1300, 1700) : 0);
-    for (const v of vis.values()) {
+    for (const [k, v] of vis) {
       v.group.userData.aerial = agl > FIRST_AGL;
       if (v.aerial) {
         v.aerial.strength.value = v.simple || detail.paint ? 1 : THREE.MathUtils.smoothstep(agl, 100, 250);
@@ -553,8 +578,9 @@ export async function loadWorld(renderer, detailIn = {}) {
       for (const b of v.buildingLods) {
         const d = Math.hypot(b.cx - cam.x, b.cz - cam.z);
         const nearR = Math.min(townFar, townRange.near * detail.townNear);
-        b.near.visible = d < nearR;
-        b.far.visible = d >= nearR && d < townFar;
+        const near = b.ids ? housesReady(k, v, b, d, nearR) && d < nearR : d < nearR;
+        b.near.visible = near;
+        b.far.visible = !near && d < townFar;
         b.near.castShadow = d < townRange.shadow;
       }
       showBridges(v.bridges, cam);

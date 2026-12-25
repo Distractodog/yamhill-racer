@@ -100,6 +100,6 @@ function workerLoader(meta, base) {
   return key => new Promise((resolve, reject) => {
     if (!worker) start();                                  // cannot start: rejects, the overview stays
     const id = ++next; jobs.set(id, { resolve, reject });
-    worker.postMessage({ id, base: from, key, tile: meta.detail.tile, track: meta.detail.track });
+    worker.postMessage({ id, base: from, key, tile: meta.detail.tile, size: handheld ? meta.detail.tile / 2 : meta.detail.tile, track: meta.detail.track });
   });
 }

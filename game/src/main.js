@@ -901,6 +901,7 @@ const photoButton = document.getElementById('photo-button');
 photoButton.disabled = false; photoButton.addEventListener('click', () => openStage(loadPhoto));
 function frame(now) {
   requestAnimationFrame(frame);
+  if (graphics.half && now - last < 26) return;          // an even 30 a second (graphics.js RUNGS)
   if (stage && (stage.vehicle !== vehicles.current || !stageHolds())) closeStage(true);     // a multiplayer race began, or a respawn
   if (!stage) wind.update(Math.max(0, (now - last) / 1000));
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
@@ -950,7 +951,7 @@ function frame(now) {
   graphics.frame(dt, !(sessionSpawn.blocked || frozen || respawnHold.blocked || challenges.blocked || builder.open || !!stage || minimap.open || settings.open || !warmup.done || document.hidden), home && world.pendingTiles() > 0,
     // Auto may change the level now: no race, and standing still or behind a menu
     challenges.state === 'idle' && !mp.inGame && !stage && !document.hidden && !sessionSpawn.blocked && !respawnHold.blocked && !challenges.blocked && warmup.done
-      && (minimap.open || settings.open || frozen || (car.vel.lengthSq() < 1 && car.mode !== 'air')));
+      && (minimap.open || settings.open || frozen || (car.vel.lengthSq() < 1 && car.mode !== 'air')), drawn3D && (minimap.open || sessionSpawn.blocked) && !mp.inGame && !sessionSpawn.loading);
   windView.update(dt);
   garage.update(dt);
   audio.view(seatView, frozen || sessionSpawn.blocked || respawnHold.blocked || challenges.blocked || earth.blocked);

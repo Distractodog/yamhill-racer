@@ -182,7 +182,7 @@ function landscape(tiles, world, positions, texture, skyColor, melt, haze, glow)
       // Streaming also holds look-ahead, race and recently passed tiles.
       // Replace their entire groups atomically, including roads and trees.
       const group = world.tileGroup(tile.key);
-      let step = lite ? (d < (low ? 4000 : 9000)**2 ? 1 : 2) : d < 4000**2 ? 1 : !low && d < 9000**2 ? 2 : 4;
+      let step = lite ? (d < (low ? 3500 : 5500)**2 ? 1 : 2) : d < 4000**2 ? 1 : !low && d < 9000**2 ? 2 : 4;
       if (group?.visible) {
         const rx = Math.max(0, Math.abs(x) - 1000), rz = Math.max(0, Math.abs(z) - 1000);
         // The near tile may be a single textured terrain level. Keep it

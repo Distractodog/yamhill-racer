@@ -16,11 +16,11 @@ if (v.shots) mkdirSync(v.shots, { recursive: true });
 function probe() {
   const P = window.__probe = { on: false, frames: [], passes: {}, buffers: 0, textures: 0, now: null };
   const raf = window.requestAnimationFrame.bind(window);
-  let js = 0, last = 0, bytes = 0, gl = 0;
+  let js = 0, last = 0, bytes = 0, gl = 0, calls = {}; P.long = []; P.cpu = 4;
   window.requestAnimationFrame = f => raf(t => { const a = performance.now(); try { f(t); } finally { js += performance.now() - a; } });
-  const tick = t => { if (!P.on) return; if (last) P.frames.push([t - last, js, bytes, gl]); js = bytes = gl = 0; last = t; raf(tick); };
+  const tick = t => { if (!P.on) return; if (last) { P.frames.push([t - last, js, bytes, gl]); if (js > 30 / P.cpu * 4 || gl > 8) { const s = window.game?.world.buildStep; P.long.push(`${Math.round(js)} ms: step ${s?.label} ${s?.ms.toFixed(0)}, ${Object.entries(calls).sort((a, b) => b[1][1] - a[1][1]).slice(0, 3).map(([k, c]) => `${k} ×${c[0]} ${c[1].toFixed(0)} ms`).join(', ')}, ${(bytes / 1e6).toFixed(1)} MB`); } } js = bytes = gl = 0; calls = {}; last = t; raf(tick); };
   P.start = () => { P.frames.length = 0; last = 0; if (!P.on) { P.on = true; raf(tick); } };
-  const G = WebGL2RenderingContext.prototype, sizes = new WeakMap(), wrap = (name, fn) => { const real = G[name]; G[name] = function (...a) { const t = performance.now(); const r = real.apply(this, a); gl += performance.now() - t; fn?.call(this, a); return r; }; };
+  const G = WebGL2RenderingContext.prototype, sizes = new WeakMap(), wrap = (name, fn) => { const real = G[name]; G[name] = function (...a) { const t = performance.now(); const r = real.apply(this, a); const d = performance.now() - t, c = calls[name] ||= [0, 0]; gl += d; c[0]++; c[1] += d; fn?.call(this, a); return r; }; };
   const bound = {}, bind = G.bindBuffer; G.bindBuffer = function (t, b) { bound[t] = b; return bind.call(this, t, b); };
   let texture = null; const bindT = G.bindTexture; G.bindTexture = function (t, x) { texture = x; return bindT.call(this, t, x); };
   const set = (kind, o, n) => { if (!o) return; P[kind] += n - (sizes.get(o) || 0); sizes.set(o, n); };
@@ -30,7 +30,7 @@ function probe() {
   wrap('texImage2D', a => { bytes += px(a); if (a[1] === 0) set('textures', texture, px(a)); });
   wrap('texStorage2D', a => { set('textures', texture, a[3] * a[4] * 4 * (a[1] > 1 ? 4 / 3 : 1)); });
   wrap('texSubImage2D', a => { const s = a.at(-1), n = a.length > 7 ? a[4] * a[5] * 4 : (s?.width || 0) * (s?.height || 0) * 4; bytes += n; });
-  wrap('generateMipmap'); wrap('compileShader'); wrap('linkProgram');
+  wrap('generateMipmap'); wrap('getProgramParameter'); wrap('getShaderInfoLog'); wrap('getUniformLocation'); wrap('drawElements'); wrap('drawElementsInstanced'); wrap('drawArrays'); wrap('texParameteri'); wrap('compileShader'); wrap('linkProgram');
   for (const [name, kind] of [['deleteBuffer', 'buffers'], ['deleteTexture', 'textures']]) { const real = G[name]; G[name] = function (o) { if (o) { P[kind] -= sizes.get(o) || 0; sizes.delete(o); } return real.call(this, o); }; }
   P.count = async n => {
     const r = game.renderer, real = r.renderBufferDirect, out = {}; let k = 0;
@@ -55,7 +55,7 @@ function probe() {
     return out;
   };
   P.take = () => { const at = (l, p) => l.length ? +l.slice().sort((a, b) => a - b)[Math.min(l.length - 1, Math.floor(l.length * p))].toFixed(1) : 0, f = P.frames.splice(0), col = i => f.map(x => x[i]);
-    return { frames: f.length, gap: [at(col(0), .5), at(col(0), .95), at(col(0), 1)], js: [at(col(1), .5), at(col(1), .95), at(col(1), 1)], uploadMB: +(Math.max(0, ...col(2)) / 1e6).toFixed(1), uploadMs: +Math.max(0, ...col(3)).toFixed(1), over8: col(3).filter(x => x > 8).length, slow: col(0).filter(x => x > 34).length }; };
+    return { long: P.long.splice(0), frames: f.length, gap: [at(col(0), .5), at(col(0), .95), at(col(0), 1)], js: [at(col(1), .5), at(col(1), .95), at(col(1), 1)], uploadMB: +(Math.max(0, ...col(2)) / 1e6).toFixed(1), uploadMs: +Math.max(0, ...col(3)).toFixed(1), over8: col(3).filter(x => x > 8).length, slow: col(0).filter(x => x > 34).length }; };
 }
 const browser = await launch(), errors = [], report = { cpu: +v.cpu, spots: {} };
 const stop = setTimeout(() => { console.error('FAIL: time limit'); browser.process()?.kill('SIGKILL'); process.exit(1); }, 540000);
@@ -98,6 +98,7 @@ try {
     console.log(`${spot}: ${total[0]} calls, ${(total[1] / 1e3).toFixed(0)}k triangles (${Object.entries(passes).map(([k, p]) => `${k} ${p.calls}/${(p.tris / 1e3).toFixed(0)}k`).join(', ')}); ${info.level} x${info.ratio}, ${info.tiles} tiles`);
     for (const [name, p] of Object.entries(passes)) console.log(`   ${name}: ` + Object.entries(p.by).sort((a, b) => b[1][1] - a[1][1]).slice(0, 11).map(([k, b]) => `${k} ${b[0]}/${(b[1] / 1e3).toFixed(0)}k`).join(', '));
     console.log(`   cpu ${v.cpu}x: gap ${timing.gap.join('/')} js ${timing.js.join('/')} ms (50/95/100%), upload max ${timing.uploadMB} MB ${timing.uploadMs} ms, ${timing.over8} over 8 ms, slow frames ${timing.slow}/${timing.frames}, late ground ${late}; buffers ${info.buffersMB} MB, textures ${info.texturesMB} MB, heap ${info.heapMB} MB, page ${mem.page} MB, gpu process ${mem.gpu} MB`);
+    for (const l of timing.long.slice(0, 8)) console.log('      long frame', l);
     if (v.shots) await page.screenshot({ path: `${v.shots}/${spot}.png` });
   }
   if (v.json) writeFileSync(v.json, JSON.stringify(report, null, 1));

@@ -8,7 +8,7 @@
 // (graphics.js createStrain) and at a calm moment.
 import { handheld } from './device.js';
 import { createAutoResolution } from './autoresolution.js';
-import { MIN_CAMERA_FAR, MODES, autoPick, createFpsMeter, createStrain, graphicsFor, hardwareGuess, levelBelow, loadGraphics, saveGraphics } from './graphics.js';
+import { MIN_CAMERA_FAR, MODES, RUNGS, createLadder, autoPick, createFpsMeter, createStrain, graphicsFor, hardwareGuess, levelBelow, loadGraphics, saveGraphics } from './graphics.js';
 
 function browserEnv() {
   const nav = globalThis.navigator || {};
@@ -28,9 +28,12 @@ export function createGraphics({ renderer, scene, camera, sun, storage = browser
   const baseFar = camera?.far ?? 2200;
   let fogNear = null, fogFar = null, setFar = null;      // the atmosphere's fog values, and the far this module last set
 
-  const autoLevel = () => state.auto?.level || hardwareGuess(env);
+  let ladder = null;                                    // phones: Auto's own way (graphics.js createLadder)
+  const climb = () => { ladder = env.mobile && state.mode === 'auto' ? createLadder(state.auto?.rung ?? (state.auto?.level === 'low' ? 2 : 0)) : null; };
+  climb();
+  const autoLevel = () => ladder ? RUNGS[ladder.rung].level : state.auto?.level || hardwareGuess(env);
   const level = () => state.mode === 'auto' ? autoLevel() : state.mode;
-  const weak = () => state.mode === 'auto' && state.auto?.weak === true;
+  const weak = () => state.mode === 'auto' && (ladder ? !!RUNGS[ladder.rung].weak : state.auto?.weak === true);
 
   const strain = createStrain(), resolution = createAutoResolution(), filter = createTextureFilter(renderer);
   let filtered = 0, scanned = 0;                        // the filtering the scene's textures have, and for which tiles
@@ -39,9 +42,10 @@ export function createGraphics({ renderer, scene, camera, sun, storage = browser
     const [width, height] = env.size?.() || [0, 0];
     return graphicsFor(level(), { dpr: env.dpr, weak: weak(), width, height, mobile: env.mobile });
   }
+  const sharpness = () => !ladder ? resolution.scale : state.autoResolution ? RUNGS[ladder.rung].scale : 1;
   // only the 3D view: the page around it (HUD, menus, maps) keeps the screen's own resolution
   function applyPixelRatio() {
-    const ratio = current.pixelRatio * resolution.scale;
+    const ratio = current.pixelRatio * sharpness();
     if (renderer && renderer.getPixelRatio?.() !== ratio) renderer.setPixelRatio(ratio);
   }
   // On Ultra, tiles that arrive later (and the distant land) need their textures filtered too: look again when the
@@ -81,14 +85,14 @@ export function createGraphics({ renderer, scene, camera, sun, storage = browser
 
   function set(mode) {
     if (!MODES.includes(mode)) return false;
-    state = { ...state, mode };
-    meter = mode === 'auto' && !state.auto ? createFpsMeter() : null;
+    state = { ...state, mode }; climb();
+    meter = mode === 'auto' && !state.auto && !ladder ? createFpsMeter() : null;
     saveGraphics(storage, state); apply(); return true;
   }
   // Auto again from the start, like a first load: the hardware guess, then ~5 s of play
   function remeasure() {
     state = { ...state, mode: 'auto', auto: null }; saveGraphics(storage, state);
-    meter = createFpsMeter(); apply();
+    climb(); meter = ladder ? null : createFpsMeter(); apply();
   }
   function setAutoResolution(on) {
     state = { ...state, autoResolution: on === true }; saveGraphics(storage, state);
@@ -96,17 +100,25 @@ export function createGraphics({ renderer, scene, camera, sun, storage = browser
   }
   // the window has a new size: Ultra's pixel limit may give another ratio
   function resize() { current = levelNow(); applyPixelRatio(); }
-  if (state.mode === 'auto' && !state.auto) meter = createFpsMeter();
+  if (state.mode === 'auto' && !state.auto && !ladder) meter = createFpsMeter();
 
   // every frame after the atmosphere has set the fog: scale it by the view distance; playing = the player is driving
   // (no spawn map, menu, pause or shader warm-up), the only frames Auto and automatic resolution measure; loading = map tiles are being built;
   // calm = a change of level would disturb nobody (no race, standing still or behind a menu)
-  function frame(dt, playing = true, loading = false, calm = false) {
+  // idle = the 3D view is not drawn (phones: the screen's own rhythm)
+  function frame(dt, playing = true, loading = false, calm = false, idle = false) {
     if (filtered) filterTextures();
     const fog = scene?.fog;
     if (fog) {
       if (fog.far !== setFar) { fogNear = fog.near; fogFar = fog.far; }
       fog.near = fogNear * current.view; fog.far = setFar = fogFar * current.view;
+    }
+    if (ladder) {
+      if (idle) ladder.idle(dt * 1000); if (!playing) { ladder.pause(); return; }
+      if (!ladder.add(dt * 1000)) return;
+      const { rung } = ladder, { level, weak = false, half } = RUNGS[rung];
+      state = { ...state, auto: { level, weak, fps: 0, ...(rung && { lowered: true, rung: half ? rung - 1 : rung }) } };      // (30 a second is tried anew next time)
+      saveGraphics(storage, state); apply(); return;
     }
     if (!meter) {
       if (state.autoResolution && resolution.add(dt * 1000, playing, loading)) { applyPixelRatio(); notify(); }
@@ -144,7 +156,9 @@ export function createGraphics({ renderer, scene, camera, sun, storage = browser
     get measured() { return meter ? meter.seconds : 0; },
     get settings() { return current; },
     get autoResolution() { return state.autoResolution; },
-    get resolutionScale() { return resolution.scale; },       // 1 = the level's own resolution
+    get half() { return !!ladder?.half; },                    // draw every second frame (main.js)
+    get ladder() { return ladder && { rung: ladder.rung, capped: ladder.capped }; },
+    get resolutionScale() { return sharpness(); },       // 1 = the level's own resolution
   };
 }
 

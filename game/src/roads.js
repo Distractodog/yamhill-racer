@@ -154,6 +154,36 @@ function noPassing(r, i) {
   return r.lx[a] * r.lx[b] + r.lz[a] * r.lz[b] < 0.993;
 }
 
+// Phones: samples of a strip that lie on a straight line (every column within FLAT m) become one long piece, cut only where
+// a colour changes. The cuts sit exactly on that line, so no gap opens between neighbouring columns.
+const FLAT = 0.012, FAR_FLAT = 0.06, RUN = 48;
+const NONE = [];                                // no face here
+function createRuns(P, C, flat) {
+  let rows = [], cells = [];
+  const point = (k, m) => { const a = rows[0][k], b = rows.at(-1)[k], t = m / (rows.length - 1); return t === 0 ? a : t === 1 ? b : [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; };
+  const alike = (p, q) => p === q || (p.length === q.length && p[0] === q[0] && p[1] === q[1] && p[2] === q[2] && p[3] === q[3] && p[4] === q[4] && p[5] === q[5]);
+  const straight = to => {
+    const n = rows.length, a = rows[0];
+    for (let m = 1; m < n; m++) for (let k = 0; k < to.length; k++) { const p = rows[m][k], t = m / n; for (let d = 0; d < 3; d++) if (Math.abs(a[k][d] + (to[k][d] - a[k][d]) * t - p[d]) > flat) return false; }
+    return true;
+  };
+  function flush() {
+    if (rows.length > 1) for (let k = 0; k < cells[0].length; k++) for (let m = 0; m < cells.length;) {
+      const c = cells[m][k]; let e = m + 1; while (e < cells.length && alike(cells[e][k], c)) e++;
+      if (c.length) {
+        const p0 = point(k, m), p1 = point(k + 1, m), q1 = point(k + 1, e), q0 = point(k, e), u = c.slice(0, 3), v = c.slice(3);
+        P.push(...p0, ...p1, ...q1, ...p0, ...q1, ...q0); C.push(...u, ...v, ...v, ...u, ...v, ...u);
+      }
+      m = e;
+    }
+    rows = []; cells = [];
+  }
+  return { flush, add(from, to, cell) {
+    if (rows.length && (rows.at(-1) !== from || rows.length > RUN || !straight(to))) flush();
+    if (!rows.length) rows.push(from);
+    rows.push(to); cells.push(cell);
+  } };
+}
 const same = (p, q) => p[0] === q[0] && p[1] === q[1] && p[2] === q[2];
 // one batch → { pos, col } triangles (world coordinates)
 function stripTriangles(D, batch, far) {
@@ -166,7 +196,7 @@ function stripTriangles(D, batch, far) {
 const STRIP_SLICE = 300;
 function* stripTriangleSteps(D, batch, far) {
   const P = [], C = [];
-  const step = far ? 2 : 1;
+  const step = far ? D?.lite ? 4 : 2 : 1;
   let work = 0;
   for (const { r, a, b } of batch) {
     const { x, z, y, c, lx, lz } = r;
@@ -195,6 +225,7 @@ function* stripTriangleSteps(D, batch, far) {
         if (trackRadius(px,pz) <= TRACK.RO+.6 && Number.isFinite(TRACK.level)) py=Math.min(py,TRACK.level-.03+Math.min(0,dy));
       }
       return [px,py,pz]; };
+    const runs = D?.lite && !r.widen && r.kind !== 'trail' ? createRuns(P, C, far ? FAR_FLAT : FLAT) : null;
     let row = null, rowAt = -1;                  // the last sample's points serve the next piece too
     for (let i = a; i < b; i += r.widen ? 1 : step) {
       if (++work % STRIP_SLICE === 0) yield 'road-strips';
@@ -205,6 +236,7 @@ function* stripTriangleSteps(D, batch, far) {
       const style = school || route ? 'asphalt' : r.kind;
       const from = rowAt === i ? row : cols.map((_, k) => at(i, k)), to = cols.map((_, k) => at(j, k)); row = to; rowAt = j;
       const dashOn = !school && !route && Math.floor(i / 2) % 2 === 0, solid = !far && r.kind === 'asphalt' && noPassing(r, i);
+      const cell = runs && Array(K - 1).fill(NONE);
       for (let k = 0; k < K - 1; k++) {
         if (r.widen && cols[k][1] === 0 && cols[k+1][1] === 0 && (cols[k][2] !== 'dash' || !dashOn)) continue;
         const key = cols[k][2], tone = key === 'top' && !far && (route ? !r.flat : r.kind === 'asphalt' && !school) ? patch(r, i, (cols[k][0] + cols[k + 1][0]) / 2) : 1;
@@ -213,7 +245,8 @@ function* stripTriangleSteps(D, batch, far) {
         if (key === 'soil>') rgb = RGB[SOIL[style]] || rgb; else if (key === '>soil') beyond = RGB[SOIL[style]] || rgb;   // the campus drives keep clean edges
         const p0 = from[k], p1 = from[k + 1], q1 = to[k + 1], q0 = to[k];
         if (cols[k][4] && same(p0, p1) && same(q0, q1)) continue;          // no sidewalk here, or no step up to it
-        if (r.kind === 'trail' && cols[k][1] === 0 && cols[k + 1][1] === 0) {
+        if (runs) cell[k] = [...rgb, ...beyond];
+        else if (r.kind === 'trail' && cols[k][1] === 0 && cols[k + 1][1] === 0) {
           // A 12 m ribbon can fold on a tighter traced bend. Keep its top faces visible
           // from above until the centreline is smoothed in the next map build.
           const up = (a,b,c,u,v,w) => {
@@ -226,7 +259,9 @@ function* stripTriangleSteps(D, batch, far) {
           C.push(...rgb, ...beyond, ...beyond, ...rgb, ...beyond, ...rgb);
         }
       }
+      runs?.add(from, to, cell);
     }
+    runs?.flush();
     if (r.widen) laneWedges(r, a, b, far, P, C, RGB[TOP[r.kind]], RGB[SIDE[r.kind]]);
     if (!far && special && r.kind === 'asphalt' && !r.flat) rampStripMarks(D, r, a, b, P, C, RGB[LINE], (x,z) => {
       return edgeLines(r, campusRoad(x,z,r.kind));

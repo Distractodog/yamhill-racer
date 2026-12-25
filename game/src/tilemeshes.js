@@ -116,8 +116,30 @@ export function* simpleChunks(W, tx, tz, hbuf) {
   return out;
 }
 
+// Phones keep the detailed houses of the nearest blocks only: the tile brings the plain ones and which buildings (ids)
+// stand in each block, and world.js makes a block's detailed ones when the vehicle comes near.
+const housesOf = td => td.buildings.filter(b => !b.campusPart).map(b => b.landmarkPart ? { pts: b.pts, landmarkPart: true } : b);
+export function* nearHouses(td, ids) {
+  let c = td.houseContext;
+  if (!c) {
+    const list = housesOf(td), roads = roadContext(td.renderRoads); yield;
+    const street = streetGrid(td.renderRoads); yield;
+    c = td.houseContext = { list, roads, street, roleOf: farmFinder(list, street) }; yield;
+  }
+  const near = []; let stores = false;
+  for (const id of ids) {
+    const b = c.list[id], meshes = footprintMeshes(planFootprint(b, c.roads), td.terrainAt, c.street, c.roleOf(b));
+    if (meshes) { near.push(meshes.near); meshes.far?.dispose(); stores ||= !!b.store; }
+    yield;
+  }
+  const g = mergeBlock(near); if (!g) return null;
+  yield;
+  const casts = stores ? shadowFirst(g) : undefined;
+  return { geometry: restoreGeometry(packGeometry(g), true), casts };
+}
+
 export function* tileMeshes(td, W, focus) {
-  const { H, NN } = td, T = W.tile, HS = W.hstep;
+  const { H, NN } = td, T = W.tile, HS = W.hstep; td.lite = W.lite;
   const out = { chunks: [], roads: [], treeLods: [], buildingLods: [] };
   // near roads, the coarser terrain levels take the lowest height around each vertex, so a big coarse triangle can
   // never bulge up through a road the fine terrain was carved under
@@ -213,6 +235,7 @@ export function* tileMeshes(td, W, focus) {
   }
   out.treeMats = treeMats;
   const roads = roadContext(td.renderRoads), street = streetGrid(td.renderRoads), roleOf = farmFinder(td.buildings, street), tops = roofTops(td, street, roleOf);
+  const ids = W.lite && new Map(td.buildings.filter(b => !b.campusPart).map((b, i) => [b, i]));
   let planned = 0; const names = [];           // names over the shops (townfronts.js)
   for (const cell of townBlocks(td.buildings, focus)) {
     const near = [], far = [];
@@ -224,6 +247,7 @@ export function* tileMeshes(td, W, focus) {
     }
     const nearG = mergeBlock(near), farG = mergeBlock(far);
     if (!nearG || !farG) { nearG?.dispose(); farG?.dispose(); continue; }
+    if (ids) { out.buildingLods.push({ ids: cell.buildings.map(b => ids.get(b)), far: packGeometry(farG), cx: cell.cx, cz: cell.cz }); nearG.dispose(); yield 'buildings'; continue; }
     const casts = cell.buildings.some(b => b.store) ? shadowFirst(nearG) : undefined;
     out.buildingLods.push({ near: packGeometry(nearG), far: packGeometry(farG), cx: cell.cx, cz: cell.cz, casts });
     yield 'buildings';
