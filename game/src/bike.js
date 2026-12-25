@@ -367,6 +367,7 @@ export class Bike extends Vehicle {
     this.ang.set(0, this.yawRate, 0);
 
     this.hit = 0;
+    const railHit = W.collideBridges?.(this, dt) || 0;
     endTerrainStep(this);
     bottom = terrainLift(W, this.pos, bottom, t.travel);
     // bottomed-out springs / body in the ground: push up, kill the speed into the ground
@@ -394,7 +395,7 @@ export class Bike extends Vehicle {
     const tr = this.collideTrees(0.45, TREE_OFFSETS);
     if (tr > 0) { this.drifting = false; this.yawRate *= 0.5; }
     const buildingHit = this.collideBuildings(0.7);
-    const wallHit = W.collideRaceBarriers?.(this, dt) || 0;
+    const wallHit = Math.max(W.collideRaceBarriers?.(this, dt) || 0, railHit);
     if (realism.on && Math.max(tr, buildingHit, wallHit) > CRASH_IMPACT) this.bail();
     this.keepInBounds();
 
@@ -452,6 +453,7 @@ export class Bike extends Vehicle {
       this.pitch += (this.groundPitch - this.pitch) * Math.min(1, 6 * dt);
     }
     this.pos.addScaledVector(this.vel, dt);
+    W.collideBridges?.(this, dt);
     const ground = W.heightAt(this.pos.x, this.pos.z, this.pos.y) + 0.4;
     this.grounded = this.pos.y <= ground + 0.05;
     if (this.pos.y < ground) { this.pos.y = ground; this.vel.y = Math.max(0, this.vel.y); }

@@ -73,7 +73,7 @@ function search(v, x, z, yaw, { yRef, pose, body = [], reach = 5 }) {
     if (!clear || buildingDistance(W, cx, cz) < reach + 2) continue;
     let trunk = false;
     W.treesNear?.(cx, cz, reach + 2, (tx, tz, tr) => { if (Math.hypot(tx - cx, tz - cz) < reach + tr + 0.5) trunk = true; });
-    if (trunk) continue;
+    if (trunk || W.bridgeSolidNear?.(cx, cz, reach + 1, W.heightAt(cx, cz, y2))) continue;
     return { x: cx, z: cz, y: yRef };
   }
   return fallback || { x, z, y: yRef };

@@ -30,6 +30,7 @@ export function placeProblem(world, rim, x, z) {
     if (world.waterLevelAt(x + dx, z + dz) > world.terrainAt(x + dx, z + dz)) return 'in water';
   }
   if (world.heightAt(x, z) - world.terrainAt(x, z) > RAISED) return 'above the ground';
+  if (world.bridgeSolidNear?.(x, z, 2, world.heightAt(x, z))) return 'at a bridge';
   return null;
 }
 

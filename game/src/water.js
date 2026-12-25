@@ -52,7 +52,7 @@ export function nearestBank(world, x, z, maxR = 300) {
     const h = W.heightAt(px, pz);
     for (let a = 0; a < 8; a++) if (Math.abs(W.heightAt(px + Math.sin(a * 0.785) * 4, pz + Math.cos(a * 0.785) * 4) - h) > 0.6) return false;
     let tree = false; W.treesNear(px, pz, 4, (tx, tz, tr) => { if (Math.hypot(tx - px, tz - pz) < tr + 3) tree = true; });
-    if (tree) return false;
+    if (tree || W.bridgeSolidNear?.(px, pz, 4, h)) return false;
     for (const b of near) if (inOrNear(b.pts, px, pz, 4)) return false;
     return true;
   };
