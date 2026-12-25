@@ -6,7 +6,7 @@ import { edges, inPoly } from './campus.js';
 
 // Tiles that have any, by town: a town's file is fetched with the first of its tiles, never at the start (tools/storefronts_test.mjs checks the list)
 const TOWNS = { 'mcminnville-third': ['10_-6', '10_-5'], 'newberg-first': ['18_-11'], 'forest-grove-main': ['13_-23'], 'woodburn-front': ['23_-2'], 'salem-core': ['16_9', '16_10'],
-  'sheridan-main': ['2_1'], 'carlton-main': ['10_-10'], 'yamhill-maple': ['10_-13'] };
+  'sheridan-main': ['2_1'], 'carlton-main': ['10_-10'], 'yamhill-maple': ['10_-13'], 'dayton-ferry': ['14_-6'] };
 export const STORE_TILES = new Map(Object.entries(TOWNS).flatMap(([town, tiles]) => tiles.map(t => [t, town])));
 export const storeFile = town => `storefronts/${town}.json`;
 const files = new Map();
