@@ -39,7 +39,7 @@ const ab = f => { const b = fs.readFileSync(f); return b.buffer.slice(b.byteOffs
 for (const [tx, tz] of [[0, 0], [10, -6], [12, -5]]) {
   const d = `${A}tiles/${tx}_${tz}/`;
   const td = makeTileData(WJ, tx, tz, await readTileData(async f => ab(d + f), WJ.packed));
-  if (STORE_TILES.has(tx + '_' + tz)) applyStorefronts(td, JSON.parse(fs.readFileSync(A + storeFile(STORE_TILES.get?.(tx + '_' + tz)))));      // as world.js does
+  if (STORE_TILES.has(tx + '_' + tz)) applyStorefronts(td, JSON.parse(fs.readFileSync((srcArg ? path.join(SRC, '../assets/') : A) + storeFile(STORE_TILES.get?.(tx + '_' + tz)))));      // as world.js does
   W.add(td);
 }
 const DT = 1 / 120, V = !!process.env.V || process.argv.includes('--v');
