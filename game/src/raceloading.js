@@ -64,12 +64,13 @@ export function createRaceLoadingView({ fmtTime, base, onCancel }) {
 #race-loading .rl-facts{color:#e7c68a;margin:12px 0}
 #race-loading .rl-targets{display:flex;flex-wrap:wrap;gap:12px;font-variant-numeric:tabular-nums}
 #race-loading progress{width:100%;height:12px;accent-color:#ffd23f;margin-top:20px}
+#race-loading .rl-percent{display:none}
 #race-loading .rl-status{color:#c3d5c8;margin:8px 0 0;min-height:20px}
 `;
   document.head.append(style);
   const root = document.createElement('section'); root.id = 'race-loading'; root.hidden = true;
   root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true'); root.setAttribute('aria-labelledby', 'rl-title');
-  root.innerHTML = `<div class="rl-panel"><button type="button" class="rl-cancel" aria-label="Cancel race loading">Cancel (Esc)</button><h2 id="rl-title"></h2><canvas width="704" height="396" aria-label="Race route"></canvas><p class="rl-facts"></p><div class="rl-targets"></div><progress max="1" value="0" aria-label="Race loading progress"></progress><p class="rl-status" role="status" aria-live="polite"></p></div>`;
+  root.innerHTML = `<div class="rl-panel"><button type="button" class="rl-cancel" aria-label="Cancel race loading">Cancel (Esc)</button><h2 id="rl-title"></h2><canvas width="704" height="396" aria-label="Race route"></canvas><p class="rl-facts"></p><div class="rl-targets"></div><progress max="1" value="0" aria-label="Race loading progress"></progress><span class="rl-percent" aria-hidden="true"></span><p class="rl-status" role="status" aria-live="polite"></p></div>`;
   document.body.append(root);
   root.querySelector('.rl-cancel').addEventListener('click', onCancel);
   let revision = 0;
@@ -79,7 +80,8 @@ export function createRaceLoadingView({ fmtTime, base, onCancel }) {
       root.hidden = false; root.className = '';
       root.querySelector('h2').textContent = race.name;
       root.querySelector('.rl-facts').textContent = `${facts.icon} ${facts.vehicle} · ${facts.dist}`;
-      root.querySelector('.rl-targets').textContent = race.medals ? MEDALS.map(m => `${MEDAL_ICON[m]} ${MEDAL_NAME[m]} ${fmtTime(race.medals[m])}`).join('   ') : '';
+      // one <span> per medal, so a phone can put each on its own line (touch.css)
+      root.querySelector('.rl-targets').innerHTML = race.medals ? `<span>${MEDALS.map(m => `<span>${MEDAL_ICON[m]} ${MEDAL_NAME[m]} ${fmtTime(race.medals[m])}</span>`).join(' ')}</span>` : '';
       const canvas = root.querySelector('canvas');
       try { drawRoutePreview(canvas, race, null); } catch {} // Minimal DOM in headless physics tests.
       mapPicture(base).then(pic => { if (revision === token && !root.hidden) { try { drawRoutePreview(canvas, race, pic); } catch {} } });
@@ -87,8 +89,10 @@ export function createRaceLoadingView({ fmtTime, base, onCancel }) {
     },
     update(s) {
       root.className = s.phase === 'fading' ? 'fading' : '';
+      const percent = `${Math.floor(s.progress * 100)}%`, status = s.timedOut ? 'Taking longer than expected — starting with the available scenery.' : s.phase === 'waiting' ? 'Waiting for others…' : s.progress === 1 ? 'Ready to race' : `Loading course… ${percent}`;
       root.querySelector('progress').value = s.progress;
-      root.querySelector('.rl-status').textContent = s.timedOut ? 'Taking longer than expected — starting with the available scenery.' : s.phase === 'waiting' ? 'Waiting for others…' : s.progress === 1 ? 'Ready to race' : `Loading course… ${Math.floor(s.progress * 100)}%`;
+      root.querySelector('.rl-status').textContent = status;
+      root.querySelector('.rl-percent').textContent = status.includes(percent) ? '' : percent;    // shown on phones only (touch.css)
     },
     hide() { revision++; root.hidden = true; },
   };

@@ -1031,7 +1031,7 @@ function frame(now) {
   const vline = v.hudInfo ? v.hudInfo().replace(/ · $/, '') : '';
   if (vline !== vlineEl._last) { vlineEl.innerHTML = promptText(vline); vlineEl._last = vline; }
   if (!stage) v.msgT = (v.msgT || 0) - dt;
-  const msg = v.msgT > 0 && v.kind !== 'car' ? v.msg : '';
+  const msg = v.msgT > 0 && (v.kind !== 'car' || (touch.on && challenges.state === 'idle')) ? v.msg : '';      // a phone says in a car too why the game waits
   if (msg !== vmsgEl._last) { vmsgEl.textContent = promptText(msg); vmsgEl._last = msg; }
   if (weaponPad && !frozen) pad.feel(v, weaponPad);
   updateDebug(dt);
