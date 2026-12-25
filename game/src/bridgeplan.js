@@ -199,11 +199,12 @@ function planTruss({ L, at, sides, frame, overhead }) {
 // Deck junctions: a rail along each open edge with a drop beyond it, so a joint between two bridges leaves no hole.
 // Then rail ends that carry on in another rail, or in the next square of the map, stop counting as ends.
 const DROP = 1.5;
-function joinRails(td, plans) {
+function* joinRails(td, plans) {
   if (!plans.length) return;
   const inside = (x, z) => td.x0 === undefined || (x >= td.x0 && x < td.x0 + 2000 && z >= td.z0 && z < td.z0 + 2000);
   const extra = { rails: [], posts: [], piers: [], frame: [], overhead: [] };
   for (const j of td.physicsJunctions || []) if (j.bridge) for (let k = 0; k < j.ring.length; k++) {
+    if (!k) yield 'bridges';
     const A = j.ring[k], B = j.ring[(k + 1) % j.ring.length], L = Math.hypot(B[0] - A[0], B[1] - A[1]);
     const x = (A[0] + B[0]) / 2, z = (A[1] + B[1]) / 2, y = (A[2] + B[2]) / 2;
     if (!A[3] || L < .05 || !inside(x, z)) continue;
@@ -211,7 +212,8 @@ function joinRails(td, plans) {
     if (nx * (x - j.c[0]) + nz * (z - j.c[1]) < 0) { nx = -nx; nz = -nz; }
     if (![.6, 1.5].every(d => y - td.heightAt(x + nx * d, z + nz * d, y + 1) > DROP)) continue;
     const a = [A[0], A[2], A[1]], b = [B[0], B[2], B[1]], tx = (B[0] - A[0]) / L, tz = (B[1] - A[1]) / L;
-    const lanes = [.1, .5, .9].map(t => laneAt(crossings(td, { n: 2, x: [A[0], B[0]], z: [A[1], B[1]], y: [A[2], B[2]], hw: -1 }, 1), [A[0] + (B[0] - A[0]) * t, y, A[1] + (B[1] - A[1]) * t], tx, tz));
+    const beside = crossings(td, { n: 2, x: [A[0], B[0]], z: [A[1], B[1]], y: [A[2], B[2]], hw: -1 }, 1);
+    const lanes = [.1, .5, .9].map(t => laneAt(beside, [A[0] + (B[0] - A[0]) * t, y, A[1] + (B[1] - A[1]) * t], tx, tz));
     const inLane = o => { for (let i = 0; i < o.n; i++) if (Math.abs(o.x[i] - x) < L / 2 + 1.5 && Math.abs(o.z[i] - z) < L / 2 + 1.5 && Math.abs(o.y[i] - y) < RAIL_TOP
       && Math.abs((o.x[i] - A[0]) * tz - (o.z[i] - A[1]) * tx) < 1.5) return true; return false; };
     if (lanes.includes(JOINS) || (td.roads || []).some(inLane)) continue;
@@ -229,7 +231,7 @@ export function* planBridgeSteps(td) {
   if (td.bridgePlan !== undefined) return td.bridgePlan;
   const plans = [];
   for (const r of tagRoads(td)) { plans.push(yield* planBridge(td, r)); yield 'bridges'; }
-  joinRails(td, plans);
+  yield* joinRails(td, plans);
   return td.bridgePlan ??= plans.length ? plans : null;
 }
 export function bridgePlan(td) {

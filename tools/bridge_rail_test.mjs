@@ -37,7 +37,7 @@ const vehicles = [['car', 'race'], ['car', 'truck'], ['car', 'tank'], ['bike', '
   return { v, type, low, ride: v.pos.y, half: v.half || { x: 1.2, front: 1.95, back: -1.95 } };
 });
 const out = { tiles: 0, bridges: 0, rails: 0, railMetres: 0, bareSides: 0, runs: 0, tooShort: 0, stacked: 0, inHouse: 0, hits: 0, missed: 0, under: 0, piers: 0, pierRuns: 0, pierLifted: 0, pierBeside: 0, frames: 0, laneSamples: 0, tightLanes: 0, maxLift: 0, humps: 0, groundJump: 0, stuckBare: 0, otherWay: 0, errors: [] };
-const fail = m => { out.errors.push(m); if (verbose) console.log('FAIL', m); };
+const notes = [], fail = m => { out.errors.push(m); if (verbose) console.log('FAIL', m); };
 
 // Did the middle go through a rail between two steps? top: its highest point as it flew, before any deck lifted it. A
 // vehicle whose top is still below the rail's foot is under that bridge, not at its rail (counted in out.under).
@@ -144,7 +144,7 @@ function ram(o, rails, rail, inward, angle, kmh, label, reverse, { over, room, w
   };
   const way = away(); if (way) { out.otherWay++; if (verbose) console.log('other way out', label, way); return; }
   bareDeck = true; const free = away(); bareDeck = false;
-  if (!free) { out.stuckBare++; console.log(`  ${label}: stuck there with the rails gone too`); return; }
+  if (!free) { out.stuckBare++; notes.push(`${label}: stuck there with the rails gone too`); return; }
   fail(`${label}: stuck at the rail`);
 }
 
@@ -222,6 +222,7 @@ for (const [tx, tz] of W.tiles) {
 out.railMetres = Math.round(out.railMetres); out.maxLift = +out.maxLift.toFixed(3);
 const errors = out.errors; out.errors = errors.length;
 console.log(JSON.stringify(out)); for (const e of errors.slice(0, 40)) console.log('  ' + e);
+for (const n of notes) console.log('  (not the rails) ' + n);
 assert(out.bridges && out.hits, 'no bridges tested');
 assert(out.missed < out.runs * .03, 'too many runs never reached the rail');
 assert(out.tightLanes <= 10, 'rails stand in lanes');
