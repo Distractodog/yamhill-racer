@@ -19,9 +19,15 @@ const CAMPUS = (x, z) => x >= -900 && x <= -350 && z >= 130 && z <= 650;
 const RANK = { trunk: 5, primary: 5, secondary: 4, tertiary: 3, unclassified: 2, residential: 2 };
 const deg = a => Math.round(((a * 180 / Math.PI) % 360 + 360) % 360), r1 = v => Math.round(v * 10) / 10;
 
-const SHORT = { Northwest: 'NW', Northeast: 'NE', Southwest: 'SW', Southeast: 'SE', North: 'N', South: 'S', East: 'E', West: 'W', Street: 'St', Road: 'Rd', Lane: 'Ln',
-  Court: 'Ct', Drive: 'Dr', Avenue: 'Ave', Place: 'Pl', Circle: 'Cir', Highway: 'Hwy', Boulevard: 'Blvd', Mountain: 'Mtn' };
-const short = name => name.split(';')[0].trim().replace(/’/g, "'").split(/\s+/).map((w, i, all) => (i === 0 || i >= all.length - 2) && all.length > 1 && SHORT[w] || w).join(' ');
+// As on real signs: a direction at either end and the word that says what kind of street it is, which is the last such
+// word (a number, a direction or one more word may follow it): Court Street Northeast is Court St NE, East Street is East St, Bald Mountain Road is Bald Mountain Rd
+const WAYS = { Northwest: 'NW', Northeast: 'NE', Southwest: 'SW', Southeast: 'SE', North: 'N', South: 'S', East: 'E', West: 'W' };
+const TYPES = { Street: 'St', Road: 'Rd', Lane: 'Ln', Court: 'Ct', Drive: 'Dr', Avenue: 'Ave', Place: 'Pl', Circle: 'Cir', Highway: 'Hwy', Boulevard: 'Blvd' };
+export function shortName(name) {
+  const w = name.split(';')[0].trim().replace(/’/g, "'").split(/\s+/), end = w.length - 1; if (!end) return w[0];
+  const type = w.findLastIndex((q, i) => TYPES[q] && i >= end - 1);
+  return w.map((q, i) => i === type ? TYPES[q] : i === end || i === 0 && type !== 1 || /^(North|South)(east|west)$/.test(q) ? WAYS[q] || q : q).join(' ');
+}
 
 function osmRoads(folder) {
   const e = JSON.parse(fs.readFileSync(`${folder}/naip_info.json`)).extent, R = 6378137, cx = (e.xmin + e.xmax) / 2, cy = (e.ymin + e.ymax) / 2;
@@ -73,7 +79,7 @@ async function build(folder) {
       for (const f of [.15, .35, .5, .65, .85]) { const i = Math.min(r.n - 1, Math.floor(r.n * f)), s = match(r.x[i], r.z[i], -r.lz[i], r.lx[i], cls); if (s) votes.set(s.t, (votes.get(s.t) || 0) + (s.u * -r.lz[i] + s.v * r.lx[i] > 0 ? 1 : 1.001)); }
       const t = [...votes].sort((a, b) => b[1] - a[1])[0]?.[0], mid = r.n >> 1, s = t && match(r.x[mid], r.z[mid], -r.lz[mid], r.lx[mid], cls);
       const same = !s || s.u * -r.lz[mid] + s.v * r.lx[mid] > 0;
-      return { cls, rank: RANK[cls], t, name: t?.name && short(t.name), mph: parseInt(t?.maxspeed) || 0,
+      return { cls, rank: RANK[cls], t, name: t?.name && shortName(t.name), mph: parseInt(t?.maxspeed) || 0,
         refs: (t?.ref || '').split(';').map(q => q.trim().match(/^OR (\d+\w?)( Bus)?$/)).filter(Boolean).map(m => m[1] + (m[2] ? ' BUS' : '')),
         fwd: t && (t[same ? 'turn:lanes:forward' : 'turn:lanes:backward'] || (r.oneway && same && t['turn:lanes'])) || '',
         back: t && (t[same ? 'turn:lanes:backward' : 'turn:lanes:forward']) || '' };
