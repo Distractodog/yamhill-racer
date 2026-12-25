@@ -140,5 +140,5 @@ try {
     }
     await page.browserContext().close();
   }
-} catch (e) { console.log('FAIL', e.message); bad.push(e.message); } finally { clearTimeout(limit); await browser.close(); }
+} catch (e) { console.log('FAIL', e.message); bad.push(e.message); } finally { await browser.close(); clearTimeout(limit); }
 console.log(`${o.lock ? 'upright page: ' : ''}${bad.length} faults, ${errors.length} page errors`); if (bad.length || errors.length) process.exitCode = 1;
