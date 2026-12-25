@@ -24,7 +24,7 @@ export function drawFronts(c) {
   const s = c.plan.store; c.signs = [];
   // a front to the north never sees the sun: its paint is a little lighter, or the whole side of a street goes black
   const north = Math.cos((s.front ?? 180) * Math.PI / 180) > .6 ? 1.22 : 1, paint = hex => rgb(hex).map(v => Math.min(.96, v * north + (north > 1 ? .025 : 0)));
-  c.paint = paint; c.look = lookOf(c, s);
+  c.paint = paint; c.look = lookOf(c, s); c.floor += s.up || 0;       // up: the whole front stands higher, where the street lies above the middle of the outline
   for (const p of c.parts) for (const w of p.walls) {
     if (w.shops) front(c, p, w);
     else if (w.show) side(c, p, w);
@@ -41,18 +41,44 @@ function front(c, p, w) {
   const whole = c.look, runs = [];
   for (const q of w.shops) { const last = runs.at(-1); if (last && last.look === q.shop.look) { last.shops.push(q); last.b = q.b; } else runs.push({ look: q.shop.look, shops: [q], a: q.a, b: q.b }); }
   if (!runs.length) runs.push({ shops: [] }); runs[0].a = 0; runs.at(-1).b = w.L;
-  for (const r of runs) { if (r.look) c.look = lookOf(c, { ...whole.s, ...r.look }); stretch(c, p, w, r.a, r.b, r.shops); c.look = whole; }
+  // on a sloping street each house has its own floor (`up`)
+  for (const r of runs) { const { floor } = c; if (r.look) { c.look = lookOf(c, { ...whole.s, ...r.look }); if (r.look.up != null) c.floor += r.look.up - (whole.s.up || 0); } stretch(c, p, w, r.a, r.b, r.shops); c.look = whole; c.floor = floor; }
 }
 function stretch(c, p, w, A, B, shops) {
   const { s, wall, low, trim } = c.look, { floor, far } = c, y1 = floor + GROUND;
+  if (shops[0]?.shop.style === 'temple') { temple(c, p, w, A, B, shops[0].shop); return; }
   w.rect(A, B, p.low, y1, 0, low, far); w.rect(A, B, y1, p.top, 0, wall, far);
   for (const q of shops) shopFront(c, p, w, q);
   if (s.form !== 'cinema') upper(c, w, A + .25, B - .25, shops, 1, A, B);
   for (const u of w.units) { const a = Math.max(A, u.a), b = Math.min(B, u.b); if (b - a > .05) { w.slab(a, b, p.top, u.top, wall, trim); cornice(c, w, a, b, u.top, s.cornice); } }
+  if (s.attic) attic(c, w, A + .25, B - .25, p.top);
   w.ledge(A, B, y1 - .06, y1 + .1, .1, trim, false);
   if (shops.length > 1) for (const { a } of shops.slice(1)) w.ledge(a - .17, a + .17, y1 + .1, p.top, .07, shade(wall, 1.05));
   if (s.quoin) quoins(c, w, A, B, shops[0]?.shop.style === 'windows' ? floor + .7 : y1 + .2, p.top - .35);
   for (const q of shops) if (q.shop.kind === 'cinema') marquee(c, p, w, q);
+}
+// one more storey of windows on a front that stands above the rest of its outline
+function attic(c, w, a, b, y) {
+  const { trim, hood } = c.look; for (const x of w.even(a, b, 1.9, .95)) { w.flush(x, y + .5, .95, 1.6, 'sash', trim); w.ledge(x - .6, x + .6, y + 2.14, y + 2.32, .09, hood, false); }
+  w.ledge(a, b, y - .1, y + .06, .08, trim, false);
+}
+// A lodge like a temple: broad corner piers, two round columns before a wall set back, a frieze with panels
+function temple(c, p, w, A, B, shop) {
+  const { s, wall, trim, hood } = c.look, { floor, far, m } = c, { e } = w, f = clamp(w.soil((A + B) / 2, .3), floor - .7, floor + .7), y = p.top - 2, side = (B - A) * .23, a = A + side, b = B - side, deep = -.75, mid = (a + b) / 2, pale = shade(wall, .82);
+  w.rect(A, B, p.low, p.top, 0, wall, far); w.rect(a, b, f, y, .2, pale, far);
+  w.rect(A, a, p.low, y, 0, wall); w.rect(b, B, p.low, y, 0, wall); w.rect(a, b, p.low, f, 0, shade(wall, .7)); w.rect(A, B, y, p.top, 0, wall);
+  w.rect(a, b, f, y, deep, pale); m.quad(w.at(a, f, 0), w.at(b, f, 0), w.at(b, f, deep), w.at(a, f, deep), PAVE, [0, 1, 0]); m.quad(w.at(a, y, 0), w.at(b, y, 0), w.at(b, y, deep), w.at(a, y, deep), shade(wall, .6), [0, -1, 0]);
+  for (const [x, k] of [[a, 1], [b, -1]]) m.quad(w.at(x, f, 0), w.at(x, f, deep), w.at(x, y, deep), w.at(x, y, 0), shade(wall, .8), [e.ux * k, 0, e.uz * k]);
+  for (const x of [a + .62, b - .62]) {
+    const at = (j, r, h) => { const t = j * Math.PI / 4; return w.at(x + Math.cos(t) * r, h, -.4 + Math.sin(t) * r); };
+    for (let j = 0; j < 8; j++) { const t = (j + .5) * Math.PI / 4, out = [e.ux * Math.cos(t) + e.ox * Math.sin(t), 0, e.uz * Math.cos(t) + e.oz * Math.sin(t)]; m.quad(at(j, .36, f), at(j + 1, .36, f), at(j + 1, .3, y - .3), at(j, .3, y - .3), wall, out); m.quad(at(j, .4, y - .3), at(j + 1, .4, y - .3), at(j + 1, .4, y), at(j, .4, y), hood, out); }
+  }
+  w.rect(mid - 1.05, mid + 1.05, f, f + 2.5, deep + .03, trim); for (const k of [-1, 1]) w.rect(mid + k * .5 - .45, mid + k * .5 + .45, f + .1, f + 2.4, deep + .05, shade(trim, 1.2));
+  w.ledge(a, b, f + 3.5, f + 3.66, deep + .1, trim, false); for (const x of [-1.2, 0, 1.2]) { w.rect(mid + x - .42, mid + x + .42, f + 3.95, y - .5, deep + .03, shade(trim, .8)); w.glass(mid + x - .34, mid + x + .34, f + 4.03, y - .58, deep + .05, GLASS); }
+  for (const [u, v] of [[A, a], [b, B]]) w.ledge(u, v, y - .25, y, .08, hood, false);
+  w.ledge(A, B, p.top - .55, p.top - .35, .3, wall); const n = 7; for (let i = 0; i < n; i++) { const x = A + (B - A) * (i + .5) / n; w.rect(x - .32, x + .32, y + .35, p.top - .6, .03, hood); }
+  for (const u of w.units) { const q = Math.max(A, u.a), v = Math.min(B, u.b); if (v - q > .05) w.slab(q, v, p.top, u.top, wall, wall); }
+  if (shop.name) board(c, w, mid, f + 2.98, Math.min(b - a - 2.3, textWidth(shop.name) * .4 + .4), .62, deep + .06, shop.name, pale, true);
 }
 // corner stones in a second colour, long and short in turn
 function quoins(c, w, a, b, y0, y1) {
@@ -61,7 +87,7 @@ function quoins(c, w, a, b, y0, y1) {
 }
 
 // The storeys above the shops, `thin` times as far apart on a side wall
-const WINDOWS = { sash: [.95, 1.75, 'sash', 2.15], tall: [1.1, 2, 'cross', 2.7], pair: [1.8, 1.55, 'cross', 3.1], triple: [2.5, 1.5, 'three', 3.9], wide: [2.6, 1.1, 'three', 3.6], small: [.9, 1.15, 'sash', 3], arch: [.98, 1.5, 'sash', 2.2] };
+const WINDOWS = { sash: [.95, 1.75, 'sash', 2.15], tall: [1.1, 2, 'cross', 2.7], pair: [1.8, 1.55, 'cross', 3.1], triple: [2.5, 1.5, 'three', 3.9], wide: [2.6, 1.1, 'three', 3.6], small: [.9, 1.15, 'sash', 3], arch: [.98, 1.5, 'sash', 2.2], bay: [2.3, 1.75, 'sash', 3.4] };
 function upper(c, w, a, b, shops, thin, A = 0, B = w.L) {
   const { s, trim, hood } = c.look, wall = w.show ? c.look.side : c.look.wall, { floor } = c, levels = s.floors || 1, size = WINDOWS[s.win || 'sash'], y1 = floor + GROUND, tall = s.tall || 0;
   // the blank wall over a one-storey shop: panels between boards, or bare
@@ -78,6 +104,7 @@ function upper(c, w, a, b, shops, thin, A = 0, B = w.L) {
     const spans = shops ? shops.map(q => [Math.max(a, q.a), Math.min(b, q.b), q]) : [[a, b]];
     for (const [u, v, q] of spans) if (!cinema.includes(q)) for (const x of w.even(u + .2, v - .2, every * thin, wide)) holes.push(w.sunk(x, sill, wide, high, { deep: .24, trim: shade(trim, 1.12), bars: bars === 'three' ? 'plain' : bars, head: false, sides: false, sill: trim }));
     w.holed(A, B, y0, end, wall, holes, shade(wall, .78)); bricks(c, w, y0 + .1, end, wall, holes, A, B);
+    if (s.win === 'bay' && shops) { for (const h of holes) bay(c, w, (h.s0 + h.s1) / 2, y0 + .75); continue; }
     for (const h of holes) {
       if (bars === 'three') for (const k of [1 / 3, 2 / 3]) { const x = h.s0 + (h.s1 - h.s0) * k; w.rect(x - .05, x + .05, h.y0, h.y1, -.19, shade(trim, 1.12)); }
       if (s.win === 'arch') arch(w, (h.s0 + h.s1) / 2, h.y1, wide / 2, GLASS, hood); else w.ledge(h.s0 - .14, h.s1 + .14, h.y1, h.y1 + .22, .08, hood, false);
@@ -85,6 +112,20 @@ function upper(c, w, a, b, shops, thin, A = 0, B = w.L) {
     if (l > 1) w.ledge(A, B, y0 - .04, y0 + .1, .06, trim, false);
   }
   for (const q of cinema) { const k = c.paint(q.shop.wall); w.rect(q.a, q.b, y1, w.top, .05, k); w.rect(q.a, q.b, y1, w.top, .2, k, c.far); }
+}
+// a bay window of three sides under a round hood; it hangs above the shop front, far over head height
+function bay(c, w, x, y) {
+  const { m, far } = c, { wall, trim, hood } = c.look, { e } = w, d = reach(w, .75), h = 1.95, cap = shade(wall, 1.3), across = [[-1.22, 0], [-.82, d], [.82, d], [1.22, 0]];
+  const at = (i, up, k = 1) => w.at(x + across[i][0] * k, up, across[i][1] * k), faces = [0, 1, 2].map(i => { const u = across[i + 1][1] - across[i][1], v = across[i + 1][0] - across[i][0]; return [e.ox * v - e.ux * u, 0, e.oz * v - e.uz * u]; });
+  faces.forEach((out, i) => {
+    const j = i + 1, band = (y0, y1, colour, k0 = 1, k1 = 1) => m.quad(at(i, y0, k0), at(j, y0, k0), at(j, y1, k1), at(i, y1, k1), colour, out);
+    band(y - .75, y - .35, shade(trim, .8), .35, 1); band(y - .35, y + .05, hood); band(y + .05, y + h, trim); band(y + h, y + h + .16, hood, 1.04, 1.04);
+    for (const [k0, k1, y0, y1] of [[1.04, .9, .16, .5], [.9, .5, .5, .78], [.5, .06, .78, .86]]) m.quad(at(i, y + h + y0, k0), at(j, y + h + y0, k0), at(j, y + h + y1, k1), at(i, y + h + y1, k1), cap, [out[0], 1.5, out[2]]);
+    if (i === 1) return; const l = Math.hypot(out[0], out[2]), q = (t, up) => { const p = at(i, up), r = at(j, up); return [p[0] + (r[0] - p[0]) * t + out[0] / l * .02, up, p[2] + (r[2] - p[2]) * t + out[2] / l * .02]; };
+    m.quad(q(.2, y + .2), q(.8, y + .2), q(.8, y + h - .15), q(.2, y + h - .15), GLASS, out);
+  });
+  for (const k of [-1, 1]) w.glass(x + k * .4 - .33, x + k * .4 + .33, y + .2, y + h - .15, d + .02, GLASS); w.ledge(x - .82, x + .82, y + 1.02, y + 1.09, d + .04, trim, false);
+  w.rect(x - .95, x + .95, y - .35, y + h + .5, d * .7, trim, far);
 }
 // a long row of small arched panes right above the shop windows
 function lights(c, w, a, b, y) {
@@ -109,6 +150,11 @@ function cornice(c, w, a, b, y, sort) {
   if (!sort || sort === 'plain' || sort === 'none') return;
   if (sort === 'band') { w.ledge(a, b, y - .62, y - .12, .1, trim, false); w.rect(a, b, y - .62, y, .22, trim, c.far); return; }
   if (sort === 'brick') { w.ledge(a, b, y - .2, y, .1, shade(wall, 1.06), false); row(.62, .3, y - .42, y - .2, .08, shade(wall, 1.04)); w.ledge(a, b, y - .62, y - .5, .06, trim, false); return; }
+  if (sort === 'diamond') {                          // laid brick: a chain of lozenges between two bands
+    const n = Math.max(3, Math.round((b - a) / 1.15)), k = (b - a) / n, mid = y - .62, out = [w.e.ox, 0, w.e.oz]; w.ledge(a, b, y - .14, y, .1, shade(wall, 1.06), false);
+    for (const v of [y - .3, y - 1.06]) w.rect(a, b, v, v + .1, .02, trim); w.rect(a, b, y - 1.06, y - .2, .22, wall.map((q, i) => q * .65 + trim[i] * .35), c.far);
+    for (let i = 0; i < n; i++) { const x = a + k * (i + .5); m4(.44, .3, trim, .02); m4(.24, .16, shade(wall, .7), .035); function m4(r, h, colour, off) { w.m.quad(w.at(x - r, mid, off), w.at(x, mid - h, off), w.at(x + r, mid, off), w.at(x, mid + h, off), colour, out); } } return;
+  }
   if (sort === 'tile') {
     const clay = [.62, .36, .26], q = [w.at(a - .05, y + .2, -.1), w.at(b + .05, y + .2, -.1), w.at(b + .05, y - .4, .48), w.at(a - .05, y - .4, .48)];
     w.m.quad(...q, clay, [0, 1, 0]); c.far.quad(...q, clay, [0, 1, 0]); w.m.quad(q[2], q[3], w.at(a - .05, y - .4, 0), w.at(b + .05, y - .4, 0), shade(clay, .6), [0, -1, 0]); return;
@@ -227,8 +273,12 @@ function marquee(c, p, w, q) {
   const { floor } = c, { a, b, shop } = q, d = reach(w, 1.5), y = Math.max(floor + 3, w.soil(a, d) + HEAD, w.soil(b, d) + HEAD), k = [.95, .92, .82], own = shop.front && c.paint(shop.front), edge = own || [.35, .30, .45], x0 = a + .3, x1 = b - .3;
   w.ledge(x0, x1, y, y + 1, d, edge); w.rect(x0, x1, y, y + 1, d, edge, c.far); c.m.glow = .1; w.rect(x0 + .1, x1 - .1, y + .1, y + .9, d + .02, k); c.m.glow = -1;
   board(c, w, (x0 + x1) / 2, y + .5, x1 - x0 - .3, .72, d + .035, shop.name, k, true);
+  if (c.look.s.win === 'deco') {                    // steps of plain colour over the board, a window on each side
+    const x = (a + b) / 2, y0 = y + 1.12, high = w.top - y0, red = edge, gold = [.86, .70, .36]; for (const [r, part, col, off] of [[2.9, .55, gold, .07], [2.1, .78, red, .09], [1.25, 1, gold, .11], [.85, .93, k, .13]]) w.rect(x - r, x + r, y0, y0 + high * part, off, col);
+    for (const o of [-1, 1]) w.flush(x + o * (b - a) * .36, y0 + .35, 1.5, .95, 'cross', red);
+  }
   const text = shop.tower; if (!text) return;
-  const top = p.top + PARAPET + .1, low = y + 1.35, step = (top - low - .5) / text.length, x = (a + b) / 2, dark = own ? shade(own, .8) : [.36, .33, .46], out = Math.min(d, .55);
+  const over = w.units.find(u => u.a <= (a + b) / 2 && u.b > (a + b) / 2), top = (over?.top > p.top + 2 ? over.top - .5 : p.top + PARAPET) + .1, low = y + 1.35, step = (top - low - .5) / text.length, x = (a + b) / 2, dark = own ? shade(own, .8) : [.36, .33, .46], out = Math.min(d, .55);
   w.ledge(x - .75, x + .75, low - .2, top, out, dark); w.rect(x - .75, x + .75, low - .2, top, out, dark, c.far); for (const o of [-1.05, .85]) w.ledge(x + o, x + o + .2, low + .6, top - .5, out * .6, shade(dark, 1.25));
   [...text].forEach((ch, i) => board(c, w, x, top - .4 - (i + .5) * step, 1.1, step * .96, out + .02, ch, dark, true));
 }

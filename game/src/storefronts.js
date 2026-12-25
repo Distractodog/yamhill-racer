@@ -5,7 +5,7 @@
 import { edges, inPoly } from './campus.js';
 
 // Tiles that have any: the file is fetched with the first of them, never at the start (tools/storefronts_test.mjs checks the list)
-export const STORE_TILES = new Set(['10_-6', '10_-5', '18_-11']);
+export const STORE_TILES = new Set(['10_-6', '10_-5', '18_-11', '13_-23']);
 let file = null;
 export function storefrontsFor(tx, tz, base) {
   if (!STORE_TILES.has(tx + '_' + tz)) return null;
