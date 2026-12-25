@@ -4,7 +4,7 @@
 //   node tools/stream_test.mjs 1000,1733,2170 --line salem       a dense line (LINES below), several speeds in one go
 //   node tools/stream_test.mjs 2170 --line 27200,19000,36800,19000 --kind jet:stealth --height 60 [--fly] [--trace] [--json]
 // --height: metres over the ground (0.6). --fly: the aircraft's own engine and physics set the speed, only its line is
-// held. --trace: every tile's times. --phone: the phone graphics distances.
+// held. --trace: every tile's times. --phone: an iPhone's name, so its own graphics, meshes and memory rules.
 // --slow 1.7: a slower computer, the tile workers take that many times as long. Needs the preview server (YR_URL); heavy
 // gate. Exits 1 if ground was missing, a tile next to the vehicle was late, or the page had an error.
 // The dense lines go over the tiles tools/tile_cost.mjs measured as slowest.
@@ -37,12 +37,12 @@ try {
   const page = await browser.newPage(), errors = [];
   await page.setViewport({ width: 1280, height: 760 });
   watchErrors(page, 'page', errors);
+  if (v.phone) await page.setUserAgent('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1');
   if (+v.slow > 1) await page.evaluateOnNewDocument(slowWorkers, +v.slow);
   if (v.trace) await page.evaluateOnNewDocument(tileTimes);
   await startGame(page);
   const [kind, type] = v.kind.split(':');
   if (type) await page.evaluate((kind, type) => { game.vehicles.choose(kind, type); }, kind, type);
-  if (v.phone) await page.evaluate(() => { game.world.setDetail({ load: .7, keep: 350 }); });
   const cdp = await page.createCDPSession();
   for (const kmh of speeds) {
     const [x0, z0, x1, z1] = line;

@@ -6,7 +6,9 @@ import { SHAPE_STEP, TREE_SHAPES, treeTable } from './treeshapes.js';
 
 const BLOCK = '250.0';                       // m, tilemeshes.js CH
 const FADE = .72;                            // the change begins at this share of a level's range
-const HEAD = shadow => `
+// own (phones): a tree changes by its own distance, not its block's: near detail can end close by and the tree beside the
+// car still has its trunk. A block then changes level where its nearest corner is past the change.
+const HEAD = (shadow, own) => `
 uniform highp sampler2D treeTable; uniform vec2 treeFade;
 vec3 treePosition, treeColor, treeNormal, treeTint;
 void pickTree() {
@@ -16,7 +18,7 @@ void pickTree() {
   vec4 at = texelFetch(treeTable, ivec2(gl_VertexID, row), 0);
   treePosition = at.xyz;
 ${shadow ? '' : `  treeColor = vec3(mod(at.w, 256.0), mod(floor(at.w / 256.0), 256.0), floor(at.w / 65536.0)) / 255.0; treeColor *= treeColor;
-  float gone = clamp((distance((floor(instanceMatrix[3].xz / ${BLOCK}) + 0.5) * ${BLOCK}, cameraPosition.xz) - treeFade.x) / (treeFade.y - treeFade.x), 0.0, 1.0);
+  float gone = clamp((distance(${own ? 'instanceMatrix[3].xz' : `(floor(instanceMatrix[3].xz / ${BLOCK}) + 0.5) * ${BLOCK}`}, cameraPosition.xz) - treeFade.x) / (treeFade.y - treeFade.x), 0.0, 1.0);
   if (gone > 0.0) {
     at = texelFetch(treeTable, ivec2(gl_VertexID, row + 1), 0);
     vec3 c = vec3(mod(at.w, 256.0), mod(floor(at.w / 256.0), 256.0), floor(at.w / 65536.0)) / 255.0;
@@ -31,19 +33,19 @@ ${shadow ? '' : `  treeColor = vec3(mod(at.w, 256.0), mod(floor(at.w / 256.0), 2
 #define instanceColor treeTint
 `;
 // shadow: a material that only writes depth
-function shaped(material, table, fade, shadow) {
+function shaped(material, table, fade, shadow, own = false) {
   const before = material.onBeforeCompile;
   material.onBeforeCompile = (shader, renderer) => {
     before.call(material, shader, renderer);
     shader.uniforms.treeTable = { value: table }; shader.uniforms.treeFade = fade;
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>${HEAD(shadow)}`).replace('void main() {', 'void main() {\n  pickTree();');
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>${HEAD(shadow, own)}`).replace('void main() {', 'void main() {\n  pickTree();');
   };
   material.customProgramCacheKey = () => shadow ? 'yr-tree-shade' : 'yr-tree-shapes';
   return material;
 }
 
 // sway: adds the wind to a material; finish: seasons, snow and shade (groundlook.js)
-export function createTrees({ sway, finish }) {
+export function createTrees({ sway, finish, own = false }) {
   const geometries = new Set(), levels = {};
   const geometry = (faces, points) => {
     const g = new THREE.BufferGeometry();
@@ -53,7 +55,7 @@ export function createTrees({ sway, finish }) {
   const make = (name, next) => {
     const t = treeTable(name, next), table = new THREE.DataTexture(t.data, t.width, t.rows, THREE.RGBAFormat, THREE.FloatType);
     table.needsUpdate = true;
-    const fade = { value: new THREE.Vector2(1e8, 2e8) }, material = shaped(sway(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })), table, fade);
+    const fade = { value: new THREE.Vector2(1e8, 2e8) }, material = shaped(sway(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })), table, fade, false, own);
     levels[name] = { material: finish(material), fade, table, data: t, geometry: t.faces.map((f, i) => geometry(f, t.points[i])) };
   };
   make('near', 'middle'); make('plain', 'far'); make('middle', 'far'); make('far');

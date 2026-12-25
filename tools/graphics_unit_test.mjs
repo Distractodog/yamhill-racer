@@ -307,7 +307,7 @@ function rig(storage = memory(), env = { dpr: 2, cores: 8, mobile: false }) {
   { const l = seen(fast); play(l, 120, () => 45); eq([l.rung, l.half], [RUNGS.length - 2, false], 'slower than 30 anyway: nothing held back'); }
   { const l = createLadder(9); eq(l.rung, RUNGS.length - 2, 'a start never begins held back'); }
   const r = rig(memory(), { dpr: 3, cores: 0, mobile: true }); eq([r.g.level, r.g.measuring, r.g.half], ['medium', false, false]);
-  for (let i = 0; i < 4000; i++) r.g.frame(0.030 + (i % 3) * 0.006, true); eq(r.g.level, 'low', 'phone on the ladder'); ok(r.world.calls.at(-1).lite && r.world.calls.at(-1).treeNear === 60, 'its weakest distances');
+  for (let i = 0; i < 4000; i++) r.g.frame(0.030 + (i % 3) * 0.006, true); eq(r.g.level, 'low', 'phone on the ladder'); ok(r.world.calls.at(-1).lite && r.world.calls.at(-1).treeNear === 35, 'its weakest distances');
   const saved = JSON.parse(r.storage.map.get(GRAPHICS_KEY)); eq([saved.auto.level, saved.auto.rung, saved.auto.weak], ['low', 3, true]); eq(rig(r.storage, { dpr: 3, cores: 0, mobile: true }).g.ladder.rung, 3, 'remembered');
   r.g.remeasure(); eq([r.g.level, r.g.ladder.rung], ['medium', 0], 'measure again: from the top');
   for (const level of LEVELS) { const d = graphicsFor(level, { dpr: 2 }); ok(!('lite' in d) && !('paint' in d) && !('roadNear' in d), 'desktop has none of the phone numbers'); }

@@ -33,11 +33,11 @@ export const GRAPHICS = {
 // trees painted on it (aerialpaint.js), so woods do not turn into bare grass; lite: small meshes, freed once uploaded (world.js)
 export const PHONE = { load: 0.7, keep: 350, farShadow: 0, farShadowRadius: 0, pixelCap: 1.5, shadow: 1024 };
 const PHONE_LEVELS = {
-  weak: { treeNear: 60, treeFar: 300, terrain: 0.5, townNear: 0.3, townFar: 0.4, roadNear: 40, roadFar: 300 },
-  low: { treeNear: 90, treeFar: 450, terrain: 0.6, townNear: 0.4, townFar: 0.5, roadNear: 60, roadFar: 450 },
-  medium: { treeNear: 130, treeFar: 750, terrain: 0.62, townNear: 0.55, townFar: 0.8, roadNear: 110, roadFar: 750 },
-  high: { treeNear: 220, treeFar: 1000, roadNear: 200, roadFar: 1000 },
-  ultra: { treeNear: 350, treeFar: 1200, roadNear: 350, roadFar: 1200 },
+  weak: { treeNear: 35, treeFar: 350, terrain: 0.5, townNear: 0.3, townFar: 0.4, roadNear: 40, roadFar: 300 },
+  low: { treeNear: 60, treeFar: 500, terrain: 0.6, townNear: 0.4, townFar: 0.5, roadNear: 60, roadFar: 450 },
+  medium: { treeNear: 90, treeFar: 750, terrain: 0.62, townNear: 0.55, townFar: 0.8, roadNear: 110, roadFar: 750 },
+  high: { treeNear: 160, treeFar: 1000, roadNear: 200, roadFar: 1000 },
+  ultra: { treeNear: 260, treeFar: 1200, roadNear: 350, roadFar: 1200 },
 };
 export const WEAK_PIXEL_RATIO = 0.85;     // Low on a very weak device
 export const MIN_CAMERA_FAR = 1600;       // the sun / moon discs sit 1500 m out (atmosphere.js)

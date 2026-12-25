@@ -77,7 +77,7 @@ export async function loadWorld(renderer, detailIn = {}) {
         #endif`);
   }; return material; };
   const treeMat = weathered(sway(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })), 'tree');
-  const woods = createTrees({ sway, finish: material => weathered(material, 'tree') });
+  const woods = createTrees({ sway, finish: material => weathered(material, 'tree'), own: W.lite });
   let sceneryTime = 0, nightAmount = 0;
   const buildingMat = weathered(nightMaterial(new THREE.MeshLambertMaterial({ vertexColors: true })), 'roof');
   const campusMat = weathered(nightMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })), 'roof');
@@ -224,7 +224,7 @@ export async function loadWorld(renderer, detailIn = {}) {
       td.signs = paint ? { paint: { s: [], ...paint }, texts: known.texts } : null;
       yield 'mesh-request';
     }
-    const paced = job.previous && !job.groundFirst;    // (fast and low the roads must be there in time: no waiting for uploads)
+    const paced = (job.previous || W.lite) && !job.groundFirst;    // (fast and low the roads must be there in time: no waiting for uploads)
     const focus = { x: view.aheadX ?? view.x, z: view.aheadZ ?? view.z };
     const request = !job.simple && workers.meshes(td, W, job, focus);
     const pack = job.simple ? raw.simple || (yield* simpleChunks(W, tx, tz, td.H.buffer))
@@ -572,6 +572,10 @@ export async function loadWorld(renderer, detailIn = {}) {
       v.scenery?.update(cam, sceneryTime, nightAmount, 650 * detail.scenery);
       for (const l of v.treeLods) {
         const d = Math.hypot(l.cx - cam.x, l.cz - cam.z), near = d < Math.min(reach, detail.treeNear);
+        if (l.top && W.lite) {              // to the block's edge (treestyles.js `own`)
+          const edge = Math.hypot(Math.max(0, Math.abs(l.cx - cam.x) - 125), Math.max(0, Math.abs(l.cz - cam.z) - 125));
+          woods.show(l, edge, Math.min(reach, detail.treeNear), treeFar - 100, !detail.shadows); continue;
+        }
         if (l.top) { woods.show(l, d, Math.min(reach, detail.treeNear), treeFar, !detail.shadows); continue; }
         l.near.visible = near; l.far.visible = !near && d < treeFar;
       }
