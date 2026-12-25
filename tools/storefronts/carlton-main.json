@@ -1,0 +1,53 @@
+{
+ "town": "Carlton",
+ "street": "W Main St",
+ "area": [
+  20153,
+  -21088,
+  21453,
+  -19788
+ ],
+ "streets": [
+  "W Main St",
+  "E Main St",
+  "N Pine St"
+ ],
+ "sources": {
+  "N1": "National Register of Historic Places nomination 88000082, Carlton State and Savings Bank (National Park Service, 1987)",
+  "S19266": "Oregon Historic Sites Database (Oregon State Historic Preservation Office): record 19266, 105-109 West Main Street (Carlton Main Street survey)",
+  "S654752": "Oregon Historic Sites Database (Oregon State Historic Preservation Office): record 654752, 111 West Main Street (First National Bank of Oregon) (Carlton Main Street survey)",
+  "S654753": "Oregon Historic Sites Database (Oregon State Historic Preservation Office): record 654753, 116 West Main Street (Brooks Hotel) (Carlton Main Street survey)",
+  "S654754": "Oregon Historic Sites Database (Oregon State Historic Preservation Office): record 654754, 119-125 West Main Street (Carlton Main Street survey)",
+  "S654755": "Oregon Historic Sites Database (Oregon State Historic Preservation Office): record 654755, 153 East Main Street (Carlton Main Street survey)",
+  "S654756": "Oregon Historic Sites Database (Oregon State Historic Preservation Office): record 654756, 158 East Main Street (American Legion Hall) (Carlton Main Street survey)",
+  "S654757": "Oregon Historic Sites Database (Oregon State Historic Preservation Office): record 654757, 191 East Main Street (Carlton City Hall) (Carlton Main Street survey)",
+  "S654758": "Oregon Historic Sites Database (Oregon State Historic Preservation Office): record 654758, 200 West Main Street (Main St. Market and Deli) (Carlton Main Street survey)",
+  "S654759": "Oregon Historic Sites Database (Oregon State Historic Preservation Office): record 654759, 203 West Main Street (Carlton Main Street survey)",
+  "S654760": "Oregon Historic Sites Database (Oregon State Historic Preservation Office): record 654760, 214 West Main Street (Carlton Main Street survey)",
+  "S654761": "Oregon Historic Sites Database (Oregon State Historic Preservation Office): record 654761, 215 West Main Street (Marshall Wells) (Carlton Main Street survey)",
+  "S654763": "Oregon Historic Sites Database (Oregon State Historic Preservation Office): record 654763, 310 West Main Street (Harroun Logging Headquarters) (Carlton Main Street survey)",
+  "S654765": "Oregon Historic Sites Database (Oregon State Historic Preservation Office): record 654765, 325 West Main Street (Carlton Main Street survey)",
+  "S654773": "Oregon Historic Sites Database (Oregon State Historic Preservation Office): record 654773, 120 North Pine Street (Southern Pacific Railroad Depot) (Carlton Main Street survey)",
+  "V1": "Wikimedia Commons, Carlton Oregon 105 W Main street.JPG / Carlton Oregon Main Street building.JPG / Carlton Oregon Main Street Market.JPG by M.O. Stevens, 2009, CC BY 3.0",
+  "V2": "Wikimedia Commons, Main Street in Carlton Oregon.JPG / Carlton Oregon Main Street - OR47.JPG by M.O. Stevens, 2009, CC BY 3.0: the north side from Pine Street",
+  "V3": "Wikimedia Commons, Carlton Oregon former train depot front.JPG by M.O. Stevens, 2009, CC BY-SA 3.0 / Old Carlton Train Depot (yamDA0131).jpg by Gary Halvorson, Oregon State Archives, 2010"
+ },
+ "note": "Hand-made layer over the sources: Main Street from the depot to the 300 block. In the map the north side from 119 to 223 West Main Street is one outline; the widths of its houses are measured from V2 and set by the house numbers. The photographs are of 2009 and 2010: paint and awnings may differ today. general: true = no picture shows the front; a record named in src then only gives storeys and material. No name = no source says which shop is there now. Colours are plain words turned into numbers, never a firm's own colours. Shops run from the reader's left to right.",
+ "buildings": [
+{"at":[20680,-20450],"addr":"119-223 West Main Street","front":181,"side":[91,271],"sideLook":true,"sideTop":[1.5,0],"floors":1,"tall":2.4,"mat":"plaster","wall":"#c2a67c","trim":"#6e5a43","cornice":"plain","top":[[0,0.43,-0.75],[0.43,0.65,1.1],[0.65,1,1.5]],"out":["tree","bench","barrel","barrel","tree","barrel"],"shops":[{"no":223,"name":"Rough Cut Soaps & Sundries","kind":"gifts","w":8.8,"front":"#4a4038","awning":["slope","#2e2f31"],"look":{"mat":"brick","wall":"#c2a67c","trim":"#6e5a43","win":"none","cornice":"plain","floors":1}},{"no":217,"name":"Seven of Hearts Wine","kind":"wine","w":9.4,"front":"#4a4038","awning":["slope","#2e2f31"],"look":{"mat":"brick","wall":"#b99c74","trim":"#6e5a43","win":"none","cornice":"plain","floors":1}},{"no":211,"name":"Park & Main","kind":"restaurant","w":10,"front":"#4a4038","awning":["slope","#2e2f31"],"look":{"mat":"brick","wall":"#c2a67c","trim":"#6e5a43","win":"none","cornice":"plain","floors":1}},{"no":203,"name":"Noble Pig","kind":"wine","w":7.3,"front":"#5a2f28","awning":["slope","#7a4a35"],"look":{"mat":"plaster","wall":"#8f3b34","trim":"#4b2a26","win":"small","cornice":"none","floors":2}},{"no":203,"name":"Carlton Coffee Company","kind":"cafe","w":7.3,"front":"#5a2f28","awning":["slope","#7a4a35"],"look":{"mat":"plaster","wall":"#8f3b34","trim":"#4b2a26","win":"small","cornice":"none","floors":2}},{"no":125,"name":"Marshall Davis Wine","kind":"wine","w":11.3,"front":"#7c5a37","awning":["slope","#22453b"],"look":{"mat":"brick","wall":"#a9573d","low":"#a9573d","trim":"#e4ddcb","hood":"#c58a5a","win":"arch","cornice":"bracket","crest":"#7e8b95","floors":2}},{"no":119,"name":"The Horse Radish","kind":"restaurant","w":11.7,"front":"#7c5a37","awning":["slope","#22453b"],"look":{"mat":"brick","wall":"#a9573d","low":"#a9573d","trim":"#e4ddcb","hood":"#c58a5a","win":"arch","cornice":"bracket","crest":"#7e8b95","floors":2}}],"src":["V2","S654754","S654759","S654761"]},
+{"at":[20724,-20443],"addr":"105-109 West Main Street","front":181,"side":[83],"floors":2,"tall":0.2,"mat":"brick","wall":"#96493a","low":"#96493a","trim":"#e2dccd","hood":"#7f3c30","win":"pair","cornice":"bracket","crest":"#5a3b30","out":["barrel"],"shops":[{"no":105,"name":"Pike Road Wines","kind":"wine","front":"#7a6c42"}],"src":["N1","S19266","V1"]},
+{"at":[20702,-20407],"addr":"116-128 West Main Street","front":1,"side":[272],"floors":2,"tall":0.4,"mat":"brick","wall":"#7f3f34","low":"#7f3f34","trim":"#ded3b6","hood":"#8c4a3c","win":"pair","cornice":"dentil","crest":"#ded3b6","out":["bench"],"shops":[{"no":116,"name":"Craft Wine Co.","kind":"wine","front":"#cbbd9b","awning":["stripe","#6b4a33","#d9c79c"]},{"no":118,"name":"Folin Cellars","kind":"wine","front":"#cbbd9b","awning":["stripe","#6b4a33","#d9c79c"]},{"no":128,"name":"K and M Wines","kind":"wine","front":"#cbbd9b","awning":["stripe","#6b4a33","#d9c79c"]}],"src":["S654753","V1"]},
+{"at":[20720,-20404],"addr":"111 West Main Street","front":2,"side":[91],"general":true,"floors":1,"tall":0.6,"mat":"plaster","wall":"#c9c5b8","trim":"#76766e","win":"none","cornice":"none","shops":[{"no":111,"name":"Tequila Burrito Bar","kind":"restaurant","style":"grid","sign":"wall"}],"src":["S654752"]},
+{"at":[20665,-20403],"addr":"208 West Main Street","front":2,"side":[91],"floors":1,"tall":0.7,"mat":"plaster","wall":"#c49a63","pier":"#6f362c","trim":"#6b4b33","win":"none","cornice":"plain","shops":[{"no":208,"name":"Main Street Market & Deli","kind":"grocery","front":"#c49a63","sign":"wall","awning":["stripe","#6e4b56","#9d8f8c"],"door":"mid"}],"src":["S654758","V1"],"up":0.32},
+{"at":[20647,-20403],"addr":"214 West Main Street","front":0,"general":true,"floors":1,"tall":0.6,"mat":"brick","wall":"#8d5140","trim":"#d8cdb6","win":"none","cornice":"brick","shops":[{"no":214,"name":"Cuvee Restaurant","kind":"restaurant"}],"src":["S654760"],"up":0.6},
+{"at":[20637,-20447],"addr":"245 West Main Street","front":182,"side":[272],"general":true,"shops":[{"no":245,"name":"Carlton Bakery","kind":"cafe"}]},
+{"at":[20594,-20446],"addr":"305 West Main Street","front":179,"general":true,"form":"house","floors":1,"wall":"#a58f6e","roof":"#5d564e","shops":[{"no":305,"name":"Common Grounds Espresso","kind":"cafe"}],"signFront":true},
+{"at":[20585,-20454],"addr":"325 West Main Street","front":181,"general":true,"floors":1,"tall":0.3,"mat":"stone","wall":"#b7b2a6","trim":"#5f5c55","win":"none","cornice":"plain","shops":[{"no":325,"street":"W Main St","name":"The Blind Pig","kind":"bar"}],"src":["S654765"]},
+{"at":[20555,-20402],"addr":"310 West Main Street","front":1,"general":true,"floors":1,"tall":0.6,"mat":"brick","wall":"#93594a","trim":"#d0c5b0","win":"none","cornice":"brick","shops":[{"kind":"shop","style":"grid"},{"kind":"office","style":"windows"},{"kind":"shop","style":"grid"}],"src":["S654763"],"up":0.2},
+{"at":[20750,-20477],"addr":"120 North Pine Street","front":174,"floors":1,"form":"house","wall":"#c9b27c","trim":"#6b4636","roof":"#767a6e","shops":[{"no":120,"street":"N Pine St","name":"Ken Wright Cellars","kind":"wine"}],"src":["S654773","V3"],"signFront":true},
+{"at":[20804,-20446],"addr":"143-153 East Main Street","front":180,"side":[270],"general":true,"floors":1,"tall":0.3,"mat":"stone","wall":"#beb8a9","trim":"#6f6b61","win":"none","cornice":"plain","shops":[{"no":143,"street":"E Main St","name":"Carlton Yoga","kind":"shop"},{"no":143,"street":"E Main St","name":"Gypsy Dancer","kind":"wine"}],"src":["S654755"]},
+{"at":[20828,-20452],"addr":"191 East Main Street","front":180,"general":true,"floors":1,"tall":0.3,"mat":"stone","wall":"#c4bfb2","trim":"#6c6f6c","win":"none","cornice":"plain","shops":[{"no":191,"street":"E Main St","name":"City of Carlton","kind":"office","style":"windows","sign":"wall"}],"src":["S654757"]},
+{"at":[20861,-20442],"addr":"203 East Main Street","front":181,"general":true,"form":"house","wall":"#d8d0bc","roof":"#6a625a","shops":[{"no":203,"street":"E Main St","name":"Main Street Antiques","kind":"antiques"}],"signFront":true},
+{"at":[20833,-20389],"addr":"158 East Main Street","front":1,"general":true,"floors":1,"tall":0.5,"mat":"metal","wall":"#b4b8b4","trim":"#5f676b","win":"ribs","cornice":"plain","shops":[{"no":158,"street":"E Main St","name":"American Legion Post 173","kind":"office","style":"windows","sign":"wall"}],"src":["S654756"],"up":0.28}
+]
+}

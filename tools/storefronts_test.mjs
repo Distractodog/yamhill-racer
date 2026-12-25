@@ -17,7 +17,7 @@ import { planFootprint, roadContext, streetGrid } from '../game/src/townmodel.js
 
 const read = f => JSON.parse(fs.readFileSync(new URL(f, ASSETS))), towns = new Map([...new Set(STORE_TILES.values())].map(t => [t, read(storeFile(t))])), signs = read('signs.json'), races = read('challenges.json'), v = process.argv.includes('--v');
 // ---- the file
-const FIELDS = new Set('at addr floors tall mat wall low sideWall pier trim hood roof win cornice top front side form src general shops out quoin crest sideShop sideTop sideLook column corner attic up second arcade turret'.split(' ')), SHOP = new Set('name kind w wall front pier style door awning sign board blade tower look'.split(' ')), LOOK = new Set('mat wall low sideWall column pier trim hood win cornice floors quoin crest attic up'.split(' '));
+const FIELDS = new Set('at addr floors tall mat wall low sideWall pier trim hood roof win cornice top front side form src general shops out quoin crest sideShop sideTop sideLook column corner attic up second arcade turret signFront'.split(' ')), SHOP = new Set('name kind w wall front pier style door awning sign board blade tower look'.split(' ')), LOOK = new Set('mat wall low sideWall column pier trim hood win cornice floors quoin crest attic up'.split(' '));
 // one file per town, each fetched once, with the first tile of its town and with no other
 assert.deepEqual(fs.readdirSync(new URL('storefronts/', ASSETS)).sort(), [...towns.keys()].map(t => t + '.json').sort(), 'files and STORE_TILES name the same towns');
 { const asked = [], real = globalThis.fetch; globalThis.fetch = async url => { asked.push(url); return { ok: true, json: async () => ({ url }) }; };

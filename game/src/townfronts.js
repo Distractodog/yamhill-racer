@@ -386,9 +386,14 @@ function tree(c, w, s, leaf) {
   const at = (q, [h, R], i) => { const j = q % n; const a = (j + i * .5) * Math.PI * 2 / n + s, k = R * (1 + .16 * Math.sin(j * 2.4 + i * 1.7 + s)), push = clamp(k, 0, r); return [p[0] + Math.cos(a) * push, y + h + .22 * Math.sin(j * 3.1 + i), p[2] + Math.sin(a) * push]; };
   for (let i = 1; i < rings.length; i++) for (let j = 0; j < n; j++) { const a = at(j, rings[i - 1], i - 1), b = at(j + 1, rings[i - 1], i - 1), d = at(j, rings[i], i), e = at(j + 1, rings[i], i), k = shade(leaf, .86 + .28 * (i / 5) + .06 * Math.sin(j * 4 + i)), to = q => [(q[0][0] + q[1][0] + q[2][0]) / 3 - p[0], .05, (q[0][2] + q[1][2] + q[2][2]) / 3 - p[2]]; for (const m of i === 1 ? [c.m] : [c.m, c.far]) { m.tri(a, b, d, k, to([a, b, d])); m.tri(b, e, d, shade(k, .94), to([b, e, d])); } }
 }
-// The sign of a house that is a shop: a small board beside the door
+// The sign of a house that is a shop: a small board beside the door, or with `signFront` on the wall its record calls the front
 export function houseSign(c, w) {
-  const shop = c.plan.store?.shops?.[0]; c.signs = []; if (!shop?.name || !w) return c.signs;
-  const wide = Math.min(w.L - .6, 3.4); if (wide > 1.5) { w.ledge(w.L / 2 - wide / 2, w.L / 2 + wide / 2, c.floor + 2.5, c.floor + 3.02, .12, WOOD); board(c, w, w.L / 2, c.floor + 2.76, wide - .08, .44, .135, shop.name, CREAM, true); }
+  const { front, shops, signFront } = c.plan.store || {}, shop = shops?.[0], a = front * Math.PI / 180, to = v => v.e.ox * Math.sin(a) - v.e.oz * Math.cos(a); c.signs = [];
+  if (signFront && w && to(w) < .8) w = c.parts.flatMap(p => p.walls).filter(v => to(v) > .8).sort((p, q) => q.L - p.L)[0] || w; if (!shop?.name || !w) return c.signs;
+  const tight = signFront && w.L < 10, wide = Math.min(tight ? w.L * .42 : w.L - .6, 3.4), x = tight ? w.L - wide / 2 - .2 : w.L / 2; if (wide > 1.5) {   // tight: clear of the porch
+    // low eaves would hide it on the wall: there it hangs from their edge
+    const off = signFront && c.plan.store.floors === 1 ? .7 : .12, p = w.at(x, 0, off - .05); if (off > .5) box(c.m, { c: [p[0], p[2]], L: wide, W: .1, a: Math.atan2(w.e.uz, w.e.ux) * 180 / Math.PI, y0: c.floor + 2.5, y1: c.floor + 3.02, color: WOOD }, 0); else w.ledge(x - wide / 2, x + wide / 2, c.floor + 2.5, c.floor + 3.02, off, WOOD);
+    board(c, w, x, c.floor + 2.76, wide - .08, .44, off + .015, shop.name, CREAM, true);
+  }
   return c.signs;
 }

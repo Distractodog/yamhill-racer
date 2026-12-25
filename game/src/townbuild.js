@@ -261,11 +261,11 @@ export function planBuilding(footprint, context = {}) {
   // to the surveyed outline for both the mesh and roof contacts.
   if (!quads.length || covered < area * .95 || covered > area * 1.05) quads = [src];
 
-  const levels = kind === 'outbuilding' || kind === 'warehouse' || kind === 'church' ? 1
+  const levels = footprint.store?.floors || (kind === 'outbuilding' || kind === 'warehouse' || kind === 'church' ? 1
     : kind === 'house' ? (area < 130 || rnd() < 0.45 ? 1 : 2)
     : kind === 'school' ? (rnd() < 0.5 ? 1 : 2)
     : kind === 'apartment' ? 2 + (rnd() < 0.5 ? 0 : 1)
-    : 1 + Math.floor(rnd() * 3);
+    : 1 + Math.floor(rnd() * 3));
   const wallH = kind === 'outbuilding' ? 2.5
     : kind === 'warehouse' ? 5.5
     : kind === 'church' ? 8

@@ -1,5 +1,5 @@
 // Pictures of a street with storefronts (assets/storefronts/) from fixed cameras. Serve game/ at YR_URL:
-//   node tools/storefront_shots.mjs --out <dir> [--only west,seat] [--street newberg|forest-grove|woodburn|salem|sheridan] [--level low] [--extra '{"name":{"eye":[x,h,z,x,h,z]}}']
+//   node tools/storefront_shots.mjs --out <dir> [--only west,seat] [--street newberg|forest-grove|woodburn|salem|sheridan|carlton] [--level low] [--extra '{"name":{"eye":[x,h,z,x,h,z]}}']
 // eye: x, height over the ground there, z, then the point looked at the same way; t: minute of the day cycle; seat: from
 // the car standing at x, z, with the game's own camera. Look at the PNGs.
 import { mkdir } from 'node:fs/promises';
@@ -16,6 +16,16 @@ const STREETS = { sheridan: {                    // S Bridge Street, W Main Stre
   market: { eye: [3612, 4, 1385, 3640, 3, 1405] },
   american: { eye: [3585, 3, 1298, 3575, 3, 1272] },
   plane: { eye: [3680, 60, 1620, 3600, 0, 1480] },
+}, carlton: {                       // Main Street
+  seat: { seat: [20610, -20428, Math.PI / 2] },
+  block: { eye: [20680, 6, -20411, 20680, 4, -20434] },
+  west: { eye: [20730, 3, -20428, 20690, 4.5, -20434] },
+  bank: { eye: [20740, 3, -20424, 20715, 4.5, -20436] },
+  south: { eye: [20690, 3, -20433, 20702, 4, -20417] },
+  market: { eye: [20660, 3, -20433, 20665, 3, -20410] },
+  depot: { eye: [20757, 3, -20436, 20752, 3, -20450] },
+  plane: { eye: [20790, 45, -20380, 20690, 0, -20435] },
+  night: { eye: [20735, 2.4, -20428, 20690, 4, -20434], t: 40 },
 }, salem: {                       // State, Court, Commercial, Liberty and High Street
   west: { eye: [31352, 3, 18927, 31440, 5, 18951] },
   seat: { seat: [31485, 18973, 1.22] },
