@@ -52,7 +52,7 @@ const look = (roots, main, layers) => {
 };
 
 const js = (p, code) => p.evaluate(code), click = id => `document.querySelector('${id}').click()`;
-const HUD = ['#touch-controls', '#menu-button', '#hud', '#minimap', '#veh-msg:not(:empty)', '#first-drive', '#pin-hud', '#ch-hud', '#ch-count', '#touch-hint', '#replay-offer', '.weapons-corner', '#mp-requests', '#mp-chat', '#earth-label'];
+const HUD = ['#touch-controls', '#menu-button', '#hud', '#minimap', '#veh-msg:not(:empty)', '#first-drive', '#pin-hud', '#ch-hud', '#ch-count', '#touch-hint', '#replay-offer', '.weapons-corner', '#mp-requests', '#mp-chat-lines', '#earth-label'];
 const type = (kind, t, air) => async p => { await js(p, `game.vehicles.setType('${kind}','${t}'); game.vehicles.switchTo('${kind}', { place: false })`); await wait(1100);
   if (air) { await js(p, `{ const v = game.vehicles.current; v.placeInAir(v.pos.x, v.pos.y + 260, v.pos.z, 1.2, 420) }`); await wait(300); } };
 const menu = (...ids) => async p => { await js(p, [`document.getElementById('menu-button').click()`, ...ids.map(i => click('#' + i))].join(';')); await wait(250); };
@@ -92,7 +92,7 @@ const PAGES = [
   ['replay', 'rest', { root: ['#replay-view'], main: '.replay-play, .replay-done', open: async p => { await menu('photos-button', 'replay-button')(p); await wait(1200); }, close: async p => { await js(p, `game.closeStage(true)`); await wait(600); } }],
   ['share', 'rest', { root: ['#share-panel'], open: async p => { await menu('photos-button', 'share-button')(p); await wait(700); }, close: p => js(p, click('#share-panel header button')) }],
   ['backup', 'rest', { root: ['#backup-panel'], open: openBackup, close: p => js(p, `document.querySelector('#backup-panel .backup-cancel')?.click()`) }],
-  ['radio', 'rest', { root: [...HUD, '[role="status"][style*="top:14%"], .radio-panel'], open: p => js(p, `game.audio.start(); dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyM', key: 'm' }))`) , wait: 300 }],
+  ['radio', 'rest', { root: [...HUD, '[role="status"][style*="top: 14%"]'], open: async p => { await p.tapOn('[data-tap="more"]'); await p.tapOn('[data-tap="radio"]'); await wait(300); } }],
   ['card', 'rest', { root: ['#touch-card'], main: '#touch-card button', open: p => js(p, `{ const c = document.getElementById('touch-card'); c.innerHTML = '<p>The phone needed the memory. Start again from where you were.</p><button>Start again</button>'; c.hidden = false; }`), close: p => js(p, `document.getElementById('touch-card').hidden = true`) }],
 ];
 // a race run through its gates without driving
