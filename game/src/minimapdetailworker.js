@@ -1,5 +1,5 @@
-// Off the main thread for minimapdetail.js: { id, base, key: 'tx_tz', tile (m), track } → { id, image, water } (or { id, error }).
-// image: the tile's street picture, 1 m per pixel (maptilepaint.js), from files the world streams anyway.
+// Off the main thread for minimapdetail.js: { id, base, key: 'tx_tz', tile (m), size (px), track } → { id, image, water } (or { id, error }).
+// image: the tile's street picture, 1 m per pixel (phones 2 m) (maptilepaint.js), from files the world streams anyway.
 // water: its outlines (maptilepaint.js waterOutlines) for the calm close-up map, or null for a dry tile.
 import { groundFile, gunzip } from './tilepack.js';
 import { decodeGeometry } from './geometrycodec_v3.js';
@@ -20,7 +20,7 @@ function surfaceOf(base, key) {
 }
 
 let available;
-self.onmessage = async ({ data: { id, base, key, tile: T, track, available: keys } }) => {
+self.onmessage = async ({ data: { id, base, key, tile: T, size = T, track, available: keys } }) => {
   if (keys) { available = new Set(keys); return; }
   try {
     const dir = `${base}tiles/${key}/`, [tx, tz] = key.split('_').map(Number), x0 = tx * T - T / 2, z0 = tz * T - T / 2;
@@ -28,8 +28,8 @@ self.onmessage = async ({ data: { id, base, key, tile: T, track, available: keys
     if (onTrack) trackImage ||= picture(base + track.file).catch(e => { trackImage = null; throw e; });
     const [ground, surface, json, run] = await Promise.all([picture(dir + groundFile(3)), surfaceOf(base, key),
       unpack(dir + 'tile.json.gz'), onTrack ? trackImage : null]);
-    const canvas = new OffscreenCanvas(T, T), ctx = canvas.getContext('2d', { willReadFrequently: true });   // painted on the CPU: the GPU is busy drawing the map
-    ctx.imageSmoothingQuality = 'high'; ctx.drawImage(ground, 0, 0, T, T); ground.close();
+    const canvas = new OffscreenCanvas(size, size), ctx = canvas.getContext('2d', { willReadFrequently: true });   // painted on the CPU: the GPU is busy drawing the map
+    ctx.scale(size / T, size / T); ctx.imageSmoothingQuality = 'high'; ctx.drawImage(ground, 0, 0, T, T); ground.close();
     const around = new Map([['0,0', surface]]);      // off the map or not loading: the water just ends there
     await Promise.all(waterNeighbours(surface).map(async ([dx, dz]) => {
       const next = `${tx + dx}_${tz + dz}`;

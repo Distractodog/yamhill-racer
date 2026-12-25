@@ -1,6 +1,6 @@
 // Instanced campus props. One mesh per type per tile. Only instances within 250 m
 // are copied into the mesh, and only after the camera has moved.
-import { nightAttribute, addLampPools } from './nightlights.js';
+import { nightAttribute, lampPoolSteps } from './nightlights.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { placeCampusItems } from './campusitems.js';
@@ -64,6 +64,7 @@ const KEY = { disc: 'discs', globe: 'globes', lantern: 'lanterns', bench: 'bench
 
 export function* addCampusItems(group, lods, td, geos, mat) {
   const placed = placeCampusItems({ paths: td.sourcePaths, buildings: td.buildings });
+  yield 'campus-items';
   const yAt = (x, z) => td.terrainAt(x, z);
   const types = [];
   for (const name of ORDER) {
@@ -72,7 +73,7 @@ export function* addCampusItems(group, lods, td, geos, mat) {
     const items = placed[KEY[name]].filter(it =>
       it.x >= td.x0 && it.x < td.x0 + 2000 && it.z >= td.z0 && it.z < td.z0 + 2000);
     if (!items.length) continue;
-    if (['disc', 'globe', 'lantern'].includes(name)) addLampPools(group, items, (x, z) => (td.heightAt || td.terrainAt)(x, z));
+    if (['disc', 'globe', 'lantern'].includes(name)) yield* lampPoolSteps(group, items, (x, z) => (td.heightAt || td.terrainAt)(x, z));
     const src = new Float32Array(items.length * 16), xz = new Float32Array(items.length * 2);
     const col = name === 'sign' ? new Float32Array(items.length * 3) : null;
     items.forEach((it, i) => {

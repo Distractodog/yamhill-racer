@@ -28,7 +28,17 @@ export const GRAPHICS = {
 };
 // Phones and tablets: every level loads ground less far, lets it go sooner (keep: m past where it is loaded, world.js) and has
 // no distant shadow picture, so the browser does not close the page for its memory; and never more than 1.5 pixels per point.
+// Each level's own numbers stay where they are smaller. roadNear: markings and full detail inside (m from a block of roads);
+// roadFar: past it the road is only in the ground's picture; paint: past treeFar the ground shows the picture with the
+// trees painted on it (aerialpaint.js), so woods do not turn into bare grass; lite: small meshes, freed once uploaded (world.js)
 export const PHONE = { load: 0.7, keep: 350, farShadow: 0, farShadowRadius: 0, pixelCap: 1.5, shadow: 1024 };
+const PHONE_LEVELS = {
+  weak: { treeNear: 35, treeFar: 350, terrain: 0.5, townNear: 0.3, townFar: 0.4, roadNear: 40, roadFar: 300 },
+  low: { treeNear: 60, treeFar: 500, terrain: 0.6, townNear: 0.4, townFar: 0.5, roadNear: 60, roadFar: 450 },
+  medium: { treeNear: 90, treeFar: 750, terrain: 0.62, townNear: 0.55, townFar: 0.8, roadNear: 110, roadFar: 750 },
+  high: { treeNear: 160, treeFar: 1000, roadNear: 200, roadFar: 1000 },
+  ultra: { treeNear: 260, treeFar: 1200, roadNear: 350, roadFar: 1200 },
+};
 export const WEAK_PIXEL_RATIO = 0.85;     // Low on a very weak device
 export const MIN_CAMERA_FAR = 1600;       // the sun / moon discs sit 1500 m out (atmosphere.js)
 
@@ -36,7 +46,10 @@ export const MIN_CAMERA_FAR = 1600;       // the sun / moon discs sit 1500 m out
 // (and the window's CSS size, for maxPixels)
 export function graphicsFor(level, { dpr = 1, weak = false, width = 0, height = 0, mobile = false } = {}) {
   let p = GRAPHICS[LEVELS.includes(level) ? level : 'high'];
-  if (mobile) p = { ...p, ...PHONE, shadow: Math.min(p.shadow, PHONE.shadow), pixelCap: Math.min(p.pixelCap, PHONE.pixelCap) };
+  if (mobile) {
+    p = { ...p, lite: true, paint: true };
+    for (const [k, v] of Object.entries({ ...PHONE, ...(weak && level === 'low' ? PHONE_LEVELS.weak : PHONE_LEVELS[level] || PHONE_LEVELS.high) })) p[k] = Math.min(p[k] ?? Infinity, v);
+  }
   const ratio = Number.isFinite(dpr) && dpr > 0 ? dpr : 1;
   let pixelRatio = level === 'low' ? (weak ? WEAK_PIXEL_RATIO : 1) : Math.min(ratio, p.pixelCap);
   if (p.maxPixels && width * height > 0) pixelRatio = Math.max(Math.min(pixelRatio, GRAPHICS.high.pixelCap), Math.min(pixelRatio, Math.sqrt(p.maxPixels / (width * height))));
@@ -112,6 +125,51 @@ export function createStrain(options = {}) {
     get ripe() { return score >= o.need; },
   };
 }
+// Phones: one ladder in place of the first measurement, automatic resolution and the watch above. It starts at the top (or
+// where it was left), goes down a rung after a few seconds of slow play, and never up again (only "Measure again" does
+// that). The last rung draws at an even 30 a second instead of an uneven 35 to 50.
+// A phone in Low Power Mode shows 30 a second whatever is drawn: that is seen on the start map, where next to nothing is
+// drawn (idle), or, if switched on later, by frames that stay at exactly 30 all the way down: then it goes back to where it was.
+export const RUNGS = [{ level: 'medium', scale: 1 }, { level: 'medium', scale: 0.8 }, { level: 'low', scale: 1 }, { level: 'low', weak: true, scale: 1 }, { level: 'low', weak: true, scale: 1, half: true }];
+export const LADDER = { windowMs: 1500, runs: 2, settleMs: 2000, resumeMs: 700, maxGap: 250, trim: 0.1, slowMs: 18.8, cappedMs: 38, idleFrames: 40 };
+export function createLadder(start = 0, options = {}) {
+  const o = { ...LADDER, ...options }, last = RUNGS.length - 1, frames = new Float64Array(600), idles = [];
+  let rung = Math.min(Math.max(0, start), last - 1), n = 0, total = 0, runs = 0, settle = o.settleMs, capped = false, open = false, from = -1, steady = true, lifted = 0;
+  const clear = () => { n = total = 0; };
+  const go = to => { rung = to; runs = 0; settle = o.settleMs; clear(); return true; };
+  return {
+    get rung() { return rung; }, get capped() { return capped; },
+    get half() { return !!RUNGS[rung].half; },
+    // a frame in which the 3D view is not drawn (the start map): the screen's own rhythm. The quick ones count, loading makes others late
+    idle(ms) {
+      if (!(ms > 4) || ms > o.maxGap) return;
+      idles.push(ms); if (idles.length < o.idleFrames) return;
+      const s = idles.splice(0).sort((a, b) => a - b), quick = s[Math.floor(s.length * 0.25)], early = s[Math.floor(s.length * 0.1)];
+      if (quick < 25) { open = true; capped = false; } else if (early > 30 && quick < 36) { open = false; capped = true; }
+    },
+    pause() { clear(); settle = Math.max(settle, o.resumeMs); },
+    // one frame of play; true when the rung has changed
+    add(ms) {
+      if (!(ms > 0) || ms > o.maxGap) return false;
+      if (settle > 0) { settle -= ms; return false; }
+      frames[n++] = ms; total += ms;
+      if (total < o.windowMs && n < frames.length) return false;
+      const s = frames.subarray(0, n).sort(), keep = Math.max(1, n - Math.ceil(n * o.trim)); let sum = 0; for (let i = 0; i < keep; i++) sum += s[i];
+      const mean = sum / keep, even = s[Math.floor(n * 0.1)] > 30 && s[Math.floor((n - 1) * 0.85)] < 36.5;
+      clear();
+      if (RUNGS[rung].half) return false;
+      if (capped && mean < 25) { if (++lifted >= o.runs) { capped = false; lifted = 0; } } else lifted = 0;    // Low Power Mode is off again
+      if (mean <= (capped ? o.cappedMs : o.slowMs)) { runs = 0; if (!capped) from = -1; return false; }
+      if (++runs < o.runs) return false;
+      if (from < 0) { from = rung; steady = true; }
+      steady &&= even;
+      // exactly 30 however little is drawn: the phone's own limit. Without a look at the idle screen one rung is enough to tell
+      if (steady && !capped && (rung === last - 1 || (!open && rung > from))) { capped = true; const back = from; from = -1; return back !== rung && go(back); }
+      if (rung < last - 1) return go(rung + 1);
+      return !capped && mean < 33 ? go(last) : false;       // slower than 30 anyway: holding frames back would not help
+    },
+  };
+}
 export const levelBelow = level => AUTO_LEVELS[AUTO_LEVELS.indexOf(level) - 1] || null;
 
 // saved per browser: { mode, auto: { level, weak, fps } | null, autoResolution } (auto = Auto's last measured pick;
@@ -120,7 +178,7 @@ export const levelBelow = level => AUTO_LEVELS[AUTO_LEVELS.indexOf(level) - 1] |
 export function cleanGraphics(raw) {
   const mode = MODES.includes(raw?.mode) ? raw.mode : 'auto';
   const a = raw?.auto;
-  const auto = a && AUTO_LEVELS.includes(a.level) ? { level: a.level, weak: a.weak === true, fps: Number.isFinite(a.fps) ? Math.round(a.fps) : 0, ...(a.lowered === true && { lowered: true }) } : null;
+  const auto = a && AUTO_LEVELS.includes(a.level) ? { level: a.level, weak: a.weak === true, fps: Number.isFinite(a.fps) ? Math.round(a.fps) : 0, ...(a.lowered === true && { lowered: true }), ...(a.rung > 0 && a.rung < RUNGS.length && { rung: Math.floor(a.rung) }) } : null;
   return { mode, auto, autoResolution: raw?.autoResolution !== false };
 }
 export function loadGraphics(storage) {

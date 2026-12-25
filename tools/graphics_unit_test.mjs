@@ -3,7 +3,7 @@
 // radius. node tools/graphics_unit_test.mjs  (the browser run is tools/graphics_test.mjs)
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { GRAPHICS, GRAPHICS_KEY, LEVELS, autoPick, cleanGraphics, createFpsMeter, createStrain, graphicsFor, hardwareGuess, loadGraphics, saveGraphics } from '../game/src/graphics.js';
+import { GRAPHICS, GRAPHICS_KEY, LEVELS, RUNGS, autoPick, createLadder, cleanGraphics, createFpsMeter, createStrain, graphicsFor, hardwareGuess, loadGraphics, saveGraphics } from '../game/src/graphics.js';
 import { createGraphics } from '../game/src/graphicsapply.js';
 import { bindGraphicsSettings } from '../game/src/graphicsui.js';
 import { Effects, FX_CAPS } from '../game/src/effects.js';
@@ -282,6 +282,35 @@ function rig(storage = memory(), env = { dpr: 2, cores: 8, mobile: false }) {
   vl.setDetail({ range: 1, power: 1 }); vl.update(1 / 30, car, 1);
   ok(vl.spot.distance === full.distance && Math.abs(vl.spot.intensity - full.intensity) < 1e-6, 'back to the full beam');
   vl.setDetail({ range: NaN, power: -1 }); ok(vl.spot.distance === full.distance, 'bad values: full beam');
+}
+
+// ---- phones: the ladder. cost(rung) = ms a frame takes; the screen shows a frame at the next multiple of `beat` ms
+{
+  const play = (ladder, seconds, cost, beat = 1000 / 60) => {
+    const went = [];
+    for (let t = 0; t < seconds * 1000;) {
+      const ms = beat * Math.max(1, Math.ceil(cost(ladder.rung, t) / beat - 1e-6), ladder.half ? 2 : 1); t += ms;
+      if (ladder.add(ms)) went.push([Math.round(t / 100) / 10, ladder.rung]);
+    }
+    return went;
+  };
+  const seen = (beat, start) => { const l = createLadder(start); for (let i = 0; i < 80; i++) l.idle(i % 5 ? beat : beat * 2); return l; };
+  const fast = 1000 / 60, slow = 1000 / 30;
+  eq(play(seen(fast), 60, () => 9), [], 'fast phone: stays on the first rung');
+  { const l = seen(fast), went = play(l, 120, r => [24, 21, 12, 9, 9][r]); eq(l.rung, 2, 'goes down to the first rung that is smooth'); ok(went.length === 2 && went[0][0] <= 6 && went[1][0] <= 12, 'within a few seconds each: ' + JSON.stringify(went)); }
+  { const l = seen(fast); play(l, 60, r => 12 + (r < 1 ? 12 : 0)); const more = play(l, 300, (r, t) => t % 20000 < 200 ? 60 : 12); eq([l.rung, more.length], [1, 0], 'single hitches change nothing, and it never climbs back'); }
+  { const l = seen(slow); eq([l.capped, play(l, 120, () => 12, slow).length, l.rung], [true, 0, 0], '30 a second on the start map: Low Power Mode, no step down'); play(l, 10, () => 12); eq(l.capped, false, 'switched off again: seen'); }
+  { const l = createLadder(); play(l, 60, () => 12, slow); eq([l.capped, l.rung], [true, 0], 'the idle screen was never seen: one rung to find out, then back'); }
+  { const l = seen(fast), went = play(l, 200, () => 12, slow); eq([l.capped, l.rung], [true, 0], 'Low Power Mode switched on while playing: back to where it was'); ok(went.length === 4 && went.at(-1)[0] < 25, JSON.stringify(went)); eq(play(l, 200, () => 12, slow), [], 'and then left alone'); }
+  { const l = seen(slow); play(l, 60, r => r < 2 ? 40 : 20, slow); eq(l.rung, 2, 'capped at 30 and still too slow: goes down'); }
+  { const l = seen(fast); let k = 0; play(l, 120, () => (k++ % 2 ? 12 : 22)); eq([l.rung, l.half], [RUNGS.length - 1, true], 'uneven 40 a second at the bottom: an even 30'); eq(play(l, 100, () => 12), [], 'and it stays there'); }
+  { const l = seen(fast); play(l, 120, () => 45); eq([l.rung, l.half], [RUNGS.length - 2, false], 'slower than 30 anyway: nothing held back'); }
+  { const l = createLadder(9); eq(l.rung, RUNGS.length - 2, 'a start never begins held back'); }
+  const r = rig(memory(), { dpr: 3, cores: 0, mobile: true }); eq([r.g.level, r.g.measuring, r.g.half], ['medium', false, false]);
+  for (let i = 0; i < 4000; i++) r.g.frame(0.030 + (i % 3) * 0.006, true); eq(r.g.level, 'low', 'phone on the ladder'); ok(r.world.calls.at(-1).lite && r.world.calls.at(-1).treeNear === 35, 'its weakest distances');
+  const saved = JSON.parse(r.storage.map.get(GRAPHICS_KEY)); eq([saved.auto.level, saved.auto.rung, saved.auto.weak], ['low', 3, true]); eq(rig(r.storage, { dpr: 3, cores: 0, mobile: true }).g.ladder.rung, 3, 'remembered');
+  r.g.remeasure(); eq([r.g.level, r.g.ladder.rung], ['medium', 0], 'measure again: from the top');
+  for (const level of LEVELS) { const d = graphicsFor(level, { dpr: 2 }); ok(!('lite' in d) && !('paint' in d) && !('roadNear' in d), 'desktop has none of the phone numbers'); }
 }
 
 console.log(`PASS graphics_unit_test: ${checks} checks (levels, Auto pick, fps meter, storage ${GRAPHICS_KEY}, applying levels, particle cap, prop radius; ${LEVELS.join('/')})`);

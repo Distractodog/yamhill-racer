@@ -3,7 +3,8 @@
 // the first helps with meshes only for tiles loaded straight to full (`job.previous` unset, or `groundFirst`: ground vehicles, races).
 // Requests wait here, not in the workers, so one whose job was cancelled meanwhile is never sent.
 // Inputs stay usable for a sliced local retry if a worker cannot start (e.g. a content security policy) or fails.
-export function createTileWorkers() {
+// idleMs (phones): a worker with nothing to do for that long is ended, and its memory with it; the next request starts it again.
+export function createTileWorkers(idleMs = 0) {
   const lanes = [{}, {}], decodes = [], meshes = [];
   let disabled = typeof Worker === 'undefined', serial = 0;
   function disable(error) {
@@ -26,6 +27,7 @@ export function createTileWorkers() {
       lane.request = null;
       r.resolve(value);
       pump();
+      if (idleMs && !lane.request) lane.idle = setTimeout(() => { lane.worker?.terminate(); lane.worker = null; }, idleMs);
     };
     worker.onerror = e => { e.preventDefault(); disable(e.message); };
     worker.onmessageerror = disable;
@@ -44,7 +46,7 @@ export function createTileWorkers() {
       if (lane.request) continue;
       const r = take(decodes) || take(meshes, i ? undefined : r => !r.job?.previous || r.job.groundFirst);
       if (!r) continue;
-      lane.request = r; r.id = ++serial;
+      lane.request = r; r.id = ++serial; clearTimeout(lane.idle);
       try {
         if (!lane.worker) start(lane);
         lane.worker.postMessage({ id: r.id, ...r.message() });

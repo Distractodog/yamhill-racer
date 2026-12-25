@@ -293,8 +293,11 @@ export function* makeTileDataSteps(W, tx, tz, { hbuf, sbuf, tbuf, pbuf, tile }) 
     pondId, pondLevel, waterLevel, terrainAt, overlayAt, surfaceAt, waterLevelAt, treesNear, deckNormal,
     heightAt: (x, z, y) => Math.max(terrainAt(x, z), overlayAt(x, z, y)) };
   applyTrack(td);                           // running track north of the gym: level ground + surface (campustrack.js)
+  yield 'tiledata';
   clearLeftovers(td);
+  yield 'tiledata';
   evenBanks(td);                            // the grass in front of the Main Building (campusbank.js)
+  yield 'tiledata';
   td.buildings = applyCampus(td);           // Delphian campus: hand-made models replace the OSM blocks (campus.js)
   yield 'tiledata';
   td.buildings = applyLandmarks(td);        // landmarks.js replaces the OSM block under each landmark
