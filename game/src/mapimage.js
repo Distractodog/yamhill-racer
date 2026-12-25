@@ -1,5 +1,6 @@
 // Original-resolution overview patches avoid resubmitting a huge decoded image
 // every frame. Zoomed out, the picture is drawn from smaller copies (levels).
+import { handheld } from './device.js';
 const caches = new WeakMap();
 const TILE = 512, PAD = 4, LIMIT = 16, MAX_PATCHES = 96;
 // A big picture can be given its file's bytes (prepareMapImage). Then a missing patch is cut off the main thread
@@ -48,7 +49,8 @@ export function prepareMapImage(image, blob, { worker = makeWorker(), size = nul
 // fetch the full picture of a staged one (once; a failure is retried after 30 s at the earliest)
 export function upgradeMapImage(image) {
   const src = sources.get(image);
-  if (!src?.full || src.upgrading || Date.now() < src.retry) return;
+  // taking the full picture apart needs about 340 MB: more than a phone's browser lets a page have
+  if (handheld || !src?.full || src.upgrading || Date.now() < src.retry) return;
   src.upgrading = true;
   fetch(src.full).then(r => { if (!r.ok) throw Error('Map picture: ' + r.status); return r.blob(); }).then(blob => {
     src.blob = blob; src.full = null; src.revision++;

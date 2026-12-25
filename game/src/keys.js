@@ -148,9 +148,18 @@ const printed = e => (/^[a-z]$/i.test(e.key || '') ? 'Key' + e.key.toUpperCase()
 // Keys that move through or press something in a menu stay the menu's while one is open
 const MENU = /^(Arrow.*|Enter|NumpadEnter|Space|Tab|Escape|Digit\d|Numpad\d)$/;
 export const shortcut = (e, ids) => !MENU.test(e.code) && ids.split(' ').some(id => isKey(e, id));
+// Actions held on the touch screen (touch.js), read like held keys.
+export const touchHeld = new Set();
+// While the touch controls are on, help and prompts name those instead of keys: { action: 'Gas' }, null = keys. An action
+// without a name there has no touch button, and its row in Help is left out.
+let touchNames = null;
+export const onTouch = () => touchNames !== null;
+export function setTouchNames(names) { touchNames = names; for (const fn of listeners) fn(); }
+export const tapText = text => (touchNames && text ? text.replace(/Click/g, 'Tap').replace(/click/g, 'tap').replace(/scroll( or \+ −)? to zoom/g, 'pinch to zoom') : text);
 // held: keys = physical keys down; labels = Map of physical key → the letter it prints here ('KeyW'); tank:
 // driving the tank
 export function keyDown(id, keys, labels = null, tank = false) {
+  if (touchHeld.has(id)) return true;
   const { codes, letters, tank: tankCodes } = live.get(id);
   for (const c of tank ? tankCodes : codes) if (keys.has(c)) return true;
   if (labels?.size && letters.length && ACTIONS[id].letter === 'hold')
@@ -228,6 +237,7 @@ loadKeys();
 // The keys of one or more actions as text: 'throttle' → "W / ↑" · 'steerLeft steerRight' → "A D / ← →".
 // A second key with the same name (right Shift, numpad Enter) isn't repeated. tank: the ones that also drive a tank.
 export function actionKeys(ids, { tank = false } = {}) {
+  if (touchNames) return [...new Set(ids.trim().split(/\s+/).map(id => touchNames[id]).filter(Boolean))].join(' / ');
   const list = ids.trim().split(/\s+/).map(id => {
     if (!ACTIONS[id]) throw new Error(`Unknown action: ${id}`);
     const has = slots(id).filter(s => s && (!tank || live.get(id).tank.includes(s[0]))), first = defaults(target(id));
@@ -239,13 +249,16 @@ export function actionKeys(ids, { tank = false } = {}) {
 }
 
 // '{throttle}/{brake} drive' → 'W/S drive': only each action's first key
-const firstKey = id => slots(id).find(Boolean)?.[1] || 'no key';
+const firstKey = id => touchNames ? touchNames[id] || '' : slots(id).find(Boolean)?.[1] || 'no key';
 export const keyText = text => text.replace(/\{(\w+)\}/g, (_, id) => firstKey(id));
 
 // <kbd data-key="throttle"></kbd> → its key names (data-tank: the ones that drive a tank)
 export function fillKeys(root) {
-  for (const el of root.querySelectorAll('[data-key]')) el.textContent = actionKeys(el.dataset.key, { tank: 'tank' in el.dataset });
+  for (const el of root.querySelectorAll('[data-key]')) {
+    el.textContent = actionKeys(el.dataset.key, { tank: 'tank' in el.dataset });
+    const row = el.closest?.('dt'); if (row) row.hidden = row.nextElementSibling.hidden = !el.textContent;
+  }
 }
 // The vehicles' own short messages name the default keys ("hold W to throttle up"): with the player's keys instead.
 const PROMPT = { W: 'powerUp', S: 'powerDown', V: 'vehicles', F: 'upright', '↓': 'noseUp' };
-export const promptText = text => (mine.size ? text.replace(/(^|hold |press |· |, )([WSVF↓])(?= to |$)/g, (_, before, key) => before + firstKey(PROMPT[key])) : text);
+export const promptText = text => (mine.size || touchNames ? text.replace(/(^|hold |press |· |, )([WSVF↓])(?= to |$)/g, (_, before, key) => before + firstKey(PROMPT[key])) : text);

@@ -1,6 +1,7 @@
 import { createRoadGraph, routeProgress } from './navigation.js';
 import { loadNavigation } from './loadnavigation.js';
 import { fmtDist } from './units.js';
+import { tapText } from './keys.js';
 
 const fmt = m => fmtDist(m, { round: 10 });
 export function createDirections({ minimap, car, world }) {
@@ -25,7 +26,7 @@ export function createDirections({ minimap, car, world }) {
     try { const g=await load(); if(token===request) graph=g; } catch { if(token===request) message('Roads unavailable · try again'); return; }
     if(token!==request) return;
     if(!onRoad() || !graph.snap(car.pos.x,car.pos.z,0,car.pos.y)) { message('Start on a mapped road'); return; }
-    selecting=true; minimap.setDirectionMode(true); message('Click a road destination');
+    selecting=true; minimap.setDirectionMode(true); message(tapText('Click a road destination'));
   }
   function choose(x,z,tolerance) {
     if(!selecting) return;

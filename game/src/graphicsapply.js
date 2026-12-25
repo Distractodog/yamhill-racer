@@ -6,6 +6,7 @@
 // (autoresolution.js) then scales the level's pixel ratio; it starts over at every level change and waits while Auto
 // measures, so Auto always judges a level at its full resolution. Later Auto only steps down, when the game stays slow
 // (graphics.js createStrain) and at a calm moment.
+import { handheld } from './device.js';
 import { createAutoResolution } from './autoresolution.js';
 import { MIN_CAMERA_FAR, MODES, autoPick, createFpsMeter, createStrain, graphicsFor, hardwareGuess, levelBelow, loadGraphics, saveGraphics } from './graphics.js';
 
@@ -15,7 +16,7 @@ function browserEnv() {
     dpr: globalThis.devicePixelRatio || 1,
     size: () => [globalThis.innerWidth || 0, globalThis.innerHeight || 0],
     cores: nav.hardwareConcurrency || 0,
-    mobile: nav.userAgentData?.mobile ?? /Android|iPhone|iPad|Mobile/i.test(nav.userAgent || ''),
+    mobile: handheld,
   };
 }
 function browserStorage() { try { return globalThis.localStorage; } catch { return null; } }
@@ -36,7 +37,7 @@ export function createGraphics({ renderer, scene, camera, sun, storage = browser
   const notify = () => listeners.forEach(fn => { try { fn(); } catch (e) { console.warn('graphics:', e); } });
   function levelNow() {
     const [width, height] = env.size?.() || [0, 0];
-    return graphicsFor(level(), { dpr: env.dpr, weak: weak(), width, height });
+    return graphicsFor(level(), { dpr: env.dpr, weak: weak(), width, height, mobile: env.mobile });
   }
   // only the 3D view: the page around it (HUD, menus, maps) keeps the screen's own resolution
   function applyPixelRatio() {
@@ -76,7 +77,7 @@ export function createGraphics({ renderer, scene, camera, sun, storage = browser
   }
   const worldDetail = (p = current) => ({ load: p.load, terrain: p.terrain, treeNear: p.treeNear, treeFar: p.treeFar, props: p.props,
     scenery: p.scenery, campusItems: p.campusItems, townNear: p.townNear, townFar: p.townFar, campusNear: p.campusNear,
-    shadows: p.shadow > 0, water: p.water });
+    shadows: p.shadow > 0, water: p.water, keep: p.keep });
 
   function set(mode) {
     if (!MODES.includes(mode)) return false;

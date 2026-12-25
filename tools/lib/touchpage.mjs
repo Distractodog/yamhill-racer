@@ -1,0 +1,34 @@
+// A phone or tablet in headless Chrome with real touches (several fingers at once), for touch_test.mjs and touch_shots.mjs.
+import puppeteer from 'puppeteer-core';
+import { GAME_URL, watchErrors } from './startgame.mjs';
+export const wait = ms => new Promise(r => setTimeout(r, ms));
+const PHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
+export const launch = () => puppeteer.launch({ executablePath: process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, protocolTimeout: 180000,
+  args: ['--enable-gpu', '--ignore-gpu-blocklist', '--use-angle=' + (process.platform === 'win32' ? 'd3d11' : 'metal'), '--enable-precise-memory-info'] });
+export async function openPhone(browser, { width = 844, height = 390, scale = 3, query = '', storage = {}, errors = [], before = null, agent = PHONE } = {}) {
+  const page = await (await browser.createBrowserContext()).newPage(); page.setDefaultTimeout(120000);
+  await page.setUserAgent(agent); await page.setViewport({ width, height, deviceScaleFactor: scale, isMobile: true, hasTouch: true, isLandscape: width > height });
+  watchErrors(page, `${width}x${height}${query}`, errors);
+  await page.evaluateOnNewDocument(s => { for (const k in s) if (localStorage.getItem(k) === null) localStorage.setItem(k, s[k]); }, storage);
+  if (before) await before(page);
+  const cdp = await page.createCDPSession(), down = new Map();
+  const send = type => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: [...down].map(([id, [x, y]]) => ({ id, x, y })) });
+  page.cdp = cdp;
+  page.finger = {
+    async down(id, x, y) { down.set(id, [x, y]); await send('touchStart'); },
+    async move(id, x, y) { down.set(id, [x, y]); await send('touchMove'); },
+    async up(id) { down.delete(id); await send(down.size ? 'touchMove' : 'touchEnd'); if (down.size) await send('touchEnd').catch(() => {}); },
+    async allUp() { down.clear(); await send('touchEnd'); },
+    get count() { return down.size; },
+  };
+  page.at = sel => page.$eval(sel, el => { const r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+  page.tapOn = async sel => { await page.waitForSelector(sel, { visible: true, timeout: 20000 }).catch(() => { throw Error('not on the screen: ' + sel); }); await page.touchscreen.tap(...await page.at(sel)); await wait(150); };
+  page.hold = async (id, sel) => { await page.waitForSelector(sel, { visible: true, timeout: 20000 }); await page.finger.down(id, ...await page.at(sel)); };
+  await page.goto(GAME_URL + '?nostats' + query, { waitUntil: 'load' });
+  await page.waitForFunction(() => window.game?.sessionSpawn && !document.getElementById('start-screen').hidden && game.touch.part);
+  await wait(500);
+  return page;
+}
+export async function drive(page) {
+  await page.tapOn('#start-drive'); await page.waitForFunction(() => !game.sessionSpawn.blocked && !game.respawnHold.blocked && game.world.pendingTiles() === 0); await wait(300);
+}

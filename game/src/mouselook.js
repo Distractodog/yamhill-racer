@@ -31,7 +31,8 @@ export function createMouseLook({ canvas, blocked, fires, storage = null }) {
   canvas.addEventListener('pointerup', release); canvas.addEventListener('pointercancel', release);
   canvas.addEventListener('contextmenu', e => { if (settings.mode !== 'off' && !blocked()) e.preventDefault(); });
   return {
-    settings, blocked, get yaw() { return yaw; }, get pitch() { return pitch; }, get active() { return !!yaw || !!pitch; },
+    settings, blocked, turn: move, grab(id) { holding = id; },            // a finger on the view (touch.js)
+    get yaw() { return yaw; }, get pitch() { return pitch; }, get active() { return !!yaw || !!pitch; },
     set(next) { Object.assign(settings, next); if (settings.mode !== 'lock' && locked()) doc.exitPointerLock(); try { storage?.setItem(KEY, JSON.stringify(settings)); } catch {} },
     // after the camera is placed: at = what it looks at, inside = a view from the vehicle (its
     // head limits, insideview.js, or true), groundAt(x, z), sx/sy = the

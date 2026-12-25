@@ -26,13 +26,17 @@ export const GRAPHICS = {
   low: { pixelCap: 1, view: 0.6, load: 0.7, terrain: 0.75, treeNear: 250, treeFar: 600, props: 0.6, scenery: 0.5, campusItems: 0.6,
     townNear: 0.65, townFar: 0.6, campusNear: 150, shadow: 0, farShadow: 0, farShadowRadius: 0, water: false, particles: 300, effectCaps: { puffs: 300, chips: 140, marks: 4000, discs: 32 }, headlights: { range: 0.8, power: 0.9 } },
 };
+// Phones and tablets: every level loads ground less far, lets it go sooner (keep: m past where it is loaded, world.js) and has
+// no distant shadow picture, so the browser does not close the page for its memory; and never more than 1.5 pixels per point.
+export const PHONE = { load: 0.7, keep: 350, farShadow: 0, farShadowRadius: 0, pixelCap: 1.5, shadow: 1024 };
 export const WEAK_PIXEL_RATIO = 0.85;     // Low on a very weak device
 export const MIN_CAMERA_FAR = 1600;       // the sun / moon discs sit 1500 m out (atmosphere.js)
 
 // one level's numbers for this screen: pixelRatio from the device's devicePixelRatio
 // (and the window's CSS size, for maxPixels)
-export function graphicsFor(level, { dpr = 1, weak = false, width = 0, height = 0 } = {}) {
-  const p = GRAPHICS[LEVELS.includes(level) ? level : 'high'];
+export function graphicsFor(level, { dpr = 1, weak = false, width = 0, height = 0, mobile = false } = {}) {
+  let p = GRAPHICS[LEVELS.includes(level) ? level : 'high'];
+  if (mobile) p = { ...p, ...PHONE, shadow: Math.min(p.shadow, PHONE.shadow), pixelCap: Math.min(p.pixelCap, PHONE.pixelCap) };
   const ratio = Number.isFinite(dpr) && dpr > 0 ? dpr : 1;
   let pixelRatio = level === 'low' ? (weak ? WEAK_PIXEL_RATIO : 1) : Math.min(ratio, p.pixelCap);
   if (p.maxPixels && width * height > 0) pixelRatio = Math.max(Math.min(pixelRatio, GRAPHICS.high.pixelCap), Math.min(pixelRatio, Math.sqrt(p.maxPixels / (width * height))));
