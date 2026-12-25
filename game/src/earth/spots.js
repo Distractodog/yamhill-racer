@@ -69,7 +69,7 @@ export function spotControls(root,bar,list,current,choose,note) {
     }
   }
   list.style.maxHeight='55vh'; list.style.overflowY='auto';
-  const actions=document.createElement('div');
+  const actions=document.createElement('div'); actions.className='pp-actions';
   actions.style.cssText='position:absolute;right:8px;top:8px;display:flex;gap:6px';
   root.append(actions);
   button(actions,'Places and favourites',()=>list.hidden ? show() : list.hidden=true);

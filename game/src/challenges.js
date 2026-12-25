@@ -468,17 +468,17 @@ export async function createChallenges({ scene, world, car, minimap, vehicles = 
     const unlocked = localMenu ? [] : rewards.complete(ch, t);
     blip(880, 0.12); setTimeout(() => blip(1320, 0.3), 130);
     beam.visible = false; minimap.setOverlay?.(null); split.style.opacity = 0; splitT = 0;
-    done.innerHTML = `<h2>${ch.name}</h2>
+    done.innerHTML = `<div class="ch-one"><h2>${ch.name}</h2>
       ${medalHtml(won, t)}
       <div class="ch-big">${fmtTime(t)}</div>
       ${isBest ? `<div class="ch-new">${prev ? `New best! ${fmtDelta(t - prev.time)}` : 'First time set!'}</div>`
                : `<div>Best ${fmtTime(prev.time)} · ${fmtDelta(t - prev.time)}</div>`}
-      <div class="ch-pb">Personal best <b>${fmtTime(best[ch.id].time)}</b></div>
-      ${targetsHtml(medals.get(ch.id))}
+      <div class="ch-pb">Personal best <b>${fmtTime(best[ch.id].time)}</b></div></div>
+      <div class="ch-two">${targetsHtml(medals.get(ch.id))}
       ${splitsHtml(prev?.splits, prev?.time, t)}
       ${unlocked.map(r => `<div class="ch-reward"><span>NEW LIVERY UNLOCKED</span><strong>${r.name}</strong><small>Available in your Garage</small></div>`).join('')}
       <div id="ch-mp-results"></div>
-      ${sync || localMenu ? '' : '<div class="score-tools"></div>'}
+      ${sync || localMenu ? '' : '<div class="score-tools"></div>'}</div>
       ${ACTIONS}`;
     wireActions();
     if (!sync && !localMenu && typeof window !== 'undefined') {
@@ -497,11 +497,11 @@ export async function createChallenges({ scene, world, car, minimap, vehicles = 
     ghost.stop(); returning = false; wrongWayTime = 0; placeToken++; state = 'finished'; clearBarriers();
     result = { dnf: true, reason };
     beam.visible = false; count.style.display = 'none'; minimap.setOverlay?.(null); split.style.opacity = 0; splitT = 0;
-    done.innerHTML = `<h2>${ch.name}</h2>
+    done.innerHTML = `<div class="ch-one"><h2>${ch.name}</h2>
       <div class="ch-big">DNF</div>
       ${reason ? `<div class="ch-new">${reason}</div>` : ''}
-      ${best[ch.id] ? `<div class="ch-pb">Personal best <b>${fmtTime(best[ch.id].time)}</b></div>` : ''}
-      <div id="ch-mp-results"></div>
+      ${best[ch.id] ? `<div class="ch-pb">Personal best <b>${fmtTime(best[ch.id].time)}</b></div>` : ''}</div>
+      <div class="ch-two"><div id="ch-mp-results"></div></div>
       ${ACTIONS}`;
     wireActions();
     done.style.display = 'block';

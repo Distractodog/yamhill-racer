@@ -276,11 +276,25 @@ export async function createMinimap(base = './assets/', { lazyTabs = false } = {
   // full map view: zoom 1 = whole map fits; (vx, vy) = image pixel at the centre of the canvas
   const MAX_ZOOM = 1024;         // vector detail remains crisp down to individual metres
   let zoom = 1, vx = mapW / 2, vy = mapH / 2, carPx = [vx, vy];
+  // a phone's screen is low and wide: the map opens large enough to fill it, until the player moves it. ⤢ shows all of it
+  let framed = null;             // [canvas width, height, zoom, vx, vy] as this set them
+  function frameView() {
+    const w = fc.clientWidth, h = fc.clientHeight;
+    if (!framed || !w || !h || framed[0] === w && framed[1] === h) return;
+    if (framed[0] && (framed[2] !== zoom || framed[3] !== vx || framed[4] !== vy)) { framed = null; return; }
+    zoom = 1; vx = mapW / 2; vy = mapH / 2;
+    if (onTouch() && Math.min(innerWidth, innerHeight) <= 520) {
+      const fitted = Math.min(w / mapW, h / mapH), across = 2 * (rim ? rim.r / mpp : Math.min(mapW, mapH) / 2);
+      zoom = Math.max(1, Math.hypot(w, h) / (across * fitted)); if (rim) [vx, vy] = toPx(rim.cx, rim.cz);
+      const s = fitted * zoom; if (Math.abs(carPx[0] - vx) * s > w / 2 - 40 || Math.abs(carPx[1] - vy) * s > h / 2 - 40) [vx, vy] = carPx;
+    }
+    fc.width = w; fc.height = h; clampView(); framed = [w, h, zoom, vx, vy];
+  }
   const toggle = v => {
     if (spawnPicker && v !== true) return;
     open = v ?? !open; full.classList.toggle('open', open); corner.classList.toggle('hidden', open);
     if (!open) { detail.update([0,0,0,0],0); moving = false; for (const fn of closeListeners) fn(); }
-    if (open) { refreshSpace(); zoom = 1; vx = mapW / 2; vy = mapH / 2; settle.reset(); }       // always opens on the whole map
+    if (open) { refreshSpace(); zoom = 1; vx = mapW / 2; vy = mapH / 2; framed = [0, 0]; settle.reset(); }       // always opens on the whole map
     if (open && earthAway && earthAt && earthPicker) {         // Earth mode: on the player, ready to zoom out
       earthPicker.focus(earthAt.lat, earthAt.lon, EARTH_FULL_ZOOM); earthPicker.setPlayer(earthAt.lat, earthAt.lon, earthAt.heading);
     }
@@ -533,14 +547,14 @@ export async function createMinimap(base = './assets/', { lazyTabs = false } = {
       }
       extraMarkers?.(cctx, cmap, d, 'corner');
       arrow(cctx, W / 2, H / 2, heading, 9 * d);
-    } else {
+    } else if (fc.clientWidth && fc.clientHeight) {      // (no size yet while the page is being built or turned)
       const now = performance.now();
       if (goal) {                              // eased zoom: this frame's share, around its anchor
         const step = easeZoom(zoom, goal.z, dt * 1000);
         zoomAt(step.zoom / zoom, goal.fx * fc.width, goal.fy * fc.height);
         if (step.done) goal = null;
       }
-      carPx = [px, py]; clampView();
+      carPx = [px, py]; frameView(); clampView();
       // still or moving by the view alone (not the canvas size, which follows it): moving frames draw at ratio 1
       moving=!settle.step([fc.clientWidth,fc.clientHeight,vx,vy,zoom].join(':'),now);
       const d = fit(fc, drawRatio(Math.min(devicePixelRatio, 2), moving)), W = fc.width, H = fc.height;

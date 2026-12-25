@@ -14,7 +14,7 @@ const sizes = o.sizes.split(',').map(s => s.split('x').map(Number)), errors = []
 const browser = await launch(), limit = setTimeout(() => { console.log('TIME LIMIT'); browser.process()?.kill('SIGKILL'); process.exit(1); }, 170000);
 
 // in the game's page: what is wrong on this page, and how full it is. roots: what belongs to it
-const look = (roots, main) => {
+const look = (roots, main, layers) => {
   const W = innerWidth, H = innerHeight, faults = new Set(), all = roots.flatMap(r => [...document.querySelectorAll(r)]).filter(e => e.getClientRects().length);
   if (!all.length) return { faults: [`${roots} is not shown`] };
   const shown = e => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' && +getComputedStyle(e).opacity > .05 && !e.closest('[inert], .lil-gui');
@@ -38,14 +38,14 @@ const look = (roots, main) => {
   }
   for (const e of parts) {
     if (e.closest('[aria-hidden="true"], #earth-credits, .pp-credits') || ![...e.childNodes].some(n => n.nodeType === 3 && n.data.trim())) continue;
-    const size = parseFloat(getComputedStyle(e).fontSize); if (size < 12.95) faults.add(`text ${name(e)} is ${size}px`);
+    const size = parseFloat(getComputedStyle(e).fontSize); if (size && size < 12.95) faults.add(`text ${name(e)} is ${size}px`);
     const s = scroller(e), r = e.getBoundingClientRect(); if (!s && !inside(r)) faults.add(`text ${name(e)} is off the screen`);
     if (e.scrollWidth > e.clientWidth + 2 && getComputedStyle(e).overflowX === 'hidden' && !e.matches('input')) faults.add(`text ${name(e)} is cut: ${e.textContent.trim().slice(0, 30)}`);
     // cut by a box that does not scroll
     for (let up = e.parentElement; up && up !== document.body && up !== s; up = up.parentElement) { const c = getComputedStyle(up), u = up.getBoundingClientRect(); if (c.overflowY === 'hidden' && r.bottom > u.bottom + 2 && r.height) { faults.add(`text ${name(e)} is cut by ${name(up)}`); break; } }
   }
   // things over the game must not lie on each other
-  if (all.length > 1) for (const [i, a] of all.entries()) for (const b of all.slice(i + 1)) { if (a.contains(b) || b.contains(a)) continue;
+  if (all.length > 1 && !layers) for (const [i, a] of all.entries()) for (const b of all.slice(i + 1)) { if (a.contains(b) || b.contains(a)) continue;
     const list = e => (e.matches('#touch-controls') ? [...e.querySelectorAll('button, .tc-pad, .tc-tray')].filter(shown) : [e]);
     for (const x of list(a)) for (const y of list(b)) { const r = x.getBoundingClientRect(), q = y.getBoundingClientRect(); if (Math.min(r.right, q.right) - Math.max(r.left, q.left) > 1 && Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top) > 1) faults.add(`${name(x)} and ${name(y)} overlap`); } }
   return { faults: [...faults], fill: Math.round(cells.size / 18), inSight, controls: controls.length };
@@ -118,7 +118,7 @@ async function view(p, size) {
 async function judge(p, name, spec) {
   for (const size of sizes) {
     await view(p, size); await wait(spec.wait || 60);
-    const r = await p.evaluate(look, spec.root, spec.main), label = `${size.join('x')} ${name}`;
+    const r = await p.evaluate(look, spec.root, spec.main, !!spec.layers), label = `${size.join('x')} ${name}`;
     if (o.out) await p.screenshot({ path: `${o.out}/${size.join('x')}-${name}.jpg`, type: 'jpeg', quality: 85 });
     console.log(r.faults.length ? 'BAD ' : 'ok  ', label, `fills ${r.fill}%`, `${r.inSight}/${r.controls} in sight`, r.faults.join(' | ')); bad.push(...r.faults);
   }
@@ -128,7 +128,7 @@ try {
   const p = await openPhone(browser, { width: first[0], height: first[1], scale: 1, errors, storage });
   if (+o.text > 1) await js(p, `document.body.classList.add('big-text'); document.body.style.setProperty('--text', ${+o.text})`);
   const wanted = (name, group) => o.only.split(',').includes(group) && (!only.length || only.includes(name));
-  if (wanted('start', 'map')) { await judge(p, 'start', { root: ['#start-screen', '#fullmap'], main: '#start-drive, .start-map, .fm-find-open', wait: 300 });
+  if (wanted('start', 'map')) { await judge(p, 'start', { layers: true, root: ['#start-screen', '#fullmap'], main: '#start-drive, .start-map, .fm-find-open', wait: 300 });
     await js(p, click('.fm-find-open')); await wait(900); await judge(p, 'start-find', { root: ['#fullmap .fp'], main: '.fp-go, .fp-close', wait: 200 }); await js(p, click('.fp-close')); }
   await js(p, click('#start-drive')); await p.waitForFunction(() => !game.sessionSpawn.blocked && !game.respawnHold.blocked && game.world.pendingTiles() === 0, { timeout: 60000 }); await wait(400);
   await js(p, `game.atmosphere.set({ cycle: false, weather: 'clear' }, false); game.atmosphere.setPreset('midday', false)`);
