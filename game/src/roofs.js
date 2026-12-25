@@ -243,6 +243,14 @@ export function roofSurfaceAt(b, x, z, world, cap = Infinity) {
   if (!covered && s.low <= cap && s.low > best && inPoly(b.pts, x, z)) { best = s.low; roofGrad.x = 0; roofGrad.z = 0; }
   return best;
 }
+// how high the walls of footprint b stand round (x, z), roof included; -Infinity outside them (under eaves or a porch
+// roof is outside). For the view from a seat (crashview.js).
+export function solidTopAt(b, x, z, world) {
+  const bb = boxOf(b); if (x < bb[0] - 3 || x > bb[2] + 3 || z < bb[1] - 3 || z > bb[3] + 3) return -Infinity;
+  const s = solidOf(b, world); let best = -Infinity;
+  for (const k of s.blocks) if (!k.canopy && inPoly(k.pts, x, z)) best = Math.max(best, blockTop(k, x, z));
+  return best === -Infinity && inPoly(b.pts, x, z) ? s.low : best;
+}
 // the top of the column (the roof seen from above), kept for older callers
 export const buildingRoofAt = (b, x, z, world) => roofSurfaceAt(b, x, z, world);
 

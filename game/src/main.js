@@ -55,6 +55,7 @@ import { createStartScreen } from './startscreen.js';
 import { createFirstDrive, isNewPlayer } from './firstdrive.js';
 import { typeInfo, vehicleTypes } from './vehicletypes.js';
 import { makeRim } from './rim.js';
+import { createCrashView, keepSeatClear } from './crashview.js';
 import { toggleUnits, onUnits, fmtDist, speedUnit, speedValue, aircraftSpeed, fmtKmh } from './units.js';
 import { createGraphics } from './graphicsapply.js';
 import { bindGraphicsSettings } from './graphicsui.js';
@@ -616,10 +617,12 @@ const look = createMouseLook({ canvas: renderer.domElement, storage, blocked: ()
 settings.bindLook(look);
 const groundAt = (x, z, y) => (earthWorld || world).heightAt(x, z, y);
 const lookAround = dt => {
+  if (crashView.active && !crashView.outside) { look.rest(); return; }      // the hit: the head stays where it was
   const v = vehicles.current, stick = weaponPad && v.kind !== 'jet' && !isTank(v) && challenges.state !== 'finished' && !look.blocked();
-  look.apply(camera, v.renderPos, camMode === 2 && ((v.mesh?.userData.cockpit ?? v.mesh?.userData.interior)?.head ?? true), groundAt, dt, v.vel.length(), stick ? weaponPad.axes[2] : 0, stick ? weaponPad.axes[3] : 0);
+  look.apply(camera, v.renderPos, camMode === 2 && !crashView.outside && ((v.mesh?.userData.cockpit ?? v.mesh?.userData.interior)?.head ?? true), groundAt, dt, v.vel.length(), stick ? weaponPad.axes[2] : 0, stick ? weaponPad.axes[3] : 0);
 };
 const cockpitView = createCockpitView(camera), mirrors = createMirrors({ renderer, scene, clouds: atmosphere.sheet });
+const crashView = createCrashView(camera);    // first person while an aircraft crashes
 const seatEnv = { dt: 0, night: 0, lights: false, input: null, engine: null, weapons: null };      // what a dashboard shows besides the vehicle
 let camMode = 0;
 let seatDials = false, seatInside = false, seatGround = false;
@@ -713,6 +716,7 @@ function updateJetCamera(dt) {
   camera.fov += (fov - camera.fov) * Math.min(1, dt * 3); camera.updateProjectionMatrix();
 }
 function updateCamera(dt) {
+  if (crashView.place(dt, shakeScale)) { jFollowing = false; camCeiling = Infinity; camYaw = null; camY = null; return; }
   if (vehicles.current.cam?.jet || (camMode === 2 && vehicles.current.mesh?.userData.cockpit)) { updateJetCamera(dt); return; }
   jFollowing = false;
   const tank = isTank(vehicles.current);
@@ -858,7 +862,7 @@ replayOffer.addEventListener('click', () => { replayOffer.blur(); openReplay(); 
 const replayButton = document.getElementById('replay-button');
 replayButton.disabled = false; replayButton.addEventListener('click', openReplay);
 function recordReplay(dt) {
-  replayBuffer.record(vehicles.current, dt, camMode === 2);
+  replayBuffer.record(vehicles.current, dt, camMode === 2 && !crashView.outside);
   const what = moment(vehicles.current, dt);
   if (what) { replayBuffer.mark(what); if (stageAllowed()) offerReplay('Watch the replay', 8); }
 }
@@ -873,7 +877,7 @@ function openStage(load) {
   load().then(() => {
     if (!stageAllowed()) return;
     settings.close(); garage.close(); vehicles.close(); challenges.closeMenu(); if (minimap.open) minimap.toggle(false);
-    clearKeys(); cockpitView(vehicles.current.mesh, false, vehicles.current);
+    crashView.end(); clearKeys(); cockpitView(vehicles.current.mesh, false, vehicles.current);
     if (load.ready.open() === false) { offerReplay('Drive a little first, then watch the replay', 3); return; }
     offerT = 0; replayOffer.hidden = true;
     stage = load.ready; stage.vehicle = vehicles.current; document.body.classList.add('stage-open'); audio.ctx?.suspend?.();
@@ -916,6 +920,10 @@ function frame(now) {
   if (!stage) weapons.update(dt, keys, weaponPad);
   if (!frozen && !sessionSpawn.blocked && !respawnHold.blocked && !challenges.blocked) recordReplay(dt);
   if (offerT > 0 && (offerT -= dt) <= 0) replayOffer.hidden = true;
+  const wasCrash = crashView.active;
+  crashView.update(frozen ? 0 : dt, vehicles.current, camMode === 2 && !builder.open && !stage && !vehicles.current.inSpace);
+  if (wasCrash && !crashView.active) look.rest();
+  const seatView = camMode === 2 && !crashView.outside;        // in the seat, with its cabin and instruments
   effects.update(frozen || sessionSpawn.blocked ? 0 : dt, stage?.actor || car);
   drivingFX.update(frozen || sessionSpawn.blocked ? 0 : dt, car);
   cosmetics.setWetness(atmosphere.wetness); cosmetics.setWeather(atmosphere.wetness, atmosphere.rain, atmosphere.snowCover, atmosphere.falls === 'snow');
@@ -935,19 +943,20 @@ function frame(now) {
       && (minimap.open || settings.open || frozen || (car.vel.lengthSq() < 1 && car.mode !== 'air')));
   windView.update(dt);
   garage.update(dt);
-  audio.view(camMode === 2, frozen || sessionSpawn.blocked || respawnHold.blocked || challenges.blocked || earth.blocked);
+  audio.view(seatView, frozen || sessionSpawn.blocked || respawnHold.blocked || challenges.blocked || earth.blocked);
   if (!stage) audio.update(car, input, dt, atmosphere);
   if (camMode === 2 && !builder.open) ensureGroundInterior(vehicles.current.mesh, vehicles.current.kind, vehicles.current.type);
   seatEnv.dt = dt; seatEnv.night = atmosphere.night; seatEnv.lights = vehicleLights.on; seatEnv.input = input; seatEnv.engine = audio.ctx?.state === 'running' ? audio.engine?.st : null; seatEnv.weapons = weapons.guided ? weapons : null;
-  cockpitView(vehicles.current.mesh, camMode === 2 && !builder.open && !stage, vehicles.current, seatEnv);
-  const seat = camMode === 2 && !builder.open && !stage ? vehicles.current.mesh.userData : null;
-  const dials = !!seat?.cockpit?.dials && vehicles.current.mode !== 'crashed'; if (dials !== seatDials) { seatDials = dials; document.body.classList.toggle('seat-dials', dials); }   // speed and weapons are on the instruments: small boxes
+  cockpitView(vehicles.current.mesh, seatView && !builder.open && !stage, vehicles.current, seatEnv);
+  const seat = seatView && !builder.open && !stage ? vehicles.current.mesh.userData : null;
+  const dials = !!seat?.cockpit?.dials; if (dials !== seatDials) { seatDials = dials; document.body.classList.toggle('seat-dials', dials); }   // speed and weapons are on the instruments: small boxes
   const inside = !!(seat?.cockpit ?? seat?.interior); if (inside !== seatInside) { seatInside = inside; document.body.classList.toggle('seat-inside', inside); }
   const ground = !!seat?.interior; if (ground !== seatGround) { seatGround = ground; document.body.classList.toggle('seat-ground', ground); }   // cars and bikes: the dash shows the speed, so a small strip too   // the replay offer keeps off the instruments
   { const cabin = seat?.cockpit ?? seat?.interior; shelter.value = cabin?.head && !cabin.open ? 2 : 0; }           // no rain or snow falls in a closed cabin (`head`: AGENTS.md "Closed cabin")
   if (stage) { stage.frame(dt, weaponPad); camera.updateMatrixWorld(); }
   else if (builder.open) builder.update(dt); else if (!space.updateCamera(camera, camMode, dt)) { updateCamera(dt); lookAround(dt); }
   if (!stage) weapons.shakeCamera(dt, shakeScale);
+  if (seat?.interior && !space.away) keepSeatClear(camera, vehicles.current, groundAt);      // rolled over: the eye stays out of the ground
   party?.draw();
   combat.draw();
   space.prepare(camera);

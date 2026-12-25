@@ -46,7 +46,7 @@ function cameraRig(world, mode, kind = 'car', cameraCode = code) {
     cam: kind === 'jet' ? { jet: true } : kind === 'bike' ? { dist: 3.9, high: 1.45, distPerSpeed: .02, nose: [0,1.25,-.05], roll: .18 } : {},
     grounded: true, airTime: 0, hit: 0, landing: 0, lonAcc: 0, lean: 0, mode: 'ground' };
   const camera = new THREE.PerspectiveCamera(66, 1, .1, 10000);
-  const ctx = vm.createContext({ THREE, world, car: v, vehicles: { current: v }, camera });
+  const ctx = vm.createContext({ THREE, world, car: v, vehicles: { current: v }, camera, crashView: { place: () => false }, isTank: () => false, space: {}, setInsideFov() {} });
   vm.runInContext(cameraCode + `\ncamMode=${mode};this.tick=updateCamera;`, ctx);
   return { v, camera, tick: ctx.tick };
 }
