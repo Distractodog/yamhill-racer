@@ -62,11 +62,13 @@ function front(c, p, w) {
 function stretch(c, p, w, A, B, shops) {
   const { s, wall, low, trim } = c.look, { floor, far } = c, y1 = floor + GROUND;
   if (shops[0]?.shop.style === 'temple') { temple(c, p, w, A, B, shops[0].shop); return; }
+  if (shops[0]?.shop.style === 'gothic') { gothic(c, p, w, A, B, shops[0]); return; }
   w.rect(A, B, p.low, y1, 0, low, far); w.rect(A, B, y1, p.top, 0, wall, far);
   for (const q of shops) shopFront(c, p, w, q);
   if (s.form !== 'cinema') upper(c, w, A + .25, B - .25, shops, 1, A, B);
   for (const u of w.units) { const a = Math.max(A, u.a), b = Math.min(B, u.b); if (b - a > .05) { w.slab(a, b, p.top, u.top, wall, trim); cornice(c, w, a, b, u.top, s.cornice); } }
   if (s.attic) attic(c, w, A + .25, B - .25, p.top);
+  if (s.turret) turret(c, w, A + 1.5, y1 + .3, p.top + PARAPET);
   w.ledge(A, B, y1 - .06, y1 + .1, .1, trim, false);
   if (shops.length > 1) for (const { a } of shops.slice(1)) w.ledge(a - .17, a + .17, y1 + .1, p.top, .07, shade(wall, 1.05));
   if (s.column) columns(c, w, [A + .36, (A + B) / 2, B - .36], p.top - .15);
@@ -95,6 +97,43 @@ function temple(c, p, w, A, B, shop) {
   w.ledge(A, B, p.top - .55, p.top - .35, .3, wall); const n = 7; for (let i = 0; i < n; i++) { const x = A + (B - A) * (i + .5) / n; w.rect(x - .32, x + .32, y + .35, p.top - .6, .03, hood); }
   for (const u of w.units) { const q = Math.max(A, u.a), v = Math.min(B, u.b); if (v - q > .05) w.slab(q, v, p.top, u.top, wall, wall); }
   if (shop.name) board(c, w, mid, f + 2.98, Math.min(b - a - 2.3, textWidth(shop.name) * .4 + .4), .62, deep + .06, shop.name, pale, true);
+}
+// A theater like a Gothic hall: buttresses, pointed windows, a tall tower in the middle (its height is `top`), and a
+// lit canopy on rods over a row of doors
+function gothic(c, p, w, A, B, q) {
+  const { wall, trim, hood } = c.look, { floor, far, m } = c, mid = (A + B) / 2, W = B - A, out = [w.e.ox, 0, w.e.oz], topAt = x => w.units.find(u => u.a <= x && u.b >= x)?.top ?? p.top;
+  const lancet = (x, y, r, h, off = .03) => {
+    const tip = r * 1.5, side = k => [[r, h], [r * .78, h + tip * .5], [0, h + tip]].map(([s, v]) => w.at(x + s * k, y + v, off + .02)), frame = [[r + .16, 0], [r + .16, h], [r * .9 + .1, h + tip * .55], [0, h + tip + .22]];
+    for (const k of [-1, 1]) for (let i = 1; i < 4; i++) { const [a, u] = frame[i - 1], [b, v] = frame[i]; m.quad(w.at(x, y + u, off), w.at(x + a * k, y + u, off), w.at(x + b * k, y + v, off), w.at(x, y + v, off), hood, out); }
+    w.glass(x - r, x + r, y, y + h, off + .02, GLASS); for (const k of [-1, 1]) { const [a, b, t] = side(k), o = w.at(x, y + h, off + .02); m.tri(o, a, b, GLASS, out); m.tri(o, b, t, GLASS, out); }
+    w.rect(x - .04, x + .04, y, y + h + tip * .7, off + .04, hood);
+  };
+  w.rect(A, B, p.low, p.top, 0, wall, far); w.rect(A, B, floor + GROUND, p.top, 0, wall); shopFront(c, p, w, q);
+  for (const u of w.units) { const a = Math.max(A, u.a), b = Math.min(B, u.b); if (b - a > .05) w.slab(a, b, p.top, u.top, wall, trim); }
+  const half = W * .15, wing = W * .3, crown = topAt(mid), foot = floor + GROUND + .3;
+  for (const [x, d, r] of [[mid - half, .4, .42], [mid + half, .4, .42], [mid - wing, .22, .3], [mid + wing, .22, .3], [A + .35, .16, .3], [B - .35, .16, .3]]) { const top = Math.max(topAt(x - .05), topAt(x + .05)); w.ledge(x - r, x + r, foot, top - .5, d, shade(wall, 1.05)); w.rect(x - r, x + r, foot, top - .5, .22, shade(wall, 1.05), far); w.ledge(x - r - .06, x + r + .06, top - .5, top - .28, d + .06, trim); }
+  for (const k of [-1, 0, 1]) lancet(mid + k * half * .56, foot + 1.6, .42, 2.5 + (k ? 0 : .5));
+  for (const o of [-1, 1]) { lancet(mid + o * (half + wing) / 2, foot + .7, .4, 1.7); for (const k of [-.55, .55]) lancet(mid + o * ((wing + W / 2) / 2 + k), foot + .5, .32, 1.2); }
+  for (const y of [p.top + PARAPET, crown - 1.9]) w.ledge(mid - half, mid + half, y, y + .18, .12, trim, false);
+  if (crown > p.top + 4) for (const k of [-1, 0, 1]) w.glass(mid + k * .8 - .2, mid + k * .8 + .2, crown - 3.7, crown - 2.3, .03, GLASS);
+  for (let i = 0; i < 5; i++) { const x = mid + (i - 2) * half * .42; w.rect(x - .22, x + .22, crown - 1.5, crown - .4, .03, hood); }
+  w.ledge(A, B, floor + GROUND - .06, floor + GROUND + .12, .1, trim, false);
+  const d = reach(w, 1.5), y = Math.max(floor + 3, w.soil(A, d) + HEAD, w.soil(B, d) + HEAD), x0 = mid - wing, x1 = mid + wing, board0 = c.paint(q.shop.board || '#33302c'); if (d < .5) return;
+  w.ledge(x0, x1, y, y + .85, d, board0); w.rect(x0, x1, y, y + .85, d, board0, far); c.m.glow = .1; for (const x of w.even(x0, x1, .8, .3)) w.rect(x - .14, x + .14, y + .02, y + .14, d + .02, CREAM); c.m.glow = -1;
+  for (const k of [-.8, 0, .8]) { const x = mid + k * wing; m.quad(w.at(x - .03, y + 3, .05), w.at(x + .03, y + 3, .05), w.at(x + .03, y + .85, d - .1), w.at(x - .03, y + .85, d - .1), DARK, [0, 1, 0]); }
+  board(c, w, mid, y + .5, Math.min(x1 - x0 - .4, textWidth(q.shop.name) * .55 + .5), .62, d + .035, q.shop.name, board0, true);
+}
+// a round stair tower of stone that stands out of the upper wall, under a pointed copper roof
+function turret(c, w, x, y0, y1) {
+  const { m, far } = c, { wall, trim } = c.look, { e } = w, r = reach(w, 1.15), n = 6, cap = [.42, .56, .48], y2 = y1 + 1.5;
+  const at = (i, y, k = 1) => { const t = Math.PI * i / n; return w.at(x - Math.cos(t) * r * k, y, Math.sin(t) * r * k); }, rim = (i, y, k) => { const t = Math.PI * i / n; return w.at(x - Math.cos(t) * r * k, y, Math.sin(t) * r * k); };
+  for (let i = 0; i < n; i++) {
+    const t = Math.PI * (i + .5) / n, out = [-Math.cos(t) * e.ux + Math.sin(t) * e.ox, 0, -Math.cos(t) * e.uz + Math.sin(t) * e.oz], up = [out[0], .6, out[2]], stone = shade(wall, .92 + .06 * (i % 3));
+    for (const g of [m, far]) { g.quad(at(i, y0), at(i + 1, y0), at(i + 1, y2), at(i, y2), stone, out); g.tri(rim(i, y2 + .1, 1.22), rim(i + 1, y2 + .1, 1.22), w.at(x, y2 + 4, 0), cap, up); }
+    m.tri(at(i, y0), at(i + 1, y0), w.at(x, y0 - .9, 0), shade(wall, .7), [out[0], -1, out[2]]); m.quad(rim(i, y2 - .35, 1.1), rim(i + 1, y2 - .35, 1.1), rim(i + 1, y2 + .1, 1.22), rim(i, y2 + .1, 1.22), trim, out);
+    if (i % 2 === 1) for (const [u, h] of [[y0 + 1, 1.5], [y1 - .6, 1.3]]) { const g = (s, y) => { const a = at(i, y, 1.02), b = at(i + 1, y, 1.02); return [a[0] + (b[0] - a[0]) * s, y, a[2] + (b[2] - a[2]) * s]; }; m.quad(g(.2, u), g(.8, u), g(.8, u + h), g(.2, u + h), GLASS, out); }
+  }
+  for (const g of [m, far]) { g.quad(w.at(x - r, y1, 0), w.at(x + r, y1, 0), w.at(x + r, y2, 0), w.at(x - r, y2, 0), wall, [-e.ox, 0, -e.oz]); g.tri(w.at(x - r * 1.22, y2 + .1, 0), w.at(x + r * 1.22, y2 + .1, 0), w.at(x, y2 + 4, 0), cap, [-e.ox, 0, -e.oz]); }
 }
 // corner stones in a second colour, long and short in turn
 function quoins(c, w, a, b, y0, y1) {
@@ -305,6 +344,10 @@ function side(c, p, w) {
   const dist = t => { const v = w.at(t, 0, 0); return Math.min(...p.walls.filter(v => v.shops).map(o => Math.min(Math.hypot(v[0] - o.e.p[0], v[2] - o.e.p[1]), Math.hypot(v[0] - o.e.q[0], v[2] - o.e.q[1])))); }, near = dist(0) < dist(w.L) ? 0 : 1, on = t => near ? w.L - t : t;
   w.rect(0, w.L, p.low, y1, 0, base, far); w.rect(0, w.L, y1, p.top, 0, wall, far);
   const shops = p.walls.filter(v => v.shops).flatMap(v => v.shops.map(q => ({ q, d: Math.min(...[q.a, q.b].map(t => { const g = v.at(t, 0, 0), h = w.at(on(0), 0, 0); return Math.hypot(g[0] - h[0], g[2] - h[2]); })) }))).sort((a, b) => a.d - b.d), shop = w.sideShop || shops[0]?.q.shop || {};
+  if (s.arcade) {                                  // the arches of the front go on round the corner
+    const q = { a: 0, b: w.L, shop: { ...shops[0]?.q.shop, name: '', ...w.sideShop }, first: !!w.sideShop }; shopFront(c, p, w, q); upper(c, w, .25, w.L - .25, [q], 1); const crown = w.units?.[0]?.top;
+    w.ledge(0, w.L, y1 - .06, y1 + .1, .1, trim, false); if (crown) w.slab(0, w.L, p.top, crown, wall, trim); cornice(c, w, 0, w.L, crown || p.top + PARAPET - .17, s.cornice); return;
+  }
   const holes = [], f = clamp(w.soil(w.L / 2, .3), floor - .7, floor + .8), frame = shop.front ? rgb(shop.front) : shade(trim, .8), wide = Math.min(3.2, w.L * .4);
   const add = (t0, t1, y0, y2) => { const [u, v] = [on(t0), on(t1)].sort((a, b) => a - b); if (w.soil((u + v) / 2, .3) > y0 - .2) return; holes.push({ s0: u, s1: v, y0, y1: y2, deep: .22, fill: (W, o) => { pane(c, W, o.s0, o.s1, o.y0, o.y1, -.22, shop); W.rect((u + v) / 2 - .04, (u + v) / 2 + .04, o.y0, o.y1, -.18, frame); W.rect(u, v, o.y1 - .55, o.y1 - .48, -.18, frame); } }); };
   if (w.corner && w.L > 1.7) add(w.L / 2 - Math.min(1.3, w.L / 2 - .3), w.L / 2 + Math.min(1.3, w.L / 2 - .3), floor + .2, floor + 3.1); else if (w.L > 4) add(.5, .5 + wide, floor + .65, floor + 3.1);
