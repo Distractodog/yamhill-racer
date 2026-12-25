@@ -194,6 +194,7 @@ export class Glider {
 
     // ------------------------------------------------ touchdown, trees, buildings, map edge
     c.hit = 0;
+    const rail = W.collideBridges?.(c, dt) || 0;
     this.agl = this.heightAbove();
     if (this.t > 0.3 && this.agl < 0.05) {
       const sink = -c.vel.y, upY = _up.set(0, 1, 0).applyQuaternion(c.quat).y;
@@ -211,7 +212,7 @@ export class Glider {
     }
     if (this.hitTree()) return;
     c.collideBuildings(this.bodyR);
-    if (c.hit > 6) { this.crash('building'); return; }
+    if (Math.max(c.hit, rail) > 6) { this.crash('building'); return; }
     c.keepInBounds();
   }
 

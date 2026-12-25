@@ -194,7 +194,7 @@ export class Heli extends Vehicle {
     this.vel.y = hs < 0.01 ? 0 : (ny - this.pos.y) / dt;
     this.pos.set(nx, ny, nz);
     this.ang.set(0, yawRate, 0);
-    const hit = Math.max(this.collideTrees(1.2, [-5, 0, 1.5], 0.2, 0.3), this.collideBuildings(2.2));
+    const hit = Math.max(this.collideTrees(1.2, [-5, 0, 1.5], 0.2, 0.3), this.collideBuildings(2.2), W.collideBridges?.(this, dt) || 0);
     if (hit > 8) { this.crash('impact'); return; }
     this.keepInBounds();
     if (hs < 1) this.rememberSafe();
@@ -262,6 +262,7 @@ export class Heli extends Vehicle {
     if (scrape) { this.pos.y += scrape; if (v.y < 0) v.y = 0; this.hit = Math.max(this.hit, 3); }
     if (this.agl < 45 && this.hitTree()) { this.crash('tree'); return; }
     if (this.agl < 80 && this.collideBuildings(3.2) > 6) { this.crash('building'); return; }
+    if (W.collideBridges?.(this, dt) > 6) { this.crash('building'); return; }
     this.keepInBounds(false);
     // low over flat dry open ground: a safe spot to come back to
     if (this.agl < 40 && hs < 30 && water < gh && this.flatAt(this.pos.x, this.pos.z)) this.rememberSafe();

@@ -422,6 +422,7 @@ export class Car extends Vehicle {
     if (this.underT > UNDER_SECS || this.bogT > BOG_SECS) { this.toBank(); return; }
 
     this.hit = 0;
+    W.collideBridges?.(this, dt);                // before the ground: past the rail there is no deck to stand on
     endTerrainStep(this);
     this.collideGround();
     this.collideTrees();

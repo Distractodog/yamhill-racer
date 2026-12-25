@@ -60,7 +60,7 @@ export function openGroundAt(world, x, z) {
   }
   let blocked = false;
   world.treesNear?.(x,z,clearance+2,(tx,tz,r=0) => { if (Math.hypot(tx-x,tz-z) < clearance+r) blocked=true; });
-  if (blocked) return false;
+  if (blocked || world.bridgeSolidNear?.(x, z, 3.5, world.heightAt(x, z))) return false;
   for (const dx of [-2.5,0,2.5]) for (const dz of [-2.5,0,2.5]) {
     const px=x+dx, pz=z+dz;
     if (!world.loadedAt(px,pz) || world.rampAt?.(px,pz)) return false;

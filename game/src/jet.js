@@ -267,6 +267,9 @@ export class Jet extends Vehicle {
     const hit = Math.max(this.collideTrees(A.treeR, A.treeZ, 0.2, 0.3), this.collideBuildings(A.buildingR ?? 2.6));
     if (hit > 9) { this.crash('impact'); return; }
     if (hit > 0) { this.v = Math.min(this.v, 2); }
+    const rail = W.collideBridges?.(this, dt) || 0;              // scraping along a bridge rail only slows it
+    if (rail > 9) { this.crash('impact'); return; }
+    if (rail > 0) this.v = this.vel.x * Math.sin(this.yaw) + this.vel.z * Math.cos(this.yaw);
     this.keepInBounds();
     if (this.v > 3 && this.rot === 0) this.rememberSafe();
     this.slip = 0; this.drifting = false;
@@ -442,6 +445,7 @@ export class Jet extends Vehicle {
     if (scrape) { this.pos.y += scrape; if (this.vel.y < 0) this.vel.y = 0; this.hit = Math.max(this.hit, 4); }
     if (this.agl < 45 && this.hitTree()) { this.crash('tree'); return; }
     if (this.agl < 120 && this.collideBuildings(A.buildingR ?? 3.5) > 0) { this.crash('building'); return; }
+    if (W.collideBridges?.(this, dt) > 0) { this.crash('building'); return; }
     this.keepInBounds(false);
   }
 

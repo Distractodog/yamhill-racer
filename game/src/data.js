@@ -7,6 +7,7 @@ import { createTreeBreaks, treeId } from './treebreak.js';
 import { sidewalkSides, planWalks, copyWalks } from './sidewalks.js';
 import { roadHalfWidth, roadEdge, triangleHeight } from './ramps.js';
 import { bridgeJunction } from './bridgequeries.js';
+import { createBridgeRails } from './bridgerails.js';
 import { applyCampus } from './campus.js';
 import { withPlanted } from './campusplan.js';
 import { applyTrack } from './campustrack.js';
@@ -288,6 +289,7 @@ export function* makeTileDataSteps(W, tx, tz, { hbuf, sbuf, tbuf, pbuf, tile }) 
   yield 'tiledata';
   const td = { tx, tz, x0, z0, gx0, gz0, NN, hs: HS, H, surf, trees, brokenTrees, treeCount: nT, plantedFrom: tbuf.byteLength / 16, roads, renderRoads, renderJunctions, buildings: tile.buildings || [],
     physicsJunctions: juncs, sourcePaths: tile.paths || [], sourceJunctions: tile.junctions || [],
+    hasBridges: hasBridges || renderRoads.some(r => r.bridge),
     pondId, pondLevel, waterLevel, terrainAt, overlayAt, surfaceAt, waterLevelAt, treesNear, deckNormal,
     heightAt: (x, z, y) => Math.max(terrainAt(x, z), overlayAt(x, z, y)) };
   applyTrack(td);                           // running track north of the gym: level ground + surface (campustrack.js)
@@ -323,6 +325,7 @@ export function makeWorld(W) {
     }
     return true;
   }
+  const rails = createBridgeRails((x, z) => tileAt(x, z));             // bridgerails.js
   let last = null;
   function tileAt(x, z) {
     if (last && x >= last.x0 && x < last.x0 + T && z >= last.z0 && z < last.z0 + T) return last;
@@ -418,6 +421,7 @@ export function makeWorld(W) {
   return {
     setRaceBarriers(layer) { raceBarriers = layer; },
     collideRaceBarriers(vehicle, dt) { return raceBarriers?.collide(vehicle, dt) || 0; },
+    collideBridges: rails.collide, bridgeSolidNear: rails.solidNear,
     baseHeightAt(x, z, y) { const g = groundAt(x, z, y); return ramps.length ? g + rampAt(x, z) : g; },
     get placedPiecesRevision() { return placedPiecesRevision; },
     setPlacedPieces(layer) { placedPieces = layer; placedPiecesRevision++; },
