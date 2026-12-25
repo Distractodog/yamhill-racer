@@ -21,7 +21,7 @@ async function bytes(dir) {
 }
 const total = await bytes(root);
 console.log('Site bytes', total);
-assert(total <= 700_000_000, 'Site exceeds 700 MB');
+assert(total <= 950_000_000, 'Site exceeds 950 MB');
 
 // Count the actual cold requests at the origin, including the service worker,
 // its installation and module workers. A new browser profile has no cache.

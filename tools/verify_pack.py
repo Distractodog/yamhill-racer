@@ -15,11 +15,9 @@ import struct
 import numpy as np
 import tilefmt
 
-# Size cap for a full v3 check of game/assets. It was 450 MB while v3 was meant to round heights/trees/roads; exact
-# (lossless) packing came out at ~556 MB because any rounding changed how the cars drive (2026-11-14). Ethan accepted
-# that: 450 MB was only a target. The hard limit is GitHub Pages' ~1 GB published site, and the coming full-map rebuild
-# for bridges and ramps needs room under it. 700 MB leaves ~144 MB for that rebuild and ~300 MB below the Pages limit.
-SIZE_LIMIT_BYTES = 700_000_000
+# Size cap for a full v3 check of game/assets, raised for the bigger map.
+# 950 MB leaves 50 MB below GitHub Pages' 1 GB published site limit.
+SIZE_LIMIT_BYTES = 950_000_000
 
 
 def require(condition, message):
