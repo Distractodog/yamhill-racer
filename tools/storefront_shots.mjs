@@ -1,5 +1,5 @@
 // Pictures of a street with storefronts (assets/storefronts/) from fixed cameras. Serve game/ at YR_URL:
-//   node tools/storefront_shots.mjs --out <dir> [--only west,seat] [--street newberg|forest-grove|woodburn|salem] [--level low] [--extra '{"name":{"eye":[x,h,z,x,h,z]}}']
+//   node tools/storefront_shots.mjs --out <dir> [--only west,seat] [--street newberg|forest-grove|woodburn|salem|sheridan] [--level low] [--extra '{"name":{"eye":[x,h,z,x,h,z]}}']
 // eye: x, height over the ground there, z, then the point looked at the same way; t: minute of the day cycle; seat: from
 // the car standing at x, z, with the game's own camera. Look at the PNGs.
 import { mkdir } from 'node:fs/promises';
@@ -9,7 +9,14 @@ import { GAME_URL, startGame, holdCar, watchErrors } from './lib/startgame.mjs';
 const { values: v } = parseArgs({ options: { out: { type: 'string' }, only: { type: 'string' }, level: { type: 'string', default: 'high' }, extra: { type: 'string' }, street: { type: 'string', default: 'mcminnville' } } });
 const out = v.out || 'storefront-shots', only = v.only?.split(','), CHROME = process.env.CHROME || (process.platform === 'win32' ? 'C:/Program Files/Google/Chrome/Application/chrome.exe' : '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome');
 await mkdir(out, { recursive: true });
-const STREETS = { salem: {                       // State, Court, Commercial, Liberty and High Street
+const STREETS = { sheridan: {                    // S Bridge Street, W Main Street
+  seat: { seat: [3582, 1452, 0] },
+  block: { eye: [3588, 3, 1506, 3564, 4.6, 1515] },
+  tire: { eye: [3600, 3, 1515, 3604, 3, 1540] },
+  market: { eye: [3612, 4, 1385, 3640, 3, 1405] },
+  american: { eye: [3585, 3, 1298, 3575, 3, 1272] },
+  plane: { eye: [3680, 60, 1620, 3600, 0, 1480] },
+}, salem: {                       // State, Court, Commercial, Liberty and High Street
   west: { eye: [31352, 3, 18927, 31440, 5, 18951] },
   seat: { seat: [31485, 18973, 1.22] },
   block: { eye: [31507, 5, 18912, 31470, 5.4, 18899] },
