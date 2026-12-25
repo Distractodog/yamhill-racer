@@ -7,6 +7,8 @@ import { hash } from './townbuild.js';
 import { box, shade } from './campusmodel.js';
 import { projection, Wall } from './towndetail.js';
 import { COPING, planRoofs } from './townroofs.js';
+import { drawFronts, houseSign } from './townfronts.js';
+import { rgb } from './storefronts.js';
 
 // colours are sRGB
 const SIDING = [[.88, .86, .80], [.80, .76, .67], [.61, .67, .57], [.50, .58, .64], [.69, .70, .69], [.64, .58, .50], [.85, .79, .64], [.37, .45, .40], [.55, .42, .32], [.68, .74, .76], [.45, .48, .51], [.60, .37, .32]];
@@ -23,7 +25,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 // The plan in the look's roof colours. aerialpaint.js paints roofs from the same plan, so the air picture agrees.
 export function recolour(plan) {
-  const p0 = plan.parts[0].pts[0], r = hash(p0[0] - 5.1, p0[1] + 2.9), colour = pick(plan.kind === 'commercial' || plan.kind === 'school' ? FLATROOF : SHINGLE, r());
+  const p0 = plan.parts[0].pts[0], r = hash(p0[0] - 5.1, p0[1] + 2.9), colour = plan.store?.roof ? rgb(plan.store.roof) : pick(plan.kind === 'commercial' || plan.kind === 'school' ? FLATROOF : SHINGLE, r());
   return { ...plan, parts: plan.parts.map(p => ({ ...p, roof: { ...p.roof, color: colour } })) };
 }
 
@@ -127,13 +129,20 @@ export function drawTown(plan, m, floor, ground, street, role, bare = false) {
   const parts = shape.parts.map(p => {
     let low = Infinity; for (const [x, z] of p.part.pts) low = Math.min(low, ground(x, z));
     const walls = p.walls.map(e => {
-      const w = Object.assign(new Front(m, e, floor, p.top, ground), { gap: e.gap, faces: e.faces, units: e.units });
+      const w = Object.assign(new Front(m, e, floor, p.top, ground), { gap: e.gap, faces: e.faces, units: e.units, road: e.road, shops: e.shops, show: e.show });
       if (e === shape.front) front = w; return w;
     });
     return { ...p, walls, low: Math.min(low, floor) - 1.5 };
   });
   const c = { plan, m, far, floor, r, parts, front, role, small: shape.small, bare };
-  return { barn, shed, store, shops, homes }[shape.sort](c);
+  return { barn, shed, store, shops, homes, fronts }[shape.sort](c);
+}
+
+// A building with a record of its own (storefronts.js); returns the names for the sign blocks
+function fronts(c) {
+  const wall = rgb(c.plan.store.sideWall || c.plan.store.wall);
+  for (const p of c.parts) flatRoof(c, p, wall, shade(wall, .75), ...p.walls.filter(w => w.units));
+  return drawFronts(c);
 }
 
 // Walls of one colour from the ground to the roof, near and far
@@ -148,11 +157,11 @@ function cover(c, p, { wall, trim = TRIM }) {
   return true;
 }
 
-// A flat roof inside its raised walls. `skip`: a wall whose edge is drawn by the caller.
-function flatRoof(c, p, wall, coping, skip) {
+// A flat roof inside its raised walls. `skip`: walls whose edge is drawn by the caller.
+function flatRoof(c, p, wall, coping, ...skip) {
   const R = p.part.roof, h = p.parapet; flatCap(c.m, p.part.pts, p.top, R.color); flatCap(c.far, p.part.pts, p.top, R.color);
   for (const w of p.walls) {
-    if (w === skip) continue;
+    if (skip.includes(w)) continue;
     const { e } = w, y = p.top, q = [w.at(0, y, -.02), w.at(w.L, y, -.02), w.at(w.L, y + h, -.02), w.at(0, y + h, -.02)];
     for (const m of [c.m, c.far]) m.quad(...q, shade(wall, .9), [-e.ox, 0, -e.oz]);
     w.rect(0, w.L, y, y + h, 0, wall); w.rect(0, w.L, y, y + h, 0, wall, c.far);
@@ -164,8 +173,8 @@ function flatRoof(c, p, wall, coping, skip) {
 const SIZES = [[1.05, 1.45, 'sash', 2.9], [1.5, 1.2, 'slide', 3.4], [1.8, 1.4, 'slide', 3.9], [.85, 1.5, 'sash', 2.5], [1.3, 1.35, 'cross', 3.1]];
 function homes(c) {
   const { plan, r, front, floor } = c, kind = plan.kind, house = kind === 'house', school = kind === 'school', flats = kind === 'apartment';
-  const masonry = school || flats && r[12] < .3, wall = masonry ? pick([...BRICK.slice(1, 5), ...RENDER], r[0]) : pick(SIDING, r[0]), dark = wall[0] + wall[1] + wall[2] < 1.35, trim = !dark && r[1] < .18 ? shade(wall, .55) : TRIM;
-  const second = r[2] < .3 ? r[3] < .5 ? shade(wall, dark ? 1.35 : .78) : pick(SIDING, r[3]) : null;       // upper storey and gables
+  const masonry = school || flats && r[12] < .3, wall = plan.store ? rgb(plan.store.wall) : masonry ? pick([...BRICK.slice(1, 5), ...RENDER], r[0]) : pick(SIDING, r[0]), dark = wall[0] + wall[1] + wall[2] < 1.35, trim = !dark && r[1] < .18 ? shade(wall, .55) : TRIM;
+  const second = r[2] < .3 && !plan.store ? r[3] < .5 ? shade(wall, dark ? 1.35 : .78) : pick(SIDING, r[3]) : null;       // upper storey and gables
   const size = school ? [2.3, 1.7, 'slide', 3.1] : flats ? [1.5, 1.35, 'slide', 3.2] : SIZES[Math.floor(r[4] * SIZES.length)], shutters = house && r[5] < .2 && size[0] < 1.4 ? pick(ACCENT, r[6]) : null;
   for (const p of c.parts) {
     const { part, walls, top, low } = p, rows = p.garage ? 1 : part.win?.rows || 1, step = part.h / rows, upper = second && !p.garage ? second : wall;
@@ -205,6 +214,7 @@ function homes(c) {
     }
     if (roofs && house && !c.bare && r[13] < .45) chimney(c, p.roofs[0]);
   }
+  return plan.store && houseSign(c, front);
 }
 
 function garageDoor(w, s, wide, r) {

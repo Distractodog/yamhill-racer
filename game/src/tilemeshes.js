@@ -169,13 +169,13 @@ export function* tileMeshes(td, W, focus) {
   }
   out.treeMats = treeMats;
   const roads = roadContext(td.renderRoads), street = streetGrid(td.renderRoads), roleOf = farmFinder(td.buildings, street), tops = roofTops(td, street, roleOf);
-  let planned = 0;
+  let planned = 0; const names = [];           // names over the shops (townfronts.js)
   for (const cell of townBlocks(td.buildings, focus)) {
     const near = [], far = [];
     for (const b of cell.buildings) {
       const plan = planFootprint(b, roads); tops.add(b, plan);
       const meshes = footprintMeshes(plan, td.terrainAt, street, roleOf(b));
-      if (meshes) { near.push(meshes.near); far.push(meshes.far); }
+      if (meshes) { near.push(meshes.near); far.push(meshes.far); if (meshes.signs) names.push(...meshes.signs); }
       if (++planned % 8 === 0) yield 'buildings';
     }
     const nearG = mergeBlock(near), farG = mergeBlock(far);
@@ -187,7 +187,7 @@ export function* tileMeshes(td, W, focus) {
     td.terrainAt, tops.of, tops.eaves), td.signs?.paint.off);
   out.props.stops.push(...stopSigns(td.signs?.paint.s));
   yield 'props';
-  out.signs = signBlocks(td.signs?.paint.s, td.signs?.texts, td.terrainAt).map(b => ({ ...b, geometry: packGeometry(b.geometry) }));
+  out.signs = signBlocks(td.signs?.paint.s, td.signs?.texts, td.terrainAt, names).map(b => ({ ...b, geometry: packGeometry(b.geometry) }));
   yield 'props';
   return out;
 }

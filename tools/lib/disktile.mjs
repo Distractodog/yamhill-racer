@@ -2,6 +2,7 @@
 import { pathToFileURL } from 'node:url';
 import fs from 'node:fs';
 import { makeTileData } from '../../game/src/data.js';
+import { applyStorefronts, STORE_TILES } from '../../game/src/storefronts.js';
 import { readTileRaw, decodeTileSteps } from '../../game/src/tilepack.js';
 
 export const ASSETS = process.env.YR_ASSETS ? pathToFileURL(process.env.YR_ASSETS + '/') : new URL('../../game/assets/', import.meta.url);
@@ -18,7 +19,9 @@ export async function decodeTile(name) {
 }
 export async function loadTile(name) {
   const [tx, tz] = name.split('_').map(Number);
-  return makeTileData(W, tx, tz, await decodeTile(name));
+  const td = makeTileData(W, tx, tz, await decodeTile(name)), stores = new URL('storefronts.json', ASSETS);
+  if (STORE_TILES.has(name) && fs.existsSync(stores)) applyStorefronts(td, JSON.parse(fs.readFileSync(stores)));      // as world.js does
+  return td;
 }
 // `node script.mjs --part 0/4` takes every fourth tile, so four processes share a sweep over the map.
 export function myShare(names, arg = process.argv) {

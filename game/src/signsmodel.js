@@ -26,7 +26,7 @@ export function signMaterial() {
         if (abs(vInk) > 0.5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(step(0.0, vInk) * 0.85 + 0.01), texture2D(map, vMapUv).g);
         diffuseColor.a = 1.0;`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        totalEmissiveRadiance += diffuseColor.rgb * 0.35 * townNight * (1.0 - smoothstep(20.0, 110.0, length(vViewPosition)));`);
+        totalEmissiveRadiance += diffuseColor.rgb * townNight * (abs(vInk) > 1.5 ? 0.8 * (1.0 - smoothstep(120.0, 250.0, length(vViewPosition))) : 0.35 * (1.0 - smoothstep(20.0, 110.0, length(vViewPosition))));`);
   };
   mat.customProgramCacheKey = () => 'yr-sign';
   return shared = weathered(mat, 'roof');

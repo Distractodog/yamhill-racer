@@ -38,15 +38,15 @@ class Block {
     for (const [z, s] of [[r, 1], [-r, -1]]) this.plate(-r, r, -.4, h, z, POST, s < 0);
     for (const s of [1, -1]) { const a = [s * r, -.4, s * r], b = [s * r, -.4, -s * r], c = [s * r, h, -s * r], d = [s * r, h, s * r]; this.tri(a, b, c, POST, 0); this.tri(a, c, d, POST, 0); }
   }
-  // letters `h` high centred on x = 0, their feet at y; dark or white on `colour`
-  text(text, y, h, z, colour, dark, fit = Infinity) {
+  // ink 2: lit at night (shop names). Letters `h` high centred on x = 0, their feet at y; dark or white on `colour`
+  text(text, y, h, z, colour, dark, fit = Infinity, ink = 1) {
     const full = textWidth(text) * h, squeeze = Math.min(1, fit / full); let x = -full * squeeze / 2;
     for (const ch of text) {
       const w = glyphWidth(ch) * h * squeeze, i = GLYPHS.indexOf(ch);
       if (i >= 0) {
         const { cols, rows, cell, font } = ATLAS, half = Math.min(.5, glyphWidth(ch) * font / cell / 2 + .02), u = i % cols + .5, v = Math.floor(i / cols);
         // the cell's row, a little taller than the letters for the feet of g, j, p, q and y
-        this.plate(x, x + w, y - h * .26, y + h * 1.02, z, colour, false, [(u - half) / cols, 1 - (v + 1) / rows, (u + half) / cols, 1 - v / rows], dark ? -1 : 1);
+        this.plate(x, x + w, y - h * .26, y + h * 1.02, z, colour, false, [(u - half) / cols, 1 - (v + 1) / rows, (u + half) / cols, 1 - v / rows], dark ? -ink : ink);
       }
       x += w;
     }
@@ -87,13 +87,21 @@ function draw(m, type, text, yaw2, text2, yaw) {
 }
 
 // signs: a tile's `s` list; texts: the file's; ground(x, z). One record per block: { cx, cz, y, geometry }
-export function signBlocks(signs, texts, ground) {
-  const blocks = new Map(), rad = Math.PI / 180;
+// names: shop names from townfronts.js, { x, y, z: middle of the board, yaw, wide, high, lines, h, room, colour (sRGB), dark, lit }
+export function signBlocks(signs, texts, ground, names = []) {
+  const blocks = new Map(), rad = Math.PI / 180, block = (x, z) => {
+    const bx = Math.floor(x / BLOCK), bz = Math.floor(z / BLOCK), key = bx + ',' + bz;
+    let m = blocks.get(key); if (!m) blocks.set(key, m = new Block((bx + .5) * BLOCK, (bz + .5) * BLOCK)); return m;
+  };
   for (let i = 0; i < (signs?.length || 0); i += 7) {
     const [type, x, z, yaw, t, yaw2, t2] = signs.slice(i, i + 7); if (type === STOP) continue;
-    const bx = Math.floor(x / BLOCK), bz = Math.floor(z / BLOCK), key = bx + ',' + bz;
-    let m = blocks.get(key); if (!m) blocks.set(key, m = new Block((bx + .5) * BLOCK, (bz + .5) * BLOCK));
+    const m = block(x, z);
     m.at(x, ground(x, z), z, yaw * rad); draw(m, type, texts[t], yaw2 * rad, texts[t2], yaw * rad);
+  }
+  for (const q of names) {
+    const m = block(q.x, q.z), colour = new THREE.Color().setRGB(...q.colour, THREE.SRGBColorSpace).toArray().map(v => Math.round(Math.min(1, v) * 255)), n = q.lines.length, step = q.high * .46;
+    m.at(q.x, q.y, q.z, q.yaw); m.plate(-q.wide / 2, q.wide / 2, -q.high / 2, q.high / 2, 0, colour);
+    q.lines.forEach((line, i) => m.text(line, ((n - 1) / 2 - i) * step - q.h * .36, q.h, .012, colour, q.dark, q.room, q.lit ? 2 : 1));
   }
   return [...blocks.values()].map(m => ({ cx: m.cx, cz: m.cz, geometry: m.geometry() }));
 }

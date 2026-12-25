@@ -3,6 +3,7 @@
 // roof, win, doors) and wallH is the same number as h. Roofs sit on the wall outline
 // (over is 0), so a roof never sticks out past its walls.
 import { inPoly, partTop } from './campus.js';
+import { planStore } from './storefronts.js';
 
 const GLASS = [0.27, 0.33, 0.40];
 const TRIM = [0.93, 0.91, 0.86];
@@ -159,16 +160,16 @@ export function streetGrid(roads) {
     for (let i = 0; i < r.n; i += 3) {
       const key = Math.floor(r.x[i] / G) + ',' + Math.floor(r.z[i] / G);
       let l = cells.get(key); if (!l) cells.set(key, l = []);
-      l.push(r.x[i], r.z[i], r.hw + sw, main && sw ? 1 : 0);
+      l.push(r.x[i], r.z[i], r.hw + sw, main && sw ? 1 : 0, sw);
     }
   }
   return (x, z) => {
-    let gap = 60, main = false; const a = Math.floor(x / G), b = Math.floor(z / G);
+    let gap = 60, main = false, walk = 0; const a = Math.floor(x / G), b = Math.floor(z / G);
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
       const l = cells.get((a + i) + ',' + (b + j)); if (!l) continue;
-      for (let k = 0; k < l.length; k += 4) { const d = Math.hypot(l[k] - x, l[k + 1] - z) - l[k + 2]; if (d < gap) { gap = d; main = l[k + 3] === 1; } }
+      for (let k = 0; k < l.length; k += 5) { const d = Math.hypot(l[k] - x, l[k + 1] - z) - l[k + 2]; if (d < gap) { gap = d; main = l[k + 3] === 1; walk = l[k + 4]; } }
     }
-    return { gap, main };
+    return { gap, main, walk };
   };
 }
 
@@ -245,6 +246,7 @@ export function planBuilding(footprint, context = {}) {
       roof: { type: 'flat', pitch: 0, color: ROOFS[2], parapet: 0.2, over: 0 }, win: null, windows: null, doors: [], awnings: [] };
     return { kind: 'outbuilding', parts: [part], top: partTop(part) };
   }
+  if (footprint.store && footprint.store.form !== 'house') return planStore(src, footprint.store);     // a named storefront
   const [cx, cz] = centroid(src);
   const rnd = hash(cx, cz);
   const area = areaOf(src);
@@ -336,5 +338,5 @@ export function planBuilding(footprint, context = {}) {
   // A second rectangle of an L keeps the same kind; its door edge is 0 when it is not the front piece.
   if (parts.length > 1 && garage) parts[parts.length - 1].doors[0].edge = 1;
   const top = parts.reduce((m, p) => Math.max(m, partTop(p)), 0);
-  return { kind, parts, top };
+  return footprint.store ? { kind, parts, top, store: footprint.store } : { kind, parts, top };
 }

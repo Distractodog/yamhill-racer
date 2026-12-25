@@ -66,8 +66,8 @@ export function footprintMeshes(plan, ground, street = streetGrid(), role) {
     const floor = floorOf(pts, ground);
     if (plan.kind !== 'church') {
       const near = townMeshes(plan.parts);
-      drawTown(plan, near, floor, ground, street, role);
-      return { near: near.geometry(), far: near.distant.geometry() };
+      const signs = drawTown(plan, near, floor, ground, street, role);
+      return { near: near.geometry(), far: near.distant.geometry(), signs };
     }
     const shell = churchParts(plan);
     // Draw the openings into both buffers in one pass, including their night thresholds.

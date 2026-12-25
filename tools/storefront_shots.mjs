@@ -1,0 +1,50 @@
+// Pictures of a street with storefronts (assets/storefronts.json) from fixed cameras. Serve game/ at YR_URL:
+//   node tools/storefront_shots.mjs --out <dir> [--only west,seat] [--level low] [--extra '{"name":{"eye":[x,h,z,x,h,z]}}']
+// eye: x, height over the ground there, z, then the point looked at the same way; t: minute of the day cycle; seat: from
+// the car standing at x, z, with the game's own camera. Look at the PNGs.
+import { mkdir } from 'node:fs/promises';
+import { parseArgs } from 'node:util';
+import puppeteer from 'puppeteer-core';
+import { GAME_URL, startGame, holdCar, watchErrors } from './lib/startgame.mjs';
+const { values: v } = parseArgs({ options: { out: { type: 'string' }, only: { type: 'string' }, level: { type: 'string', default: 'high' }, extra: { type: 'string' } } });
+const out = v.out || 'storefront-shots', only = v.only?.split(','), CHROME = process.env.CHROME || (process.platform === 'win32' ? 'C:/Program Files/Google/Chrome/Application/chrome.exe' : '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome');
+await mkdir(out, { recursive: true });
+const VIEWS = {
+  west: { eye: [19098, 3, -11029, 19160, 3.6, -11033] },
+  seat: { seat: [19288, -11028.5, Math.PI / 2] },
+  block: { eye: [19366, 9, -11030, 19340, 3.2, -11036] },
+  facade: { eye: [19331, 2.4, -11025.5, 19334, 4.4, -11039] },
+  south: { eye: [19322, 2.4, -11037.5, 19319, 4.3, -11021] },
+  corner: { eye: [19360, 2.4, -11021, 19388, 5.6, -11045] },
+  plane: { eye: [19215, 42, -11080, 19350, 0, -11025] },
+  night: { eye: [19392, 2.4, -11029, 19340, 3.4, -11033], t: 40 },
+  snow: { eye: [19178, 2.6, -11029, 19240, 3.8, -11034], sky: { season: 'winter', weather: 'snow' } },
+  rain: { eye: [19452, 2.6, -11029, 19400, 3.8, -11034], sky: { weather: 'rain' } },
+  ...(v.extra ? JSON.parse(v.extra) : {}),
+};
+const errors = [], wait = ms => new Promise(r => setTimeout(r, ms));
+const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, protocolTimeout: 120000,
+  args: ['--enable-gpu', '--ignore-gpu-blocklist', `--use-angle=${process.platform === 'darwin' ? 'metal' : 'd3d11'}`] });
+const stop = setTimeout(() => { console.log('TIME LIMIT'); process.exitCode = 1; browser.close(); }, 4 * 60000);
+try {
+  const page = await browser.newPage(); await page.setViewport({ width: 1600, height: 900 }); await page.bringToFront();
+  watchErrors(page, 'storefronts', errors);
+  const url = new URL(GAME_URL); url.searchParams.set('nostats', '');
+  await startGame(page, { url: url.href, storage: { 'yr-graphics-2': JSON.stringify({ mode: v.level, auto: null, autoResolution: false }) } });
+  await page.addStyleTag({ content: 'body > *:not(canvas) { visibility: hidden !important } canvas { visibility: visible } #hud, #minimap, #map { display: none !important }' });
+  await page.evaluate(() => {
+    const g = game; g.atmosphere.speed = 0;
+    const draw = g.renderer.render, y = (x, z, h) => g.world.terrainAt(x, z) + h;
+    g.renderer.render = function (scene, camera) { const q = g.eyeAt; if (q && camera === g.camera) { camera.position.set(q[0], y(q[0], q[2], q[1]), q[2]); camera.lookAt(q[3], y(q[3], q[5], q[4]), q[5]); camera.updateMatrixWorld(); } return draw.call(this, scene, camera); };
+  });
+  for (const [name, { eye, seat, t = 15, sky = {} }] of Object.entries(VIEWS)) {
+    if (only && !only.includes(name)) continue;
+    await page.evaluate(() => { game.eyeAt = null; });
+    await holdCar(page, seat ? { x: seat[0], z: seat[1], yaw: seat[2] } : { x: eye[0], z: eye[2], yaw: Math.atan2(eye[3] - eye[0], eye[5] - eye[2]) });
+    await page.evaluate((q, m, sky) => { game.eyeAt = q || null; game.vehicles.current.mesh.visible = !q; const a = game.atmosphere; a.set({ cycle: true, weather: 'clear', season: 'summer', ...sky }, false); a.jump(m * 60); a.settle?.(); game.clouds.settle(); }, eye, t, sky);
+    await wait(500); await page.waitForFunction(() => game.world.pendingTiles() === 0, { timeout: 60000 }); await wait(sky.weather ? 1500 : seat ? 1500 : 500);
+    await page.screenshot({ path: `${out}/${name}.png` });
+    console.log(name, JSON.stringify(await page.evaluate(() => ({ calls: game.renderer.info.render.calls, tris: game.renderer.info.render.triangles }))));
+  }
+} finally { clearTimeout(stop); await browser.close().catch(() => {}); }
+if (errors.length) { console.log(errors.length + ' page errors'); process.exitCode = 1; } else console.log('page errors 0');

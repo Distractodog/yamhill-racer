@@ -3,6 +3,7 @@
 // No three.js and no DOM, like townbuild.js. Heights are world heights: the building's floor is part of the plan.
 import { edges, inPoly } from './campus.js';
 import { hash } from './townbuild.js';
+import { storeShape } from './storefronts.js';
 
 // Which buildings stand on a farm, and which of those is the farmhouse: few neighbours; the house is the one of a
 // house's size nearest to the road. Returns building -> home, barn, shed or undefined, worked out when asked.
@@ -109,6 +110,7 @@ function slopes(p, { shape, deg, cap, over = .4 }) {
 // different from the next, top: how high its front is carried up above a flat roof, without the capping stone, or null }.
 export const COPING = .16;
 export function planRoofs(plan, floor, street, role) {
+  if (plan.store && plan.store.form !== 'house') return storeShape(plan, floor, street);
   const p0 = plan.parts[0].pts[0], rnd = hash(p0[0] + 3.3, p0[1] - 7.7), r = Array.from({ length: 16 }, rnd), { kind } = plan;
   const parts = plan.parts.map(part => ({ part, top: floor + part.h, garage: part.doors[0]?.w === 2.6, roofs: null, walls: edges(part.pts).map(e => {
     // does it face a road, and how near is that?

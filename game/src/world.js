@@ -9,6 +9,7 @@ import { treeCode } from './treeshapes.js';
 import { createTrees } from './treestyles.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeWorld, makeTileDataSteps } from './data.js';
+import { applyStorefronts, storefrontsFor } from './storefronts.js';
 import { readTileRaw, decodeTileSteps, fetchReader, groundFile } from './tilepack.js';
 import { createTileQueue, fetchTileParts, frameBudget, HOLD, REF_FRAME_MS } from './tilequeue.js';
 import { buildBridgeSteps, showBridges } from './bridges.js';
@@ -163,6 +164,7 @@ export async function loadWorld(renderer, detailIn = {}) {
   function* buildTile(tx, tz, raw, img, job = {}) {
     const decoded = job.previous ? null : raw.hbuf ? raw : yield* decodeTileSteps(raw);
     const td = job.previous?.td || (yield* makeTileDataSteps(W, tx, tz, decoded));
+    const stores = !job.previous && storefrontsFor(tx, tz, base); if (stores) applyStorefronts(td, yield stores);     // named shop fronts
     const g = new THREE.Group(), out = { td, group: new THREE.Group(), detail: g, simple: job.simple, chunks: [], treeLods: [], buildingLods: [], propLods: [], campusLods: [], campusItemLods: [], signBlocks: [], treeMats: null, tgrid: null, solids: [] };
     out.textures = []; out.materials = []; job.partial = out;
     out.group.add(g);

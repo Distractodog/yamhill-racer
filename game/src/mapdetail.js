@@ -5,10 +5,10 @@ import { tidyCampus } from './campusleftovers.js';
 // Only visible tile JSON is requested; heights, textures and tree data are never loaded here.
 import { gunzip } from './tilepack.js';
 import { CAMPUS, partPts } from './campus.js';
-import { LANDMARKS } from './landmarks.js';
+import { LANDMARKS, STORE_LANDMARKS } from './landmarks.js';
 export const MAP_DETAIL_LIMITS = { tiles: 20, concurrent: 3, minPixelsPerMetre: .28 };
 const MAJOR = /^(motorway|trunk|primary|secondary|tertiary)(:|$)/;
-const NAMED_BUILDINGS = [...CAMPUS, ...LANDMARKS].map(b => ({ name: b.name, polygons: b.parts.map(partPts), x: b.floorAt[0], z: b.floorAt[1] }));
+const NAMED_BUILDINGS = [...CAMPUS, ...LANDMARKS, ...STORE_LANDMARKS].map(b => ({ name: b.name, polygons: b.parts.map(partPts), x: b.floorAt[0], z: b.floorAt[1] }));
 export function mapDetailLevel(ppm) { return ppm < .28 ? 0 : ppm < .7 ? 1 : ppm < 1.7 ? 2 : 3; }
 export function mapVisibleTiles(bounds, tileSize, available, limit = MAP_DETAIL_LIMITS.tiles) {
   const [x0,z0,x1,z1]=bounds,cx=(x0+x1)/2,cz=(z0+z1)/2,out=[];
