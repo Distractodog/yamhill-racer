@@ -7,11 +7,15 @@
 //  - j.walks per junction: flat pieces round the corner between two sidewalks that meet there, level with the road
 // A sidewalk stops before another road, sinks to the road's level at its ends and runs out in a point where nothing
 // carries on. A run of sidewalk shorter than SHORT in all is left out. Bridges keep the full width (railings, bridges.js).
+// Two squares of the map share a border, and each plans its own side from what it has: every junction near by, but a
+// street only as far as its own width past the line. So near a border a square lays only what its neighbour can work
+// out too: a corner piece that crosses the line needs both its streets to begin where all the squares it touches know
+// them, else no square has it and the sidewalks run out in a point on either side.
 // Pure data: no three.js.
 export const KERB = 0.1, SIDEWALK = 1.8;
 export const SHORT = 8;
-// metres: ramp at an end; longest corner piece; same road level; how far physics strips reach over the tile's edge
-const SINK = 2, REACH = 40, LEVEL = 1, PAD = 10;
+// metres: ramp at an end; longest corner piece; same road level; how much of a street a square must have to count it
+const SINK = 2, REACH = 40, LEVEL = 1, KNOWN = 0.5;
 
 // sidewalk widths [left, right] of a strip (left = left of the drawing direction)
 export function sidewalkSides(sw) {
@@ -55,8 +59,10 @@ function paved(roads, juncs, list, x, z, y, self, walkOf = null) {
 // roads, juncs: a tile's physics strips and junctions (they reach a little over its edge); near(x, z) lists what lies
 // there; box = [x0, z0, x1, z1] of the tile. Yields between strips.
 export function* planWalks(roads, juncs, near, box) {
-  const [x0, z0, x1, z1] = box, outside = d => (x, z) => x <= x0 - d || x >= x1 + d || z <= z0 - d || z >= z1 + d,
-    over = outside(-0.01), cut = outside(PAD - 0.01);
+  const [x0, z0, x1, z1] = box, T = x1 - x0, outside = (x, z, d) => x <= x0 - d || x >= x1 + d || z <= z0 - d || z >= z1 + d;
+  // physics strips are cut off their own width past the tile's edge
+  const over = (r, i, side) => { const x = r.x[i], z = r.z[i]; if (!outside(x, z, -r.hw - SIDEWALK - 0.2)) return false;
+    const p = edgeAt(r, i, side, SIDEWALK); return outside(x, z, -0.1) || outside(p[0], p[1], -0.1); };
   const runs = [], ends = new Map(), key = (x, z) => Math.round(x) * 100003 + Math.round(z);
   let work = 0;
   for (const r of roads) {
@@ -76,9 +82,9 @@ export function* planWalks(roads, juncs, near, box) {
         if (free) { if (a < 0) a = i; continue; }
         if (a >= 0 && i - 1 > a) {
           const run = { r, side, a, b: i - 1, long: r.s[i - 1] - r.s[a], ends: ['free', 'free'], edge: false, up: null };
-          for (let k = a; k < i && !run.edge; k++) run.edge = over(r.x[k], r.z[k]);
+          for (let k = a; k < i && !run.edge; k++) run.edge = over(r, k, side);
           for (const [e, k] of [[0, a], [1, i - 1]]) if (k === 0 || k === r.n - 1) {
-            if (cut(r.x[k], r.z[k])) run.ends[e] = 'on';      // goes on in the next tile
+            if (outside(r.x[k], r.z[k], r.hw * 2 - 0.01)) run.ends[e] = 'on';      // goes on in the next tile
             else { const p = edgeAt(r, k, side), c = key(p[0], p[1]); let l = ends.get(c); if (!l) ends.set(c, l = []); l.push([p, run, e]); }
           }
           runs.push(run);
@@ -91,6 +97,20 @@ export function* planWalks(roads, juncs, near, box) {
   const root = q => { while (q.up) q = q.up; return q; };
   const endAt = (x, z) => { for (let i = -1; i <= 1; i++) for (let k = -1; k <= 1; k++)
     for (const e of ends.get(key(x + i, z + k)) || []) if (Math.hypot(e[0][0] - x, e[0][1] - z) < 0.08) return e; return null; };
+  // Which squares does a corner piece touch, with the last step of the sidewalks it joins? null: some of them cannot
+  // know both streets. Else whether it is more than one. Every square gets the same answer.
+  const shared = (piece, ends) => {
+    const xs = [], zs = [], add = p => { xs.push(p[0]); zs.push(p[1]); };
+    piece.inner.forEach(add); piece.outer.forEach(add);
+    for (const [, run, e] of ends) for (const out of [0, SIDEWALK]) add(edgeAt(run.r, e ? run.b - 1 : run.a + 1, run.side, out));
+    const cell = (v, o, d) => Math.floor((v + d - o) / T), i0 = cell(Math.min(...xs), x0, -0.1), i1 = cell(Math.max(...xs), x0, 0.1),
+      k0 = cell(Math.min(...zs), z0, -0.1), k1 = cell(Math.max(...zs), z0, 0.1);
+    if (i0 === i1 && k0 === k1) return false;
+    for (let i = i0; i <= i1; i++) for (let k = k0; k <= k1; k++) for (const [, { r, a, b }, e] of ends) {
+      const q = e ? b : a; if (outside(r.x[q] - i * T, r.z[q] - k * T, r.hw * 2 - KNOWN)) return null;
+    }
+    return true;
+  };
   // corners: the open edges of a junction from the mouth of one road to the next, with a sidewalk at both
   const corners = [];
   if (runs.length) for (let j = 0; j < juncs.length; j++) {
@@ -108,11 +128,12 @@ export function* planWalks(roads, juncs, near, box) {
         // the strips at both ends do not count: the corner only touches them
         if (l && paved(roads, juncs, l, x, z, A[2], q === 0 ? from[1].r.id : q === piece.inner.length - 1 ? to[1].r.id : null)) { free = false; break; }
       }
-      if (!free) continue;
+      const border = free ? shared(piece, [from, to]) : null;
+      if (border === null) continue;
       corners.push({ j, piece, from, to });
       const u = root(from[1]), v = root(to[1]);
       if (u !== v) { v.up = u; u.long += v.long; u.edge ||= v.edge; }
-      root(u).long += piece.long;
+      root(u).long += piece.long; root(u).edge ||= border;
     }
   }
   const keep = q => { q = root(q); return q.edge || q.long >= SHORT; };

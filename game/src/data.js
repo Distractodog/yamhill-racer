@@ -229,6 +229,25 @@ export function* makeTileDataSteps(W, tx, tz, { hbuf, sbuf, tbuf, pbuf, tile }) 
       if (r.bridge && yq < y - BRIDGE_CLIMB) continue;
       if (y > best) { best = y; lastCls = r.cls; if ((lastBridge = !!r.bridge)) deckSlope(r, i, ex, ez, L2, uc, off, false); }
     }
+    if (best === -Infinity && Math.min(Math.abs(x - x0), Math.abs(x - x0 - T), Math.abs(z - z0), Math.abs(z - z0 - T)) < 0.5) return borderRoad(l, x, z);
+    return best;
+  }
+  // Nothing found beside the line to the next square. The rectangles above leave a sliver open on the outside of a bend
+  // that the drawing covers, and it depends on where a strip was cut off and whether it has a ramp lane, which differ
+  // between the two squares. So here a road is all of its rectangles and all of its drawn triangles, in both squares.
+  function borderRoad(l, x, z) {
+    let best = -Infinity;
+    for (let q = 0; q < l.length; q += 2) {
+      const r = roads[l[q]], i = l[q + 1]; if (!r || r.bridge) continue;
+      const A = roadEdge(r, i, 1), B = roadEdge(r, i, -1), C = roadEdge(r, i + 1, -1), D = roadEdge(r, i + 1, 1);
+      let y = Math.max(triangleHeight(x, z, A, B, C), triangleHeight(x, z, A, C, D));
+      const ax = r.x[i], az = r.z[i], ex = r.x[i + 1] - ax, ez = r.z[i + 1] - az, L = Math.hypot(ex, ez); if (L < 0.01) continue;
+      const s = ((x - ax) * ex + (z - az) * ez) / L, off = ((x - ax) * ez - (z - az) * ex) / L;
+      if (s > -0.03 && s < L + 0.03 && Math.abs(off) <= r.hw) {
+        const u = Math.min(1, Math.max(0, s / L)); y = Math.max(y, r.y[i] + (r.y[i + 1] - r.y[i]) * u + (r.c[i] + (r.c[i + 1] - r.c[i]) * u) * off);
+      }
+      if (y > best) { best = y; lastCls = r.cls; }
+    }
     return best;
   }
   function deckSlope(r, i, ex, ez, L2, uc, off, sidewalk) {
