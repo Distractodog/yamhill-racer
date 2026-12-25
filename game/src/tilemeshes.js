@@ -53,10 +53,10 @@ function weld(g) {
       const f = first[k] * 3, c = k * 4;
       if (bits[f] === bits[a] && bits[f + 1] === bits[a + 1] && bits[f + 2] === bits[a + 2] && colour[c] === r && colour[c + 1] === v && colour[c + 2] === b) break;
     }
-    if (slots[h] < 0) { slots[h] = m; first[m] = i; colour.set([r, v, b, 65535], m * 4); m++; }
+    if (slots[h] < 0) { const c = m * 4; slots[h] = m; first[m] = i; colour[c] = r; colour[c + 1] = v; colour[c + 2] = b; colour[c + 3] = 65535; m++; }
     index[i] = slots[h];
   }
-  const position = new Float32Array(m * 3); for (let k = 0; k < m; k++) position.set(P.subarray(first[k] * 3, first[k] * 3 + 3), k * 3);
+  const position = new Float32Array(m * 3); for (let k = 0, o = 0; k < m; k++) { const f = first[k] * 3; position[o++] = P[f]; position[o++] = P[f + 1]; position[o++] = P[f + 2]; }
   const out = new THREE.BufferGeometry(); out.boundingSphere = g.boundingSphere;
   out.setAttribute('position', new THREE.BufferAttribute(position, 3)); out.setAttribute('color', new THREE.BufferAttribute(colour.slice(0, m * 4), 4, true));
   out.setIndex(new THREE.BufferAttribute(m < 65536 ? new Uint16Array(index) : index, 1)); return out;
@@ -245,9 +245,13 @@ export function* tileMeshes(td, W, focus) {
       if (meshes) { near.push(meshes.near); far.push(meshes.far); if (meshes.signs) names.push(...meshes.signs); }
       if (++planned % 8 === 0) yield 'buildings';
     }
+    if (ids) {
+      near.forEach(g => g?.dispose()); const farG = mergeBlock(far);
+      if (farG) out.buildingLods.push({ ids: cell.buildings.map(b => ids.get(b)), far: packGeometry(farG), cx: cell.cx, cz: cell.cz });
+      yield 'buildings'; continue;
+    }
     const nearG = mergeBlock(near), farG = mergeBlock(far);
     if (!nearG || !farG) { nearG?.dispose(); farG?.dispose(); continue; }
-    if (ids) { out.buildingLods.push({ ids: cell.buildings.map(b => ids.get(b)), far: packGeometry(farG), cx: cell.cx, cz: cell.cz }); nearG.dispose(); yield 'buildings'; continue; }
     const casts = cell.buildings.some(b => b.store) ? shadowFirst(nearG) : undefined;
     out.buildingLods.push({ near: packGeometry(nearG), far: packGeometry(farG), cx: cell.cx, cz: cell.cz, casts });
     yield 'buildings';

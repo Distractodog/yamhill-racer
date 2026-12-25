@@ -55,7 +55,7 @@ export async function loadWorld(renderer, detailIn = {}) {
   // names, limits and routes for the road signs, and paint on the roads (signs.js); without the file there are none
   const signs = fetch(base + 'signs.json').then(r => r.ok ? r.json() : null).catch(() => null);
   W.lite = !!detail.lite;                         // phones: smaller meshes (tilemeshes.js)
-  const world = makeWorld(W), workers = createTileWorkers(W.lite ? 4000 : 0);
+  const world = makeWorld(W), workers = createTileWorkers(W.lite ? 20000 : 0);
   const T = W.tile, HS = W.hstep;
   const group = new THREE.Group();
   const available = new Set(W.tiles.map(([tx, tz]) => world.key(tx, tz)));
@@ -180,7 +180,7 @@ export async function loadWorld(renderer, detailIn = {}) {
         // strength 0..1, and the distances from the camera (m) between which it takes over;
         // z: 1 = its water too, 0 = not under the tile's own transparent water
         out.aerial = { map, origin: new THREE.Vector2(td.x0, td.z0), strength: { value: 0 }, edge: { value: new THREE.Vector3(-2, -1, 1) } };
-        renderer.initTexture(map); if (W.lite) map.image.data = null; yield W.lite ? HOLD : 'texture';
+        renderer.initTexture(map); if (W.lite) map.image.data = null; yield W.lite && !job.groundFirst ? HOLD : 'texture';
       }
     }
     for (const bmp of img) {
@@ -190,7 +190,7 @@ export async function loadWorld(renderer, detailIn = {}) {
       const m = groundMaterial(tex, T, TERRAIN_CHUNK * HS, out.aerial, farPicture); out.textures.push(tex); out.materials.push(m); quarterMats.push(m);
       renderer.initTexture(tex);                   // upload now, one quarter per slice, not on the tile's first frame
       if (W.lite) bmp.close();
-      yield W.lite ? HOLD : 'texture';
+      yield W.lite && !job.groundFirst ? HOLD : 'texture';
     }
     const { NN } = td, HM = W.hm, HN = W.hn;
     if (job.previous) yield 'bridges';
@@ -548,7 +548,7 @@ export async function loadWorld(renderer, detailIn = {}) {
 
   function updateLOD(cam, vel, extraMs = 0) {
     update(cam, vel, extraMs);
-    if (W.lite) makeHouses(extraMs || 2);
+    if (W.lite && !(vel && Math.hypot(vel.x, vel.z) >= JET_SPEED)) makeHouses(extraMs || 2);
     // reach: how far from the camera houses and trees are drawn. The picture takes over where the first of them ends.
     const { agl } = view, climb = (agl - CLIMB[0]) / (CLIMB[1] - CLIMB[0]);
     const reach = climb <= 0 ? Infinity : Math.max(0, 1 - climb) * CLIMB_R;
