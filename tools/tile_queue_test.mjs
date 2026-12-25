@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { makeTileDataSteps } from '../game/src/data.js';
 import { readTileRaw, decodeTileSteps, fetchReader } from '../game/src/tilepack.js';
-import { createTileQueue, fetchTileParts, frameBudget, CARRY_MAX_MS, FRAME_MAX_MS } from '../game/src/tilequeue.js';
+import { createSteadyVelocity, KNOCK_MS, createTileQueue, fetchTileParts, frameBudget, CARRY_MAX_MS, FRAME_MAX_MS } from '../game/src/tilequeue.js';
 
 const A = 'game/assets/', WJ = JSON.parse(fs.readFileSync(A + 'world.json'));
 const ab = f => { const b = fs.readFileSync(f); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
@@ -169,6 +169,20 @@ assert.equal(frameBudget(5, 1000 / 60), 5); assert.equal(frameBudget(5, 1000 / 1
 assert(Math.abs(frameBudget(5, 25) - 7.5) < 1e-9, '40 fps: 1.5x'); assert.equal(frameBudget(5, 60), FRAME_MAX_MS);
 assert.equal(frameBudget(9, 40), 9, 'at speed (9 ms) it stays 9'); assert.equal(frameBudget(13, 40), 13, 'a respawn hold base above the cap is kept');
 
+// the look-ahead's velocity: a knock of a few frames is not followed, a crash that lasts is, everything else at once
+{
+  const same = (a, x, z, what) => assert(Math.abs(a.x - x) < 1e-9 && Math.abs(a.z - z) < 1e-9, `${what}: ${a.x}, ${a.z}`);
+  const s = createSteadyVelocity();
+  same(s({ x: 0, z: 0 }, 0), 0, 0, 'at rest'); same(s({ x: 600, z: 0 }, 16), 600, 0, 'a start in the air at full speed');
+  same(s({ x: 30, z: -400 }, 32), 600, 0, 'a knock'); same(s({ x: -90, z: 10 }, 48), 600, 0, 'another'); same(s({ x: 600, z: 0 }, 64), 600, 0, 'over');
+  same(s({ x: 0, z: 0 }, 1000), 600, 0, 'a crash'); same(s({ x: 0, z: 0 }, 1000 + KNOCK_MS), 0, 0, 'a crash that lasts');
+  s({ x: 600, z: 0 }, 2000); same(s({ x: 0, z: 90 }, 2016, true), 0, 90, 'a teleport');
+  assert.equal(s(null, 2032), null, 'no velocity'); same(s({ x: 5, z: 5 }, 2048), 5, 5, 'after none');
+  const turn = createSteadyVelocity();       // 10 g at 2170 km/h and 10 fps
+  for (let i = 0, a = 0; i < 30; i++, a += 98 / 603 * .1) same(turn({ x: 603 * Math.cos(a), z: 603 * Math.sin(a) }, i * 100), 603 * Math.cos(a), 603 * Math.sin(a), 'a tight turn');
+}
+
+console.log(`PASS look-ahead velocity: knocks held ${KNOCK_MS} ms; turns, starts and teleports followed at once`);
 console.log(`PASS tile queue: budget carry (whole budget on average, ≤ budget + ${CARRY_MAX_MS} ms a frame), frameBudget by frame rate; ${bad.length} failing tiles (corrupt tile.json, corrupt heights, download, late step, empty build, finish) ` +
   'dropped from the queue and freed, none stuck loading, retried after 1.5 s with capped backoff and cache reload, loaded once repaired; the good tile loaded alongside; sync start-up build safe; ' +
   'fetchTileParts closes every bitmap when the data, the ground file or one bitmap fails, including bitmaps that arrive after the failure');

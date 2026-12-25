@@ -119,6 +119,28 @@ export function createTileQueue({ fetch, build, finish, free = () => {}, now = (
   };
 }
 
+// The velocity the look-ahead follows. Hitting a house or a tree turns or stops a fast vehicle from one frame to the
+// next, often for a frame or two only. Following that at once dropped the half-loaded tiles ahead and asked for them
+// again when the speed was back (over Salem up to 14 times a tile), until the ground came too late. No vehicle gains or
+// loses KNOCK_SPEED (m/s) in a frame by itself, so such a jump counts only once it has lasted KNOCK_MS. Turns,
+// braking and a start in the air at full speed pass straight through; so does a teleport or respawn (moved).
+//   const steady = createSteadyVelocity();  steady({ x, z } | null, now, moved?) → { x, z } | null
+export const KNOCK_SPEED = 40, KNOCK_MS = 500;
+export function createSteadyVelocity() {
+  const kept = { x: 0, z: 0 };
+  let known = false, since = -1;
+  return (vel, now, moved = false) => {
+    if (!vel) { known = false; since = -1; return null; }
+    if (known && !moved && Math.hypot(vel.x - kept.x, vel.z - kept.z) > KNOCK_SPEED
+      && Math.hypot(vel.x, vel.z) < Math.hypot(kept.x, kept.z) + KNOCK_SPEED) {
+      if (since < 0) since = now;
+      if (now - since < KNOCK_MS) return kept;
+    }
+    known = true; since = -1; kept.x = vel.x; kept.z = vel.z;
+    return kept;
+  };
+}
+
 // The tile builder's time for one frame (ms). base: its budget for a 60 Hz frame (world.js: 5 ms, up to 9 at speed,
 // plus a respawn hold's extra); frameMs: the recent frame interval. A frame slower than 60 Hz (a GPU-bound Retina
 // screen, a busy machine) gets proportionally more, up to FRAME_MAX_MS, so the world loads as many ms a second at 40 fps

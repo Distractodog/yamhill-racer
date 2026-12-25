@@ -11,7 +11,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeWorld, makeTileDataSteps } from './data.js';
 import { applyStorefronts, storefrontsFor } from './storefronts.js';
 import { readTileRaw, decodeTileSteps, fetchReader, groundFile } from './tilepack.js';
-import { createTileQueue, fetchTileParts, frameBudget, HOLD, REF_FRAME_MS } from './tilequeue.js';
+import { createSteadyVelocity, createTileQueue, fetchTileParts, frameBudget, HOLD, REF_FRAME_MS } from './tilequeue.js';
 import { buildBridgeSteps, showBridges } from './bridges.js';
 import { installPerf } from './perf.js';
 import { createTileScenery } from './scenery.js';
@@ -109,7 +109,7 @@ export async function loadWorld(renderer, detailIn = {}) {
 
   // data and ground bitmaps together; if either fails, the bitmaps made are closed (tilequeue.js fetchTileParts)
   function fetchTile(job) {
-    const { tx, tz, reload, simple, abort } = job;
+    const { tx, tz, reload, abort } = job, simple = job.simple || job.groundFirst;
     const dir = `${base}tiles/${tx}_${tz}/`;
     const options = { signal: abort.signal, ...(reload ? { cache: 'reload' } : {}) };
     const ground = fetch(dir + groundFile(W.packed), options).then(r => {
@@ -202,11 +202,27 @@ export async function loadWorld(renderer, detailIn = {}) {
       for (const [x, z] of b.pts) { const h = td.terrainAt(x, z); lo = Math.min(lo, h); hi = Math.max(hi, h); }
       b.lo = lo; b.top = hi + (b.h || 6);
     }
+    // Fast and low: the ground is there now, a second or more before the roads and houses this same job goes on to
+    // build. From here on the job is an upgrade of that ground (finish swaps them).
+    if (job.groundFirst) {
+      const first = { td, group: new THREE.Group(), detail: new THREE.Group(), simple: true, chunks: [], treeLods: [], buildingLods: [], propLods: [], campusLods: [], campusItemLods: [], signBlocks: [], treeSlots: [], treeMats: null, tgrid: null, solids: [],
+        aerial: out.aerial, textures: out.textures.splice(0), materials: out.materials.splice(0) };
+      first.group.add(first.detail);
+      for (const chunk of (raw.simple || (yield* simpleChunks(W, tx, tz, td.H.buffer))).chunks) {
+        const m = new THREE.Mesh(restoreGeometry(chunk.levels[0]), quarterMats[chunk.quarter]);
+        m.receiveShadow = true; m.visible = false; first.group.add(m);
+        first.chunks.push({ levels: [m], cx: chunk.cx, cz: chunk.cz, lv: -1 });
+      }
+      showNew(job.k, first);
+      job.previous = first; job.img = null;      // (the shown tile owns the bitmaps now)
+      yield 'bridges';
+    }
     if (!job.simple) {
       const known = yield signs, paint = known?.tiles[world.key(tx, tz)] ?? known?.tiles[`${tx}_${tz}`];
       td.signs = paint ? { paint: { s: [], ...paint }, texts: known.texts } : null;
       yield 'mesh-request';
     }
+    const paced = job.previous && !job.groundFirst;    // (fast and low the roads must be there in time: no waiting for uploads)
     const focus = { x: view.aheadX ?? view.x, z: view.aheadZ ?? view.z };
     const request = !job.simple && workers.meshes(td, W, job, focus);
     const pack = job.simple ? raw.simple || (yield* simpleChunks(W, tx, tz, td.H.buffer))
@@ -217,14 +233,14 @@ export async function loadWorld(renderer, detailIn = {}) {
         const m = new THREE.Mesh(restoreGeometry(geo), quarterMats[chunk.quarter]);
         m.receiveShadow = true; m.visible = false; out.group.add(m); levels.push(m);
       }
-      if (job.previous) yield* upload(levels[levelAt(chunk)]);
+      if (paced) yield* upload(levels[levelAt(chunk)]);
       out.chunks.push({ levels, cx: chunk.cx, cz: chunk.cz, lv: -1 });
       yield 'terrain';
     }
     if (job.simple) { out.treeSlots = []; return out; }
     for (const road of pack.roads) {
       const o = restoreRoad(road, stripMat); g.add(o);
-      if (job.previous) for (const lod of [o, ...o.children]) if (lod.isLOD) yield* upload(lod.levels.at(-1).object);
+      if (paced) for (const lod of [o, ...o.children]) if (lod.isLOD) yield* upload(lod.levels.at(-1).object);
       yield 'roads';
     }
     out.treeMats = pack.treeMats; out.treeSlots = pack.treeSlots;
@@ -240,7 +256,7 @@ export async function loadWorld(renderer, detailIn = {}) {
       near.receiveShadow = true; near.castShadow = !!own; near.visible = far.visible = false;
       g.add(near, far); out.treeLods.push({ near, far, cx, cz, ...(!own && { broad: kind, top: woods.top }) });
       if (!own) woods.stand(far, kind);
-      if (job.previous) yield* upload(far);
+      if (paced) yield* upload(far);
       yield 'trees';
     }
     for (const cell of pack.buildingLods) {
@@ -253,7 +269,7 @@ export async function loadWorld(renderer, detailIn = {}) {
         near.onAfterShadow = () => near.geometry.setDrawRange(0, Infinity);
       }
       g.add(near, far); out.buildingLods.push({ near, far, cx: cell.cx, cz: cell.cz });
-      if (job.previous) yield* upload(far);
+      if (paced) yield* upload(far);
       yield 'buildings';
     }
     // ponds + river pools: a quad per height cell touching one. Each corner sits at its own pool's level (a corner
@@ -305,7 +321,7 @@ export async function loadWorld(renderer, detailIn = {}) {
       const geo = restoreGeometry(geometry), mesh = new THREE.Mesh(geo, signMaterial());
       mesh.name = 'road-signs'; mesh.position.set(cx, 0, cz); mesh.visible = false; g.add(mesh);
       out.signBlocks.push({ mesh, cx, cz, y: geo.boundingSphere.center.y });
-      if (job.previous) yield* upload(mesh);
+      if (paced) yield* upload(mesh);
     }
     yield* addProps(g, out.propLods, td, propGeos, propMat, pack.props);
     yield* addCampusItems(g, out.campusItemLods, td, campusItemGeos, propMat);
@@ -344,6 +360,11 @@ export async function loadWorld(renderer, detailIn = {}) {
     group.remove(v.group);
   }
 
+  function showNew(k, v) {
+    world.add(v.td); holdStill(v.group, v.scenery?.group);
+    vis.set(k, v); group.add(v.group); version++; lastShadowAt = null;
+  }
+
   // fetch → build in time slices → add to the world; a tile that fails is freed and retried later (tilequeue.js)
   const queue = createTileQueue({
     fetch: job => job.previous ? { img: [] } : fetchTile(job),
@@ -370,11 +391,11 @@ export async function loadWorld(renderer, detailIn = {}) {
       job.img?.forEach(b => b.close?.());
     },
   });
-  function startLoad(tx, tz, simple) {
+  function startLoad(tx, tz, simple, groundFirst = false) {
     const k = world.key(tx, tz);
     const previous = vis.get(k);
     if ((previous && (!previous.simple || simple)) || !available.has(k)) return null;
-    return queue.start(k, { tx, tz, simple, previous });
+    return queue.start(k, { tx, tz, simple, previous, groundFirst: groundFirst && !simple && !previous });
   }
   // distance from a point to a tile's square
   const tileDistance = (tx, tz, x, z) => Math.hypot(Math.max(0, Math.abs(tx * T - x) - T / 2), Math.max(0, Math.abs(tz * T - z) - T / 2));
@@ -405,9 +426,11 @@ export async function loadWorld(renderer, detailIn = {}) {
   // here (smoothed; gaps over 250 ms, a hidden tab or a held frame, are left out).
   let lastAt = 0, frameMs = REF_FRAME_MS, raceLoadTiles = [], raceReturnTiles = [];
   let wantFull = true;
+  const steady = createSteadyVelocity();
   const buildStatus = { budget: 0 };
-  function update(cam, vel, extraMs = 0) {
+  function update(cam, velocity, extraMs = 0) {
     const at = performance.now(), gap = at - lastAt; lastAt = at;
+    const vel = steady(velocity, at, !!extraMs || Math.hypot(cam.x - view.x, cam.z - view.z) > 200);   // (view: the last frame's camera)
     if (gap > 0 && gap < 250) frameMs += (gap - frameMs) * 0.1;
     const sp = vel ? Math.hypot(vel.x, vel.z) : 0, la = Math.min(AHEAD_MAX, sp * AHEAD_S) / (sp || 1);
     const ax = cam.x + (vel ? vel.x * la : 0), az = cam.z + (vel ? vel.z * la : 0);
@@ -427,7 +450,8 @@ export async function loadWorld(renderer, detailIn = {}) {
     const d2 = ([tx, tz]) => tx === cx && tz === cz ? -1 : (tx * T - nx) ** 2 + (tz * T - nz) ** 2;
     // at most 3 tiles in flight, but the tile under the camera never waits behind look-ahead tiles from before a
     // respawn / teleport
-    // Ground vehicles need every obstacle even at top speed, so low down tiles load straight to full.
+    // Ground vehicles need every obstacle even at top speed, so low down tiles load straight to full (at jet speed
+    // their ground shows first, buildTile's groundFirst).
     const agl = cam.y - world.terrainAt(cam.x, cam.z);
     view.x = cam.x; view.z = cam.z; view.agl = agl; respawning = !!extraMs;
     wantFull = respawning || agl < FULL_AGL[wantFull ? 1 : 0];
@@ -444,7 +468,7 @@ export async function loadWorld(renderer, detailIn = {}) {
     for (const [tx, tz] of [...want.values()].sort((p, q) => d2(p) - d2(q))) {
       const k = world.key(tx, tz), v = vis.get(k), pin = pinned.has(k);
       if (queue.loading.has(k) || (v && !v.simple)) continue;
-      if (!v) { if ((loads < 3 || (tx === cx && tz === cz)) && startLoad(tx, tz, simple && !pin)) loads++; continue; }
+      if (!v) { if ((loads < 3 || (tx === cx && tz === cz)) && startLoad(tx, tz, simple && !pin, sp >= JET_SPEED && !respawning && !pin)) loads++; continue; }
       if (upgrades >= most || !(wantFull || pin)) continue;
       if (sp >= JET_SPEED && !pin && ((tx * T - cam.x) * vel.x + (tz * T - cam.z) * vel.z) / sp < -T / 2) continue;
       if (startLoad(tx, tz, false)) upgrades++;
@@ -461,7 +485,7 @@ export async function loadWorld(renderer, detailIn = {}) {
     buildStatus.budget = frameBudget(FRAME_BUDGET_MS + Math.min(4, sp / 60), frameMs) + extraMs;
     // tiles not there yet before upgrades. Stand-ins of the last frame's uploads are done with.
     uploads.clear(); uploaded = 0;
-    queue.update(buildStatus.budget, j => d2([j.tx, j.tz]) + (j.previous ? 1e12 : 0));
+    queue.update(buildStatus.budget, j => d2([j.tx, j.tz]) + (j.previous && !j.groundFirst ? 1e12 : 0));
   }
 
   // shadow casters: only trees near the car (that's all the shadow area covers); invisible in the normal view

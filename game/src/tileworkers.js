@@ -1,6 +1,6 @@
 // Two workers per world. The first only decodes tiles and paints their aerial picture, so the simple version of the
 // tile ahead never waits for full meshes, which the second one builds. The second also decodes while it is idle, and
-// the first helps with meshes only for tiles loaded straight to full (`job.previous` unset: ground vehicles, races).
+// the first helps with meshes only for tiles loaded straight to full (`job.previous` unset, or `groundFirst`: ground vehicles, races).
 // Requests wait here, not in the workers, so one whose job was cancelled meanwhile is never sent.
 // Inputs stay usable for a sliced local retry if a worker cannot start (e.g. a content security policy) or fails.
 export function createTileWorkers() {
@@ -42,7 +42,7 @@ export function createTileWorkers() {
     for (const [i, lane] of lanes.entries()) {
       if (disabled) return;
       if (lane.request) continue;
-      const r = take(decodes) || take(meshes, i ? undefined : r => !r.job?.previous);
+      const r = take(decodes) || take(meshes, i ? undefined : r => !r.job?.previous || r.job.groundFirst);
       if (!r) continue;
       lane.request = r; r.id = ++serial;
       try {
