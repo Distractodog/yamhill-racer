@@ -7,7 +7,7 @@ import unittest
 import numpy as np
 
 from expansion_band import close_ends, contacts, join_tips, settle
-from expansion_corners import hold
+from expansion_corners import hold, reach
 from expansion_lanes import project
 from expansion_roads import ends, fit, grazing, without_scraps
 
@@ -354,6 +354,30 @@ class Cuts(unittest.TestCase):
         at = {q[0]+1000: c[0] for q, c in zip(new['paths'][0]['pts'], new['paths'][0]['yc'])}
         self.assertEqual([at[0], at[8], at[34], at[50], at[200]], [10, 10, 10.5, 10.5, 10])
         self.assertTrue(10 < at[20] < 10.5)
+
+    def test_reach_sees_a_ramp_beside_a_corner_across_the_line(self):
+        # (47000, -28870): the ramp is cut off 6.5 m past the line, 12 m short of the crossing it runs along.
+        ring = [[46980.26, -28864.5], [46992.66, -28876.14], [47008.37, -28859.38], [46996.05, -28847.66]]
+        cross = dict(c=[46999.45, -28856.42, 62], ring=[[*p, 62, 0] for p in ring])
+        street = dict(road([[46979.11, -28878.18], [46986.46, -28870.32]]), w=17, sidewalk='both')
+        whole = [[46998.09, -28895.13], [47002.9, -28877.12], [47003.93, -28875.49], [47004.96, -28873.87],
+                 [47006.0, -28872.25], [47007.04, -28870.64], [47010, -28866], [47013, -28861], [47030, -28830]]
+        ramp = dict(road(whole, 62, .01), w=6.5)
+        clipped = dict(ramp, pts=whole[:5]+[[47006.5, -28871.48]], yc=ramp['yc'][:6])
+        new = dict(tile([], [street, clipped]), tx=23, tz=-14, physJunctions=[cross])
+        other = dict(tile([], [copy.deepcopy(ramp)]), tx=24, tz=-14)
+        backwards = dict(ramp, pts=whole[::-1], yc=[[62, -.01]]*len(whole))
+        turned, plain = copy.deepcopy(new), copy.deepcopy(new)
+        self.assertEqual(len(reach(new, [other])), 1)
+        self.assertEqual(new['physPaths'][1]['pts'], whole[:-1])      # one sample past the crossing
+        self.assertEqual(new['physPaths'][0], street)
+        self.assertEqual(reach(new, [other]), [])
+        # Stored the other way round it gives the same strip.
+        reach(turned, [dict(other, physPaths=[backwards])])
+        self.assertEqual(turned['physPaths'], new['physPaths'])
+        # Without sidewalks nothing depends on it.
+        del plain['physPaths'][0]['sidewalk']
+        self.assertEqual(reach(plain, [other]), [])
 
     def test_wrong_class_and_ambiguous_graze(self):
         with self.assertRaisesRegex(ValueError, 'Incompatible'):

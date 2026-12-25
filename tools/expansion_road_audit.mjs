@@ -140,7 +140,14 @@ function grazing(t, peer, axis, cut, group) {
 // is clear. Rebuild the reference without just those strips so a missing
 // continuation underneath one would still fail the sweep.
 async function continuing(a, owner, review, axis, cut) {
-  const scraps = review.filter(([tag]) => tag === 'omitted scrap');
+  // tools/repair_borders.py takes such strips out of the finished tile for good. Then nothing is left to retire.
+  const same = (r,cls,first,last) => r.osm === cls && r.x[0] === first[0] && r.z[0] === first[1] && r.x.at(-1) === last[0] && r.z.at(-1) === last[1];
+  const omitted = review.filter(([tag]) => tag === 'omitted scrap');
+  const scraps = omitted.filter(([,cls,first,last]) => owner.roads.some(r => same(r,cls,first,last)));
+  if (scraps.length < omitted.length) {
+    assert(!scraps.length, 'Only some of the retired strips are gone from '+[owner.tx,owner.tz]);
+    for (const [,cls,first,last] of omitted) console.log('Repaired: no fragment',cls,first,last);
+  }
   if (!scraps.length) return owner;
   const coords = [owner.tx,owner.tz];
   assert(old.has(String(coords)), 'Only a shipped edge can have retired strips');

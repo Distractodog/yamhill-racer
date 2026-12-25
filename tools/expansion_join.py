@@ -11,7 +11,7 @@ import numpy as np
 
 from expand_tiles import BASE, OLD, NEW, WORLD, RADIUS, key, region, space
 from expansion_pictures import pictures, sides, source
-from expansion_corners import hold
+from expansion_corners import hold, reach
 from expansion_band import close_ends, contacts, join_tips, settle
 from expansion_roads import fit, seat, grazing, without_scraps
 from heightcodec_v3 import encode_land
@@ -143,6 +143,13 @@ def slices(delta):
     return slice(start, end), slice(start-delta, end-delta)
 
 
+@lru_cache(maxsize=48)
+def roads(work, t):
+    if t in OLD:
+        return tilefmt.read_json(source(work, t))
+    return json.loads((work/'fit'/key(t)/'data.json').read_bytes())
+
+
 def assemble(work, assets, t, tiles, ponds, rivers, load):
     folder = source(work, t)
     out = assets/'tiles'/key(t)
@@ -155,6 +162,7 @@ def assemble(work, assets, t, tiles, ponds, rivers, load):
     # Fill each of the four sides and all four corners from the actual
     # owner of that post, including when three or four regions meet.
     near = {(x+i, z+j) for i in (-1, 0, 1) for j in (-1, 0, 1)} & (OLD | tiles)
+    reach(tile, [roads(work, n) for n in sorted(near-{t})])
     for n in sorted(near, key=lambda k: (k in OLD, k)):
         ix, jx = slices((n[0]-x)*LAST)
         iz, jz = slices((n[1]-z)*LAST)

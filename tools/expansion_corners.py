@@ -7,12 +7,14 @@ Hold such a road to all its finished neighbours at once and ease the rest.
 Roads that already agree are left exactly as they are.
 """
 import numpy as np
+from shapely.geometry import Point, Polygon
 from roadnet import arclen
 from expansion_band import arms, compatible, samples, write
 from expansion_lanes import project
 
 ALLOWED = .015      # the audit accepts .02 m at the edge of a road
 WALK = 2.2          # a sidewalk reaches this far beyond a junction
+AROUND = 40         # the longest corner the game lays (sidewalks.js REACH)
 
 
 def away(tile, pts, axis, step, cut):
@@ -214,3 +216,59 @@ def fans(tile, other, axis, step, cut, notes):
         for k in tile['junctions']+[peer]:
             if k['c'][:2] == j['c'][:2]:
                 k.update(j)
+
+
+def reach(tile, others):
+    """Let a tile see as much of a crossing at its edge as its neighbour does.
+
+    The game lays a sidewalk round a corner that crosses the line only where
+    no road is in the way, and each tile decides that from its own strips. A
+    strip is cut off its own width past the line, so a narrow road can stop
+    short of a wide crossing: one tile lays the corner, the other does not.
+    Carry such a strip on with the neighbour's own samples until it is clear
+    of the crossing. All of that lies outside the tile.
+    """
+    changes = []
+    centre = 2000*np.array([tile['tx'], tile['tz']])
+    def beyond(p):
+        return np.abs(np.asarray(p, float)[..., :2]-centre).max(axis=-1)-1000
+    walked = [q['pts'][i] for q in tile['physPaths'] if q.get('sidewalk') for i in (0, -1)]
+    rings = []
+    for j in tile['physJunctions']:
+        ring = np.array([v[:2] for v in j['ring']], float)
+        if beyond(ring).max() > 0 > beyond(ring).min() and walked:
+            size = np.linalg.norm(ring-j['c'][:2], axis=1).max()
+            if np.linalg.norm(np.array(walked, float)-j['c'][:2], axis=1).min() <= size:
+                rings.append(Polygon(ring))
+    if not rings:
+        return changes
+    for p in tile['physPaths']:
+        for i in (0, -1):
+            a = samples(p)[::1 if i else -1]
+            if len(a) < 3 or p.get('widen') or p.get('bridge') or abs(beyond(a[-1])-p['w']) > .02:
+                continue
+            clear = p['w']/2+WALK
+            if min(r.distance(Point(a[-1, :2])) for r in rings) > clear+AROUND:
+                continue
+            for other in others:
+                # The clip itself is no sample of the neighbour. The one before it is.
+                found = [(q, s, k) for q in other['physPaths'] if compatible(p, q) for s in (1, -1)
+                         for k in np.flatnonzero((samples(q)[::s, :2] == a[-2, :2]).all(axis=1))
+                         if k > 0 and (samples(q)[::s][k-1, :2] == a[-3, :2]).all()]
+                if len(found) != 1:
+                    continue
+                q, s, k = found[0]
+                b = samples(q)[::s][k+1:].copy()
+                if s != (1 if i else -1):
+                    b[:, 3] *= -1
+                # A street that ends at the crossing is one of its own. The game counts those itself.
+                tips = [Point(samples(q)[e, :2]) for e in (0, -1)]
+                passed = [r for r in rings if min(map(r.distance, tips)) > .1]
+                b = b[:np.searchsorted(arclen(np.vstack((a[-2:-1], b)))[1:], AROUND+clear)]
+                close = [k for k, v in enumerate(b) if any(r.distance(Point(v[:2])) < clear for r in passed)]
+                b = b[:close[-1]+2] if close else b[:0]
+                if len(b) and beyond(b).min() > p['w']/2:
+                    write(p, np.vstack((a[:-1], b)), 1 if i else -1)
+                    changes.append([p['cls'], a[-1, :2].tolist(), b[-1, :2].tolist()])
+                    break
+    return changes

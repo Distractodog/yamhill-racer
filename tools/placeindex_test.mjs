@@ -3,7 +3,7 @@ import { ASSETS } from './lib/disktile.mjs';
 // town together, duplicates; and the list itself.   node tools/placeindex_test.mjs
 import assert from 'node:assert/strict';
 import { readFileSync, statSync } from 'node:fs';
-import { createPlaceIndex, oneOff } from '../game/src/placeindex.js';
+import { createPlaceIndex, oneOff, words } from '../game/src/placeindex.js';
 const asset = f => new URL(f, ASSETS), read = f => JSON.parse(readFileSync(asset(f)));
 const data = read('places.json'), world = read('world.json'), saved = read('challenges.json'), races = Array.isArray(saved) ? saved : saved.challenges;
 const index = createPlaceIndex(data, races), top = (text, options) => index.find(text, options)[0], label = p => p && `${p.name}|${p.where}`;
@@ -14,15 +14,43 @@ for (const p of index.list) {
   assert(Math.hypot(p.x - world.rim.cx, p.z - world.rim.cz) < world.rim.r, label(p));
   assert(world.tiles.some(([x, z]) => Math.abs(p.x - x * 2000) <= 1000 && Math.abs(p.z - z * 2000) <= 1000), label(p) + ' is on the map');
 }
+// Thousands of searches through thousands of names take minutes. A place is found only if every typed word fits one of its
+// words, so ask the search itself once per word which words it fits, and let it look through just the places that have them.
+// The answer is the same; every 100th search is compared with the full one.
+const all = [...index.list], having = new Map(), fits = new Map();
+all.forEach((p, i) => { for (const w of new Set([...p.nameWords, ...p.moreWords])) having.has(w) ? having.get(w).push(i) : having.set(w, [i]); });
+const vocabulary = createPlaceIndex({ v: 1, kinds: ['-'], towns: [['-', 0, 0]], places: [...having.keys()].flatMap(w => [w, 0, 0, 0, 0, 0]), streets: [] });
+function placesFor(word) {
+  if (!fits.has(word)) fits.set(word, new Set(vocabulary.find(word, { limit: Infinity }).flatMap(p => having.get(p.name) || [])));
+  return fits.get(word);
+}
+let searches = 0;
+function quick(text, options) {
+  const sets = words(text).slice(0, 8).map(placesFor).sort((a, b) => a.size - b.size);
+  const some = [...sets[0]].filter(i => sets.every(s => s.has(i))).sort((a, b) => a - b).map(i => all[i]);
+  let found;
+  try { index.list.splice(0, Infinity, ...some); found = index.find(text, options); } finally { index.list.splice(0, Infinity, ...all); }
+  if (searches++ % 100 === 0) assert.deepEqual(found.map(label), index.find(text, options).map(label), `the short way finds the same for ${text}`);
+  return found;
+}
 // towns first by name, and every town, race and landmark is its own best match
-for (const p of index.list) if (p.type !== 'street') assert.equal(top(p.name).name, p.name);
-for (const p of index.list) if (p.type === 'street') assert(index.find(`${p.name} ${p.where}`, { limit: 3 }).includes(p), label(p));
+for (const p of all) if (p.type !== 'street') assert.equal(quick(p.name)[0].name, p.name);
+for (const p of all) if (p.type === 'street') assert(quick(`${p.name} ${p.where}`, { limit: 3 }).includes(p), label(p));
+assert.equal(searches, index.size, 'every place looked up');
 // partial words, any order, capitals and short forms
 assert.equal(top('sher').name, 'Sheridan'); assert.equal(top('MCMINN').name, 'McMinnville'); assert.equal(top('hotel ore').name, 'Hotel Oregon');
-// Saint Paul has an equally good match when the player's position is unknown.
-const third = 'Northeast 3rd Street|McMinnville';
-assert.equal(label(top('ne 3rd st', { from: { x: 20570, z: -10000 } })), third);
-assert(index.find('ne 3rd st', { limit: 3 }).map(label).includes(third));
+// Several towns have this street. All of them come before any weaker match, and nearest first once the position is known.
+// "3rd Street Northeast" has the same words, so it is as good a name.
+const same = all.filter(p => [...p.nameWords].sort().join(' ') === '3rd northeast street'), mcminnville = same.find(p => p.where === 'McMinnville');
+assert(mcminnville);
+const unplaced = index.find('ne 3rd st', { limit: same.length + 5 });
+assert.deepEqual(new Set(unplaced.slice(0, same.length)), new Set(same));
+for (const here of same) {
+  const away = p => Math.hypot(p.x - here.x, p.z - here.z), found = index.find('ne 3rd st', { from: here, limit: same.length });
+  assert.equal(found[0], here); assert.deepEqual(new Set(found), new Set(same));
+  assert(found.every((p, i) => !i || away(found[i - 1]) <= away(p)), 'nearest first');
+}
+assert.equal(top('ne 3rd st', { from: { x: 20570, z: -10000 } }), mcminnville);
 assert.equal(top('third street mcminnville').name, 'Northeast 3rd Street');
 assert.equal(top('hwy 18 sheridan').name, 'Highway 18'); assert.equal(top('hwy 18 sheridan').where, 'Sheridan');
 // one letter wrong, missing, added, swapped
