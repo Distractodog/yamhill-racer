@@ -8,7 +8,7 @@ import { BRIDGE_CLIMB } from './data.js';
 
 const CELL = 16, SPAN = 4096, HEAD = 1;            // HEAD: how far a vehicle reaches above its centre (m)
 const EASE = .1, BOUNCE = 3, GLANCE = .6;          // m per step out of an overlap; top bounce speed (m/s); a clipped rail end (m)
-const RAIL = 0, BEAM = 1, POST = 2, HIGH = 3, N = 11;   // HIGH: a rail with a lane close below. Numbers per solid: a (3), b (3), half width, half depth, kind, free ends
+const RAIL = 0, BEAM = 1, POST = 2, HIGH = 3, UNDER = 4, N = 11;   // HIGH: a rail with a lane close below; UNDER: a pier. Numbers per solid: a (3), b (3), half width, half depth, kind, free ends
 const CAR_HALF = { x: 1.2, front: 1.95, back: -1.95 };
 const cellOf = v => Math.floor(v / CELL) + SPAN / 2;
 
@@ -17,7 +17,7 @@ function build(td) {
   const S = [], add = (a, b, w, d, kind, e0 = 0, e1 = 0) => S.push(a[0], a[1], a[2], b[0], b[1], b[2], w / 2, d / 2, kind, e0 ? 1 : 0, e1 ? 1 : 0);
   for (const p of plans.extra ? [...plans, plans.extra] : plans) {
     for (const r of p.rails) add(r.a, r.b, RAIL_WIDTH, 0, r.low ? HIGH : RAIL, r.end0, r.end1);
-    for (const q of p.piers) add(q.bottom, q.top, PIER[0], PIER[1], POST);
+    for (const q of p.piers) add(q.bottom, q.top, PIER[0], PIER[1], UNDER);
     for (const [a, b, w, d] of p.frame) add(a, b, w, d, Math.hypot(b[0] - a[0], b[2] - a[2]) < .01 ? POST : BEAM);
   }
   const s = Float64Array.from(S), lists = new Map();
@@ -37,7 +37,8 @@ export const bridgeSolids = td => td.bridgeSolids === undefined ? (td.bridgeSoli
 const box = { x: 0, z: 0, tx: 1, tz: 0, len: 0, w: 0, e0: 0, e1: 0, post: false, top: 0 };
 function part(s, i, lo, hi, y, near, nx, nz) {
   const ax = s[i], ay = s[i + 1], az = s[i + 2], bx = s[i + 3], by = s[i + 4], bz = s[i + 5], kind = s[i + 8];
-  if (kind === POST) {
+  if (kind === POST || kind === UNDER) {
+    if (kind === UNDER && y > by + DEPTH) return false;       // it stands on the deck, however far it leans
     if (hi < Math.min(ay, by) || lo > Math.max(ay, by)) return false;
     box.x = ax; box.z = az; box.tx = 1; box.tz = 0; box.len = s[i + 7]; box.w = s[i + 6]; box.e0 = box.e1 = 1; box.post = true; box.top = Math.max(ay, by);
     return true;

@@ -84,14 +84,15 @@ function crossings(td, r, reach) {
   for (const t of tris) put(Math.min(t[0][0], t[1][0], t[2][0]), Math.max(t[0][0], t[1][0], t[2][0]), Math.min(t[0][1], t[1][1], t[2][1]), Math.max(t[0][1], t[1][1], t[2][1]), t, 'tris');
   return cells;
 }
-// What other road is at rail foot p? JOINS: one at the deck's level (a rail there would stand across a lane); BELOW: a
+// What other road is at rail foot p? JOINS: one at the deck's level (a rail there would stand across a lane or inside that road); BELOW: a
 // lane close underneath, whose traffic the rail must not touch. (tx, tz): the way the rail runs.
 const JOINS = 2, BELOW = 1;
 function laneAt(cells, p, tx, tz) {
   const [x, y, z] = p, near = cells.get(Math.floor(x / 16) * 65536 + Math.floor(z / 16)); if (!near) return 0;
   const { strips, tris } = near;
   let found = 0;
-  const level = h => h > -LEVEL && h < RAIL_TOP + .1 ? JOINS : h <= -LEVEL && h > -UNDER ? BELOW : 0;
+  // close under another road a rail would stand inside that road, felt through it by whoever drives there
+  const level = h => h > -LEVEL && h < RAIL_TOP + DEPTH ? JOINS : h <= -LEVEL && h > -UNDER ? BELOW : 0;
   for (const [o, i] of strips) {
     const ax = o.x[i], az = o.z[i], ex = o.x[i + 1] - ax, ez = o.z[i + 1] - az, l2 = ex * ex + ez * ez; if (l2 < 1e-4) continue;
     const l = Math.sqrt(l2), across = Math.abs(ex * tx + ez * tz) < l * .8, slop = .3 / l, more = across ? BESIDE / l : slop;
