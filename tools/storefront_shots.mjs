@@ -1,5 +1,5 @@
 // Pictures of a street with storefronts (assets/storefronts.json) from fixed cameras. Serve game/ at YR_URL:
-//   node tools/storefront_shots.mjs --out <dir> [--only west,seat] [--street newberg] [--level low] [--extra '{"name":{"eye":[x,h,z,x,h,z]}}']
+//   node tools/storefront_shots.mjs --out <dir> [--only west,seat] [--street newberg|forest-grove] [--level low] [--extra '{"name":{"eye":[x,h,z,x,h,z]}}']
 // eye: x, height over the ground there, z, then the point looked at the same way; t: minute of the day cycle; seat: from
 // the car standing at x, z, with the game's own camera. Look at the PNGs.
 import { mkdir } from 'node:fs/promises';
@@ -9,7 +9,25 @@ import { GAME_URL, startGame, holdCar, watchErrors } from './lib/startgame.mjs';
 const { values: v } = parseArgs({ options: { out: { type: 'string' }, only: { type: 'string' }, level: { type: 'string', default: 'high' }, extra: { type: 'string' }, street: { type: 'string', default: 'mcminnville' } } });
 const out = v.out || 'storefront-shots', only = v.only?.split(','), CHROME = process.env.CHROME || (process.platform === 'win32' ? 'C:/Program Files/Google/Chrome/Application/chrome.exe' : '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome');
 await mkdir(out, { recursive: true });
-const STREETS = { newberg: {                       // E 1st Street
+const STREETS = { 'forest-grove': {                // Main Street, 21st and Pacific Avenue
+  south: { eye: [25846, 3, -45655, 25838, 4.5, -45715] },
+  north: { eye: [25846, 3, -45806, 25833, 4.5, -45740] },
+  seat: { seat: [25844, -45690, 0] },
+  block: { eye: [25850, 6, -45752, 25829, 4.6, -45760] },
+  east: { eye: [25833, 3, -45690, 25852, 4.6, -45692] },
+  caples: { eye: [25846, 2.4, -45708, 25830, 5, -45724] },
+  corner: { eye: [25853, 2.4, -45651, 25826, 6.5, -45676] },
+  pythias: { eye: [25776, 2.6, -45657, 25800, 5.5, -45646] },
+  forest: { eye: [25783, 2.6, -45652, 25752, 5.5, -45667] },
+  theatre: { eye: [25946, 2.6, -45661, 25934, 4.6, -45644] },
+  creamery: { eye: [25916, 2.6, -45798, 25890, 3.6, -45810] },
+  lodge: { eye: [25835, 2.4, -45733, 25851, 5, -45719] },
+  half: { eye: [25841, 3, -45632, 25856, 3, -45600] },
+  plane: { eye: [25900, 50, -45570, 25830, 0, -45712] },
+  night: { eye: [25846, 2.4, -45742, 25832, 4.2, -45700], t: 40 },
+  snow: { eye: [25838, 2.6, -45775, 25852, 4.4, -45700], sky: { season: 'winter', weather: 'snow' } },
+  rain: { eye: [25846, 2.6, -45665, 25834, 4, -45720], sky: { weather: 'rain' } },
+}, newberg: {                       // E 1st Street
   west: { eye: [36437, 3, -21108, 36500, 4, -21105] },
   seat: { seat: [36638, -21107, Math.PI / 2] },
   block: { eye: [36660, 7, -21118, 36660, 4, -21096] },

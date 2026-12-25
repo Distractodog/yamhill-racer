@@ -17,13 +17,13 @@ import { planFootprint, roadContext, streetGrid } from '../game/src/townmodel.js
 
 const read = f => JSON.parse(fs.readFileSync(new URL(f, ASSETS))), data = read('storefronts.json'), signs = read('signs.json'), races = read('challenges.json'), v = process.argv.includes('--v');
 // ---- the file
-const FIELDS = new Set('at addr floors tall mat wall low sideWall pier trim hood roof win cornice top front side form src general shops out quoin crest sideShop corner'.split(' ')), SHOP = new Set('name kind w wall front pier style door awning sign board blade tower look'.split(' ')), LOOK = new Set('mat wall low pier trim hood win cornice floors quoin crest'.split(' '));
+const FIELDS = new Set('at addr floors tall mat wall low sideWall pier trim hood roof win cornice top front side form src general shops out quoin crest sideShop corner attic up'.split(' ')), SHOP = new Set('name kind w wall front pier style door awning sign board blade tower look'.split(' ')), LOOK = new Set('mat wall low pier trim hood win cornice floors quoin crest attic up'.split(' '));
 const COLOURS = ['wall', 'low', 'sideWall', 'pier', 'trim', 'hood', 'roof', 'board', 'quoin', 'crest'], hex = /^#[0-9a-f]{3}([0-9a-f]{3})?$/i;
 assert.doesNotMatch(JSON.stringify(data.buildings), /logo|brand|trademark|https?:|www\.|\.(png|jpe?g|svg|webp)/i, 'no logos, brands, links or pictures');
 let named = 0;
 for (const b of data.buildings) {
   for (const k of Object.keys(b)) assert(FIELDS.has(k), `${b.addr}: field ${k}`);
-  assert(b.general || b.src.some(s => /^[nvmeNVMS]/.test(s)), `${b.addr}: a look needs a source, or general`);
+  assert(b.general || b.src.some(s => /^[nvmeNVMSA]/.test(s)), `${b.addr}: a look needs a source, or general`);
   for (const s of b.src) assert(data.sources[s] || data.sources[s[0]], `${b.addr}: unknown source ${s}`);
   for (const o of [b, ...(b.shops || []), ...(b.shops || []).map(s => s.look || {}), b.sideShop || {}]) for (const k of COLOURS) if (o[k] != null) assert.match(o[k], hex, `${b.addr}: ${k}`);
   for (const s of [...(b.shops || []), ...(b.sideShop ? [b.sideShop] : [])]) {
