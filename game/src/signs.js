@@ -38,7 +38,7 @@ class Block {
     for (const [z, s] of [[r, 1], [-r, -1]]) this.plate(-r, r, -.4, h, z, POST, s < 0);
     for (const s of [1, -1]) { const a = [s * r, -.4, s * r], b = [s * r, -.4, -s * r], c = [s * r, h, -s * r], d = [s * r, h, s * r]; this.tri(a, b, c, POST, 0); this.tri(a, c, d, POST, 0); }
   }
-  // ink 2: lit at night (shop names). Letters `h` high centred on x = 0, their feet at y; dark or white on `colour`
+  // ink 2: letters lit at night (shop names); 3: a cinema's lit box, letters and board. Letters `h` high centred on x = 0, their feet at y; dark or white on `colour`
   text(text, y, h, z, colour, dark, fit = Infinity, ink = 1) {
     const full = textWidth(text) * h, squeeze = Math.min(1, fit / full); let x = -full * squeeze / 2;
     for (const ch of text) {
@@ -100,8 +100,8 @@ export function signBlocks(signs, texts, ground, names = []) {
   }
   for (const q of names) {
     const m = block(q.x, q.z), colour = new THREE.Color().setRGB(...q.colour, THREE.SRGBColorSpace).toArray().map(v => Math.round(Math.min(1, v) * 255)), n = q.lines.length, step = q.high * .46;
-    m.at(q.x, q.y, q.z, q.yaw); m.plate(-q.wide / 2, q.wide / 2, -q.high / 2, q.high / 2, 0, colour);
-    q.lines.forEach((line, i) => m.text(line, ((n - 1) / 2 - i) * step - q.h * .36, q.h, .012, colour, q.dark, q.room, q.lit ? 2 : 1));
+    m.at(q.x, q.y, q.z, q.yaw); m.plate(-q.wide / 2, q.wide / 2, -q.high / 2, q.high / 2, 0, colour, false, [0, 0, 0, 0], q.lit === 'box' ? 3 : q.lit ? 2 : 0);
+    q.lines.forEach((line, i) => m.text(line, ((n - 1) / 2 - i) * step - q.h * .36, q.h, .012, colour, q.dark, q.room, q.lit === 'box' ? 3 : q.lit ? 2 : 1));
   }
   return [...blocks.values()].map(m => ({ cx: m.cx, cz: m.cz, geometry: m.geometry() }));
 }

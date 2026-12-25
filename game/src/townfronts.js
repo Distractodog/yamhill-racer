@@ -27,7 +27,7 @@ export function drawFronts(c) {
   c.paint = paint; c.look = lookOf(c, s); c.floor += s.up || 0;       // up: the whole front stands higher, where the street lies above the middle of the outline
   for (const p of c.parts) for (const w of p.walls) {
     if (w.shops) front(c, p, w);
-    else if (w.show) side(c, p, w);
+    else if (w.show) { const whole = c.look, look = s.sideLook && nearest(p, w)?.look; if (look) c.look = lookOf(c, { ...s, ...look }); side(c, p, w); c.look = whole; }
     else { const { side: k } = c.look; w.rect(0, w.L, p.low, p.top, 0, k); w.rect(0, w.L, p.low, p.top, 0, k, c.far); if (w.L > 6) for (const x of w.even(1, w.L - 1, 5, .4)) w.rect(x - .2, x + .2, p.low, p.top, .04, shade(k, .92)); }
   }
   const main = c.parts[0].walls.filter(w => w.shops); if (main.length && !c.bare) furnish(c, main);
@@ -35,6 +35,21 @@ export function drawFronts(c) {
 }
 
 const lookOf = (c, s) => ({ s, wall: c.paint(s.wall), low: c.paint(s.low || s.wall), trim: s.trim ? c.paint(s.trim) : shade(c.paint(s.wall), .72), side: rgb(s.sideWall || s.wall), hood: c.paint(s.hood || s.trim || s.wall) });
+
+// the shop of the front that stands closest to a side wall: with `sideLook` the side is finished like that shop
+function nearest(p, w) {
+  const mid = w.at(w.L / 2, 0, 0); let best = null, far = Infinity;
+  for (const v of p.walls) for (const q of v.shops || []) { const a = v.at((q.a + q.b) / 2, 0, 0), d = Math.hypot(a[0] - mid[0], a[2] - mid[2]); if (d < far) { far = d; best = q.shop; } }
+  return best;
+}
+// Flat columns in a second colour over both storeys, on a foot and with a head at each storey, and a belt between them
+function columns(c, w, list, crown) {
+  const { floor } = c, k = c.paint(c.look.s.column), y1 = floor + GROUND, foot = floor + .75, low = floor - 1;
+  for (const x of list) for (const [y0, y2] of [[foot, y1 - .1], [y1 + .22, crown]]) { w.ledge(x - .24, x + .24, y0, y2, .1, k); w.ledge(x - .32, x + .32, y2 - .3, y2 - .1, .17, shade(k, 1.05)); w.ledge(x - .32, x + .32, y0, y0 + .16, .15, k); }
+  for (const x of list) w.ledge(x - .34, x + .34, low, foot, .16, shade(k, .96));
+  w.ledge(0, w.L, foot - .1, foot + .02, .07, k); w.ledge(0, w.L, y1 - .16, y1 + .24, .13, k);
+}
+const between = (list, L) => [.36, ...list.slice(1).map((x, i) => (x + list[i]) / 2), L - .36];
 
 // One outline may hold houses of different looks (`look` of a shop): the front is drawn stretch by stretch, 0 to L
 function front(c, p, w) {
@@ -54,6 +69,7 @@ function stretch(c, p, w, A, B, shops) {
   if (s.attic) attic(c, w, A + .25, B - .25, p.top);
   w.ledge(A, B, y1 - .06, y1 + .1, .1, trim, false);
   if (shops.length > 1) for (const { a } of shops.slice(1)) w.ledge(a - .17, a + .17, y1 + .1, p.top, .07, shade(wall, 1.05));
+  if (s.column) columns(c, w, [A + .36, (A + B) / 2, B - .36], p.top - .15);
   if (s.quoin) quoins(c, w, A, B, shops[0]?.shop.style === 'windows' ? floor + .7 : y1 + .2, p.top - .35);
   for (const q of shops) if (q.shop.kind === 'cinema') marquee(c, p, w, q);
 }
@@ -88,7 +104,7 @@ function quoins(c, w, a, b, y0, y1) {
 
 // The storeys above the shops, `thin` times as far apart on a side wall
 const WINDOWS = { sash: [.95, 1.75, 'sash', 2.15], tall: [1.1, 2, 'cross', 2.7], pair: [1.8, 1.55, 'cross', 3.1], triple: [2.5, 1.5, 'three', 3.9], wide: [2.6, 1.1, 'three', 3.6], small: [.9, 1.15, 'sash', 3], arch: [.98, 1.5, 'sash', 2.2], bay: [2.3, 1.75, 'sash', 3.4] };
-function upper(c, w, a, b, shops, thin, A = 0, B = w.L) {
+function upper(c, w, a, b, shops, thin, A = 0, B = w.L, places = null) {
   const { s, trim, hood } = c.look, wall = w.show ? c.look.side : c.look.wall, { floor } = c, levels = s.floors || 1, size = WINDOWS[s.win || 'sash'], y1 = floor + GROUND, tall = s.tall || 0;
   // the blank wall over a one-storey shop: panels between boards, or bare
   if (levels === 1 || !size) {
@@ -102,7 +118,7 @@ function upper(c, w, a, b, shops, thin, A = 0, B = w.L) {
   for (let l = 1; l < levels; l++) {
     const y0 = y1 + (l - 1) * UPPER, end = l === levels - 1 ? w.top : y0 + UPPER, sill = y0 + .85, holes = [];
     const spans = shops ? shops.map(q => [Math.max(a, q.a), Math.min(b, q.b), q]) : [[a, b]];
-    for (const [u, v, q] of spans) if (!cinema.includes(q)) for (const x of w.even(u + .2, v - .2, every * thin, wide)) holes.push(w.sunk(x, sill, wide, high, { deep: .24, trim: shade(trim, 1.12), bars: bars === 'three' ? 'plain' : bars, head: false, sides: false, sill: trim }));
+    for (const [u, v, q] of spans) if (!cinema.includes(q)) for (const x of places || w.even(u + .2, v - .2, every * thin, wide)) holes.push(w.sunk(x, sill, wide, high, { deep: .24, trim: shade(trim, 1.12), bars: bars === 'three' ? 'plain' : bars, head: false, sides: false, sill: trim }));
     w.holed(A, B, y0, end, wall, holes, shade(wall, .78)); bricks(c, w, y0 + .1, end, wall, holes, A, B);
     if (s.win === 'bay' && shops) { for (const h of holes) bay(c, w, (h.s0 + h.s1) / 2, y0 + .75); continue; }
     for (const h of holes) {
@@ -272,7 +288,7 @@ function blade(c, w, s, y, d, high, text, colour) {
 function marquee(c, p, w, q) {
   const { floor } = c, { a, b, shop } = q, d = reach(w, 1.5), y = Math.max(floor + 3, w.soil(a, d) + HEAD, w.soil(b, d) + HEAD), k = [.95, .92, .82], own = shop.front && c.paint(shop.front), edge = own || [.35, .30, .45], x0 = a + .3, x1 = b - .3;
   w.ledge(x0, x1, y, y + 1, d, edge); w.rect(x0, x1, y, y + 1, d, edge, c.far); c.m.glow = .1; w.rect(x0 + .1, x1 - .1, y + .1, y + .9, d + .02, k); c.m.glow = -1;
-  board(c, w, (x0 + x1) / 2, y + .5, x1 - x0 - .3, .72, d + .035, shop.name, k, true);
+  board(c, w, (x0 + x1) / 2, y + .5, x1 - x0 - .3, .72, d + .035, shop.name, k, 'box');
   if (c.look.s.win === 'deco') {                    // steps of plain colour over the board, a window on each side
     const x = (a + b) / 2, y0 = y + 1.12, high = w.top - y0, red = edge, gold = [.86, .70, .36]; for (const [r, part, col, off] of [[2.9, .55, gold, .07], [2.1, .78, red, .09], [1.25, 1, gold, .11], [.85, .93, k, .13]]) w.rect(x - r, x + r, y0, y0 + high * part, off, col);
     for (const o of [-1, 1]) w.flush(x + o * (b - a) * .36, y0 + .35, 1.5, .95, 'cross', red);
@@ -288,15 +304,15 @@ function side(c, p, w) {
   const { s, side: wall, low, trim } = c.look, { floor, far, m } = c, y1 = floor + GROUND, base = s.sideWall ? wall : low, main = p.walls.find(v => v.shops), mid = main ? [(main.e.p[0] + main.e.q[0]) / 2, (main.e.p[1] + main.e.q[1]) / 2] : w.e.p;
   const dist = t => { const v = w.at(t, 0, 0); return Math.min(...p.walls.filter(v => v.shops).map(o => Math.min(Math.hypot(v[0] - o.e.p[0], v[2] - o.e.p[1]), Math.hypot(v[0] - o.e.q[0], v[2] - o.e.q[1])))); }, near = dist(0) < dist(w.L) ? 0 : 1, on = t => near ? w.L - t : t;
   w.rect(0, w.L, p.low, y1, 0, base, far); w.rect(0, w.L, y1, p.top, 0, wall, far);
-  const shops = p.walls.filter(v => v.shops).flatMap(v => v.shops.map(q => ({ q, d: Math.min(...[q.a, q.b].map(t => { const g = v.at(t, 0, 0), h = w.at(on(0), 0, 0); return Math.hypot(g[0] - h[0], g[2] - h[2]); })) }))).sort((a, b) => a.d - b.d), shop = s.sideShop || shops[0]?.q.shop || {};
+  const shops = p.walls.filter(v => v.shops).flatMap(v => v.shops.map(q => ({ q, d: Math.min(...[q.a, q.b].map(t => { const g = v.at(t, 0, 0), h = w.at(on(0), 0, 0); return Math.hypot(g[0] - h[0], g[2] - h[2]); })) }))).sort((a, b) => a.d - b.d), shop = w.sideShop || shops[0]?.q.shop || {};
   const holes = [], f = clamp(w.soil(w.L / 2, .3), floor - .7, floor + .8), frame = shop.front ? rgb(shop.front) : shade(trim, .8), wide = Math.min(3.2, w.L * .4);
   const add = (t0, t1, y0, y2) => { const [u, v] = [on(t0), on(t1)].sort((a, b) => a - b); if (w.soil((u + v) / 2, .3) > y0 - .2) return; holes.push({ s0: u, s1: v, y0, y1: y2, deep: .22, fill: (W, o) => { pane(c, W, o.s0, o.s1, o.y0, o.y1, -.22, shop); W.rect((u + v) / 2 - .04, (u + v) / 2 + .04, o.y0, o.y1, -.18, frame); W.rect(u, v, o.y1 - .55, o.y1 - .48, -.18, frame); } }); };
   if (w.corner && w.L > 1.7) add(w.L / 2 - Math.min(1.3, w.L / 2 - .3), w.L / 2 + Math.min(1.3, w.L / 2 - .3), floor + .2, floor + 3.1); else if (w.L > 4) add(.5, .5 + wide, floor + .65, floor + 3.1);
   for (let t = wide + 3; t < w.L - 2; t += 4.3) add(t - .7, t + .7, floor + 1.15, floor + 2.75);
   w.rect(0, w.L, p.low, floor + .3, 0, shade(base, .85)); w.holed(0, w.L, floor + .3, y1, base, holes, shade(base, .75));
   for (const h of holes) w.ledge(h.s0 - .1, h.s1 + .1, h.y1, h.y1 + .16, .06, trim, false);
-  upper(c, w, .3, w.L - .3, null, 1.45); w.ledge(0, w.L, y1 - .06, y1 + .1, .1, trim, false);
-  cornice(c, w, 0, w.L, p.top + PARAPET - .17, s.cornice); if (s.quoin) quoins(c, w, 0, w.L, shops[0]?.q.shop.style === 'windows' ? floor + .7 : y1 + .2, p.top - .35);
+  const places = s.column ? holes.map(h => (h.s0 + h.s1) / 2).sort((a, b) => a - b) : null, crown = w.units?.[0]?.top; upper(c, w, .3, w.L - .3, null, 1.45, 0, w.L, places); w.ledge(0, w.L, y1 - .06, y1 + .1, .1, trim, false);
+  if (places) columns(c, w, between(places, w.L), p.top - .15); if (crown) w.slab(0, w.L, p.top, crown, wall, trim); cornice(c, w, 0, w.L, crown || p.top + PARAPET - .17, s.cornice); if (s.quoin) quoins(c, w, 0, w.L, shops[0]?.q.shop.style === 'windows' ? floor + .7 : y1 + .2, p.top - .35);
   const first = !w.corner && holes[0]; if (first && shop.name && shop.kind !== 'cinema') { board(c, w, (first.s0 + first.s1) / 2, floor + 3.7, Math.min(w.L - .6, Math.max(wide, 3.6)), .7, .06, shop.name, shop.sign === 'wall' ? base : boardColour(shop, frame), LATE.test(shop.kind)); }
   if (first && shop.awning && shop.awning[0] !== 'flat') awning(c, w, first.s0 - .1, first.s1 + .1, shop.awning, floor);
 }

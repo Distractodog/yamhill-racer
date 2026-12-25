@@ -1,5 +1,5 @@
 // Pictures of a street with storefronts (assets/storefronts.json) from fixed cameras. Serve game/ at YR_URL:
-//   node tools/storefront_shots.mjs --out <dir> [--only west,seat] [--street newberg|forest-grove] [--level low] [--extra '{"name":{"eye":[x,h,z,x,h,z]}}']
+//   node tools/storefront_shots.mjs --out <dir> [--only west,seat] [--street newberg|forest-grove|woodburn] [--level low] [--extra '{"name":{"eye":[x,h,z,x,h,z]}}']
 // eye: x, height over the ground there, z, then the point looked at the same way; t: minute of the day cycle; seat: from
 // the car standing at x, z, with the game's own camera. Look at the PNGs.
 import { mkdir } from 'node:fs/promises';
@@ -9,7 +9,22 @@ import { GAME_URL, startGame, holdCar, watchErrors } from './lib/startgame.mjs';
 const { values: v } = parseArgs({ options: { out: { type: 'string' }, only: { type: 'string' }, level: { type: 'string', default: 'high' }, extra: { type: 'string' }, street: { type: 'string', default: 'mcminnville' } } });
 const out = v.out || 'storefront-shots', only = v.only?.split(','), CHROME = process.env.CHROME || (process.platform === 'win32' ? 'C:/Program Files/Google/Chrome/Application/chrome.exe' : '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome');
 await mkdir(out, { recursive: true });
-const STREETS = { 'forest-grove': {                // Main Street, 21st and Pacific Avenue
+const STREETS = { woodburn: {                       // N Front Street along the railroad, and round the plaza
+  south: { eye: [45838, 3, -3412, 45872, 4, -3462] },
+  seat: { seat: [45866, -3444, 2.42] },
+  block: { eye: [45884, 7, -3441, 45863, 3.8, -3459] },
+  market: { eye: [45944, 7, -3498, 45917, 3.8, -3520] },
+  blue: { eye: [46046, 6, -3616, 46021, 4, -3638] },
+  corner: { eye: [45842, 2.4, -3407, 45822, 4.6, -3424] },
+  pix: { eye: [45925, 2.4, -3640, 45898, 4.6, -3632] },
+  garfield: { eye: [45857, 2.6, -3523, 45838, 3.2, -3510] },
+  hall: { eye: [45962, 3, -3712, 45984, 4.4, -3682] },
+  plane: { eye: [45960, 50, -3440, 45900, 0, -3540] },
+  night: { eye: [45902, 2.4, -3486, 45921, 4, -3522], t: 40 },
+  pixnight: { eye: [45925, 2.4, -3640, 45898, 4.6, -3632], t: 40 },
+  snow: { eye: [46008, 2.6, -3602, 46018, 4, -3634], sky: { season: 'winter', weather: 'snow' } },
+  rain: { eye: [45960, 2.6, -3546, 45980, 4, -3590], sky: { weather: 'rain' } },
+}, 'forest-grove': {                // Main Street, 21st and Pacific Avenue
   south: { eye: [25846, 3, -45655, 25838, 4.5, -45715] },
   north: { eye: [25846, 3, -45806, 25833, 4.5, -45740] },
   seat: { seat: [25844, -45690, 0] },
