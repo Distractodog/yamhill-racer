@@ -33,6 +33,7 @@ export function createMouseLook({ canvas, blocked, fires, storage = null }) {
   return {
     settings, blocked, get yaw() { return yaw; }, get pitch() { return pitch; }, get active() { return !!yaw || !!pitch; },
     set(next) { Object.assign(settings, next); if (settings.mode !== 'lock' && locked()) doc.exitPointerLock(); try { storage?.setItem(KEY, JSON.stringify(settings)); } catch {} },
+    rest() { yaw = pitch = 0; },                 // look straight ahead again (crashview.js)
     // after the camera is placed: at = what it looks at, inside = a view from the vehicle (its
     // head limits, insideview.js, or true), groundAt(x, z), sx/sy = the
     // controller's right stick, moving = the vehicle's speed
