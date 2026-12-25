@@ -23,10 +23,12 @@ export function signMaterial() {
     // sign film throws lamp light straight back: at night plates near the camera stay readable, no lamp of their own
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float townNight; varying float vInk;')
       .replace('#include <map_fragment>', '').replace('#include <color_fragment>', `#include <color_fragment>
-        if (abs(vInk) > 0.5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(step(0.0, vInk) * 0.85 + 0.01), texture2D(map, vMapUv).g);
+        float letter = abs(vInk) > 0.5 ? texture2D(map, vMapUv).g : 0.0, lamps = step(1.5, abs(vInk)) * step(abs(vInk), 2.5);
+        // shop names: only the letters shine at night, never the wall behind them; dark ones turn pale for it
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(max(step(0.0, vInk), lamps * smoothstep(0.0, 0.5, townNight)) * 0.85 + 0.01), letter);
         diffuseColor.a = 1.0;`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        totalEmissiveRadiance += diffuseColor.rgb * townNight * (abs(vInk) > 1.5 ? 0.8 * (1.0 - smoothstep(120.0, 250.0, length(vViewPosition))) : 0.35 * (1.0 - smoothstep(20.0, 110.0, length(vViewPosition))));`);
+        totalEmissiveRadiance += diffuseColor.rgb * townNight * (abs(vInk) > 1.5 ? 0.8 * (lamps > 0.5 ? letter : 1.0) * (1.0 - smoothstep(120.0, 250.0, length(vViewPosition))) : 0.35 * (1.0 - smoothstep(20.0, 110.0, length(vViewPosition))));`);
   };
   mat.customProgramCacheKey = () => 'yr-sign';
   return shared = weathered(mat, 'roof');

@@ -5,7 +5,7 @@
 import { edges, inPoly } from './campus.js';
 
 // Tiles that have any: the file is fetched with the first of them, never at the start (tools/storefronts_test.mjs checks the list)
-export const STORE_TILES = new Set(['10_-6', '10_-5', '18_-11', '13_-23']);
+export const STORE_TILES = new Set(['10_-6', '10_-5', '18_-11', '13_-23', '23_-2']);
 let file = null;
 export function storefrontsFor(tx, tz, base) {
   if (!STORE_TILES.has(tx + '_' + tz)) return null;
@@ -77,8 +77,10 @@ export function storeShape(plan, floor, street) {
     // a cinema's tower sign wall and a shop of another colour stay under the same top
     w.units.sort((p, q) => p.a - q.a); at += w.L;
   }
-  for (const deg of store.side || []) for (const w of wallsTowards(walls, deg)) if (!w.shops) w.show = true;
+  // sideShop and sideTop (metres the top of that wall stands higher): one for all sides, or a list in the order of `side`
+  const each = (v, i) => Array.isArray(v) ? v[i] : v;
+  (store.side || []).forEach((deg, i) => { for (const w of wallsTowards(walls, deg)) if (!w.shops) { w.show = true; w.sideShop = each(store.sideShop, i); const up = each(store.sideTop, i); if (up) w.units = [{ a: 0, b: w.L, top: top + PARAPET + .15 + up }]; } });
   // a corner cut off between the front and a shown side is finished like the side
-  if (store.corner) walls.forEach((w, i) => { const a = walls.at(i - 1), b = walls[(i + 1) % walls.length]; if (!w.shops && !w.show && w.L > 1 && (a.shops && b.show && !b.corner || b.shops && a.show && !a.corner)) w.show = w.corner = true; });
+  if (store.corner) walls.forEach((w, i) => { const a = walls.at(i - 1), b = walls[(i + 1) % walls.length]; if (!w.shops && !w.show && w.L > 1 && (a.shops && b.show && !b.corner || b.shops && a.show && !a.corner)) { w.show = w.corner = true; w.sideShop = each(store.sideShop, 0); } });
   return { sort: 'fronts', small: false, r: [], front: front[0] || walls[0], parts: [{ part, top, garage: false, roofs: null, parapet: PARAPET, walls }] };
 }
