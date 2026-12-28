@@ -108,6 +108,10 @@ const GROUND_CHUNK = spotAt < 0 ? SHADE_CHUNK : SHADE_CHUNK.slice(0, spotAt)
   + SHADE_CHUNK.slice(spotAt).replace('geometryPosition, geometryNormal,', 'geometryPosition, normalize(vEdgeNormal),');
 
 // kind: 'ground' | 'road' (the ground's grain g1, g2 must exist) | 'far' | 'tree' | 'roof' | 'track' (snowTrackMaterial)
+// The detailed look (look/materials.js) takes over whole kinds of material here; null = the game as it was
+let look = null;
+export const useLook = l => { look = l; };
+export const waterLook = shader => look?.water(shader);
 export function weathered(material, kind) {
   const before = material.onBeforeCompile, key = material.customProgramCacheKey();
   material.onBeforeCompile = (shader, renderer) => {
@@ -156,12 +160,13 @@ float farShadeAt() {
   return 1.0;
 }
 ${plants ? SEASON_GLSL : ''}`)
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      .replace('#include <normal_fragment_maps>', look?.[kind] ? '#include <normal_fragment_maps>' : `#include <normal_fragment_maps>
 ${plants ? 'if (seasonOn > 0.0) diffuseColor.rgb = seasonGround(diffuseColor.rgb);' : ''}
 ${SNOW[kind] ? `if (snowCover > 0.0) { float up = dot(normal, ${UP}); diffuseColor.rgb = mix(diffuseColor.rgb, ${SNOW_COLOR}, ${SNOW[kind]}); }` : ''}`)
       .replace('#include <lights_fragment_begin>', kind === 'ground' ? GROUND_CHUNK : SHADE_CHUNK);
+    look?.[kind]?.(shader, { snow: SNOW[kind], snowColor: SNOW_COLOR });
   };
-  material.customProgramCacheKey = () => `yr-look-${kind}|${key}`;
+  material.customProgramCacheKey = () => `yr-look-${kind}|${key}${look?.[kind] ? '|real' : ''}`;
   return material;
 }
 

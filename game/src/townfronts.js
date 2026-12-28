@@ -6,6 +6,7 @@
 import { box, shade } from './campusmodel.js';
 import { GROUND, PARAPET, readsAlong, rgb, UPPER } from './storefronts.js';
 import { textWidth } from './signs.js';
+import { as, faced, kinds } from './look/wallkinds.js';
 
 const GLASS = [.27, .33, .40], SHOPGLASS = [.30, .37, .41], DARK = [.17, .18, .19], PAVE = [.60, .59, .56], CREAM = [.93, .90, .82], WOOD = [.46, .33, .22], LEAF = [[.47, .62, .28], [.54, .65, .31], [.42, .58, .29]];
 const HEAD = 2.42;                                   // nothing over the sidewalk hangs lower
@@ -34,7 +35,8 @@ export function drawFronts(c) {
   return c.signs;
 }
 
-const lookOf = (c, s) => ({ s, wall: c.paint(s.wall), low: c.paint(s.low || s.wall), trim: s.trim ? c.paint(s.trim) : shade(c.paint(s.wall), .72), side: rgb(s.sideWall || s.wall), hood: c.paint(s.hood || s.trim || s.wall) });
+for (const [list, k] of [[GLASS, 8], [SHOPGLASS, 8], [DARK, 10], [PAVE, 11], [CREAM, 10], [WOOD, 9]]) kinds(list, k);
+const lookOf = (c, s) => ({ s, wall: faced(c.paint(s.wall)), low: faced(c.paint(s.low || s.wall)), trim: as(s.trim ? c.paint(s.trim) : shade(c.paint(s.wall), .72), 10), side: faced(rgb(s.sideWall || s.wall)), hood: c.paint(s.hood || s.trim || s.wall) });
 
 // the shop of the front that stands closest to a side wall: with `sideLook` the side is finished like that shop
 function nearest(p, w) {

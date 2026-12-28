@@ -1,0 +1,110 @@
+// The detailed look's shared surfaces: twelve tiling pictures in two array textures and a picture of cracks and noise,
+// and the shader functions that read them. Every surface has the same mean colour, so it only adds detail to the colour
+// the map already has: near and far keep agreeing. tools/build_look.py makes the files.
+import * as THREE from '../../vendor/three/three.module.js';
+
+export const LAYERS = ['grass', 'dry', 'soil', 'forest', 'gravel', 'rock', 'asphalt', 'dirt', 'concrete', 'brick', 'stucco', 'shingle'];
+const N = 1024, BASE = new URL('../../assets/look/', import.meta.url).href;
+
+// shared by every material of the look; main values are set once a frame by pipeline.js
+export const U = {
+  lkColor: { value: null }, lkShape: { value: null }, lkMarks: { value: null },
+  lkAnchor: { value: new THREE.Vector2() },       // (m) taken off world positions: short numbers stay exact far from the middle
+  lkWet: { value: 0 }, lkRain: { value: 0 }, lkTime: { value: 0 },
+  lkZenith: { value: new THREE.Color() }, lkSkyMid: { value: new THREE.Color() }, lkHaze: { value: new THREE.Color() }, lkLand: { value: new THREE.Color() },
+  lkGlow: { value: new THREE.Color() }, lkGlowDir: { value: new THREE.Vector3(0, 1, 0) }, lkGlowPower: { value: 0 }, lkCover: { value: 0 },
+};
+export const ANCHOR = 1024;                        // every surface's tile size divides this
+
+async function pixels(name) {
+  const r = await fetch(BASE + name); if (!r.ok) throw Error(`${name}: ${r.status}`);
+  const bitmap = await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+  const canvas = new OffscreenCanvas(bitmap.width, bitmap.height), ctx = canvas.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(bitmap, 0, 0); bitmap.close();
+  return ctx.getImageData(0, 0, canvas.width, canvas.height);
+}
+
+export async function loadSurfaces(renderer) {
+  const n = N * N, count = LAYERS.length, colour = new Uint8Array(n * 4 * count), shape = new Uint8Array(n * 2 * count);
+  const marks = pixels('marks.webp');
+  await Promise.all(LAYERS.map(async (_, layer) => {
+    const [c, s] = await Promise.all([pixels(`${layer}c.webp`), pixels(`${layer}n.webp`)]);
+    const from = c.data, at = s.data, a = layer * n * 4, b = layer * n * 2;
+    for (let i = 0; i < n; i++) {
+      const k = i * 4;
+      colour[a + k] = from[k]; colour[a + k + 1] = from[k + 1]; colour[a + k + 2] = from[k + 2]; colour[a + k + 3] = at[(i + 2 * n) * 4];
+      shape[b + i * 2] = at[k]; shape[b + i * 2 + 1] = 255 - at[(i + n) * 4];      // y along v, which counts downwards
+    }
+  }));
+  const finish = (t, space) => {
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
+    t.generateMipmaps = true; t.anisotropy = 8; t.colorSpace = space; t.needsUpdate = true;
+    renderer.initTexture(t); t.onUpdate = null; return t;
+  };
+  const c = new THREE.DataArrayTexture(colour, N, N, count); c.format = THREE.RGBAFormat;
+  const s = new THREE.DataArrayTexture(shape, N, N, count); s.format = THREE.RGFormat;
+  U.lkColor.value = finish(c, THREE.SRGBColorSpace); U.lkShape.value = finish(s, THREE.NoColorSpace);
+  const m = await marks;
+  U.lkMarks.value = finish(new THREE.DataTexture(m.data, m.width, m.height), THREE.NoColorSpace);
+}
+
+// ---- the sky as a colour for any direction: what the backdrop draws (farterrain.js), with soft clouds, and land below it
+export const SKY = `
+uniform vec3 lkZenith, lkSkyMid, lkHaze, lkLand, lkGlow, lkGlowDir; uniform float lkGlowPower, lkCover;
+vec3 lkGlowOn(vec3 c, vec3 ray) {
+  float d = max(dot(ray, lkGlowDir), 0.0), side = 0.5 + 0.5 * dot(normalize(ray.xz + 1e-5), normalize(lkGlowDir.xz + 1e-5));
+  float band = exp(-7.0 * abs(ray.y)) * side * side * (1.0 - smoothstep(0.1, 0.6, lkGlowDir.y));
+  return mix(c, lkGlow, min(0.92, lkGlowPower * (0.45 * pow(d, 60.0) + 0.42 * pow(d, 7.0) + 0.62 * band)));
+}
+vec3 lkAir(vec3 ray) { return lkGlowOn(mix(mix(lkHaze, lkSkyMid, smoothstep(0.02, 0.34, ray.y)), lkZenith, 0.85 * smoothstep(0.14, 1.0, ray.y)), ray); }`;
+
+export const PARS = `
+uniform highp sampler2DArray lkColor, lkShape; uniform sampler2D lkMarks;
+uniform float lkWet, lkRain, lkTime;
+varying vec3 vLk;
+${SKY}
+// what a mirror sees: sky with soft clouds, and dark land with a ragged skyline under it (made up: nothing is rendered twice)
+vec3 lkMirror(vec3 ray, float rough) {
+  vec3 air = lkAir(vec3(ray.x, abs(ray.y), ray.z));
+  float cloud = smoothstep(0.5, 0.75, texture2D(lkMarks, ray.xz / (abs(ray.y) + 0.25) * 0.11, rough * 7.0).g);
+  air = mix(air, mix(lkHaze, vec3(1.0) * dot(lkHaze, vec3(0.33)) * 1.25, 0.6), cloud * 0.5 * smoothstep(0.02, 0.3, ray.y));
+  float hills = 0.02 + 0.09 * texture2D(lkMarks, vec2(atan(ray.z, ray.x) * 0.9549, 0.3), rough * 6.0).b;
+  return mix(lkLand, air, smoothstep(hills - 0.015 - rough * 0.3, hills + 0.015 + rough * 0.3, ray.y));
+}
+struct Surf { vec3 tint; vec2 n; float h; };        // tint: 1 on average; n: slope in x and y of the picture; h: 0 low .. 1 high
+Surf lkTap(float layer, vec2 uv, vec2 dx, vec2 dy) {
+  vec4 a = textureGrad(lkColor, vec3(uv, layer), dx, dy); vec2 b = textureGrad(lkShape, vec3(uv, layer), dx, dy).xy;
+  return Surf(a.rgb * 4.0, b * 2.0 - 1.004, a.a);
+}
+Surf lkOnce(float layer, vec2 uv) { return lkTap(layer, uv, dFdx(uv), dFdy(uv)); }
+// the same picture shifted from place to place, so it never repeats; pick: slow noise that says where
+Surf lkFree(float layer, vec2 uv, vec2 dx, vec2 dy, float pick) {
+  float k = pick * 9.0, i = floor(k), f = k - i;
+  vec2 p = fract(sin(vec2(12.7, 78.2) * (i + 1.0)) * 437.58), q = fract(sin(vec2(12.7, 78.2) * (i + 2.0)) * 437.58);
+  if (f < 0.3) return lkTap(layer, uv + p, dx, dy);
+  if (f > 0.7) return lkTap(layer, uv + q, dx, dy);
+  Surf a = lkTap(layer, uv + p, dx, dy), b = lkTap(layer, uv + q, dx, dy);
+  float w = smoothstep(0.35, 0.65, f + (b.h - a.h) * 0.12);
+  return Surf(mix(a.tint, b.tint, w), mix(a.n, b.n, w), mix(a.h, b.h, w));
+}
+// ---- light: diffuse as before, plus the sun's and the lamps' highlight and what the surface mirrors
+float lkRough = 0.9, lkF0 = 0.04, lkShine = 1.0, lkAO = 1.0;
+`;
+// after the lights: small shade in the hollows, and the sky mirrored
+export const FINISH = `
+	{
+		reflectedLight.indirectDiffuse *= lkAO; reflectedLight.directDiffuse *= mix(1.0, lkAO, 0.35);
+		vec3 lkView = normalize(vViewPosition), lkTo = inverseTransformDirection(reflect(-lkView, normal), viewMatrix);
+		float lkEdge = pow(1.0 - clamp(dot(normal, lkView), 0.0, 1.0), 5.0), lkSmooth = 1.0 - lkRough;
+		float lkBack = (lkF0 + (max(lkSmooth, lkF0) - lkF0) * lkEdge) * lkShine;
+		if (lkBack > 0.002 && lkRough < 0.85) reflectedLight.indirectSpecular += lkMirror(lkTo, lkRough) * lkBack * lkAO * (1.0 - smoothstep(0.6, 0.85, lkRough));
+	}
+	vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + reflectedLight.directSpecular + reflectedLight.indirectSpecular + totalEmissiveRadiance;`;
+export const LIGHT = THREE.ShaderChunk.lights_lambert_pars_fragment.replace('reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );',
+  `reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );
+	if (lkShine > 0.0) {
+		vec3 h = normalize(directLight.direction + geometryViewDir); float a = max(lkRough * lkRough, 0.004), a2 = a * a;
+		float nh = saturate(dot(geometryNormal, h)), nv = saturate(dot(geometryNormal, geometryViewDir)) + 1e-4, d = nh * nh * (a2 - 1.0) + 1.0;
+		float vis = 0.5 / max(mix(2.0 * dotNL * nv, dotNL + nv, a), 1e-4), f = lkF0 + (1.0 - lkF0) * pow(1.0 - saturate(dot(directLight.direction, h)), 5.0);
+		reflectedLight.directSpecular += irradiance * min(a2 / (PI * d * d) * vis * f * lkShine, 40.0);
+	}`);

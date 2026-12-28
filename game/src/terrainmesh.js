@@ -3,6 +3,7 @@
 // interior heights/triangles are unchanged, including the road clearance rule.
 import * as THREE from '../vendor/three/three.module.js';
 
+import { REAL } from './look/look.js';
 export const TERRAIN_CHUNK = 125;
 export const TERRAIN_STEPS = [1, 2, 4, 8];
 
@@ -31,7 +32,11 @@ export function terrainGeometry(td, W, heightFor, i0, j0, i1, j1, st, qi0, qj0) 
     // Padded heights contain the neighbour's samples even before it is loaded.
     // Keep these unnormalised: interpolate the gradient, then normalise in GLSL.
     // Inside a chunk only the headlights use them, so only the finest level has them: averaged over 16 m, a bank's cut rows would show as teeth.
-    if (edge) {
+    if (REAL) {                                      // the detailed look is smooth: one slope for a place at every level
+      const s = 1.2 * HS; let a = 0, b = 0;
+      for (let q = -1; q <= 1; q++) { const w = q ? .25 : .5; a += w * (H[k + q * NN - 1] - H[k + q * NN + 1]) + w * .2 * (H[k + q * NN - 2] - H[k + q * NN + 2]); b += w * (H[k - NN + q] - H[k + NN + q]) + w * .2 * (H[k - 2 * NN + q] - H[k + 2 * NN + q]); }
+      N[p] = a / (2 * s + .4 * HS); N[p + 1] = 1; N[p + 2] = b / (2 * s + .4 * HS);
+    } else if (edge) {
       N[p] = (H[k - 1] - H[k + 1]) / (2 * HS); N[p + 1] = 1;
       N[p + 2] = (H[k - NN] - H[k + NN]) / (2 * HS);
     } else if (st > 1) N[p + 1] = 1;

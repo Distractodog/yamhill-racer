@@ -1,9 +1,11 @@
 import * as THREE from '../vendor/three/three.module.js';
+import { REAL } from './look/look.js';
 
 // Every window and lamp shares this object; changing time never changes a material/program.
 export const nightUniform = { value: 0 };
 export function nightAttribute(g, value = -1) {
   if (!g.getAttribute('nightStart')) g.setAttribute('nightStart', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count).fill(value), 1));
+  if (REAL && !g.getAttribute('wall')) g.setAttribute('wall', new THREE.BufferAttribute(new Uint8Array(g.attributes.position.count), 1));
   return g;
 }
 export function nightMaterial(material) {

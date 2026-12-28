@@ -3,7 +3,7 @@
 import { nightAttribute, nightMaterial, nightUniform } from './nightlights.js';
 import * as THREE from 'three';
 import { roadJoin } from './roads.js';
-import { weathered, GRAIN, grainPixels, lookUniforms } from './groundlook.js';
+import { weathered, waterLook, GRAIN, grainPixels, lookUniforms } from './groundlook.js';
 import { createTreeBreakFX } from './treebreakfx.js';
 import { treeCode } from './treeshapes.js';
 import { createTrees } from './treestyles.js';
@@ -93,6 +93,7 @@ export async function loadWorld(renderer, detailIn = {}) {
         vec4 wp = modelMatrix * vec4(transformed, 1.0);
         transformed.y += (sin(wp.x * 0.35 + time * 1.7) * 0.035 + cos(wp.z * 0.42 + time * 1.3) * 0.035) * waveAmp;`);
     sh.vertexShader = towardsCamera(sh.vertexShader, 0.002);
+    waterLook(sh);
   };
   const propGeos = propGeometries();
   const campusItemGeos = campusItemGeometries();

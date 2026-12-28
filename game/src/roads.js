@@ -6,6 +6,8 @@ import { campusDrive, campusRoute } from './campusdrive.js';
 import { roadHalfWidth } from './ramps.js';
 import { laneWedges, rampStripMarks, goreMarks, roadPoint } from './rampmarks.js';
 import { KERB, SIDEWALK, sidewalkSides } from './sidewalks.js';
+import { REAL } from './look/look.js';
+import { laneAttribute } from './look/roadkinds.js';
 export { KERB, SIDEWALK, sidewalkSides };
 
 const TOP = { asphalt: 0x50535c, gravel: 0xb9a888, trail: 0xc98d55 };
@@ -38,6 +40,9 @@ const MAIN = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary', '
 export const ROAD_COLOURS = { TOP, PAVE, WALK };
 const RGB = {};
 for (const hex of [...Object.values(TOP), ...Object.values(SIDE), LINE, DASH, PAVE, WALK, KERBC, SLAB, ...Object.values(SOIL)]) { const c = new THREE.Color(hex); RGB[hex] = [c.r, c.g, c.b]; }
+
+// the detailed look: which paint colour is what (look/roadkinds.js)
+const KINDS = REAL ? [[TOP.asphalt, 0], [LINE, 1], [DASH, 1], [WALK, 2], [KERBC, 2], [SLAB, 2], [PAVE, 3], [TOP.gravel, 4], [SOIL.gravel, 4], [SIDE.gravel, 4], [TOP.trail, 5], [SOIL.trail, 5], [SIDE.trail, 5], [SIDE.asphalt, 6]].map(([hex, kind]) => [RGB[hex], kind]) : null;
 
 // Splits a tile's strips into batches of roughly `samples` strip samples each (so no batch takes too long to build),
 // grouped by area so each batch is compact (its far version can switch in by distance).
@@ -195,7 +200,7 @@ function stripTriangles(D, batch, far) {
 // is built over several frames instead of in one ~10–50 ms step
 const STRIP_SLICE = 300;
 function* stripTriangleSteps(D, batch, far) {
-  const P = [], C = [];
+  const P = [], C = [], lanes = REAL ? [] : null;
   const step = far ? D?.lite ? 4 : 2 : 1;
   let work = 0;
   for (const { r, a, b } of batch) {
@@ -226,6 +231,7 @@ function* stripTriangleSteps(D, batch, far) {
       }
       return [px,py,pz]; };
     const runs = D?.lite && !r.widen && r.kind !== 'trail' ? createRuns(P, C, far ? FAR_FLAT : FLAT) : null;
+    const from0 = Math.floor(r.s?.[a] / 900) * 900 || 0, sides = (r.sw?.[0] || r.walk?.[0] ? 1 : 0) + (r.sw?.[1] || r.walk?.[1] ? 2 : 0), half = Math.round(r.hw * 100);
     let row = null, rowAt = -1;                  // the last sample's points serve the next piece too
     for (let i = a; i < b; i += r.widen ? 1 : step) {
       if (++work % STRIP_SLICE === 0) yield 'road-strips';
@@ -245,6 +251,15 @@ function* stripTriangleSteps(D, batch, far) {
         if (key === 'soil>') rgb = RGB[SOIL[style]] || rgb; else if (key === '>soil') beyond = RGB[SOIL[style]] || rgb;   // the campus drives keep clean edges
         const p0 = from[k], p1 = from[k + 1], q1 = to[k + 1], q0 = to[k];
         if (cols[k][4] && same(p0, p1) && same(q0, q1)) continue;          // no sidewalk here, or no step up to it
+        if (lanes) {                             // where on the road these corners lie
+          lanes.length = P.length / 3 * 4; const s0 = Math.round((r.s?.[i] - from0) * 20) || 0, s1 = Math.round((r.s?.[j] - from0) * 20) || 0, o0 = Math.round(cols[k][0] * 100), o1 = Math.round(cols[k + 1][0] * 100);
+          const corners = [[o0, s0], [o1, s0], [o1, s1], [o0, s0], [o1, s1], [o0, s1]];
+          if (r.kind === 'trail' && cols[k][1] === 0 && cols[k + 1][1] === 0) {        // (the trail's `up` below may turn a triangle round)
+            const turned = (a, b, c) => (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]) < 0;
+            if (turned(p0, p1, q1)) [corners[1], corners[2]] = [corners[2], corners[1]]; if (turned(p0, q1, q0)) [corners[4], corners[5]] = [corners[5], corners[4]];
+          }
+          for (const [o, s] of corners) lanes.push(o, half, sides, s);
+        }
         if (runs) cell[k] = [...rgb, ...beyond];
         else if (r.kind === 'trail' && cols[k][1] === 0 && cols[k + 1][1] === 0) {
           // A 12 m ribbon can fold on a tighter traced bend. Keep its top faces visible
@@ -269,7 +284,7 @@ function* stripTriangleSteps(D, batch, far) {
     if (!far && (r.stop || r.line || r.cross || r.arrows)) roadPaint(r, a, b, P, C);
     yield 'road-strips';
   }
-  return { P, C };
+  return { P, C, lanes };
 }
 
 // Stop lines, crossings and turn arrows, painted 2 cm above the road. r.stop: ends of town streets (tile.json), with a
@@ -327,10 +342,11 @@ export function* buildRoadsSteps(D, groundMat, batch, far = false) {
 }
 // no normals: the road material (world.js groundMaterial) is flat shaded and gives the shadow lookup an up normal;
 // any other material needs computeVertexNormals() on these meshes (builder/pieces.js)
-function roadMesh({ P, C }, groundMat) {
+function roadMesh({ P, C, lanes }, groundMat) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3));
   g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(C), 3));
+  if (REAL) g.setAttribute('lane', new THREE.BufferAttribute(laneAttribute(C, lanes || [], KINDS), 4));
   const strips = new THREE.Mesh(g, groundMat);
   strips.receiveShadow = true;
   return strips;
@@ -497,6 +513,7 @@ export function buildJunctions(list, groundMat, far) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(Cc, 3));
+  if (REAL) g.setAttribute('lane', new THREE.BufferAttribute(laneAttribute(Cc, [], KINDS), 4));
   const m = new THREE.Mesh(g, groundMat); m.receiveShadow = true;
   return m;
 }

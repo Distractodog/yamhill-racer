@@ -21,6 +21,8 @@ import * as THREE from 'three';
 import { connectTreeBreaks } from './treebreak.js';
 import GUI from 'lil-gui';
 import { loadWorld } from './world.js';
+import { REAL } from './look/look.js';
+import { handheld } from './device.js';
 import { createRimRing } from './rimring.js';
 import { Car, TUNING_DEFAULTS } from './car.js';
 import { Effects } from './effects.js';
@@ -109,7 +111,9 @@ addEventListener('keydown', e => {
 const sessionSpawn = createSpawn();
 const settings = createSettings();
 
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+// ?look=real: the detailed look (test), computers only
+const realLook = REAL && !handheld ? await import('./look/real.js') : null;
+const renderer = new THREE.WebGLRenderer({ antialias: !realLook, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
 renderer.setSize(innerWidth, innerHeight);
 renderer.domElement.id = 'view';                 // index.html: fixed to the whole screen
@@ -154,6 +158,7 @@ const OLD_DEFAULTS = { topSpeed: [270, 600], accel: [17], brakeDecel: [32] };
 for (const k in OLD_DEFAULTS) if (OLD_DEFAULTS[k].includes(tuning[k])) tuning[k] = TUNING_DEFAULTS[k];
 const save = () => { try { localStorage.setItem('yr-tuning-2', JSON.stringify(tuning)); } catch {} };
 
+await realLook?.prepare(renderer);
 const world = await loadWorld(renderer, graphics.worldDetail);
 booted(.45);
 const rim = makeRim(world.W.rim);
@@ -185,6 +190,9 @@ const atmosphere = createAtmosphere({ scene, sun, sunDirection: SUN_DIR, world, 
 // hidden ?weather=clear|rain|morning (screenshots, tools/cloud_shots.mjs): that weather at that time, not saved
 { const w = new URLSearchParams(location.search).get('weather');
   if (['clear', 'rain', 'morning'].includes(w)) { atmosphere.set({ cycle: true, weather: w === 'rain' ? 'rain' : 'clear' }, false); atmosphere.jump(w === 'morning' ? 'morning' : 'day'); } }
+const picture = realLook?.createPipeline({ renderer, scene, camera, sun, atmosphere, graphics });
+// space, Earth and the planets keep the old picture
+const drawView = draw => { if (picture && !space.away && !earth?.active) picture.render(draw); else draw(); };
 settings.bindAtmosphere(atmosphere, atmosphere.presets);
 const vehicleLights = createVehicleLights(scene);
 graphics.attach({ world, effects, lights: vehicleLights }); bindGraphicsSettings(graphics);
@@ -879,7 +887,7 @@ function recordReplay(dt) {
 const loadPhoto = lazy(async () => {
   const { createPhotoMode } = await import('./photomode.js');
   loadPhoto.ready = createPhotoMode({ camera, renderer, canvas: renderer.domElement, scene, at: () => car.renderPos, groundAt, atmosphere,
-    draw: view => { if (horizon && !earth.active && view.position.y < 14000) horizon(view, graphics, atmosphere, space); else space.render(view); },
+    draw: view => drawView(() => { if (horizon && !earth.active && view.position.y < 14000) horizon(view, graphics, atmosphere, space); else space.render(view); }),
     timeLocked: () => mp.inGame, hidden: ['pin-ribbon', 'pin-beacon', 'race-markers', 'map-rim-ring', 'autoland-beacon', 'autoland-strip'], close: closeStage });
 });
 function openStage(load) {
@@ -1000,8 +1008,7 @@ function frame(now) {
   // drawn if there is none yet: the spawn map opens before the first frame); in multiplayer ~4 times a second (mapview.js)
   if (raceLoading || draw3D({ open: minimap.open, drawn: drawn3D, multiplayer: mp.inGame, spawn: sessionSpawn.blocked, busy: mapBusy, now, last: last3D })) {
     mirrors.frame(dt, vehicles.current.mesh, camMode === 2 && !builder.open && !stage && !space.away ? vehicles.current.mesh.userData.interior : null, graphics.level);
-    if (distant && horizon) horizon(camera, graphics, atmosphere, space);
-    else space.render(camera);
+    drawView(() => { if (distant && horizon) horizon(camera, graphics, atmosphere, space); else space.render(camera); });
     drawn3D = true; last3D = now;
   }
   spaceMapElapsed += dt;

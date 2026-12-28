@@ -6,6 +6,7 @@ import { buildingSeed, windowThreshold } from './nightwindows.js';
 import { edges, partPts } from './campus.js';
 export { edges };
 import { placeDetailed } from './campusdeco.js';
+import { REAL } from './look/look.js';
 
 const D2R = Math.PI / 180;
 // palette colours are sRGB (as picked from photos); vertex colours are linear
@@ -13,7 +14,7 @@ const _c = new THREE.Color(), _lin = new Map();
 const lin = col => { const key = col.join(); let v = _lin.get(key); if (!v) { _c.setRGB(col[0], col[1], col[2], THREE.SRGBColorSpace); _lin.set(key, v = [_c.r, _c.g, _c.b]); } return v; };
 
 export class Mesh {
-  constructor(seed, indexed = false) { this.indices = indexed ? [] : null; this.p = []; this.c = []; this.n = []; this.seed = seed; this.glow = -1; }
+  constructor(seed, indexed = false) { this.indices = indexed ? [] : null; this.p = []; this.c = []; this.n = []; this.seed = seed; this.glow = -1; if (REAL) this.w = []; }
   pane(a) { this.glow = windowThreshold(this.seed, ...a); }
   // triangle facing `want` (any vector on the side it should face)
   tri(a, b, c, col, want) {
@@ -26,6 +27,7 @@ export class Mesh {
     const i = this.n.length;
     if (this.indices) this.indices.push(i, i + 1, i + 2);
     this.n.push(this.glow, this.glow, this.glow);
+    if (REAL) { const s = this.glow !== -1 ? 8 : col.s || 0; this.w.push(s, s, s); }       // what the face is made of (look/wallkinds.js)
     const k = lin(col); this.p.push(...a, ...b, ...c); this.c.push(k[0], k[1], k[2], k[0], k[1], k[2], k[0], k[1], k[2]);
     return b !== second;
   }
@@ -33,7 +35,7 @@ export class Mesh {
     const i = this.n.length, reversed = this.tri(a, b, c, col, want);
     if (!this.indices) { this.tri(a, c, d, col, want); return; }
     // Town quads share two corners within the face only. Keep hard edges between faces.
-    this.p.push(...d); this.n.push(this.glow);
+    this.p.push(...d); this.n.push(this.glow); if (REAL) this.w.push(this.w.at(-1));
     this.c.push(this.c.at(-3), this.c.at(-2), this.c.at(-1));
     if (reversed) this.indices.push(i, i + 3, i + 1);
     else this.indices.push(i, i + 2, i + 3);
@@ -43,13 +45,14 @@ export class Mesh {
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
     g.setAttribute('nightStart', new THREE.Float32BufferAttribute(this.n, 1));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
+    if (REAL) g.setAttribute('wall', new THREE.BufferAttribute(new Uint8Array(this.w), 1));
     if (this.indices) g.setIndex(this.indices);
     g.computeVertexNormals();
     return g;
   }
 }
 
-export const shade = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
+export const shade = (c, k) => { const o = [c[0] * k, c[1] * k, c[2] * k]; if (c.s) o.s = c.s; return o; };
 
 function walls(m, pts, y0, y1, col, skip = null) {
   for (const e of edges(pts)) if (e.p !== skip) m.quad([e.p[0], y0, e.p[1]], [e.q[0], y0, e.q[1]], [e.q[0], y1, e.q[1]], [e.p[0], y1, e.p[1]], col, [e.ox, 0, e.oz]);

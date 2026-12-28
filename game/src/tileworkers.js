@@ -4,6 +4,7 @@
 // Requests wait here, not in the workers, so one whose job was cancelled meanwhile is never sent.
 // Inputs stay usable for a sliced local retry if a worker cannot start (e.g. a content security policy) or fails.
 // idleMs (phones): a worker with nothing to do for that long is ended, and its memory with it; the next request starts it again.
+import { REAL } from './look/look.js';
 export function createTileWorkers(idleMs = 0) {
   const lanes = [{}, {}], decodes = [], meshes = [];
   let disabled = typeof Worker === 'undefined', serial = 0;
@@ -19,7 +20,7 @@ export function createTileWorkers(idleMs = 0) {
     for (const r of [...decodes.splice(0), ...meshes.splice(0)]) r.resolve(null);
   }
   function start(lane) {
-    const worker = lane.worker = new Worker(new URL('./tileworker.js', import.meta.url), { type: 'module' });
+    const worker = lane.worker = new Worker(new URL(REAL ? './tileworker.js?look=real' : './tileworker.js', import.meta.url), { type: 'module' });
     worker.onmessage = ({ data: { id, value, error } }) => {
       if (error) return disable(error);
       const r = lane.request;

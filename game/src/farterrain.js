@@ -2,6 +2,7 @@
 // lighting and depth test. Only the index and the narrow join strips change.
 import * as THREE from 'three';
 import { weathered } from './groundlook.js';
+import { REAL } from './look/look.js';
 import { BLEND, GLOW, MELT, airClear, hazeTop } from './skyglow.js';
 
 const SIDE = 64, TILE = 2000, EDGE = 16;
@@ -30,7 +31,7 @@ export function* decodeFar(buffer, world) {
 
 // 32, 16 or 8 cells across. All levels share 16 intervals per edge,
 // replaced by the full 500 intervals wherever a real tile touches them.
-function buildTile(tile, positions, base) {
+function buildTile(tile, positions, base, normals = null) {
   const { tx, tz, heights } = tile;
   tile.base = base;
   tile.mid = heights[32 * SIDE + 32] / 4;
@@ -46,8 +47,14 @@ function buildTile(tile, positions, base) {
     const rim = Math.min(i, j, GRID - i, GRID - j) === 1;
     const h = rim ? Math.min(heights[k], heights[k-1], heights[k+1], heights[k-SIDE], heights[k+SIDE]) : heights[k];
     positions[p + 1] = h * .25 - 1;
+    if (normals) {                               // the detailed look is smooth
+      const l = Math.max(0, x - 1), r = Math.min(SIDE - 1, x + 1), u = Math.max(0, z - 1), d = Math.min(SIDE - 1, z + 1);
+      slopeTo(normals, p / 3, (heights[z * SIDE + l] - heights[z * SIDE + r]) * .25 / ((r - l) * 32), (heights[u * SIDE + x] - heights[d * SIDE + x]) * .25 / ((d - u) * 32));
+    }
   }
 }
+
+function slopeTo(normals, i, x, z) { const k = 127 / Math.hypot(x, 1, z); normals[i * 4] = x * k; normals[i * 4 + 1] = k; normals[i * 4 + 2] = z * k; }
 
 const dx = [1, 0, -1, 0], dz = [0, 1, 0, -1];
 let start, along, inward;
@@ -57,7 +64,7 @@ function setGrid(n) {
 }
 setGrid(GRID);
 
-function landscape(tiles, world, positions, texture, skyColor, melt, haze, glow) {
+function landscape(tiles, world, positions, texture, skyColor, melt, haze, glow, normals) {
   const lite = world.W.lite, blocks = [];          // phones: squares of 16 km, drawn only when in view
   const byKey = new Map();
   for (const tile of tiles) {
@@ -87,6 +94,7 @@ function landscape(tiles, world, positions, texture, skyColor, melt, haze, glow)
   const indices = new Uint32Array(Math.max(600000, tiles.length * 480 + (lite ? 250000 : 360000)));
   const index = new THREE.BufferAttribute(indices, 1).setUsage(THREE.DynamicDrawUsage);
   geo.setAttribute('position', pos);
+  const nor = normals && new THREE.BufferAttribute(normals, 4, true); if (nor) geo.setAttribute('farNormal', nor);
   geo.setIndex(index);
   const mat = new THREE.MeshLambertMaterial({ map: texture, flatShading: true });
   const [left, top, right, bottom] = world.extent;
@@ -113,6 +121,7 @@ function landscape(tiles, world, positions, texture, skyColor, melt, haze, glow)
     const near = real(tx, tz) || real(tx+1, tz) || real(tx, tz+1) || real(tx+1, tz+1);
     if (!near) return v;
     pos.setXYZ(vertex, x, near.terrainAt(x, z), z);
+    if (normals) normals.copyWithin(vertex * 4, v * 4, v * 4 + 4);
     return vertex++;
   }
   function triangle(a, b, c) {
@@ -138,6 +147,7 @@ function landscape(tiles, world, positions, texture, skyColor, melt, haze, glow)
           const x = positions[corner * 3] + ux * i * 4, z = positions[corner * 3 + 2] + uz * i * 4;
           const h = near.H[((z - near.z0) / 4 + world.W.hm) * near.NN + (x - near.x0) / 4 + world.W.hm];
           pos.setXYZ(next, x, h, z);
+          if (normals) { const k = ((z - near.z0) / 4 + world.W.hm) * near.NN + (x - near.x0) / 4 + world.W.hm, H = near.H; slopeTo(normals, next, (H[k - 2] - H[k + 2]) / 16, (H[k - 2 * near.NN] - H[k + 2 * near.NN]) / 16); }
         } else next = i === segments ? tile.corners[(side + 1) % 4] : corner + stride * i * GRID / EDGE;
         triangle(a, b, next); a = next;
       }
@@ -163,6 +173,7 @@ function landscape(tiles, world, positions, texture, skyColor, melt, haze, glow)
     index.clearUpdateRanges(); index.addUpdateRange(0, n); index.needsUpdate = true;
     if (vertex > fixed) {
       pos.clearUpdateRanges(); pos.addUpdateRange(fixed * 3, (vertex - fixed) * 3); pos.needsUpdate = true;
+      if (nor) { nor.clearUpdateRanges(); nor.addUpdateRange(fixed * 4, (vertex - fixed) * 4); nor.needsUpdate = true; }
     }
   }
   const hidden = [];
@@ -236,7 +247,8 @@ void main() {
   vec3 to = normalize(ray);
   gl_FragColor = vec4(withGlow(mix(mix(haze, sky, smoothstep(low, low + ${BLEND}, to.y)), zenith, 0.85 * smoothstep(low + 0.12, 1.0, to.y)), to), 1.0);
   #include <colorspace_fragment>
-  gl_FragColor.rgb += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
+  ${REAL ? '' : '//'} gl_FragColor.rgb = max(gl_FragColor.rgb, 0.0);
+  ${REAL ? '//' : ''} gl_FragColor.rgb += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
   gl_FragColor.rgb = mix(gl_FragColor.rgb, linearToOutputTexel(vec4(sky, 1.0)).rgb, melt);
 }` });
   const mesh = new THREE.Mesh(geo, mat);
@@ -276,15 +288,15 @@ export async function createHorizon(world, scene) {
   const texture = new THREE.Texture(bitmap);
   texture.anisotropy = 4; texture.flipY = false; texture.colorSpace = THREE.SRGBColorSpace; texture.needsUpdate = true;
   world.farPicture.map.value = texture; { const [l, t, r, b] = world.extent; world.farPicture.rect.value.set(l, t, r - l, b - t); }
-  const tiles = [], peaks = new Map(), positions = new Float32Array(3 * (world.W.tiles.length * ROW * ROW + 500 * 64));
+  const tiles = [], peaks = new Map(), positions = new Float32Array(3 * (world.W.tiles.length * ROW * ROW + 500 * 64)), normals = REAL ? new Int8Array(positions.length / 3 * 4) : null;
   let since = performance.now();
   for (const tile of decodeFar(buffer, world)) {
-    notePeaks(peaks, tile); buildTile(tile, positions, tiles.length * ROW * ROW); tiles.push(tile);
+    notePeaks(peaks, tile); buildTile(tile, positions, tiles.length * ROW * ROW, normals); tiles.push(tile);
     if (performance.now() - since > 2) { await nextFrame(); since = performance.now(); }
   }
   const melt = { value: 0 }, zenith = { value: new THREE.Color() };
   const glow = { glowColor: { value: new THREE.Color() }, glowDir: { value: new THREE.Vector3(0, 1, 0) }, glowPower: { value: 0 } };
-  const land = landscape(tiles, world, positions, texture, scene.background, melt, scene.fog.color, glow);
+  const land = landscape(tiles, world, positions, texture, scene.background, melt, scene.fog.color, glow, normals);
   land.mesh.visible = false;
   scene.add(land.mesh);
   const sky = backdrop(scene, melt, zenith, glow);

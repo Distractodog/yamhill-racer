@@ -9,6 +9,7 @@ import { projection, Wall } from './towndetail.js';
 import { COPING, planRoofs } from './townroofs.js';
 import { drawFronts, houseSign } from './townfronts.js';
 import { rgb } from './storefronts.js';
+import { as, faced, kinds } from './look/wallkinds.js';
 
 // colours are sRGB
 const SIDING = [[.88, .86, .80], [.80, .76, .67], [.61, .67, .57], [.50, .58, .64], [.69, .70, .69], [.64, .58, .50], [.85, .79, .64], [.37, .45, .40], [.55, .42, .32], [.68, .74, .76], [.45, .48, .51], [.60, .37, .32]];
@@ -20,6 +21,8 @@ const FLATROOF = [[.50, .50, .48], [.42, .42, .41], [.60, .59, .56]];
 const ACCENT = [[.18, .32, .27], [.42, .18, .16], [.19, .27, .38], [.24, .24, .26], [.45, .36, .24], [.33, .38, .33]];
 const DOORS = [[.42, .16, .14], [.17, .27, .38], [.28, .20, .14], [.20, .34, .27], [.24, .25, .27], [.62, .47, .24]];
 const TRIM = [.92, .91, .87], DARK = [.17, .18, .19], GLASS = [.27, .33, .40], SHOPGLASS = [.32, .40, .45], STONE = [.55, .54, .51], CAPSTONE = [.72, .69, .62], PATH = [.66, .65, .62], TIMBER = [.42, .31, .22];
+for (const [list, s] of [[SIDING, 1], [BRICK, 2], [RENDER, 3], [BARN, 9], [SHINGLE, 6], [FLATROOF, 7], [ACCENT, 10], [DOORS, 10], [TRIM, 10], [DARK, 10], [GLASS, 8], [SHOPGLASS, 8], [STONE, 11], [CAPSTONE, 11], [PATH, 11], [TIMBER, 9]]) kinds(list, s);
+for (const i of [2, 5]) BARN[i].s = 5;           // the grey barns are ribbed metal
 const pick = (list, r) => list[Math.floor(r * list.length)];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -134,13 +137,13 @@ export function drawTown(plan, m, floor, ground, street, role, bare = false) {
     });
     return { ...p, walls, low: Math.min(low, floor) - 1.5 };
   });
-  const c = { plan, m, far, floor, r, parts, front, role, small: shape.small, bare, street };
+  const c = { plan, m, far, floor, r, parts, front, role, small: shape.small, bare, street, metalRoof: shape.sort === 'shed' || shape.sort === 'barn' && !shape.small && r[5] < .75 };
   return { barn, shed, store, shops, homes, fronts }[shape.sort](c);
 }
 
 // A building with a record of its own (storefronts.js); returns the names for the sign blocks
 function fronts(c) {
-  const wall = rgb(c.plan.store.sideWall || c.plan.store.wall);
+  const wall = faced(rgb(c.plan.store.sideWall || c.plan.store.wall));
   for (const p of c.parts) flatRoof(c, p, wall, shade(wall, .75), ...p.walls.filter(w => w.units));
   return drawFronts(c);
 }
@@ -151,7 +154,7 @@ function plain(c, p, w, colour, top = p.top) { w.rect(0, w.L, p.low, top, 0, col
 // The slopes over a part; false for a flat roof. A planned flat roof keeps its cap under them.
 function cover(c, p, { wall, trim = TRIM }) {
   if (!p.roofs) return false;
-  const colour = p.part.roof.color;
+  const colour = as(p.part.roof.color, c.metalRoof ? 5 : 6);
   if (p.part.roof.type === 'flat') { flatCap(c.m, p.part.pts, p.top, colour); flatCap(c.far, p.part.pts, p.top, colour); }
   for (const R of p.roofs) pitched(c.m, c.far, R, { colour, wall, trim });
   return true;
@@ -159,7 +162,7 @@ function cover(c, p, { wall, trim = TRIM }) {
 
 // A flat roof inside its raised walls. `skip`: walls whose edge is drawn by the caller.
 function flatRoof(c, p, wall, coping, ...skip) {
-  const R = p.part.roof, h = p.parapet; flatCap(c.m, p.part.pts, p.top, R.color); flatCap(c.far, p.part.pts, p.top, R.color);
+  const R = p.part.roof, h = p.parapet, felt = as(R.color, 7); flatCap(c.m, p.part.pts, p.top, felt); flatCap(c.far, p.part.pts, p.top, felt);
   for (const w of p.walls) {
     if (skip.includes(w)) continue;
     const { e } = w, y = p.top, q = [w.at(0, y, -.02), w.at(w.L, y, -.02), w.at(w.L, y + h, -.02), w.at(0, y + h, -.02)];
@@ -171,9 +174,11 @@ function flatRoof(c, p, wall, coping, ...skip) {
 
 // ---- houses, apartments, schools
 const SIZES = [[1.05, 1.45, 'sash', 2.9], [1.5, 1.2, 'slide', 3.4], [1.8, 1.4, 'slide', 3.9], [.85, 1.5, 'sash', 2.5], [1.3, 1.35, 'cross', 3.1]];
+// most homes have lap boards, some are rendered, some have upright boards
+const sided = (c, r) => { const q = r * 37 % 1; return q < .74 ? c : as(c, q < .88 ? 3 : 9); };
 function homes(c) {
   const { plan, r, front, floor } = c, kind = plan.kind, house = kind === 'house', school = kind === 'school', flats = kind === 'apartment';
-  const masonry = school || flats && r[12] < .3, wall = plan.store ? rgb(plan.store.wall) : masonry ? pick([...BRICK.slice(1, 5), ...RENDER], r[0]) : pick(SIDING, r[0]), dark = wall[0] + wall[1] + wall[2] < 1.35, trim = !dark && r[1] < .18 ? shade(wall, .55) : TRIM;
+  const masonry = school || flats && r[12] < .3, wall = plan.store ? as(rgb(plan.store.wall), 1) : masonry ? pick([...BRICK.slice(1, 5), ...RENDER], r[0]) : sided(pick(SIDING, r[0]), r[0]), dark = wall[0] + wall[1] + wall[2] < 1.35, trim = !dark && r[1] < .18 ? shade(wall, .55) : TRIM;
   const second = r[2] < .3 && !plan.store ? r[3] < .5 ? shade(wall, dark ? 1.35 : .78) : pick(SIDING, r[3]) : null;       // upper storey and gables
   const size = school ? [2.3, 1.7, 'slide', 3.1] : flats ? [1.5, 1.35, 'slide', 3.2] : SIZES[Math.floor(r[4] * SIZES.length)], shutters = house && r[5] < .2 && size[0] < 1.4 ? pick(ACCENT, r[6]) : null;
   for (const p of c.parts) {
@@ -332,7 +337,7 @@ function shopFront(c, w, a, b, wall, u, p) {
 
 // ---- larger stores that stand back from the street: low walls between piers, one glazed entrance
 function store(c) {
-  const { m, r, front, floor, far } = c, brick = r[0] < .4, wall = pick(brick ? BRICK : RENDER, r[1]), foot = brick ? shade(wall, .75) : pick([STONE, BRICK[1], BRICK[3], [.45, .47, .47]], r[2]), accent = pick(ACCENT, r[3]);
+  const { m, r, front, floor, far } = c, brick = r[0] < .4, wall = pick(brick ? BRICK : RENDER, r[1]), foot = brick ? shade(wall, .75) : pick([STONE, BRICK[1], BRICK[3], as([.45, .47, .47], 4)], r[2]), accent = pick(ACCENT, r[3]);
   for (const p of c.parts) {
     const { part, walls, top, low } = p, levels = Math.max(1, Math.round(part.h / 3));
     if (!cover(c, p, { wall })) flatRoof(c, p, wall, shade(wall, .65));
@@ -357,7 +362,7 @@ function store(c) {
 
 // ---- warehouses: ribbed metal, wide doors, a band of high windows
 function shed(c) {
-  const { r, front, floor } = c, wall = pick([[.70, .72, .72], [.62, .66, .66], [.76, .73, .65], [.47, .54, .58], [.55, .58, .52]], r[0]), lower = r[1] < .5 ? shade(wall, .72) : [.52, .48, .44], trim = shade(wall, .55);
+  const { r, front, floor } = c, wall = pick([[.70, .72, .72], [.62, .66, .66], [.76, .73, .65], [.47, .54, .58], [.55, .58, .52]].map(q => as(q, 5)), r[0]), lower = r[1] < .5 ? shade(wall, .72) : as([.52, .48, .44], 4), trim = as(shade(wall, .55), 10);
   for (const p of c.parts) {
     const { walls, top, low } = p;
     if (!cover(c, p, { wall, trim })) flatRoof(c, p, wall, trim);
