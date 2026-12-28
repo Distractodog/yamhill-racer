@@ -10,9 +10,12 @@ const N = 1024, BASE = new URL('../../assets/look/', import.meta.url).href;
 export const U = {
   lkColor: { value: null }, lkShape: { value: null }, lkMarks: { value: null },
   lkAnchor: { value: new THREE.Vector2() },       // (m) taken off world positions: short numbers stay exact far from the middle
+  // lkNear: how much sooner the pictures give way to the plain surface (1; Medium and Low more); lkMirrors: 1 = the finished
+  // picture mirrors things (Ultra)
+  lkNear: { value: 1 }, lkMirrors: { value: 0 },
   lkWet: { value: 0 }, lkRain: { value: 0 }, lkTime: { value: 0 },
   lkZenith: { value: new THREE.Color() }, lkSkyMid: { value: new THREE.Color() }, lkHaze: { value: new THREE.Color() }, lkLand: { value: new THREE.Color() },
-  lkGlow: { value: new THREE.Color() }, lkGlowDir: { value: new THREE.Vector3(0, 1, 0) }, lkGlowPower: { value: 0 }, lkSun: { value: new THREE.Color() }, lkCover: { value: 0 },
+  lkGlow: { value: new THREE.Color() }, lkGlowDir: { value: new THREE.Vector3(0, 1, 0) }, lkGlowPower: { value: 0 }, lkSun: { value: new THREE.Color() }, lkCover: { value: 0 }, lkAbove: { value: new THREE.Color() }, lkBelow: { value: new THREE.Color() },
 };
 export const ANCHOR = 1024;                        // every surface's tile size divides this
 
@@ -58,29 +61,43 @@ vec3 lkGlowOn(vec3 c, vec3 ray) {
 }
 vec3 lkAir(vec3 ray) { return lkGlowOn(mix(mix(lkHaze, lkSkyMid, smoothstep(0.02, 0.34, ray.y)), lkZenith, 0.85 * smoothstep(0.14, 1.0, ray.y)), ray); }`;
 
+// fine: the pictures at their sharpest at a flat angle (Ultra; dear), else one look-up each. Compiled in: a choice while
+// drawing would make every shader several times as long. pipeline.js sets it with the level.
+export const quality = { fine: false };
 export const PARS = `
 uniform highp sampler2DArray lkColor, lkShape; uniform sampler2D lkMarks;
-uniform float lkWet, lkRain, lkTime;
+uniform float lkWet, lkRain, lkTime, lkNear, lkMirrors;
 varying vec3 vLk;
 ${SKY}
 // what a mirror sees: sky with soft clouds, and dark land with a ragged skyline under it (made up: nothing is rendered twice)
 float lkBank = 0.0;                                  // 1: trees on the banks stand in it (water)
 vec3 lkMirror(vec3 ray, float rough) {
   vec3 air = lkAir(vec3(ray.x, abs(ray.y), ray.z));
-  float cloud = smoothstep(0.5, 0.75, texture2D(lkMarks, ray.xz / (abs(ray.y) + 0.25) * 0.11, rough * 7.0).g);
+  float cloud = smoothstep(0.5, 0.75, textureLod(lkMarks, ray.xz / (abs(ray.y) + 0.25) * 0.11, 1.0 + rough * 7.0).g);
   air = mix(air, mix(lkHaze, vec3(1.0) * dot(lkHaze, vec3(0.33)) * 1.25, 0.6), cloud * 0.5 * smoothstep(0.02, 0.3, ray.y));
-  float hills = 0.02 + lkBank * 0.10 + (0.09 + lkBank * 0.22) * texture2D(lkMarks, vec2(atan(ray.z, ray.x) * 0.9549, 0.3), rough * 6.0).b;
+  float hills = 0.02 + lkBank * 0.10 + (0.09 + lkBank * 0.22) * textureLod(lkMarks, vec2(atan(ray.z, ray.x) * 0.9549, 0.3), 1.0 + rough * 6.0).b;
   return mix(lkLand, air, smoothstep(hills - 0.015 - rough * 0.3, hills + 0.015 + rough * 0.3, ray.y));
 }
 // how much of this pixel (w wide) lies in the last part of a pattern that repeats every 1: never flickers or breaks up
 float lkBandUp(float t, float part) { return floor(t) * part + max(fract(t) - 1.0 + part, 0.0); }
 float lkBand(float t, float w, float part) { w = max(w, 1e-4); return (lkBandUp(t + 0.5 * w, part) - lkBandUp(t - 0.5 * w, part)) / w; }
+// The marks picture where p / size is looked up: its level of detail follows from metres per pixel, measured once
+// (lkSpan(p)) at the top. Look-ups that measure for themselves may not stand in a branch: every branch would then be
+// worked out for every pixel (Direct3D). size2: the size as a power of two.
+float lkPx = 0.0;
+void lkSpan(vec2 dx, vec2 dy) { lkPx = 0.25 * log2(max(dot(dx, dx) * dot(dy, dy), 1e-16)) + 9.0; }
+vec4 lkMark(vec2 uv, float size2) { return textureLod(lkMarks, uv, lkPx - size2); }
 struct Surf { vec3 tint; vec2 n; float h; };        // tint: 1 on average; n: slope in x and y of the picture; h: 0 low .. 1 high
+float lkLod(vec2 dx, vec2 dy) { return 0.25 * log2(max(dot(dx, dx) * dot(dy, dy), 1e-16)); }
 Surf lkTap(float layer, vec2 uv, vec2 dx, vec2 dy) {
+  #ifdef LK_FINE
   vec4 a = textureGrad(lkColor, vec3(uv, layer), dx, dy); vec2 b = textureGrad(lkShape, vec3(uv, layer), dx, dy).xy;
+  #else
+  // at a flat angle between the sharp and the smooth choice: a grain finer than a pixel is faint in these pictures anyway
+  float l = lkLod(dx, dy) + 10.35; vec4 a = textureLod(lkColor, vec3(uv, layer), l); vec2 b = textureLod(lkShape, vec3(uv, layer), l + 0.3).xy;
+  #endif
   return Surf(a.rgb * 4.0, b * 2.0 - 1.004, a.a);
 }
-Surf lkOnce(float layer, vec2 uv) { return lkTap(layer, uv, dFdx(uv), dFdy(uv)); }
 // the same picture shifted from place to place, so it never repeats; pick: slow noise that says where
 Surf lkFree(float layer, vec2 uv, vec2 dx, vec2 dy, float pick) {
   float k = pick * 9.0, i = floor(k), f = k - i;

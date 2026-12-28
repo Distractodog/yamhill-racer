@@ -4,7 +4,7 @@
 // own distance, pixel by pixel.
 import * as THREE from 'three';
 import { SHAPE_STEP } from '../treeshapes.js';
-import { fades, followSeason, loadMaps, treeDepth, treeMaterial, windTime } from './foliage.js';
+import { fades, followSeason, loadMaps, treeDepth, treeFirst, treeMaterial, windTime } from './foliage.js';
 import { createImpostors } from './impostors.js';
 import { treeModel } from './treemodels.js';
 
@@ -17,43 +17,55 @@ export async function createRealTrees(old, renderer) {
   await loadMaps(); followSeason();
   const all = Array.from({ length: SHAPES }, (_, n) => n), near = all.map(n => geometry(treeModel(n, true))), mid = all.map(n => geometry(treeModel(n, false)));
   const far = createImpostors(renderer, near); far.takeAll();
-  const materials = { near: treeMaterial({ detail: true, level: 'near' }), mid: treeMaterial({ level: 'mid' }) }, depth = treeDepth(), ghost = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+  const materials = { near: treeMaterial({ detail: true, level: 'near' }), mid: treeMaterial({ level: 'mid' }) }, first = { near: treeFirst('near'), mid: treeFirst('mid') }, depth = treeDepth(), ghost = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
   const group = new THREE.Group(); group.name = 'real-trees';
   const pool = (geo, material, cap, order) => { const m = new THREE.InstancedMesh(geo, material, cap); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.instanceColor.setUsage(THREE.DynamicDrawUsage); m.count = 0; m.frustumCulled = false; m.receiveShadow = true; m.renderOrder = order; m.matrixAutoUpdate = false; group.add(m); return m; };
-  const pools = { near: near.map(g => pool(g, materials.near, CAP.near, -3)), mid: mid.map(g => pool(g, materials.mid, CAP.mid, -2)), shade: mid.map(g => { const m = pool(g, ghost, CAP.shade, 0); m.castShadow = true; m.receiveShadow = false; m.customDepthMaterial = depth; m.userData.many = 0;
+  // the depth of the same trees, drawn before everything else that is solid
+  const ahead = (m, material, order) => { const d = new THREE.InstancedMesh(m.geometry, material, 1); d.instanceMatrix = m.instanceMatrix; d.frustumCulled = false; d.renderOrder = order; d.matrixAutoUpdate = false; m.userData.first = d; group.add(d); return m; };
+  const pools = { near: near.map(g => ahead(pool(g, materials.near, CAP.near, 2), first.near, -20)), mid: mid.map(g => ahead(pool(g, materials.mid, CAP.mid, 2), first.mid, -19)), shade: mid.map(g => { const m = pool(g, ghost, CAP.shade, 0); m.castShadow = true; m.receiveShadow = false; m.customDepthMaterial = depth; m.userData.many = 0;
     m.onBeforeShadow = () => { m.count = m.userData.many; }; m.onAfterShadow = () => { m.count = 0; }; return m; }) };
   const put = (m, i, from, k, colors) => { m.instanceMatrix.array.set(from.subarray(k * 16, k * 16 + 16), i * 16); const s = Math.floor(colors[k * 3] / SHAPE_STEP); m.instanceColor.array[i * 3] = colors[k * 3] - s * SHAPE_STEP; m.instanceColor.array[i * 3 + 1] = colors[k * 3 + 1]; m.instanceColor.array[i * 3 + 2] = colors[k * 3 + 2]; };
   const send = (m, n) => { for (const [a, w] of [[m.instanceMatrix, 16], [m.instanceColor, 3]]) { a.clearUpdateRanges(); if (n) { a.addUpdateRange(0, n * w); a.needsUpdate = true; } } };
   const at = { x: Infinity, y: 0, z: 0, version: -1, shade: null }, stats = { near: 0, mid: 0, shade: 0, collected: 0 }; let dirty = true, dropped = 0;
 
+  // The nearest trees come first, in their own order and in the blocks': leaves behind leaves are then thrown away unseen.
+  const found = []; let many = 0;
   function collect(views, cam) {
-    const rNear = fades.near.value.y + STEP, rMid = fades.mid.value.y + STEP, n = new Int32Array(SHAPES), k = new Int32Array(SHAPES); dropped = 0;
+    const rNear = fades.near.value.y + STEP, rMid = fades.mid.value.y + STEP, from = fades.near.value.x - STEP, n = new Int32Array(SHAPES), k = new Int32Array(SHAPES); dropped = many = 0;
     for (const v of views.values()) {
       if (v.simple || !v.detail.visible) continue;
       for (const l of v.treeLods) {
-        if (!l.real || !l.near.visible || Math.abs(l.cx - cam.x) > 125 + rMid + 5 || Math.abs(l.cz - cam.z) > 125 + rMid + 5) continue;
+        if (!l.real || !l.near.visible) continue;
+        const ex = Math.max(0, Math.abs(l.cx - cam.x) - 125), ez = Math.max(0, Math.abs(l.cz - cam.z) - 125); const away = Math.hypot(ex, ez); l.near.userData.first.renderOrder = away < 250 ? -18 + away / 1000 : 1.1 + Math.min(.8, away / 10000);      // far ones after what may stand before them
+        if (ex > rMid + 5 || ez > rMid + 5) continue;
         const mats = l.near.instanceMatrix.array, colors = l.near.instanceColor.array;
         for (let i = 0, o = 0; i < l.near.count; i++, o += 16) {
           const dx = mats[o + 12] - cam.x, dz = mats[o + 14] - cam.z, h = mats[o + 5]; if (!h || dx > rMid || dx < -rMid || dz > rMid || dz < -rMid) continue;
           const d = Math.hypot(dx, mats[o + 13] + h * .5 - cam.y, dz); if (d > rMid) continue;
-          const s = Math.floor(colors[i * 3] / SHAPE_STEP);
-          if (d < rNear) { if (n[s] < CAP.near) put(pools.near[s], n[s]++, mats, i, colors); else dropped++; }
-          if (d > fades.near.value.x - STEP) { if (k[s] < CAP.mid) put(pools.mid[s], k[s]++, mats, i, colors); else dropped++; }
+          const t = found[many] ||= { d: 0, i: 0, mats: null, colors: null }; many++; t.d = d; t.i = i; t.mats = mats; t.colors = colors;
         }
       }
     }
+    for (let i = many; i < found.length; i++) { found[i].d = Infinity; found[i].mats = found[i].colors = null; }
+    found.sort((p, q) => p.d - q.d);
+    for (let j = 0; j < many; j++) {
+      const { d, i, mats, colors } = found[j], s = Math.floor(colors[i * 3] / SHAPE_STEP);
+      if (d < rNear) { if (n[s] < CAP.near) put(pools.near[s], n[s]++, mats, i, colors); else dropped++; }
+      if (d > from) { if (k[s] < CAP.mid) put(pools.mid[s], k[s]++, mats, i, colors); else dropped++; }
+    }
     stats.near = stats.mid = 0; stats.collected++;
-    for (const s of all) { pools.near[s].count = n[s]; pools.mid[s].count = k[s]; stats.near += n[s]; stats.mid += k[s]; send(pools.near[s], n[s]); send(pools.mid[s], k[s]); }
+    for (const s of all) { pools.near[s].count = pools.near[s].userData.first.count = n[s]; pools.mid[s].count = pools.mid[s].userData.first.count = k[s]; stats.near += n[s]; stats.mid += k[s]; send(pools.near[s], n[s]); send(pools.mid[s], k[s]); }
   }
   return {
     ...old, real: true, group, stats, pools, far, whole: near, windTime,
     get dropped() { return dropped; },
     // one of each kind, compiled before the start
-    standing: () => [[near[0], materials.near], [mid[0], materials.mid], [far.geometry, far.material]].map(([g, m]) => { const o = new THREE.InstancedMesh(g, m, 1); o.setColorAt(0, new THREE.Color(1, 1, 1)); o.receiveShadow = true; return o; }),
+    standing: () => [[near[0], materials.near], [mid[0], materials.mid], [near[0], first.near], [mid[0], first.mid], [far.geometry, far.first], [far.geometry, far.material]].map(([g, m]) => { const o = new THREE.InstancedMesh(g, m, 1); o.setColorAt(0, new THREE.Color(1, 1, 1)); o.receiveShadow = true; return o; }),
     topMaterial: () => { const m = treeMaterial({ detail: true, alone: true }); return m; },
     top(color) { const s = Math.floor(color.r / SHAPE_STEP); color.r -= s * SHAPE_STEP; return near[s]; },
     block(matrices, colors) {
-      const m = new THREE.InstancedMesh(far.geometry, far.material, matrices.length / 16); m.instanceMatrix.array = matrices; m.instanceColor = new THREE.InstancedBufferAttribute(colors, 3); m.receiveShadow = true; return m;
+      const m = new THREE.InstancedMesh(far.geometry, far.material, matrices.length / 16); m.instanceMatrix.array = matrices; m.instanceColor = new THREE.InstancedBufferAttribute(colors, 3); m.receiveShadow = true; m.renderOrder = 2;
+      const d = new THREE.InstancedMesh(far.geometry, far.first, 1); d.count = m.count; d.instanceMatrix = m.instanceMatrix; d.instanceColor = m.instanceColor; d.renderOrder = -8; d.matrixAutoUpdate = false; Object.defineProperty(d, 'boundingSphere', { get: () => m.boundingSphere, set() {} }); m.userData.first = d; m.add(d); return m;
     },
     // the campus trees with a shape of their own become the look's young firs and poplars, as wide as they were
     plant(pack, td) {

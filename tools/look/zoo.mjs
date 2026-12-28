@@ -3,7 +3,7 @@
 import puppeteer from 'puppeteer-core';
 import { startGame, watchErrors, GAME_URL } from '../lib/startgame.mjs';
 const [out = '/tmp/zoo.jpg', set = '0', season = 'summer', snow = '0', night = '0'] = process.argv.slice(2), errors = [];
-const browser = await puppeteer.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, protocolTimeout: 60000, args: ['--enable-gpu', '--ignore-gpu-blocklist', '--use-angle=metal'] });
+const browser = await puppeteer.launch({ executablePath: process.env.CHROME || (process.platform === 'win32' ? 'C:/Program Files/Google/Chrome/Application/chrome.exe' : '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'), headless: true, protocolTimeout: 60000, args: ['--enable-gpu', '--ignore-gpu-blocklist', process.platform === 'win32' ? '--use-angle=d3d11' : '--use-angle=metal'] });
 const stop = setTimeout(() => browser.close(), 60000);
 try {
   const page = await browser.newPage(); await page.setViewport({ width: 1840, height: 1200 }); watchErrors(page, 'zoo', errors);

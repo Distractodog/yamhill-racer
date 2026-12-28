@@ -166,7 +166,7 @@ ${SNOW[kind] ? `if (snowCover > 0.0) { float up = dot(normal, ${UP}); diffuseCol
       .replace('#include <lights_fragment_begin>', kind === 'ground' ? GROUND_CHUNK : SHADE_CHUNK);
     look?.[kind]?.(shader, { snow: SNOW[kind], snowColor: SNOW_COLOR });
   };
-  material.customProgramCacheKey = () => `yr-look-${kind}|${key}${look?.[kind] ? '|real' : ''}`;
+  material.customProgramCacheKey = () => `yr-look-${kind}|${key}${look?.[kind] ? `|real${look.tag()}` : ''}`;
   return material;
 }
 

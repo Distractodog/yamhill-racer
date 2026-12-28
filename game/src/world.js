@@ -217,7 +217,7 @@ export async function loadWorld(renderer, detailIn = {}) {
         aerial: out.aerial, textures: out.textures.splice(0), materials: out.materials.splice(0) };
       first.group.add(first.detail);
       for (const chunk of (raw.simple || (yield* simpleChunks(W, tx, tz, td.H.buffer))).chunks) {
-        const m = new THREE.Mesh(restoreGeometry(chunk.levels[0], W.lite), quarterMats[chunk.quarter]);
+        const m = new THREE.Mesh(restoreGeometry(chunk.levels[0], W.lite), quarterMats[chunk.quarter]); if (REAL) m.renderOrder = .5;      // (the detailed look draws ground last: most of it is under roads and houses)
         m.receiveShadow = true; m.visible = false; first.group.add(m);
         first.chunks.push({ levels: [m], cx: chunk.cx, cz: chunk.cz, lv: -1 });
       }
@@ -238,7 +238,7 @@ export async function loadWorld(renderer, detailIn = {}) {
     for (const chunk of pack.chunks) {
       const levels = [];
       for (const geo of chunk.levels) {
-        const m = new THREE.Mesh(restoreGeometry(geo, W.lite), quarterMats[chunk.quarter]);
+        const m = new THREE.Mesh(restoreGeometry(geo, W.lite), quarterMats[chunk.quarter]); if (REAL) m.renderOrder = .5;
         m.receiveShadow = true; m.visible = false; out.group.add(m); levels.push(m);
       }
       if (paced) yield* upload(levels[levelAt(chunk)]);

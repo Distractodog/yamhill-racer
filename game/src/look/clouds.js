@@ -2,7 +2,6 @@
 // from the sun's side (it is flat: nothing inside it is computed in depth). Same places, sizes and drift as before.
 import * as THREE from '../../vendor/three/three.module.js';
 import { U } from './surfaces.js';
-import { UNFILM } from './film.js';
 
 const VERT = `varying vec2 at; varying vec2 seed; varying float away; varying vec2 toSun;
 uniform vec3 lkGlowDir;
@@ -18,7 +17,6 @@ void main() {
 }`;
 const FRAG = `varying vec2 at; varying vec2 seed; varying float away; varying vec2 toSun;
 uniform sampler2D lkMarks; uniform vec3 color, emissive, top, under, lkSun; uniform float opacity, thin, lkGlowPower; uniform vec2 near;
-${UNFILM}
 float thick(vec2 p) {
   float big = texture2D(lkMarks, seed + p * vec2(0.13, 0.11)).g, small = texture2D(lkMarks, seed.yx + p * 0.31).b, fine = texture2D(lkMarks, seed + p * 0.62).g;
   float d; if (thin > 0.5) { vec2 q = seed + vec2(p.x * 0.05, p.y * 0.22 + p.x * p.x * 0.03); float s = texture2D(lkMarks, q).g; d = (1.0 - dot(p, p)) * 0.9 * smoothstep(0.42, 0.75, s * 0.7 + fine * 0.3); }
@@ -33,7 +31,8 @@ void main() {
   vec2 go = toSun * 0.16; float front = max(thick(at + go), 0.0) + 0.8 * max(thick(at + go * 2.2), 0.0);
   float light = exp(-1.25 * front) * 0.75 + 0.25 * (at.y * 0.5 + 0.5), lining = (1.0 - smoothstep(0.1, 0.6, d)) * lkGlowPower * smoothstep(0.55, 1.0, 1.0 - length(toSun));
   vec3 c = mix(under, top, clamp(light * 1.15 + 0.12, 0.0, 1.0)) * (emissive * 1.15 + color * lkSun * (0.30 + 0.62 * light)) + lkSun * lining * 0.35;
-  gl_FragColor = vec4(unfilm(min(c, vec3(0.93))), a * opacity * smoothstep(near.x, near.y, away));
+  gl_FragColor = vec4(min(c, vec3(0.93)), a * opacity * smoothstep(near.x, near.y, away));
+  #include <colorspace_fragment>
 }`;
 const quad = new THREE.BufferGeometry();
 quad.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); quad.setIndex([0, 1, 2, 0, 2, 3]);
@@ -43,7 +42,7 @@ export function clouds(layer) {
   if (layer.shape === 'patch') return null;
   const uniforms = { lkMarks: U.lkMarks, lkSun: U.lkSun, lkGlowDir: U.lkGlowDir, lkGlowPower: U.lkGlowPower, color: { value: new THREE.Color() }, emissive: { value: new THREE.Color() },
     opacity: { value: layer.opacity ?? 1 }, top: { value: new THREE.Color(layer.top) }, under: { value: new THREE.Color(layer.under).multiplyScalar(.82) }, thin: { value: layer.shape === 'streak' ? 1 : 0 }, near: { value: new THREE.Vector2(40, 260) } };
-  const material = new THREE.ShaderMaterial({ uniforms, vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  const material = new THREE.ShaderMaterial({ uniforms, vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
   material.color = uniforms.color.value; material.emissive = uniforms.emissive.value;
   Object.defineProperty(material, 'opacity', { get: () => uniforms.opacity.value, set: v => { if (material.uniforms) uniforms.opacity.value = v; } });
   return { material, geometry: () => quad.clone() };

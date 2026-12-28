@@ -5,7 +5,6 @@ import { weathered } from './groundlook.js';
 import { REAL } from './look/look.js';
 import { BLEND, GLOW, MELT, airClear, hazeTop } from './skyglow.js';
 
-export const skyTone = { fn: null };              // the detailed look (look/pipeline.js) changes the sky's colours here
 const SIDE = 64, TILE = 2000, EDGE = 16;
 let GRID = 32, ROW = GRID + 1;                 // phones: 16, without the finest ring (createHorizon)
 // Up to MELT[1] (skyglow.js) the land melts into the sky; then the fog eases back to its normal range by CEILING, where
@@ -248,11 +247,10 @@ void main() {
   vec3 to = normalize(ray);
   gl_FragColor = vec4(withGlow(mix(mix(haze, sky, smoothstep(low, low + ${BLEND}, to.y)), zenith, 0.85 * smoothstep(low + 0.12, 1.0, to.y)), to), 1.0);
   #include <colorspace_fragment>
-  ${REAL ? '' : '//'} gl_FragColor.rgb = max(gl_FragColor.rgb, 0.0);
-  ${REAL ? '//' : ''} gl_FragColor.rgb += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
+  gl_FragColor.rgb += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
   gl_FragColor.rgb = mix(gl_FragColor.rgb, linearToOutputTexel(vec4(sky, 1.0)).rgb, melt);
 }` });
-  const mesh = new THREE.Mesh(geo, mat);
+  const mesh = new THREE.Mesh(geo, mat); if (REAL) mesh.renderOrder = .6;
   mesh.name = 'sky-backdrop'; mesh.frustumCulled = false; mesh.renderOrder = -1000; mesh.visible = false;
   mesh.raycast = () => {};
   scene.add(mesh);
@@ -317,7 +315,7 @@ export async function createHorizon(world, scene) {
   return Object.assign(render, { high });
   function render(camera, graphics, atmosphere, space) {
     const fog = scene.fog, original = fog.far, now = atmosphere.cycle.out;
-    zenith.value.setRGB(...now.look.zenith); glow.glowColor.value.setRGB(...now.look.glow); glow.glowDir.value.fromArray(now.glow); if (skyTone.fn) { skyTone.fn(zenith.value); skyTone.fn(glow.glowColor.value); }
+    zenith.value.setRGB(...now.look.zenith); glow.glowColor.value.setRGB(...now.look.glow); glow.glowDir.value.fromArray(now.glow);
     const clear = airClear(now.look.near);
     glow.glowPower.value = now.look.shine * now.glowUp * clear;
     const low = graphics.level === 'low';
