@@ -1,6 +1,7 @@
 // Module workers do not inherit the document import map. Use the same vendored Three URL.
 import * as THREE from '../vendor/three/three.module.js';
 import { REAL } from './look/look.js';
+import { shareCorners } from './look/roadkinds.js';
 import { mergeGeometries } from '../vendor/three/addons/utils/BufferGeometryUtils.js';
 import { treeCode } from './treeshapes.js';
 import { terrainGeometry, TERRAIN_CHUNK, TERRAIN_STEPS } from './terrainmesh.js';
@@ -40,20 +41,19 @@ export function restoreGeometry({ attributes, index, sphere }, once = false) {
   if (sphere) g.boundingSphere = new THREE.Sphere(new THREE.Vector3().fromArray(sphere[0]), sphere[1]);
   return g;
 }
-// Phones (W.lite) and the detailed look: the same triangles with every shared corner kept once and 2-byte colours, a third
-// of the bytes. lane: the detailed look's place on the road (look/roadkinds.js), four short numbers a corner.
+// Phones (W.lite): the same triangles with every shared corner kept once and 2-byte colours, a third of the bytes.
 function weld(g) {
-  const P = g.attributes.position.array, C = g.attributes.color.array, L = g.attributes.lane?.array, n = P.length / 3;
+  const P = g.attributes.position.array, C = g.attributes.color.array, n = P.length / 3;
   let size = 1024; while (size < n * 2) size *= 2;
   const slots = new Int32Array(size).fill(-1), bits = new Int32Array(P.buffer, P.byteOffset, P.length), first = new Uint32Array(n), index = new Uint32Array(n);
   const colour = new Uint16Array(n * 4); let m = 0;
   for (let i = 0; i < n; i++) {
     const a = i * 3, r = Math.round(Math.min(1, C[a]) * 65535), v = Math.round(Math.min(1, C[a + 1]) * 65535), b = Math.round(Math.min(1, C[a + 2]) * 65535);
-    let h = Math.imul(bits[a], 73856093) ^ Math.imul(bits[a + 1], 19349663) ^ Math.imul(bits[a + 2], 83492791) ^ Math.imul(r + v * 7 + b * 31, 2654435761); if (L) h ^= Math.imul(L[i * 4] ^ L[i * 4 + 2] << 8 ^ L[i * 4 + 3] << 14, 40503); h = (h ^ h >>> 15) & size - 1;
+    let h = Math.imul(bits[a], 73856093) ^ Math.imul(bits[a + 1], 19349663) ^ Math.imul(bits[a + 2], 83492791) ^ Math.imul(r + v * 7 + b * 31, 2654435761); h = (h ^ h >>> 15) & size - 1;
     for (;; h = h + 1 & size - 1) {
       const k = slots[h]; if (k < 0) break;
       const f = first[k] * 3, c = k * 4;
-      if (bits[f] === bits[a] && bits[f + 1] === bits[a + 1] && bits[f + 2] === bits[a + 2] && colour[c] === r && colour[c + 1] === v && colour[c + 2] === b && (!L || sameLane(L, first[k] * 4, i * 4))) break;
+      if (bits[f] === bits[a] && bits[f + 1] === bits[a + 1] && bits[f + 2] === bits[a + 2] && colour[c] === r && colour[c + 1] === v && colour[c + 2] === b) break;
     }
     if (slots[h] < 0) { const c = m * 4; slots[h] = m; first[m] = i; colour[c] = r; colour[c + 1] = v; colour[c + 2] = b; colour[c + 3] = 65535; m++; }
     index[i] = slots[h];
@@ -61,10 +61,8 @@ function weld(g) {
   const position = new Float32Array(m * 3); for (let k = 0, o = 0; k < m; k++) { const f = first[k] * 3; position[o++] = P[f]; position[o++] = P[f + 1]; position[o++] = P[f + 2]; }
   const out = new THREE.BufferGeometry(); out.boundingSphere = g.boundingSphere;
   out.setAttribute('position', new THREE.BufferAttribute(position, 3)); out.setAttribute('color', new THREE.BufferAttribute(colour.slice(0, m * 4), 4, true));
-  if (L) { const lane = new Int16Array(m * 4); for (let k = 0; k < m; k++) { const f = first[k] * 4, o = k * 4; lane[o] = L[f]; lane[o + 1] = L[f + 1]; lane[o + 2] = L[f + 2]; lane[o + 3] = L[f + 3]; } out.setAttribute('lane', new THREE.BufferAttribute(lane, 4)); }
   out.setIndex(new THREE.BufferAttribute(m < 65536 ? new Uint16Array(index) : index, 1)); return out;
 }
-const sameLane = (L, a, b) => L[a] === L[b] && L[a + 1] === L[b + 1] && L[a + 2] === L[b + 2] && L[a + 3] === L[b + 3];
 // ... and a junction is drawn with the nearest block of roads, not all of a tile's at any distance.
 function joinJunctions(lods, junctions, material) {
   const own = lods.map(() => []);
@@ -79,7 +77,7 @@ function joinJunctions(lods, junctions, material) {
   }));
 }
 function packRoad(o) {
-  return { position: o.position.toArray(), geometry: o.geometry && packGeometry(REAL && o.geometry.attributes.lane && !o.geometry.index ? weld(o.geometry) : o.geometry),
+  return { position: o.position.toArray(), geometry: o.geometry && packGeometry(REAL && o.geometry.attributes.lane && !o.geometry.index ? shareCorners(o.geometry) : o.geometry),
     distances: o.levels?.map(l => l.distance), children: (o.levels ? o.levels.map(l => l.object) : o.children).map(packRoad) };
 }
 // phone: { roadNear, roadFar } moves the change to the plain version closer and ends the road at roadFar (graphics.js PHONE)

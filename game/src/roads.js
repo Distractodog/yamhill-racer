@@ -266,8 +266,8 @@ function* stripTriangleSteps(D, batch, far) {
           };
           up(p0,p1,q1,rgb,beyond,beyond); up(p0,q1,q0,rgb,beyond,rgb);
         } else {
-          P.push(...p0, ...p1, ...q1, ...p0, ...q1, ...q0);
-          C.push(...rgb, ...beyond, ...beyond, ...rgb, ...beyond, ...rgb);
+          P.push(p0[0], p0[1], p0[2], p1[0], p1[1], p1[2], q1[0], q1[1], q1[2], p0[0], p0[1], p0[2], q1[0], q1[1], q1[2], q0[0], q0[1], q0[2]);
+          const [r0, g0, b0] = rgb, [r1, g1, b1] = beyond; C.push(r0, g0, b0, r1, g1, b1, r1, g1, b1, r0, g0, b0, r1, g1, b1, r0, g0, b0);
         }
       }
       runs?.add(from, to, cell);

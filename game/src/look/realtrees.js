@@ -54,6 +54,12 @@ export async function createRealTrees(old, renderer) {
     }
   }
   let reachFar = Infinity;
+  // From 350 km/h on fewer and fewer trees are models, from 550 none: nobody sees them then, and the land ahead needs the time
+  let calm = 1, last = 0; const was = { x: 0, z: 0 };
+  function pace(cam) {
+    const now = performance.now(), dt = Math.min(.25, (now - last) / 1000), v = Math.hypot(cam.x - was.x, cam.z - was.z) / Math.max(dt, .004); last = now; was.x = cam.x; was.z = cam.z;
+    if (v < 1200) calm += Math.max(-dt * 3, Math.min(dt * .7, Math.min(1, Math.max(.02, (153 - v) / 56)) - calm));      // (more is a jump, not a drive)
+  }
   // a near block's depth pass, there only while it is near
   function firstOf(m) {
     const d = new THREE.InstancedMesh(far.geometry, far.first, 1); d.count = m.count; d.instanceMatrix = m.instanceMatrix; d.instanceColor = m.instanceColor; d.renderOrder = -18; d.matrixAutoUpdate = d.matrixWorldAutoUpdate = false;
@@ -111,12 +117,13 @@ export async function createRealTrees(old, renderer) {
     },
     scale(k) { this.size = k; dirty = true; },                // for measuring (tools)
     range(nearR) {
-      const r = Math.max(1, Math.min(nearR, 1e4)) * (this.size || 1); fades.near.value.set(r * .070, r * .086); fades.mid.value.set(r * .19, r * .225);
+      const r = Math.max(1, Math.min(nearR, 1e4)) * (this.size || 1) * calm; fades.near.value.set(r * .070, r * .086); fades.mid.value.set(r * .19, r * .225);
     },
     update(views, cam, version) {
+      pace(cam); const busy = calm < .5;
       const was = far.bare; far.bare = followSeason(); if (was !== undefined && was !== far.bare) far.retake(); far.work();
-      if (waiting || dirty || at.version !== version || Math.hypot(cam.x - at.x, cam.z - at.z) >= STEP) join(views, cam);
-      if (!dirty && at.version === version && Math.hypot(cam.x - at.x, cam.y - at.y, cam.z - at.z) < STEP) return;
+      if (!busy) if (waiting || dirty || at.version !== version || Math.hypot(cam.x - at.x, cam.z - at.z) >= STEP) join(views, cam);
+      if (busy ? calm < .03 && !stats.near && !stats.mid : !dirty && at.version === version && Math.hypot(cam.x - at.x, cam.y - at.y, cam.z - at.z) < STEP) return;
       at.x = cam.x; at.y = cam.y; at.z = cam.z; at.version = version; dirty = false; collect(views, cam);
     },
     // the trees that throw a sharp shadow round the vehicle; off: none
