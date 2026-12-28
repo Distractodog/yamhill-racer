@@ -162,11 +162,11 @@ void lkRoad(inout vec3 c, float snow, float dist, inout vec3 bump, vec3 up) {
     lkRough = 0.86 - 0.10 * ruts; lkF0 = 0.04; bump = vec3(s.n.x, 0.0, s.n.y) * 0.75 * near;
     if (kind > 0.5 && kind < 1.5) {
       float worn = smoothstep(0.18, 0.5, s.h * 0.45 + 0.49 - 0.35 * crack + (lkMark(p / 4.0, 2.0).b - 0.5) * 0.62 - 0.14 * ruts - (age - 0.5) * 0.5);
-      road = mix(road, min(c, vec3(0.80)) * vec3(0.52, 0.49, 0.44) * (0.88 + 0.2 * s.tint.g), worn * 0.93); lkRough = mix(lkRough, 0.62, worn);
+      road = mix(road, min(c, vec3(0.80)) * vec3(0.60, 0.575, 0.53) * (0.88 + 0.2 * s.tint.g), worn * 0.93); lkRough = mix(lkRough, 0.62, worn);
     }
     // the edge crumbles into gravel, dust lies along it
     float bite = rim - 0.30 * smoothstep(0.35, 0.75, lkMark(p / 4.0, 2.0).b) - 0.22 * smoothstep(0.4, 0.7, spots);
-    float gone = kind > 5.5 ? 1.0 : ragged * (1.0 - smoothstep(-0.05, 0.05, bite - 0.04 * s.h)), dust = ragged * (1.0 - smoothstep(0.0, 0.9, rim)) * 0.35;
+    float gone = kind > 5.5 ? 1.0 : ragged * (1.0 - smoothstep(-0.05, 0.05, bite - 0.04 * s.h)), dust = ragged * (1.0 - smoothstep(0.0, 0.9, rim)) * (kind > 0.5 && kind < 1.5 ? 0.08 : 0.35);
     if (gone > 0.0 && near > 0.0) { Surf g = lkFree(4.0, p, dx, dy, slow); vec3 verge = loose * mix(vec3(1.0), g.tint, near); road = mix(road, verge, gone); bump = mix(bump, vec3(g.n.x, 0.0, g.n.y) * near, gone); lkRough = mix(lkRough, 0.95, gone); s.h = mix(s.h, g.h, gone); } else road = mix(road, loose, gone);
     road = mix(road, loose, dust * (1.0 - gone)); road *= 1.0 - 0.35 * side * known * (1.0 - smoothstep(0.0, 0.5, rim));
     c = road;

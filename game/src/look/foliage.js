@@ -55,7 +55,9 @@ export const SNOWY = `if (snowCover > 0.0) diffuseColor.rgb = mix(clean, diffuse
 export function lit(shader) {
   shader.fragmentShader = '#define YR_LEAF\n' + shader.fragmentShader;
   shader.uniforms.lkAbove = U.lkAbove; shader.uniforms.lkBelow = U.lkBelow;
-  shader.fragmentShader = shadeStill(onlyLit(shader.fragmentShader)).replace('#include <lights_lambert_pars_fragment>', `#include <lights_lambert_pars_fragment>${LIGHT}`).replace('#include <lights_fragment_maps>', SOFT_ENV);
+  shader.fragmentShader = shadeStill(onlyLit(shader.fragmentShader)).replace('#include <lights_lambert_pars_fragment>', `#include <lights_lambert_pars_fragment>${LIGHT}`).replace('#include <lights_fragment_maps>', SOFT_ENV)
+    // the scanned leaves are paler than a wood is: deeper and a little less yellow, the light ones most; not under snow
+    .replace('#include <lights_lambert_fragment>', 'if (leafy > 0.5) { float l = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); diffuseColor.rgb *= mix(vec3(0.70, 0.76, 0.80) * (1.0 - 0.9 * min(l, 0.3)), vec3(1.0), snowCover); }\n#include <lights_lambert_fragment>');
 }
 
 // First only which leaves cover what (first: their depth, no light), then each spot is lit once, where the depth is the
