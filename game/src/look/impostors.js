@@ -60,7 +60,10 @@ void main() { vec4 c = part.w < 0.5 ? vec4(texture(barkMap, vec3(at, part.x + 0.
   const T = TILTS.map(t => t.toFixed(5)), uniformsOf = shader => Object.assign(shader.uniforms, { shots: { value: colour.texture }, facing: { value: facing.texture }, reach: { value: reach }, fadeIn: fades.mid, seasonOnF: lookUniforms.seasonOn, bare });
   const vertex = v => v.replace('#include <common>', `#include <common>${SAME}
 uniform float reach[${SHAPES}]; uniform vec2 fadeIn; varying vec3 vShot; varying vec4 vView; varying vec2 vTurn; varying vec3 vSeason; varying float vIn; varying float vFalls;
-vec3 treeTint; vec3 spot;`)
+vec3 treeTint; vec3 spot;
+#ifdef YR_SHADE
+uniform vec3 sunWay;
+#endif`)
     .replace('#include <color_vertex>', 'vColor = vec3(treeTint);').replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);')
     .replace('#include <project_vertex>', 'vec4 mvPosition = viewMatrix * vec4(spot, 1.0); gl_Position = projectionMatrix * mvPosition;')
     .replace('#include <worldpos_vertex>', 'vec4 worldPosition = vec4(spot, 1.0);')
@@ -68,6 +71,9 @@ vec3 treeTint; vec3 spot;`)
   float shape = floor(instanceColor.r * ${(1 / SHAPE_STEP).toFixed(4)}); treeTint = vec3(instanceColor.r - shape * ${SHAPE_STEP.toFixed(1)}, instanceColor.gb);
   vec3 root3 = instanceMatrix[3].xyz; vec2 size = vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz)), root = root3.xz; vTurn = size.x > 0.0 ? instanceMatrix[0].xz / size.x : vec2(1.0, 0.0);
   vec3 middle = root3 + vec3(0.0, size.y * 0.5, 0.0), to = cameraPosition - middle; float far = length(to); to /= max(far, 1e-3);
+  #ifdef YR_SHADE
+  to = sunWay; far = 1e6;
+  #endif
   vIn = smoothstep(fadeIn.x, fadeIn.y, far); vFalls = mod(shape, 8.0) > 3.5 ? 1.0 : 0.0; vSeason = vec3(0.0);
   #ifdef YR_LIT
   ${SEASON_ROOT}
@@ -78,18 +84,25 @@ vec3 treeTint; vec3 spot;`)
   vec2 local = vec2(to.x * vTurn.x + to.z * vTurn.y, -to.x * vTurn.y + to.z * vTurn.x);        // the camera's side, as the tree is turned
   float side = fract(atan(local.x, local.y) / 6.2831853 + 1.0) * ${SIDES}.0;
   float row = tilt < ${T[1]} ? tilt / ${T[1]} : tilt < ${T[2]} ? 1.0 + (tilt - ${T[1]}) / (${T[2]} - ${T[1]}) : 2.0 + min(1.0, (tilt - ${T[2]}) / (${T[3]} - ${T[2]}));
-  vShot = vec3(position.xy * 0.5 + 0.5, shape); vView = vec4(side, row, 0.0, 0.0);`);
+  vShot = vec3(position.xy * 0.5 + 0.5, shape); vView = vec4(side, row, 0.0, 0.0);
+  #ifdef YR_SHADE
+  spot -= sunWay * (dot(middle - root3, sunWay) - 0.18 * size.y); vShot.xy = (vec2(mod(floor(side + 0.5), ${SIDES}.0), min(floor(row + 0.5), ${TILTS.length - 1}.0)) + mix(vec2(0.012), vec2(0.988), vShot.xy)) / vec2(${SIDES}.0, ${TILTS.length}.0);
+  #endif`);
   const PARS = `precision highp sampler2DArray; uniform sampler2DArray shots, facing; uniform float seasonOnF, bare; varying vec3 vShot; varying vec4 vView; varying vec2 vTurn; varying vec3 vSeason; varying float vIn, vFalls; ${DITHER}`;
   // the nearest side and height; close to the middle between two, pixel by pixel one or the other, so nothing jumps
   const FRAME = `float g2 = 0.5 + (ditherAt(gl_FragCoord.yx + 17.0) - 0.5) * 0.25, g3 = 0.5 + (ditherAt(gl_FragCoord.xy + 71.0) - 0.5) * 0.25;
   vec2 cell = vec2(mod(floor(vView.x + g2), ${SIDES}.0), min(floor(vView.y + g3), ${TILTS.length - 1}.0)), in01 = clamp(vShot.xy, vec2(0.012), vec2(0.988));
   frame = vec3((cell + in01) / vec2(${SIDES}.0, ${TILTS.length}.0), vShot.z + 0.01);
   vec2 dx = dFdx(vShot.xy) * vec2(${W}.0, ${H}.0), dy = dFdy(vShot.xy) * vec2(${W}.0, ${H}.0), texels = max(abs(dx), abs(dy)); level = 0.25 * log2(max(dot(dx, dx) * dot(dy, dy), 1e-8));`;
-  const m = second(weathered(new THREE.MeshStandardMaterial({ roughness: 1 }), 'tree')), before = m.onBeforeCompile; m.defines.YR_LIT = '';
+  const COVER = `diffuseColor.a = textureLod(shots, frame, level).a * (1.0 + (bare * vFalls > 0.5 ? 0.02 : 0.22) * max(0.0, log2(max(texels.x, texels.y))));`, GONE = 'if (ditherAt(gl_FragCoord.xy) >= vIn) discard;';
+  // once: cover and light in one go, for the woods far off, where hardly a leaf is hidden for long; else only the light
+  const litTree = once => {
+  const m = weathered(new THREE.MeshLambertMaterial({ alphaTest: once ? .40 : 0 }), 'tree'), before = m.onBeforeCompile; m.defines = { YR_LIT: '' }; if (once) m.alphaToCoverage = true; else second(m);
   m.onBeforeCompile = (shader, r) => {
     before.call(m, shader, r); uniformsOf(shader); shader.vertexShader = vertex(cutSeason(shader.vertexShader)); lit(shader);
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${PARS}\nvec3 frame; float level;`)
-      .replace('#include <map_fragment>', `${FRAME}
+      .replace('#include <map_fragment>', `${once ? GONE : ''}
+  ${FRAME} ${once ? COVER : ''}
   vec3 seen = textureLod(shots, frame, level).rgb; seen *= seen; float leaf = smoothstep(0.02, 0.20, (seen.g - seen.r) / max(seen.g, 1e-3)); leafy = leaf;
   if (vFalls > 0.5 && seasonOnF > 0.0 && bare < 0.5) seen = mix(seen, vSeason * (0.12 + 0.66 * dot(seen, vec3(0.2126, 0.7152, 0.0722)) / 0.13), leaf * 0.88);
   diffuseColor.rgb *= seen;`)
@@ -98,17 +111,26 @@ vec3 treeTint; vec3 spot;`)
       .replace('#include <normal_fragment_maps>', `vec3 clean = diffuseColor.rgb;\n#include <normal_fragment_maps>`)
       .replace('#include <emissivemap_fragment>', `${SNOWY}\n#include <emissivemap_fragment>`);
   };
-  m.customProgramCacheKey = () => 'yr-real-far-tree';
+  m.customProgramCacheKey = () => 'yr-real-far-tree' + (once ? '-once' : ''); return m;
+  };
+  const m = litTree(false), once = litTree(true);
   // first which tree covers what, without light (foliage.js)
   const first = new THREE.MeshBasicMaterial({ alphaTest: .40, colorWrite: false, fog: false }); first.alphaToCoverage = true;
   first.onBeforeCompile = shader => {
     uniformsOf(shader); shader.vertexShader = vertex(shader.vertexShader);
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${PARS}\nvec3 frame; float level;`).replace('#include <map_fragment>', `if (ditherAt(gl_FragCoord.xy) >= vIn) discard;
-  ${FRAME}
-  diffuseColor.a = textureLod(shots, frame, level).a * (1.0 + (bare * vFalls > 0.5 ? 0.02 : 0.22) * max(0.0, log2(max(texels.x, texels.y))));`);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${PARS}\nvec3 frame; float level;`).replace('#include <map_fragment>', `${GONE}
+  ${FRAME} ${COVER}`);
   };
   first.customProgramCacheKey = () => 'yr-real-far-tree-first';
-  return { material: m, first, geometry: quad, takeAll, textures: [colour.texture, facing.texture],
+  // The same pictures throw the trees' sharp shadows: one quad a tree, turned to the sun, standing a little before its foot: in
+  // front of the ground it shades, behind most of its own crown.
+  const sunWay = { value: new THREE.Vector3(0, 1, 0) }, shade = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide, alphaTest: .5 }); shade.defines = { YR_SHADE: '' };
+  shade.onBeforeCompile = shader => {
+    uniformsOf(shader); shader.uniforms.sunWay = sunWay; shader.vertexShader = vertex(shader.vertexShader);
+shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nprecision highp sampler2DArray; uniform sampler2DArray shots; varying vec3 vShot;').replace('#include <map_fragment>', 'if (textureLod(shots, vec3(vShot.xy, vShot.z + 0.01), 0.0).a < 0.5) discard;');
+  };
+  shade.customProgramCacheKey = () => 'yr-real-far-tree-shade';
+  return { material: m, first, once, shade, sunWay, geometry: quad, takeAll, textures: [colour.texture, facing.texture],
     // a new season: leafy trees lose or get their leaves, one kind a frame
     retake() { queue = all.filter(n => (n & 7) > 3); },
     work() { if (!queue.length) return; take(queue.shift()); if (!queue.length) shrink(); } };

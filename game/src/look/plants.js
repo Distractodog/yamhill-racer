@@ -73,7 +73,7 @@ const place = shrub => `
   transformedNormal = normalMatrix * facing; vCrown = normalize(transformedNormal);`;
 
 function material(shrub, own) {
-  const m = weathered(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, alphaTest: .38, roughness: 1 }), 'tree'), before = m.onBeforeCompile; m.alphaToCoverage = true;
+  const m = weathered(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, alphaTest: .38 }), 'tree'), before = m.onBeforeCompile; m.alphaToCoverage = true;
   m.onBeforeCompile = (shader, renderer) => {
     before.call(m, shader, renderer); Object.assign(shader.uniforms, own, { windTime, leafMap: maps.leaf, seasonOnV: lookUniforms.seasonOn });
     let v = shader.vertexShader; const a = v.indexOf('if (seasonOn > 0.0 && color.r'), b = v.indexOf('\n}', a); if (a > 0) v = v.slice(0, a) + v.slice(b + 2);

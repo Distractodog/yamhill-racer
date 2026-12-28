@@ -46,11 +46,20 @@ export function filmChunks() {
   const soft = C.shadowmap_pars_fragment.indexOf('SHADOWMAP_TYPE_PCF_SOFT'), sum = C.shadowmap_pars_fragment.indexOf('shadow = (', soft), done = C.shadowmap_pars_fragment.indexOf('( 1.0 / 9.0 );', sum) + 14;
   if (soft < 0 || sum < 0 || done < 14) throw Error('three.js has changed');
   const at = (x, y) => `texture2DCompare( shadowMap, uv + texelSize * vec2( ${x}.0, ${y}.0 ), shadowCoord.z )`;
-  C.shadowmap_pars_fragment = C.shadowmap_pars_fragment.slice(0, sum) + `float some = ${[[-1, 0], [0, 2], [1, -1], [2, 1], [0, 0], [1, 1]].map(p => at(...p)).join(' + ')};
-			if ( some < 0.5 ) shadow = 0.0; else if ( some < 5.5 ) ${C.shadowmap_pars_fragment.slice(sum, done)}` + C.shadowmap_pars_fragment.slice(done);
+  C.shadowmap_pars_fragment = C.shadowmap_pars_fragment.slice(0, sum) + `
+			#ifdef YR_LEAF
+			shadowCoord.z += fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) * 0.012 - 0.036;      // shadows are thrown by flat pictures (impostors.js): none on the crown itself, no straight edge across another
+			#endif
+			float some = ${[[-1, 0], [0, 2], [1, -1], [2, 1], [0, 0], [1, 1]].map(p => at(...p)).join(' + ')};
+			#ifdef YR_LEAF
+			shadow = some / 6.0;      // between leaves nobody sees the difference
+			#else
+			if ( some < 0.5 ) shadow = 0.0; else if ( some < 5.5 ) ${C.shadowmap_pars_fragment.slice(sum, done)}
+			#endif
+` + C.shadowmap_pars_fragment.slice(done);
   C.shadowmap_pars_fragment = C.shadowmap_pars_fragment.replace('unpackRGBAToDepth( texture2D( depths, uv ) )', 'unpackRGBAToDepth( textureLod( depths, uv, 0.0 ) )');      // (no slopes needed: they may not stand in a branch)
   C.tonemapping_pars_fragment = C.tonemapping_pars_fragment.replace('vec3 CustomToneMapping( vec3 color ) { return color; }',
-    `${FILM}\nvec3 CustomToneMapping( vec3 color ) { return film( min( color, vec3( 60.0 ) ) * toneMappingExposure, clamp( ( toneMappingExposure - ${EXPOSURE.toFixed(2)} ) / ${NIGHT_EXPOSURE.toFixed(2)}, 0.0, 1.0 ) ); }`);
+    `${FILM}\nvec3 CustomToneMapping( vec3 color ) {return film( min( color, vec3( 60.0 ) ) * toneMappingExposure, clamp( ( toneMappingExposure - ${EXPOSURE.toFixed(2)} ) / ${NIGHT_EXPOSURE.toFixed(2)}, 0.0, 1.0 ) ); }`);
   C.fog_fragment = C.fog_fragment.replace('gl_FragColor.rgb = mix(', `#ifdef TONE_MAPPING
 		fogFactor = 1.0 - ( 1.0 - fogFactor ) * ( 0.15 + 0.85 * exp( min( 120.0 - vFogDepth, 0.0 ) / 10000.0 ) );
 	#endif

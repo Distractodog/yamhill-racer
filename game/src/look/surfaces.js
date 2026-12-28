@@ -10,9 +10,8 @@ const N = 1024, BASE = new URL('../../assets/look/', import.meta.url).href;
 export const U = {
   lkColor: { value: null }, lkShape: { value: null }, lkMarks: { value: null },
   lkAnchor: { value: new THREE.Vector2() },       // (m) taken off world positions: short numbers stay exact far from the middle
-  // lkNear: how much sooner the pictures give way to the plain surface (1; Medium and Low more); lkMirrors: 1 = the finished
-  // picture mirrors things (Ultra)
-  lkNear: { value: 1 }, lkMirrors: { value: 0 },
+  // lkNear: how much sooner the pictures give way to the plain surface (1; Low more)
+  lkNear: { value: 1 },
   lkWet: { value: 0 }, lkRain: { value: 0 }, lkTime: { value: 0 },
   lkZenith: { value: new THREE.Color() }, lkSkyMid: { value: new THREE.Color() }, lkHaze: { value: new THREE.Color() }, lkLand: { value: new THREE.Color() },
   lkGlow: { value: new THREE.Color() }, lkGlowDir: { value: new THREE.Vector3(0, 1, 0) }, lkGlowPower: { value: 0 }, lkSun: { value: new THREE.Color() }, lkCover: { value: 0 }, lkAbove: { value: new THREE.Color() }, lkBelow: { value: new THREE.Color() },
@@ -61,12 +60,13 @@ vec3 lkGlowOn(vec3 c, vec3 ray) {
 }
 vec3 lkAir(vec3 ray) { return lkGlowOn(mix(mix(lkHaze, lkSkyMid, smoothstep(0.02, 0.34, ray.y)), lkZenith, 0.85 * smoothstep(0.14, 1.0, ray.y)), ray); }`;
 
-// fine: the pictures at their sharpest at a flat angle (Ultra; dear), else one look-up each. Compiled in: a choice while
-// drawing would make every shader several times as long. pipeline.js sets it with the level.
-export const quality = { fine: false };
+// fine (Ultra): the pictures at their sharpest at a flat angle, dear; '' (High): one look-up each; plain (Medium, Low): small
+// shaders of their own (plain.js). Compiled in, not chosen while drawing: a graphics chip runs a long shader slowly even
+// where nearly all of it is skipped. pipeline.js sets it with the level.
+export const quality = { tier: '' }, tierOf = level => level === 'ultra' ? 'fine' : level === 'high' ? '' : 'plain';
 export const PARS = `
 uniform highp sampler2DArray lkColor, lkShape; uniform sampler2D lkMarks;
-uniform float lkWet, lkRain, lkTime, lkNear, lkMirrors;
+uniform float lkWet, lkRain, lkTime, lkNear;
 varying vec3 vLk;
 ${SKY}
 // what a mirror sees: sky with soft clouds, and dark land with a ragged skyline under it (made up: nothing is rendered twice)
@@ -114,8 +114,8 @@ float lkRough = 0.9, lkF0 = 0.04, lkShine = 1.0, lkAO = 1.0, lkShare = 0.0;     
 `;
 // after the lights: small shade in the hollows, and the sky mirrored
 export const FINISH = `
-	{
-		reflectedLight.indirectDiffuse *= lkAO; reflectedLight.directDiffuse *= mix(1.0, lkAO, 0.35);
+	reflectedLight.indirectDiffuse *= lkAO; if (lkShine > 0.0) {
+		reflectedLight.directDiffuse *= mix(1.0, lkAO, 0.35);
 		vec3 lkView = normalize(vViewPosition), lkTo = inverseTransformDirection(reflect(-lkView, normal), viewMatrix);
 		float lkEdge = pow(1.0 - clamp(dot(normal, lkView), 0.0, 1.0), 5.0), lkSmooth = 1.0 - lkRough;
 		float lkBack = (lkF0 + (max(lkSmooth, lkF0) - lkF0) * lkEdge) * lkShine; lkShare = clamp(lkBack, 0.0, 1.0);
@@ -124,7 +124,7 @@ export const FINISH = `
 	vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + reflectedLight.directSpecular + reflectedLight.indirectSpecular + totalEmissiveRadiance;`;
 export const LIGHT = THREE.ShaderChunk.lights_lambert_pars_fragment.replace('reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );',
   `reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );
-	if (lkShine > 0.0) {
+	if (lkShine > 0.0 ) {
 		vec3 h = normalize(directLight.direction + geometryViewDir); float a = max(lkRough * lkRough, 0.004), a2 = a * a;
 		float nh = saturate(dot(geometryNormal, h)), nv = saturate(dot(geometryNormal, geometryViewDir)) + 1e-4, d = nh * nh * (a2 - 1.0) + 1.0;
 		float vis = 0.5 / max(mix(2.0 * dotNL * nv, dotNL + nv, a), 1e-4), f = lkF0 + (1.0 - lkF0) * pow(1.0 - saturate(dot(directLight.direction, h)), 5.0);

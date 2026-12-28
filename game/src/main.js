@@ -113,7 +113,7 @@ const settings = createSettings();
 
 // ?look=real: the detailed look (test), computers only
 const realLook = REAL && !handheld ? await import('./look/real.js') : null;
-const renderer = new THREE.WebGLRenderer({ antialias: !realLook, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
 renderer.setSize(innerWidth, innerHeight);
 renderer.domElement.id = 'view';                 // index.html: fixed to the whole screen
@@ -158,7 +158,7 @@ const OLD_DEFAULTS = { topSpeed: [270, 600], accel: [17], brakeDecel: [32] };
 for (const k in OLD_DEFAULTS) if (OLD_DEFAULTS[k].includes(tuning[k])) tuning[k] = TUNING_DEFAULTS[k];
 const save = () => { try { localStorage.setItem('yr-tuning-2', JSON.stringify(tuning)); } catch {} };
 
-await realLook?.prepare(renderer);
+await realLook?.prepare(renderer, graphics.level);
 const world = await loadWorld(renderer, graphics.worldDetail);
 booted(.45);
 const rim = makeRim(world.W.rim);

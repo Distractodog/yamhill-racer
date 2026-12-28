@@ -3,6 +3,7 @@
 // paint colours and width (look/roadkinds.js), a wall's kind (look/wallkinds.js). Nothing here knows a place.
 import * as THREE from '../../vendor/three/three.module.js';
 import { onlyLit, shadeStill } from './film.js';
+import { GROUND_PLAIN, PLAIN_FINISH, PLAIN_PARS, ROAD_PLAIN, WALLS_PLAIN } from './plain.js';
 import { FINISH, LIGHT, PARS, U, quality } from './surfaces.js';
 
 const OUT = /vec3 outgoingLight = [^;]+;/;
@@ -30,8 +31,10 @@ const VARY = (extra = '') => shader => {
 	#endif
 	  at = modelMatrix * at; vLk = vec3(at.x - lkAnchor.x, at.y, at.z - lkAnchor.y); }`);
 };
-const light = (shader, pars) => {
-  shader.fragmentShader = shadeStill(onlyLit(shader.fragmentShader)).replace('#include <lights_lambert_pars_fragment>', `${quality.fine ? '#define LK_FINE\n' : ''}${PARS}\n${LIGHT}\n${pars}`).replace(OUT, FINISH);
+// plain: the small version (plain.js), if this surface has one; always: it is enough on every level
+const light = (shader, pars, plain, always = false) => {
+  const small = plain && (always || quality.tier === 'plain');
+  shader.fragmentShader = shadeStill(onlyLit(shader.fragmentShader)).replace('#include <lights_lambert_pars_fragment>', small ? `${PLAIN_PARS}\n${THREE.ShaderChunk.lights_lambert_pars_fragment}\n${plain}` : `${quality.tier === 'fine' ? '#define LK_FINE\n' : ''}${PARS}\n${LIGHT}\n${pars}`).replace(OUT, small ? PLAIN_FINISH : FINISH);
 };
 
 // ---- ground. base: the map's colour here (season included); up: the smooth slope in the world
@@ -103,7 +106,7 @@ export function ground(shader, { season, snow, snowColor }) {
   VARY()(shader);
   // the old grain is only needed where snow lies and tyre tracks look it up; it no longer colours the ground
   shader.fragmentShader = shader.fragmentShader.replace('diffuseColor.rgb *= mix(1.0, 0.82 + g1 * 0.32, fade) * (0.9 + g2 * 0.2);', '');
-  light(shader, GROUND); shader.fragmentShader = shader.fragmentShader.replace(FINISH, GLINT)
+  light(shader, GROUND, `${NATURAL}\n${GROUND_PLAIN}`); shader.fragmentShader = shader.fragmentShader.replace(FINISH, GLINT)
     .replace('#include <normal_fragment_maps>', `
 	vec3 lkEdge0 = dot(vEdgeNormal, vEdgeNormal) > 1e-6 ? vEdgeNormal : (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz; normal = normalize(lkEdge0);
 	vec3 lkUp = inverseTransformDirection(normal, viewMatrix), bump = vec3(0.0); float up = lkUp.y, lkLies = 0.0;
@@ -116,10 +119,10 @@ export function ground(shader, { season, snow, snowColor }) {
 export function far(shader, { season, snow, snowColor }) {
   VARY('attribute vec3 farNormal; varying vec3 vFarNormal;')(shader);
   shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvFarNormal = farNormal;');
-  light(shader, `varying vec3 vFarNormal;\n${NATURAL}`);
+  light(shader, '', `varying vec3 vFarNormal;\n${NATURAL}`, true);
   shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>', `
 	lkSpan(dFdx(vLk.xz), dFdy(vLk.xz));
-	vec3 lkUp = dot(vFarNormal, vFarNormal) > 1e-4 ? normalize(vFarNormal) : vec3(0.0, 1.0, 0.0); normal = normalize((viewMatrix * vec4(lkUp, 0.0)).xyz); lkShine = 0.0;
+	vec3 lkUp = dot(vFarNormal, vFarNormal) > 1e-4 ? normalize(vFarNormal) : vec3(0.0, 1.0, 0.0); normal = normalize((viewMatrix * vec4(lkUp, 0.0)).xyz);
 	if (seasonOn > 0.0) diffuseColor.rgb = seasonGround(diffuseColor.rgb);
 	diffuseColor.rgb = lkNatural(diffuseColor.rgb, vLk.xz) * (1.0 - 0.30 * lkWet);
 	if (snowCover > 0.0) { float up = lkUp.y; diffuseColor.rgb = mix(diffuseColor.rgb, ${snowColor} * vec3(0.84, 0.875, 0.92), ${snow}); }`);
@@ -162,7 +165,7 @@ void lkRoad(inout vec3 c, float snow, float dist, inout vec3 bump, vec3 up) {
     // the edge crumbles into gravel, dust lies along it
     float bite = rim - 0.30 * smoothstep(0.35, 0.75, lkMark(p / 4.0, 2.0).b) - 0.22 * smoothstep(0.4, 0.7, spots);
     float gone = kind > 5.5 ? 1.0 : ragged * (1.0 - smoothstep(-0.05, 0.05, bite - 0.04 * s.h)), dust = ragged * (1.0 - smoothstep(0.0, 0.9, rim)) * 0.35;
-    if (gone > 0.0) { Surf g = lkFree(4.0, p, dx, dy, slow); vec3 verge = loose * mix(vec3(1.0), g.tint, near); road = mix(road, verge, gone); bump = mix(bump, vec3(g.n.x, 0.0, g.n.y) * near, gone); lkRough = mix(lkRough, 0.95, gone); s.h = mix(s.h, g.h, gone); }
+    if (gone > 0.0 && near > 0.0) { Surf g = lkFree(4.0, p, dx, dy, slow); vec3 verge = loose * mix(vec3(1.0), g.tint, near); road = mix(road, verge, gone); bump = mix(bump, vec3(g.n.x, 0.0, g.n.y) * near, gone); lkRough = mix(lkRough, 0.95, gone); s.h = mix(s.h, g.h, gone); } else road = mix(road, loose, gone);
     road = mix(road, loose, dust * (1.0 - gone)); road *= 1.0 - 0.35 * side * known * (1.0 - smoothstep(0.0, 0.5, rim));
     c = road;
   } else if (kind < 3.5) {                              // concrete: sidewalks and kerbs (2), flat paving (3)
@@ -191,11 +194,11 @@ void lkRoad(inout vec3 c, float snow, float dist, inout vec3 bump, vec3 up) {
   }
 }`;
 // the scene's alpha tells the finished picture (pipeline.js) how much the things around are mirrored here
-const share = (shader, sum) => { shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `#include <opaque_fragment>\n\tif (lkMirrors > 0.5) gl_FragColor.a = ${sum};`); };
+const share = (shader, sum) => { if (quality.tier === 'fine') shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `#include <opaque_fragment>\n\tgl_FragColor.a = ${sum};`); };
 export function road(shader, { snow, snowColor }) {
   VARY('attribute vec4 lane; varying vec4 vLane; varying float vKind;')(shader);
   shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvLane = vec4(lane.x * 0.01, lane.y * 0.01, lane.w * 0.05, 0.0); vKind = lane.z;');
-  light(shader, ROAD);
+  light(shader, ROAD, ROAD_PLAIN);
   // faces thinner than a pixel have no direction of their own: up
   shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 lkFace = cross(dFdx(vViewPosition), dFdy(vViewPosition)); float lkLong = length(lkFace), faceDirection = 1.0; vec3 normal = lkLong > 1e-9 ? lkFace / lkLong : (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz, nonPerturbedNormal = normal;');
   share(shader, '1.0 - 0.5 * lkShare * (1.0 - smoothstep(0.08, 0.5, lkRough))');
@@ -208,7 +211,7 @@ export function road(shader, { snow, snowColor }) {
 		float packedK = mod(floor(vKind + 0.5), 8.0), lanes = max(1.0, floor(vLane.y / 3.3 + 0.35)), wide = max(vLane.y / lanes, 1.0), x = mod(abs(vLane.x), wide) - wide * 0.5, a = (abs(x) - min(0.78, wide * 0.27)) / 0.42;
 		vec2 p = vLk.xz; float run = step(0.5, vLane.y) * (packedK < 1.5 ? 1.0 : packedK > 3.5 ? 0.7 : 0.0) * exp(-a * a) * (0.45 + 0.75 * lkMark(p / 16.0, 4.0).b), near = 1.0 - smoothstep(30.0, 110.0, camD);
 		vec3 white = ${snowColor} * mix(vec3(0.80, 0.86, 0.93), vec3(0.47, 0.50, 0.55), clamp(run, 0.0, 1.0)) * (0.90 + 0.2 * lkMark(p / 8.0, 3.0).g);
-		diffuseColor.rgb = mix(diffuseColor.rgb, white, lkLies * (1.0 - 0.25 * run)); vec2 fine = lkTap(10.0, p, lkDx, lkDy).n * near; bump = mix(bump, vec3(fine.x, 0.0, fine.y) * (0.35 + 0.5 * run), lkLies);
+		diffuseColor.rgb = mix(diffuseColor.rgb, white, lkLies * (1.0 - 0.25 * run)); ${quality.tier === 'plain' ? '' : 'vec2 fine = lkTap(10.0, p, lkDx, lkDy).n * near; bump = mix(bump, vec3(fine.x, 0.0, fine.y) * (0.35 + 0.5 * run), lkLies);'}
 	}
 	${BEND}`);
 }
@@ -270,7 +273,7 @@ export function walls(shader, { snow, snowColor }) {
   VARY('attribute float wall; varying float vWall; varying vec3 vWorldRay;')(shader);
   shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvWall = wall;').replace('at = modelMatrix * at; vLk', 'at = modelMatrix * at; vWorldRay = at.xyz - cameraPosition; vLk');
   const night = shader.fragmentShader.includes('vNightStart');
-  light(shader, night ? WALLS : `const float vNightStart = 0.3;\n${WALLS}`);
+  const rest = night ? '' : 'const float vNightStart = 0.3;\n'; light(shader, rest + WALLS, rest + WALLS_PLAIN);
   shader.fragmentShader = shader.fragmentShader.replace('varying float vWallY;', '').replace('#include <normal_fragment_maps>', `
 	vec3 lkUp = inverseTransformDirection(normal, viewMatrix), bump = vec3(0.0); float up = lkUp.y;
 	lkWalls(diffuseColor.rgb, lkUp, length(vViewPosition), bump);
@@ -292,4 +295,4 @@ export function water(shader, lakeShade) {
 	  lkRough = 0.07 + 0.06 * (1.0 - calm); lkF0 = 0.03; lkShine = 1.0; lkBank = 1.0; }`);
   if (lakeShade) shader.fragmentShader = lakeShade(shader.fragmentShader);
 }
-export const tag = () => quality.fine ? 'fine' : '';
+export const tag = () => quality.tier;

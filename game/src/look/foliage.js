@@ -37,18 +37,15 @@ export const DITHER = 'float ditherAt(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1
 // gloss, and of the surroundings' light only two soft colours, above and below: cheap enough for a whole wood.
 const LIGHT = `
 uniform vec3 lkAbove, lkBelow; float leafy = 0.0;
-void RE_Direct_Leaf(const in IncidentLight l, const in vec3 p, const in vec3 n, const in vec3 v, const in vec3 cn, const in PhysicalMaterial m, inout ReflectedLight r) {
+void RE_Direct_Leaf(const in IncidentLight l, const in vec3 p, const in vec3 n, const in vec3 v, const in vec3 cn, const in LambertMaterial m, inout ReflectedLight r) {
   float d = dot(n, l.direction), front = mix(saturate(d), saturate((d + 0.30) / 1.30), leafy);
   float through = leafy * (0.16 * saturate(0.5 - d * 0.5) + 0.42 * pow(saturate(dot(-v, l.direction)), 5.0));
   r.directDiffuse += l.color * RECIPROCAL_PI * m.diffuseColor * (front + through * vec3(1.15, 1.25, 0.55));
 }
-void RE_IndirectSpecular_Leaf(const in vec3 a, const in vec3 i, const in vec3 c, const in vec3 p, const in vec3 n, const in vec3 v, const in vec3 cn, const in PhysicalMaterial m, inout ReflectedLight r) { r.indirectDiffuse += i * RECIPROCAL_PI * m.diffuseColor; }
 #undef RE_Direct
 #define RE_Direct RE_Direct_Leaf
-#undef RE_IndirectSpecular
-#define RE_IndirectSpecular RE_IndirectSpecular_Leaf
 `;
-const SOFT_ENV = 'iblIrradiance += PI * mix(lkBelow, lkAbove, 0.5 + 0.5 * dot(geometryNormal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));';
+const SOFT_ENV = 'irradiance += PI * mix(lkBelow, lkAbove, 0.5 + 0.5 * dot(geometryNormal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));';
 // weathered() colours a flat-shaded crown by its vertex colours; here the leaf pictures decide, pixel by pixel
 export const cutSeason = v => { const a = v.indexOf('if (seasonOn > 0.0 && color.r'); if (a < 0) return v; const b = v.indexOf('\n}', a); return v.slice(0, a) + v.slice(b + 2); };
 export const SEASON_ROOT = `
@@ -56,9 +53,9 @@ export const SEASON_ROOT = `
   vSeason = (pick < seasonSome ? seasonOther : mix(seasonTreeA, seasonTreeB, tone));`;
 export const SNOWY = `if (snowCover > 0.0) diffuseColor.rgb = mix(clean, diffuseColor.rgb, leafy > 0.5 ? 0.10 + 0.62 * smoothstep(0.015, 0.085, dot(clean, vec3(0.3, 0.6, 0.1))) : 0.42);`;
 export function lit(shader) {
+  shader.fragmentShader = '#define YR_LEAF\n' + shader.fragmentShader;
   shader.uniforms.lkAbove = U.lkAbove; shader.uniforms.lkBelow = U.lkBelow;
-  shader.fragmentShader = shadeStill(onlyLit(shader.fragmentShader)).replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>${LIGHT}`).replace('#include <lights_fragment_maps>', SOFT_ENV)
-    .replace('#include <aomap_fragment>', '').replace('#include <roughnessmap_fragment>', 'float roughnessFactor = 1.0;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = 0.0;');
+  shader.fragmentShader = shadeStill(onlyLit(shader.fragmentShader)).replace('#include <lights_lambert_pars_fragment>', `#include <lights_lambert_pars_fragment>${LIGHT}`).replace('#include <lights_fragment_maps>', SOFT_ENV);
 }
 
 // First only which leaves cover what (first: their depth, no light), then each spot is lit once, where the depth is the
@@ -104,7 +101,7 @@ const sample = whole => `
 
 // detail: with the cards' and the bark's own relief (near trees). alone: one tree that is not part of a wood (a falling top)
 export function treeMaterial({ detail = false, alone = false, level = 'mid' } = {}) {
-  const m = weathered(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, alphaTest: .40, roughness: 1 }), 'tree'), before = m.onBeforeCompile;
+  const m = weathered(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, alphaTest: .40 }), 'tree'), before = m.onBeforeCompile;
   m.alphaToCoverage = true;
   const none = { value: new THREE.Vector2(-2, -1) }, never = { value: new THREE.Vector2(1e8, 2e8) };
   m.onBeforeCompile = (shader, renderer) => {
@@ -141,15 +138,4 @@ precision highp sampler2DArray; uniform sampler2DArray leafMap; varying vec2 vLe
   ${FADED}`);
   };
   m.customProgramCacheKey = () => 'yr-real-tree-first|' + level; return m;
-}
-// the same trees as shadow casters
-export function treeDepth() {
-  const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide, alphaTest: .35 });
-  m.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, { windTime, bare, leafMap: maps.leaf });
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform float windTime, bare; attribute vec4 leafAt; varying vec2 vLeaf; varying vec4 vPart; varying vec2 vFade;').replace('#include <begin_vertex>', `#include <begin_vertex>${place(true)}`);
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nprecision highp sampler2DArray; uniform sampler2DArray leafMap; varying vec2 vLeaf; varying vec4 vPart;')
-      .replace('#include <map_fragment>', 'if (vPart.w > 0.5) diffuseColor.a = texture(leafMap, vec3(vLeaf, vPart.x + 0.01)).a * 1.25;');
-  };
-  m.customProgramCacheKey = () => 'yr-real-tree-shade'; return m;
 }
