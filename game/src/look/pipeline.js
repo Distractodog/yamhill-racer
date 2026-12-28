@@ -42,7 +42,7 @@ void main() {
 const FINAL = `varying vec2 at; uniform sampler2D map, shade; uniform vec2 step2; uniform float useShade, exposure, thick, night; uniform mat3 turn;
 ${DEPTH} ${SKY}
 ${FILM}
-uniform float marching; uniform vec3 eye; uniform sampler2D lkMarks; uniform float lkTime, lkRain;
+uniform float marching, mirrors; uniform vec3 eye; uniform sampler2D lkMarks; uniform float lkTime, lkRain;
 // what stands around a puddle or on the bank, found in the picture itself: nothing off the screen is mirrored.
 // The scene's alpha says how strongly a place mirrors: 1 not at all, 1 to 0.5 wet road, 0.5 to 0 water with waves.
 vec3 mirrored(vec3 c, float share, float d) {
@@ -64,20 +64,20 @@ vec3 mirrored(vec3 c, float share, float d) {
   }
   if (hit.x < 0.0) return c;
   vec2 rim = smoothstep(vec2(0.0), vec2(0.08), hit) * smoothstep(vec2(0.0), vec2(0.08), 1.0 - hit);
-  return mix(c, min(textureLod(map, hit, 0.0).rgb, vec3(4.0)), min(1.0, share * 1.5) * rim.x * rim.y * (1.0 - smoothstep(60.0, 160.0, t)));
+  return mix(c, min(textureLod(map, hit, 0.0).rgb, vec3(4.0)), min(1.0, share * 1.5) * mirrors * rim.x * rim.y * (1.0 - smoothstep(60.0, 160.0, t)));
 }
 void main() {
   vec4 seen = texture2D(map, at); vec3 c = min(seen.rgb, vec3(60.0)); float d = far(at);
   if (seen.a < 0.985 && d < 400.0 && marching > 0.0) c = mirrored(c, 1.0 - seen.a, d);
   if (useShade > 0.0 && d < 200.0) {
     float sum = 0.0, w = 1e-4;
-    for (int i = 0; i < 4; i++) { vec2 q = texture2D(shade, at + (vec2(i & 1, i >> 1) - 0.5) * step2).rg; float k = 1.0 / (0.02 + abs(q.g - d) / d); sum += q.r * k; w += k; }
+    for (int i = 0; i < 4; i++) { vec2 q = textureLod(shade, at + (vec2(i & 1, i >> 1) - 0.5) * step2, 0.0).rg; float k = 1.0 / (0.02 + abs(q.g - d) / d); sum += q.r * k; w += k; }
     // light from the sun reaches into corners: bright places lose less
     float ao = mix(1.0, sum / w, useShade * (1.0 - smoothstep(120.0, 200.0, d)));
     c *= mix(vec3(ao), vec3(1.0), 0.45 * smoothstep(0.25, 1.1, dot(c, vec3(0.333))));
   }
-  if (d < 1e5) {
-    vec3 ray = turn * normalize(place(at, 1.0)); float haze = (1.0 - exp(-d / thick)) * 0.85;
+  if (d > 120.0 && d < 1e5) {                         // (nearer there is nothing to see of it)
+    vec3 ray = turn * normalize(place(at, 1.0)); float haze = (1.0 - exp((120.0 - d) / thick)) * 0.85;
     c = mix(c, lkAir(vec3(ray.x, max(ray.y, 0.0), ray.z)), haze);
   }
   c = film(c * exposure, night);
@@ -97,7 +97,7 @@ export function createPipeline({ renderer, scene, camera, sun, atmosphere, graph
   const pass = (fragmentShader, uniforms) => new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader, uniforms, depthTest: false, depthWrite: false });
   const ao = pass(AO, { depthMap, lens, step1: { value: new THREE.Vector2() }, dirs: { value: 5 }, taps: { value: 3 } });
   const blur = pass(BLUR, { map: { value: half[0].texture }, step1: ao.uniforms.step1 });
-  const final = pass(FINAL, { map: { value: target.texture }, shade: { value: half[1].texture }, depthMap, lens, step2: ao.uniforms.step1, useShade: { value: 1 }, exposure: { value: 1 }, thick: { value: 9000 }, night: { value: 0 }, marching: { value: 0 }, eye: { value: new THREE.Vector3() }, turn: { value: new THREE.Matrix3() }, ...U });
+  const final = pass(FINAL, { map: { value: target.texture }, shade: { value: half[1].texture }, depthMap, lens, step2: ao.uniforms.step1, useShade: { value: 1 }, exposure: { value: 1 }, thick: { value: 9000 }, night: { value: 0 }, marching: { value: 0 }, mirrors: { value: 1 }, eye: { value: new THREE.Vector3() }, turn: { value: new THREE.Matrix3() }, ...U });
   const quad = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)), final);
   quad.frustumCulled = false;
   const flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), stage = new THREE.Scene(); stage.add(quad);
@@ -141,10 +141,14 @@ void main() { vec3 to = normalize(ray), c = lkAir(vec3(to.x, abs(to.y), to.z));
 
   // a colour of the sky as it must be before the film curve to come out as chosen
   const toned = c => unfilm(c, atmosphere.cycle.out.look.night);
-  let last = performance.now();
+  let last = performance.now(), calm = 1; const was = new THREE.Vector3();
   function values() {
     const now = performance.now(), dt = Math.min(.1, (now - last) / 1000); last = now;
     const o = atmosphere.cycle.out, L = o.look;
+    // Above 250 km/h corner shade and mirrored houses fade out (gone at 400): nobody sees them then, and building the
+    // land ahead needs the time. A jump of the camera is not speed.
+    const kmh = was.distanceTo(camera.position) / Math.max(dt, .004) * 3.6; was.copy(camera.position);
+    if (kmh < 4000) calm += Math.max(-dt * 2, Math.min(dt * 2, Math.min(1, Math.max(0, (400 - kmh) / 150)) - calm));
     toned(U.lkZenith.value.setRGB(...L.zenith)); U.lkSkyMid.value.copy(scene.background?.isColor ? scene.background : U.lkSkyMid.value); U.lkHaze.value.copy(scene.fog.color);
     toned(U.lkGlow.value.setRGB(...L.glow)); U.lkGlowDir.value.fromArray(o.glow); U.lkGlowPower.value = L.shine * o.glowUp;
     U.lkLand.value.copy(hemi.groundColor).multiplyScalar(hemi.intensity * .3).lerp(U.lkHaze.value, .12);
@@ -156,7 +160,7 @@ void main() { vec3 to = normalize(ray), c = lkAir(vec3(to.x, abs(to.y), to.z));
     environment(dt);
   }
   return {
-    target, uniforms: U, tune,
+    target, uniforms: U, tune, final,
     render(draw) {
       const ratio = graphics.level === 'low' ? 0 : tune.shade; fit();
       const power = [sun.intensity, hemi.intensity], day = 1 - atmosphere.night, fog = scene.fog.color, back = scene.background?.isColor ? scene.background : null;
@@ -167,8 +171,8 @@ void main() { vec3 to = normalize(ray), c = lkAir(vec3(to.x, abs(to.y), to.z));
       drawing = true; renderer.setRenderTarget(target);
       try { draw(); } finally { drawing = false; fog.copy(kept[0]); back?.copy(kept[1]); skyTone.fn = null; [sun.intensity, hemi.intensity] = power; renderer.setRenderTarget(null); }
       const auto = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false;
-      final.uniforms.useShade.value = ratio; final.uniforms.marching.value = graphics.level === 'ultra' ? 26 : tune.march * 16;
-      if (ratio) { const ultra = graphics.level === 'ultra'; ao.uniforms.dirs.value = ultra ? 8 : 5; ao.uniforms.taps.value = ultra ? 5 : 3; show(ao, half[0]); show(blur, half[1]); }
+      final.uniforms.useShade.value = ratio * calm; final.uniforms.marching.value = graphics.level === 'ultra' && calm > .02 ? 26 : tune.march * (calm > .02 ? 16 : 0); final.uniforms.mirrors.value = calm;
+      if (ratio * calm > .02) { const ultra = graphics.level === 'ultra'; ao.uniforms.dirs.value = ultra ? 8 : 5; ao.uniforms.taps.value = ultra ? 5 : 3; show(ao, half[0]); show(blur, half[1]); }
       show(final, null); renderer.shadowMap.autoUpdate = auto;
     },
   };

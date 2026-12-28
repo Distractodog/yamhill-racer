@@ -132,7 +132,7 @@ void lkRoad(inout vec3 c, float snow, float dist, inout vec3 bump, vec3 up) {
     float tone = clamp(dot(c, vec3(0.333)) / 0.0914, 0.7, 1.35);
     vec3 road = vec3(0.071, 0.077, 0.084) * (0.86 + 0.40 * age) * (0.91 + 0.18 * spots) * (kind < 0.5 ? mix(1.0, tone, 0.75) : 1.0);
     road *= 1.0 + 0.13 * ruts - 0.13 * mid * (0.4 + slow);
-    vec2 cr = vec2(texture2D(lkMarks, p / 4.0).r, texture2D(lkMarks, vec2(p.y, -p.x) / 8.0 + 0.37).r); cr *= cr; float open = smoothstep(0.42, 0.72, age + (spots - 0.5) * 0.7);
+    vec2 cr = vec2(0.0); if (near > 0.0) { cr = vec2(textureGrad(lkMarks, p / 4.0, dx / 4.0, dy / 4.0).r, textureGrad(lkMarks, vec2(p.y, -p.x) / 8.0 + 0.37, vec2(dx.y, -dx.x) / 8.0, vec2(dy.y, -dy.x) / 8.0).r); cr *= cr; } float open = smoothstep(0.42, 0.72, age + (spots - 0.5) * 0.7);
     float crack = max(cr.x * open, cr.y * smoothstep(0.35, 0.6, slow)) * (0.3 + 0.7 * near);
     road *= mix(vec3(1.0), s.tint, 0.85) * (1.0 - 0.6 * crack);
     lkRough = 0.86 - 0.10 * ruts; lkF0 = 0.04; bump = vec3(s.n.x, 0.0, s.n.y) * 0.75 * near;

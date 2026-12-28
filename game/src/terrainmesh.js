@@ -32,10 +32,11 @@ export function terrainGeometry(td, W, heightFor, i0, j0, i1, j1, st, qi0, qj0) 
     // Padded heights contain the neighbour's samples even before it is loaded.
     // Keep these unnormalised: interpolate the gradient, then normalise in GLSL.
     // Inside a chunk only the headlights use them, so only the finest level has them: averaged over 16 m, a bank's cut rows would show as teeth.
-    if (REAL) {                                      // the detailed look is smooth: one slope for a place at every level
-      const s = 1.2 * HS; let a = 0, b = 0;
-      for (let q = -1; q <= 1; q++) { const w = q ? .25 : .5; a += w * (H[k + q * NN - 1] - H[k + q * NN + 1]) + w * .2 * (H[k + q * NN - 2] - H[k + q * NN + 2]); b += w * (H[k - NN + q] - H[k + NN + q]) + w * .2 * (H[k - 2 * NN + q] - H[k + 2 * NN + q]); }
-      N[p] = a / (2 * s + .4 * HS); N[p + 1] = 1; N[p + 2] = b / (2 * s + .4 * HS);
+    if (REAL) {                                      // the detailed look is smooth: one slope for a place at every level (the fans' middles lie between two grid points)
+      const k = Math.round(gi) * NN + Math.round(gj), u = k - NN, d = k + NN, uu = u - NN, dd = d + NN, over = 2.8 * HS;
+      const a = .25 * (H[u - 1] - H[u + 1] + H[d - 1] - H[d + 1]) + .5 * (H[k - 1] - H[k + 1]) + .05 * (H[u - 2] - H[u + 2] + H[d - 2] - H[d + 2]) + .1 * (H[k - 2] - H[k + 2]);
+      const b = .25 * (H[u - 1] - H[d - 1] + H[u + 1] - H[d + 1]) + .5 * (H[u] - H[d]) + .05 * (H[uu - 1] - H[dd - 1] + H[uu + 1] - H[dd + 1]) + .1 * (H[uu] - H[dd]);
+      N[p] = a / over; N[p + 1] = 1; N[p + 2] = b / over;
     } else if (edge) {
       N[p] = (H[k - 1] - H[k + 1]) / (2 * HS); N[p + 1] = 1;
       N[p + 2] = (H[k - NN] - H[k + NN]) / (2 * HS);
