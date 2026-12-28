@@ -7,6 +7,7 @@ import { weathered, GRAIN, grainPixels, lookUniforms } from './groundlook.js';
 import { createTreeBreakFX } from './treebreakfx.js';
 import { treeCode } from './treeshapes.js';
 import { createTrees } from './treestyles.js';
+import { REAL } from './look/look.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeWorld, makeTileDataSteps } from './data.js';
 import { applyStorefronts, storefrontsFor } from './storefronts.js';
@@ -77,7 +78,8 @@ export async function loadWorld(renderer, detailIn = {}) {
         #endif`);
   }; return material; };
   const treeMat = weathered(sway(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })), 'tree');
-  const woods = createTrees({ sway, finish: material => weathered(material, 'tree'), own: W.lite });
+  let woods = createTrees({ sway, finish: material => weathered(material, 'tree'), own: W.lite });
+  if (REAL && !W.lite) { woods = await (await import('./look/realtrees.js')).createRealTrees(woods, renderer); group.add(woods.group); }      // the detailed look
   let sceneryTime = 0, nightAmount = 0;
   const buildingMat = weathered(nightMaterial(new THREE.MeshLambertMaterial({ vertexColors: true })), 'roof');
   const campusMat = weathered(nightMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })), 'roof');
@@ -105,7 +107,8 @@ export async function loadWorld(renderer, detailIn = {}) {
   const standing = [[plantedTrees[0], treeMat], [woods.near[0], woods.levels.near.material]].map(([geometry, material]) => {
     const m = new THREE.InstancedMesh(geometry, material, 1); m.setColorAt(0, new THREE.Color(1, 1, 1)); m.receiveShadow = true; return m;
   });
-  const treeFX = createTreeBreakFX(world, group, woods.whole, vis, () => { lastShadowAt = null; }, standing);
+  if (woods.real) standing.push(...woods.standing());
+  const treeFX = createTreeBreakFX(world, group, woods.whole, vis, () => { lastShadowAt = null; woods.changed?.(); }, standing, woods.topMaterial);
   SHARED.add(treeFX.stumpGeo);
 
   // data and ground bitmaps together; if either fails, the bitmaps made are closed (tilequeue.js fetchTileParts)
@@ -246,9 +249,16 @@ export async function loadWorld(renderer, detailIn = {}) {
       yield 'roads';
     }
     out.treeMats = pack.treeMats; out.treeSlots = pack.treeSlots;
+    if (woods.real) woods.plant(pack, td);
     for (const { planted, broad, cx, cz, matrices, colors } of pack.treeLods) {
       const own = planted && plantedTrees[broad ? 1 : 0];
       const kind = broad ? 1 : 0;
+      if (woods.real) {
+        const mesh = woods.block(matrices, colors); mesh.boundingSphere = treeBounds(matrices); mesh.visible = false; woods.stand(mesh, kind);
+        g.add(mesh); out.treeLods.push({ near: mesh, far: mesh, cx, cz, broad: kind, top: woods.top, real: true });
+        if (paced) yield* upload(mesh);
+        yield 'trees'; continue;
+      }
       const near = new THREE.InstancedMesh(own || woods.near[kind], own ? treeMat : woods.levels.near.material, matrices.length / 16);
       const far = new THREE.InstancedMesh(own || woods.far[kind], own ? treeMat : woods.material, near.count);
       near.instanceMatrix.array = matrices;
@@ -499,10 +509,11 @@ export async function loadWorld(renderer, detailIn = {}) {
     m.count = 0; m.castShadow = true; m.frustumCulled = false; group.add(m); return m;
   });
   function updateShadows(p) {
-    if (!detail.shadows) { if (lastShadowAt !== 'off') { casters.forEach(m => { m.count = 0; }); lastShadowAt = 'off'; } return; }
+    if (!detail.shadows) { if (lastShadowAt !== 'off') { casters.forEach(m => { m.count = 0; }); woods.shadows?.(vis, p, false); lastShadowAt = 'off'; } return; }
     if (lastShadowAt === 'off') lastShadowAt = null;
     if (lastShadowAt && Math.hypot(p.x - lastShadowAt.x, p.z - lastShadowAt.z) < 10) return;
     lastShadowAt = { x: p.x, z: p.z };
+    if (woods.real) { woods.shadows(vis, p, true); return; }
     const n = [0, 0];
     for (const [k, v] of vis) {
       const t = world.tiles.get(k); if (!t || !v.treeMats) continue;
@@ -602,6 +613,7 @@ export async function loadWorld(renderer, detailIn = {}) {
         }
       }
     }
+    woods.update?.(vis, cam, version);
     notePerf();
   }
   // Phones let go of a mesh's data once the graphics card has it. When the phone has taken that memory back (a lost
@@ -619,8 +631,8 @@ export async function loadWorld(renderer, detailIn = {}) {
     for (const v of vis.values()) for (const t of [...v.propLods, ...v.campusItemLods]) t.x = t.z = Infinity;
     if (lastShadowAt !== 'off') lastShadowAt = null;
   }
-  return Object.assign(world, { treeFX, group, updateLOD, updateShadows, townRange, setDetail, forget, graphicsDetail: () => ({ ...detail }), setWetness(value) { world.wetness = Math.max(0, Math.min(1, Number(value) || 0)); stripMat.color.setScalar(1 - world.wetness * .24); }, setNight(value) { nightAmount = Math.max(0, Math.min(1, Number(value) || 0)); nightUniform.value = nightAmount; },
-    tick(t) { treeFX.update(t); waterUniforms.time.value = t; windTime.value = t; sceneryTime = t; },
+  return Object.assign(world, { treeFX, woods, group, updateLOD, updateShadows, townRange, setDetail, forget, graphicsDetail: () => ({ ...detail }), setWetness(value) { world.wetness = Math.max(0, Math.min(1, Number(value) || 0)); stripMat.color.setScalar(1 - world.wetness * .24); }, setNight(value) { nightAmount = Math.max(0, Math.min(1, Number(value) || 0)); nightUniform.value = nightAmount; },
+    tick(t) { treeFX.update(t); waterUniforms.time.value = t; windTime.value = t; if (woods.real) woods.windTime.value = t; sceneryTime = t; },
     // Keep the departure ground resident until loading finishes or is cancelled. It is not part of race readiness.
     setRaceReturnPoint(point) {
       raceReturnTiles = point ? wanted(point.x, point.z, 500).filter(t => vis.has(world.key(...t))) : [];

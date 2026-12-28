@@ -1,0 +1,88 @@
+// The trees of the detailed look (?look=real), in place of treestyles.js: the same trees in the same places. Every block's
+// trees are pictures (impostors.js), one draw call a block; those near the camera are left out there and drawn as real
+// trees, collected from the blocks as the camera moves: one draw call per shape and level. Each tree changes level by its
+// own distance, pixel by pixel.
+import * as THREE from 'three';
+import { SHAPE_STEP } from '../treeshapes.js';
+import { fades, followSeason, loadMaps, treeDepth, treeMaterial, windTime } from './foliage.js';
+import { createImpostors } from './impostors.js';
+import { treeModel } from './treemodels.js';
+
+const SHAPES = 24, SHADE_R = 75, STEP = 3;               // m: how far trees throw a sharp shadow; how far the camera may go before trees are collected again
+const CAP = { near: 260, mid: 1500, shade: 420 };
+const geometry = g => { const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.BufferAttribute(g.position, 3)); o.setAttribute('normal', new THREE.BufferAttribute(g.normal, 3)); o.setAttribute('uv', new THREE.BufferAttribute(g.uv, 2)); o.setAttribute('leafAt', new THREE.BufferAttribute(g.leafAt, 4)); o.setIndex(new THREE.BufferAttribute(g.index, 1)); o.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, .5, 0), 1.2); return o; };
+
+// old: createTrees of treestyles.js, which still stands in for the woods in the coarse shadow picture (farshadows.js)
+export async function createRealTrees(old, renderer) {
+  await loadMaps(); followSeason();
+  const all = Array.from({ length: SHAPES }, (_, n) => n), near = all.map(n => geometry(treeModel(n, true))), mid = all.map(n => geometry(treeModel(n, false)));
+  const far = createImpostors(renderer, near); far.takeAll();
+  const materials = { near: treeMaterial({ detail: true, level: 'near' }), mid: treeMaterial({ level: 'mid' }) }, depth = treeDepth(), ghost = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+  const group = new THREE.Group(); group.name = 'real-trees';
+  const pool = (geo, material, cap, order) => { const m = new THREE.InstancedMesh(geo, material, cap); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.instanceColor.setUsage(THREE.DynamicDrawUsage); m.count = 0; m.frustumCulled = false; m.receiveShadow = true; m.renderOrder = order; m.matrixAutoUpdate = false; group.add(m); return m; };
+  const pools = { near: near.map(g => pool(g, materials.near, CAP.near, -3)), mid: mid.map(g => pool(g, materials.mid, CAP.mid, -2)), shade: mid.map(g => { const m = pool(g, ghost, CAP.shade, 0); m.castShadow = true; m.receiveShadow = false; m.customDepthMaterial = depth; m.userData.many = 0;
+    m.onBeforeShadow = () => { m.count = m.userData.many; }; m.onAfterShadow = () => { m.count = 0; }; return m; }) };
+  const put = (m, i, from, k, colors) => { m.instanceMatrix.array.set(from.subarray(k * 16, k * 16 + 16), i * 16); const s = Math.floor(colors[k * 3] / SHAPE_STEP); m.instanceColor.array[i * 3] = colors[k * 3] - s * SHAPE_STEP; m.instanceColor.array[i * 3 + 1] = colors[k * 3 + 1]; m.instanceColor.array[i * 3 + 2] = colors[k * 3 + 2]; };
+  const send = (m, n) => { for (const [a, w] of [[m.instanceMatrix, 16], [m.instanceColor, 3]]) { a.clearUpdateRanges(); if (n) { a.addUpdateRange(0, n * w); a.needsUpdate = true; } } };
+  const at = { x: Infinity, y: 0, z: 0, version: -1, shade: null }, stats = { near: 0, mid: 0, shade: 0, collected: 0 }; let dirty = true, dropped = 0;
+
+  function collect(views, cam) {
+    const rNear = fades.near.value.y + STEP, rMid = fades.mid.value.y + STEP, n = new Int32Array(SHAPES), k = new Int32Array(SHAPES); dropped = 0;
+    for (const v of views.values()) {
+      if (v.simple || !v.detail.visible) continue;
+      for (const l of v.treeLods) {
+        if (!l.real || !l.near.visible || Math.abs(l.cx - cam.x) > 125 + rMid + 5 || Math.abs(l.cz - cam.z) > 125 + rMid + 5) continue;
+        const mats = l.near.instanceMatrix.array, colors = l.near.instanceColor.array;
+        for (let i = 0, o = 0; i < l.near.count; i++, o += 16) {
+          const dx = mats[o + 12] - cam.x, dz = mats[o + 14] - cam.z, h = mats[o + 5]; if (!h || dx > rMid || dx < -rMid || dz > rMid || dz < -rMid) continue;
+          const d = Math.hypot(dx, mats[o + 13] + h * .5 - cam.y, dz); if (d > rMid) continue;
+          const s = Math.floor(colors[i * 3] / SHAPE_STEP);
+          if (d < rNear) { if (n[s] < CAP.near) put(pools.near[s], n[s]++, mats, i, colors); else dropped++; }
+          if (d > fades.near.value.x - STEP) { if (k[s] < CAP.mid) put(pools.mid[s], k[s]++, mats, i, colors); else dropped++; }
+        }
+      }
+    }
+    stats.near = stats.mid = 0; stats.collected++;
+    for (const s of all) { pools.near[s].count = n[s]; pools.mid[s].count = k[s]; stats.near += n[s]; stats.mid += k[s]; send(pools.near[s], n[s]); send(pools.mid[s], k[s]); }
+  }
+  return {
+    ...old, real: true, group, stats, pools, far, whole: near, windTime,
+    get dropped() { return dropped; },
+    // one of each kind, compiled before the start
+    standing: () => [[near[0], materials.near], [mid[0], materials.mid], [far.geometry, far.material]].map(([g, m]) => { const o = new THREE.InstancedMesh(g, m, 1); o.setColorAt(0, new THREE.Color(1, 1, 1)); o.receiveShadow = true; return o; }),
+    topMaterial: () => { const m = treeMaterial({ detail: true, alone: true }); return m; },
+    top(color) { const s = Math.floor(color.r / SHAPE_STEP); color.r -= s * SHAPE_STEP; return near[s]; },
+    block(matrices, colors) {
+      const m = new THREE.InstancedMesh(far.geometry, far.material, matrices.length / 16); m.instanceMatrix.array = matrices; m.instanceColor = new THREE.InstancedBufferAttribute(colors, 3); m.receiveShadow = true; return m;
+    },
+    // the campus trees with a shape of their own become the look's young firs and poplars, as wide as they were
+    plant(pack, td) {
+      for (const l of pack.treeLods) {
+        if (!l.planted) continue;
+        const shape = l.broad ? 7 : 1, k = l.broad ? .55 : .33, scale = (a, o) => { for (const i of [0, 1, 2, 8, 9, 10]) a[o + i] *= k; };
+        l.planted = false; l.colors.forEach((_, i) => { l.colors[i] = i % 3 ? 1 : 1 + shape * SHAPE_STEP; }); for (let o = 0; o < l.matrices.length; o += 16) scale(l.matrices, o);
+      }
+      for (let t = td.plantedFrom ?? td.treeCount; t < td.treeCount; t++) { const leafy = td.trees[t * 4 + 3] > 0, k = leafy ? .55 : .33, o = t * 16; for (const i of [0, 1, 2, 8, 9, 10]) pack.treeMats[o + i] *= k; }
+    },
+    changed() { dirty = true; },
+    show(lod, d, nearR, farR) { lod.near.visible = d < farR; },
+    range(nearR) {
+      const r = Math.max(1, Math.min(nearR, 1e4)); fades.near.value.set(r * .082, r * .1); fades.mid.value.set(r * .26, r * .30);
+    },
+    update(views, cam, version) {
+      const was = far.bare; far.bare = followSeason(); if (was !== undefined && was !== far.bare) far.retake(); far.work();
+      if (!dirty && at.version === version && Math.hypot(cam.x - at.x, cam.y - at.y, cam.z - at.z) < STEP) return;
+      at.x = cam.x; at.y = cam.y; at.z = cam.z; at.version = version; dirty = false; collect(views, cam);
+    },
+    // the trees that throw a sharp shadow round the vehicle; off: none
+    shadows(views, p, on) {
+      const n = new Int32Array(SHAPES); stats.shade = 0;
+      if (on) for (const v of views.values()) for (const l of v.treeLods) {
+        if (!l.real || Math.abs(l.cx - p.x) > 130 + SHADE_R || Math.abs(l.cz - p.z) > 130 + SHADE_R) continue;
+        const mats = l.near.instanceMatrix.array, colors = l.near.instanceColor.array;
+        for (let i = 0, o = 0; i < l.near.count; i++, o += 16) { if (!mats[o + 5] || Math.hypot(mats[o + 12] - p.x, mats[o + 14] - p.z) > SHADE_R) continue; const s = Math.floor(colors[i * 3] / SHAPE_STEP); if (n[s] < CAP.shade) put(pools.shade[s], n[s]++, mats, i, colors); }
+      }
+      for (const s of all) { pools.shade[s].userData.many = n[s]; stats.shade += n[s]; send(pools.shade[s], n[s]); }
+    },
+  };
+}

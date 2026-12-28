@@ -1,0 +1,126 @@
+// The trees of the detailed look as geometry: the same 24 shapes as treeshapes.js (three sets of eight kinds, the same
+// outlines), with bark, limbs and cards of real twigs. Pure data. Unit trees: y 0..1, x and z are multiplied by the drawn
+// width, trunk at x = z = 0. Two levels: near, and mid with fewer, larger cards.
+import { CROWNS, FIRS } from '../treeshapes.js';
+
+export const LAYER = { firA: 0, firB: 1, cedar: 2, oak: 3, maple: 4, alder: 5, poplar: 6, twigA: 7, twigB: 8, bush: 9, grass: 10, tall: 11, dry: 12, fern: 13 };
+// what a part is: bark; leaf (falls in winter); winter twig (seen only then); evergreen or dead twig (always)
+export const ROLE = { bark: 0, leaf: 1, bare: 2, ever: 3 };
+export const WIDTH = [.28, .65];                         // mean drawn width of a needle and a leafy tree as a share of its height
+const SNAG = 3, BARK = { fir: 0, oak: 1, alder: 2, maple: 3, poplar: 3, snag: 4 };
+const ease = t => t * t * (3 - 2 * t), clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const unit = a => { const l = Math.hypot(...a) || 1; return a.map(v => v / l); };
+
+// Everything is built in shares of the height (true proportions); finish() turns x and z into shares of the width.
+class Model {
+  constructor(seed, wide) { this.p = []; this.n = []; this.uv = []; this.at = []; this.f = []; this.s = seed * 7919 + 17; this.wide = wide; }
+  rnd(a = 0, b = 1) { this.s = (this.s * 48271) % 2147483647; return a + (b - a) * this.s / 2147483647; }
+  // at: layer, shade 0..1, how much it moves in the wind, role
+  point(p, n, u, v, layer, shade, sway, role) { this.p.push(p[0] / this.wide, p[1], p[2] / this.wide); this.n.push(n[0] * this.wide, n[1], n[2] * this.wide); this.uv.push(u, v); this.at.push(layer, clamp(shade), sway, role); return this.p.length / 3 - 1; }
+  quad(a, b, c, d) { this.f.push(a, b, c, a, c, d); }
+  // a stem through points, radius r0 at the start and r1 at the end
+  tube(points, r0, r1, sides, layer, shade = 1, tip = null) {
+    let last = null, long = 0;
+    points.forEach((q, i) => {
+      const a = points[Math.max(0, i - 1)], b = points[Math.min(points.length - 1, i + 1)], d = unit([b[0] - a[0], b[1] - a[1], b[2] - a[2]]);
+      const x = unit(cross(d, Math.abs(d[1]) > .9 ? [1, 0, 0] : [0, 1, 0])), y = cross(d, x), t = i / (points.length - 1), r = Array.isArray(r0) ? r0[i] : r0 + (r1 - r0) * t, row = [];
+      if (i) long += Math.hypot(q[0] - a[0], q[1] - a[1], q[2] - a[2]);
+      for (let k = 0; k <= sides; k++) { const w = k / sides * Math.PI * 2, n = add(x.map(v => v * Math.cos(w)), y, Math.sin(w)); row.push(this.point(add(q, n, r), n, k / sides, long, layer, shade * (tip === null ? 1 : 1 + (tip - 1) * t), 0, ROLE.bark)); }
+      if (last) for (let k = 0; k < sides; k++) this.quad(last[k], last[k + 1], row[k + 1], row[k]);
+      last = row;
+    });
+  }
+  // A twig card from `base` along `d`, `side` across, both unit vectors. rows: cuts along it; sag: how far the end hangs;
+  // fold: how far the edges hang (0 = one flat strip); light(p, along) gives [normal, shade]
+  card(base, d, side, long, wide, { rows = 1, sag = 0, fold = 0, layer, role, sway = 1, light, flip = false }) {
+    const down = [0, -1, 0], cols = fold ? [-1, 0, 1] : [-1, 1]; let last = null;
+    for (let i = 0; i <= rows; i++) {
+      const t = i / rows, mid = add(add(base, d, long * t), down, sag * long * t * t), row = cols.map(c => {
+        const p = add(add(mid, side, c * wide / 2), down, fold * wide * Math.abs(c) * .5), [n, shade] = light(p, t); return this.point(p, n, .5 + (flip ? -c : c) * .5, 1 - t, layer, shade, sway * (.3 + .7 * t), role);
+      });
+      if (last) for (let c = 1; c < cols.length; c++) this.quad(last[c - 1], last[c], row[c], row[c - 1]);
+      last = row;
+    }
+  }
+  finish() { return { position: new Float32Array(this.p), normal: new Float32Array(this.n), uv: new Float32Array(this.uv), leafAt: new Float32Array(this.at), index: new Uint16Array(this.f) }; }
+}
+function trunk(m, r, top, sides, layer, flare = 1.55, bend = 0, tip = .12) {
+  const cuts = sides > 6 ? [-.03, .012, .05, .2, .42, .66, 1] : sides > 4 ? [-.03, .04, .4, 1] : [-.03, 1], turn = m.rnd(0, 6.28);
+  const at = t => { const y = t * top, b = bend * Math.sin(y * 5) * Math.min(1, y * 4); return [Math.sin(turn) * b, y, Math.cos(turn) * b]; };
+  const thick = t => r * (t < .05 ? 1 + (flare - 1) * (1 - Math.max(0, t) / .05) : 1 - (1 - tip) * ((t - .05) / .95) ** 1.1);
+  m.tube(cuts.map(at), cuts.map(thick), 0, sides, layer, .95); return at;
+}
+
+// ---- needle trees: whorls of boughs, each a drooping card with a second one standing on edge in it
+const spread = (f, t) => f.r * (.72 + .28 * ease(Math.min(1, t / f.belly))) * (1 - Math.max(0, t - f.belly * .5) / (1 - f.belly * .5)) ** f.power;
+function fir(set, n, near) {
+  const f = FIRS[set][n], k = WIDTH[0], m = new Model(set * 8 + n + 1, k), layers = n === 2 ? [LAYER.cedar, LAYER.firA] : set === 2 ? [LAYER.firB, LAYER.firA] : [LAYER.firA, LAYER.firB];
+  trunk(m, .0195 * (n === 1 ? .8 : 1), .97, near ? 9 : 5, BARK.fir, 1.5);
+  const whorls = near ? n === 1 ? 18 : 20 : 12, each = near ? 6 : 4;
+  for (let i = 0; i < whorls; i++) {
+    const t = i / whorls, y0 = f.foot + (1 - f.foot) * t ** .94 * .97, gap = (1 - f.foot) / whorls, count = each - (t > .6 ? 1 : 0) - (t > .85 ? 1 : 0), turn = i * 2.4;
+    for (let j = 0; j < count; j++) {
+      const a = turn + (j + m.rnd(-.25, .25)) / count * Math.PI * 2, y = Math.min(.965, y0 + m.rnd(-.45, .45) * gap), reach = spread(f, clamp(t + m.rnd(-.03, .03))) * k * m.rnd(1 - f.wild * 1.4, 1 + f.wild * .8) * 1.16 + .012;
+      const rise = -.22 + 1.05 * t - (set === 2 ? .14 : 0) + m.rnd(-.16, .16), d = unit([Math.sin(a), rise, Math.cos(a)]), side = [Math.cos(a), 0, -Math.sin(a)], long = reach / Math.hypot(d[0], d[2]), wide = long * (near ? .95 : 1.2) + .014, layer = layers[m.rnd() < .72 ? 0 : 1];
+      // light falls in from outside and above: dark at the trunk and low in the crown
+      const deep = .70 + .30 * ease(t), light = (p, s) => [unit([Math.sin(a) * (.35 + s) + (p[0]) * 2, .75 + rise * .3, Math.cos(a) * (.35 + s) + p[2] * 2]), (.36 + .64 * s ** .7) * deep * 1.12];
+      const opts = { layer, role: ROLE.ever, light, sag: .20 - .14 * t + f.droop * 2, flip: m.rnd() < .5 };
+      m.card([0, y, 0], d, side, long, wide, { ...opts, rows: near ? 2 : 1, fold: near ? .5 : .55 });
+      m.card([0, y - long * .04, 0], d, unit(cross(d, side)), long * .97, wide * (near ? .62 : .8), { ...opts, rows: 1, light: (p, s) => { const [q, b] = light(p, s); return [q, b * .82]; } });
+    }
+  }
+  const tipLight = (p, s) => [unit([p[0] * 9, .8, p[2] * 9]), .75 + .25 * s];
+  for (let j = 0; j < (near ? 3 : 2); j++) { const a = j / (near ? 3 : 2) * Math.PI + set; m.card([0, .875, 0], [0, 1, 0], [Math.cos(a), 0, Math.sin(a)], .13, .045, { layer: layers[0], role: ROLE.ever, light: tipLight }); }
+  // dead sticks under a high crown
+  if (near && f.foot > .15) for (let j = 0; j < 7; j++) { const a = j * 2.1, y = f.foot * m.rnd(.35, .95), d = unit([Math.sin(a), m.rnd(-.35, .05), Math.cos(a)]); m.card([0, y, 0], d, unit(cross(d, [0, 1, 0])), m.rnd(.03, .07), .05, { layer: LAYER.twigB, role: ROLE.ever, light: () => [[d[0], .4, d[2]], .6] }); }
+  return m.finish();
+}
+function snag(set, near) {
+  const k = WIDTH[0], m = new Model(set * 8 + SNAG + 1, k), tall = [.93, .72, 1][set], low = [.34, .26, .48][set], at = trunk(m, [.021, .025, .018][set], tall, near ? 9 : 5, BARK.snag, 1.5, .004, .30);
+  for (let i = 0; i < (near ? 11 : 6); i++) {
+    const t = i / (near ? 11 : 6), y = low + (tall - .1 - low) * t, a = i * 2.4 + 1 + set * 2, d = unit([Math.sin(a), m.rnd(-.15, .4), Math.cos(a)]), long = (.12 - .07 * t) * m.rnd(.4, 1.1), c = at(y / tall), end = add(c, d, long);
+    m.tube([c, add(add(c, d, long * .6), [0, 1, 0], -long * .06), end], .0045, .0012, near ? 4 : 3, BARK.snag, .95);
+    if (i % 2) m.card(add(c, d, long * .35), d, unit(cross(d, [0, 1, 0])), long * .9, long * .8, { layer: LAYER.twigB, role: ROLE.ever, light: () => [[d[0], .5, d[2]], 1] });
+  }
+  return m.finish();
+}
+
+// ---- leafy trees: limbs from the trunk into the lumps of the crown, and leafy branch ends standing out of every lump
+function leafy(set, n, near) {
+  const k = WIDTH[1], m = new Model(set * 8 + n + 1, k), kind = ['oak', 'maple', 'alder', 'poplar'][n - 4], bark = BARK[kind], layer = LAYER[kind], twig = n === 4 || n === 5 ? LAYER.twigA : LAYER.twigB;
+  const lumps = CROWNS[set][n - 4].map(([x, y, z, r, v]) => ({ c: [x * k, y, z * k], r: r * k, v })), lo = Math.min(...lumps.map(l => l.c[1] - l.v)), hi = Math.max(...lumps.map(l => l.c[1] + l.v));
+  const slim = n > 5, r = slim ? .017 : .025, mid = [0, 0, 0]; let w = 0; for (const l of lumps) { const q = l.r * l.r; mid[0] += l.c[0] * q; mid[1] += l.c[1] * q; mid[2] += l.c[2] * q; w += q; } mid.forEach((v, i) => { mid[i] = v / w; });
+  const top = slim ? hi - .10 : lo + (hi - lo) * .45, trunkAt = trunk(m, r, top, near ? 9 : 5, bark, slim ? 1.3 : 1.6, slim ? .004 : .010, slim ? .16 : .34);
+  // light on a leaf: from outside the crown, darker low, inside and where lumps meet
+  const light = (own, d) => p => {
+    let deep = 0; for (const l of lumps) if (l !== own) deep = Math.max(deep, 1.12 - Math.hypot((p[0] - l.c[0]) / l.r, (p[1] - l.c[1]) / l.v, (p[2] - l.c[2]) / l.r));
+    const q = Math.hypot((p[0] - own.c[0]) / own.r, (p[1] - own.c[1]) / own.v, (p[2] - own.c[2]) / own.r), up = clamp((p[1] - lo) / (hi - lo)), o = unit([p[0] - mid[0], (p[1] - mid[1]) * .9 + .05, p[2] - mid[2]]);
+    return [unit([d[0] * .55 + o[0], d[1] * .55 + o[1] + .25, d[2] * .55 + o[2]]), (.44 + .60 * clamp(q * .95) ** 1.5) * (.68 + .34 * ease(up)) * (1 - .48 * clamp(deep * 1.1)) * 1.06];
+  };
+  const area = lumps.map(l => l.r * (l.r + l.v)), whole = area.reduce((a, b) => a + b, 0), cards = near ? 340 : 150, long = near ? .125 : .178;
+  lumps.forEach((l, i) => {
+    const y0 = Math.min(top * .98, Math.max(lo * .72, l.c[1] - l.v * .9 - Math.hypot(l.c[0], l.c[2]) * .45)), from = trunkAt(y0 / top), way = [l.c[0] - from[0], l.c[1] - from[1], l.c[2] - from[2]], len = Math.hypot(...way);
+    const bow = [m.rnd(-.12, .12) * len, -.10 * len, m.rnd(-.12, .12) * len], knee = add(add(from, way, .5), bow), limb = r * (slim ? .30 : .52) * (l.r / lumps[0].r) ** .7;
+    if (!(slim && Math.hypot(l.c[0], l.c[2]) < .03)) m.tube(near ? [from, add(add(from, way, .24), bow, .75), knee, add(add(from, way, .78), bow, .6), l.c] : [from, knee, l.c], limb, limb * .35, near ? 6 : 3, bark, .8);
+    // smaller branches to the rind of the lump, bare twigs at their ends for the winter
+    const arms = Math.round((near ? 62 : 26) * area[i] / whole) + 2;
+    for (let j = 0; j < arms; j++) {
+      const yy = 1 - 1.55 * (j + .5) / arms, a = j * 2.39996 + i, q = Math.sqrt(1 - yy * yy), d = [Math.sin(a) * q, yy, Math.cos(a) * q], start = near ? add(add(from, way, m.rnd(.55, 1)), bow, .3) : l.c, end = [l.c[0] + d[0] * l.r * .72, l.c[1] + d[1] * l.v * .72, l.c[2] + d[2] * l.r * .72];
+      if (near) m.tube([start, end], limb * .30, .0016, 3, bark, .8);
+      const out = unit([d[0], d[1] + .35, d[2]]), size = l.r * (near ? m.rnd(.75, 1.05) : 1.15), turn = m.rnd(0, Math.PI); let side = unit(cross(out, Math.abs(out[1]) > .95 ? [1, 0, 0] : [0, 1, 0])); const other = cross(out, side); side = unit(add(side.map(v => v * Math.cos(turn)), other, Math.sin(turn)));
+      for (const s of near ? [side, cross(out, side)] : [side]) m.card(add(end, out, -size * (near ? .5 : .62)), out, s, size, size, { layer: twig, role: ROLE.bare, sway: .5, light: (p, t) => [unit([out[0], out[1] + .3, out[2]]), .8 + .2 * t] });
+    }
+    const count = Math.max(6, Math.round(cards * area[i] / whole));
+    for (let j = 0; j < count; j++) {
+      // even over the lump, thinner underneath; a third sits deeper and fills it
+      const yy = 1 - 1.86 * (j + .5) / count, a = j * 2.39996 + i * 1.7, q = Math.sqrt(1 - yy * yy), d = [Math.sin(a) * q, yy, Math.cos(a) * q], inner = j % 3 === 2 ? m.rnd(.30, .55) : m.rnd(.66, .92);
+      const base = [l.c[0] + d[0] * l.r * inner, l.c[1] + d[1] * l.v * inner, l.c[2] + d[2] * l.r * inner], out = unit([d[0] + m.rnd(-.55, .55), d[1] * .8 + m.rnd(-.35, .55), d[2] + m.rnd(-.55, .55)]), size = long * m.rnd(.78, 1.2) * (slim ? .82 : 1);
+      const turn = m.rnd(0, Math.PI), x = unit(cross(out, Math.abs(out[1]) > .95 ? [1, 0, 0] : [0, 1, 0])), side = unit(add(x.map(v => v * Math.cos(turn)), cross(out, x), Math.sin(turn)));
+      m.card(add(base, out, -size * .35), out, side, size, size * 1.02, { layer, role: ROLE.leaf, light: light(l, d), flip: j % 2 === 0, sag: .06 });
+    }
+  });
+  return m.finish();
+}
+// shape: its number in treeshapes.js (set * 8 + kind)
+export function treeModel(shape, near) { const set = shape >> 3, n = shape & 7; return n > 3 ? leafy(set, n, near) : n === SNAG ? snag(set, near) : fir(set, n, near); }

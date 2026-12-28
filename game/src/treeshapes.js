@@ -87,7 +87,7 @@ function limb(s, from, to, r, colour) {
 
 // ---- needle trees: tiers of branches. foot: where the lowest branches start; r: widest; belly: how high the widest part
 // is; power: < 1 rounder, > 1 slimmer towards the tip; notch: gaps between branches; droop: hang of the tips; wild: unevenness
-const FIRS = [
+export const FIRS = [
   [
     { foot: .19, r: .52, belly: .20, power: .92, notch: .20, droop: .022, wild: .11, trunk: .070 },
     { foot: .06, r: .46, belly: .06, power: .95, notch: .16, droop: .018, wild: .07, trunk: .060 },
@@ -152,7 +152,7 @@ function snag(s, set, { tiers, sides, under, trunkSides }) {
 }
 
 // ---- leafy trees: a crown of lumps [x, y, z, half width, half height], the first ones the largest; all are drawn near; limbs reach into them
-const CROWNS = [
+export const CROWNS = [
   [
     [[-.20, .56, .08, .36, .22], [.24, .60, -.10, .34, .22], [.02, .76, .10, .33, .21], [.06, .54, .30, .26, .17], [-.02, .58, -.28, .26, .18]],
     [[0, .52, 0, .43, .25], [.13, .74, .08, .32, .22], [-.19, .70, -.10, .29, .19], [.10, .50, -.27, .25, .17], [-.12, .47, .25, .24, .16]],
