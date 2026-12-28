@@ -178,8 +178,8 @@ void lkRoad(inout vec3 c, float snow, float dist, inout vec3 bump, vec3 up) {
   } else {                                              // gravel (4), dirt (5)
     float stone = kind < 4.5 ? 4.0 : 7.0, size = 2.0;
     if (near > 0.0) s = lkFree(stone, p / size, dx / size, dy / size, slow);
-    float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); c = mix(vec3(l), c, kind < 4.5 ? 0.42 : 0.62) * (0.52 + 0.20 * slow + 0.16 * spots); float worn = near * (1.0 - 0.6 * ruts); if (worn > 0.0) { vec3 big = lkBigStone(stone, p / 8.0, dx / 8.0, dy / 8.0); c *= mix(vec3(1.0), big, 0.75 * worn); }
-    c *= mix(vec3(1.0), s.tint * s.tint, 0.95 - 0.45 * ruts) * (1.0 + 0.12 * ruts - 0.10 * mid);
+    float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); c = mix(vec3(l), c, kind < 4.5 ? 0.42 : 0.62) * (0.52 + 0.20 * slow + 0.16 * spots); float worn = near * (1.0 - 0.6 * ruts); if (worn > 0.0) { vec3 big = lkBigStone(stone, p / 8.0, dx / 8.0, dy / 8.0); c *= mix(vec3(1.0), big, (kind < 4.5 ? 0.75 : 0.25) * worn); }
+    c *= mix(vec3(1.0), kind < 4.5 ? s.tint * s.tint : s.tint, 0.9 - 0.45 * ruts) * (1.0 + 0.12 * ruts - 0.10 * mid);
     bump = vec3(s.n.x, 0.0, s.n.y) * (1.0 - 0.6 * ruts) * near; lkRough = 0.95; lkAO = mix(1.0, 0.6 + 0.5 * s.h, near);
     float gone = ragged * (1.0 - smoothstep(0.0, 0.7, rim - 0.9 * lkMark(p / 4.0, 2.0).b + 0.25)); c = mix(c, loose * vec3(0.8, 0.86, 0.62) * mix(vec3(1.0), s.tint, 0.8), gone * 0.6);
   }
