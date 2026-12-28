@@ -1,0 +1,134 @@
+<!doctype html><meta charset="utf-8"><script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+// Makes the leaf and needle cards of the detailed look out of CC0 scans (see game/assets/look/CREDITS.md): each card is a
+// real little 3D scene of twigs, seen straight on. Run by bake_cards.mjs, never by the game.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+const S = 2048, R = '/src/raw/';
+const renderer = new THREE.WebGLRenderer({ antialias: false }); renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+const target = new THREE.WebGLRenderTarget(S, S, { samples: 4, type: THREE.UnsignedByteType, colorSpace: THREE.NoColorSpace });
+const tl = new THREE.TextureLoader(), gl = new GLTFLoader();
+const load = async (p, srgb = true) => { const t = await tl.loadAsync(p); t.colorSpace = THREE.NoColorSpace; t.anisotropy = 8; t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; };
+let seed = 1; const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647, r = (a, b) => a + (b - a) * rnd();
+// colour (stays in sRGB numbers), and normals seen from the front; low parts (far from the eye) are darker
+function mats(map, alpha, { z0 = -.12, z1 = .06, dark = .45, cut = .45, tint = [1, 1, 1] } = {}) {
+  const uniforms = { map: { value: map }, amap: { value: alpha }, z: { value: new THREE.Vector3(z0, z1, dark) }, tint: { value: new THREE.Vector3(...tint) }, cut: { value: cut } };
+  const vert = `varying vec2 u; varying float h; varying vec3 n; varying vec3 c; attribute vec3 color;
+    void main() { u = uv; c = color; vec4 w = modelMatrix * vec4(position, 1.); h = w.z; n = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * w; }`;
+  const head = `uniform sampler2D map, amap; uniform vec3 z, tint; uniform float cut; varying vec2 u; varying float h; varying vec3 n, c; void main() { if (texture2D(amap, u).r < cut) discard; `;
+  const m = f => new THREE.ShaderMaterial({ uniforms, vertexShader: vert, fragmentShader: head + f + ' }', side: THREE.DoubleSide });
+  return [m(`vec3 k = texture2D(map, u).rgb * tint * c * mix(z.z, 1., smoothstep(z.x, z.y, h)); gl_FragColor = vec4(k, 1.);`),
+    m(`vec3 k = normalize(n); if (k.z < 0.) k = -k; gl_FragColor = vec4(k * .5 + .5, 1.);`)];
+}
+const white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); white.needsUpdate = true;
+const tinted = (g, f = () => [1, 1, 1]) => { const n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set(f(i), i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
+const keep = g => { const o = new THREE.BufferGeometry(); for (const k of ['position', 'normal', 'uv', 'color']) o.setAttribute(k, g.attributes[k].clone()); if (g.index) o.setIndex(g.index.clone()); return o; };
+function tube(points, r0, r1, colour, sides = 6) {                 // a stick
+  const c = new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p))), seg = Math.max(3, points.length * 3), g = new THREE.TubeGeometry(c, seg, 1, sides), p = g.attributes.position, at = new THREE.Vector3();
+  for (let i = 0; i <= seg; i++) { c.getPointAt(i / seg, at); const w = r0 + (r1 - r0) * i / seg; for (let k = 0; k <= sides; k++) { const j = i * (sides + 1) + k; p.setXYZ(j, at.x + (p.getX(j) - at.x) * w, at.y + (p.getY(j) - at.y) * w, at.z + (p.getZ(j) - at.z) * w); } }
+  return tinted(g, () => { const b = r(.8, 1.2); return colour.map(v => v * b); });
+}
+const quadLeaf = ([u0, v0, u1, v1], turn, bend) => {               // base at the origin, tip at +y; v grows downwards
+  const g = new THREE.PlaneGeometry(1, 1, 2, 4), p = g.attributes.position, uv = g.attributes.uv; g.translate(0, .5, 0);
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), a = x + .5; uv.setXY(i, ...(turn ? [u0 + (u1 - u0) * y, v0 + (v1 - v0) * a] : [u0 + (u1 - u0) * a, v1 + (v0 - v1) * y]));
+    p.setZ(i, -bend * y * y + Math.abs(x) * bend * .8);
+  }
+  g.computeVertexNormals(); return g;
+};
+async function model(name) {
+  const g = await gl.loadAsync(`${R}${name}/${name}.gltf`), out = {}; g.scene.updateMatrixWorld(true);
+  g.scene.traverse(o => { if (o.isMesh) { const k = tinted(o.geometry); (out[o.name + '|' + o.material.name] = { geo: keep(k), map: (o.material.map.colorSpace = THREE.NoColorSpace, o.material.map), mat: o.material.name }); } });
+  return out;
+}
+function shoot(scene, w, h) {                                      // scene: list of [geometry, [colour, normal], matrix?]
+  const cam = new THREE.OrthographicCamera(-w / 2, w / 2, h, 0, -10, 10); cam.position.set(0, 0, 0);
+  return [0, 1].map(k => {
+    const s = new THREE.Scene(); for (const [g, m, x] of scene) { const o = new THREE.Mesh(g, m[k]); if (x) { o.matrixAutoUpdate = false; o.matrix.copy(x); } s.add(o); }
+    renderer.setRenderTarget(target); renderer.setClearColor(0, 0); renderer.clear(); renderer.render(s, cam);
+    const px = new Uint8Array(S * S * 4); renderer.readRenderTargetPixels(target, 0, 0, S, S, px); return px;
+  });
+}
+const M = (x, y, z, turn, scale, tilt = 0, roll = 0) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(tilt, roll, -turn, 'ZXY')), new THREE.Vector3(...(Array.isArray(scale) ? scale : [scale, scale, scale])));
+const BROWN = [.36, .27, .20];
+
+// ---- a fir bough: a stem with flattened side branches (the scanned saplings pressed flat, twigs swept forward)
+async function firCard({ s, sweep, len, gap, thin, tip }) {
+  seed = s; const f = await model('fir_sapling'), am = await load(R + 'fir_sapling/alpha.png'); const parts = [];
+  const all = Object.values(f), flat = [0, 1, 2].map(n => all.slice(n * 2, n * 2 + 2).map(v => {        // stem and twigs of each sapling
+    const g = v.geo.clone(), p = g.attributes.position; all[n * 2 + 1].geo.computeBoundingBox(); const top = all[n * 2 + 1].geo.boundingBox.max.y;
+    for (let i = 0; i < p.count; i++) { const x = p.getX(i) / top, y = p.getY(i) / top, z = p.getZ(i) / top; p.setXYZ(i, x * thin, y + Math.abs(x) * sweep, z * .22); }
+    g.computeVertexNormals(); return [g, mats(v.map, v.mat.includes('twig') ? am : white, { z0: -.10, z1: .05, dark: .34, cut: .4 })];
+  }));
+  const put = (n, m) => { for (const [g, mat] of flat[n]) parts.push([g, mat, m]); };
+  const bow = y => Math.sin(y * 2.2 + s) * .025;
+  for (let y = .06, k = 0; y < tip; y += gap * r(.8, 1.2) * (1 - y * .35), k++) { const side = k % 2 ? 1 : -1, l = (len * (1 - y) ** .85 + .10) * r(.82, 1.12) * Math.min(1, .55 + y * 2.2); put(k % 3, M(bow(y), y, r(-.04, .01), side * r(.72, .98), l, 0, r(-.4, .4))); }
+  put(1, M(bow(tip) , tip - .14, 0, r(-.08, .08), 1.14 - tip));
+  parts.push([tube([[0, -.02, 0], [bow(.3), .3, 0], [bow(.6), .6, 0], [bow(.95), .95, 0]], .012, .003, BROWN), mats(white, white, { dark: .8 })]);
+  return parts;
+}
+// flat sprays of the scale-leaved kind, for cedars and grand firs
+async function sprayCard({ s, len, gap }) {
+  seed = s; const map = await load(R + 'acg/LeafSet019/LeafSet019_1K-PNG_Color.png'), a = await load(R + 'acg/LeafSet019/LeafSet019_1K-PNG_Opacity.png');
+  const leaves = [[.90, .30, .06, .62], [.94, .63, .03, .99]].map(q => tinted(quadLeaf(q, true, .07))), m = mats(map, a, { z0: -.1, z1: .05, dark: .42, cut: .4 }), parts = [], bow = y => Math.sin(y * 2 + 1) * .03;
+  for (let pass = 0; pass < 2; pass++) for (let y = .05, k = 0; y < .97; y += gap * r(.8, 1.2), k++) { const l = (len * (1 - y) ** .75 + .12) * r(.8, 1.15) * Math.min(1, .5 + y * 2.4), side = (k + pass) % 2 ? 1 : -1; parts.push([leaves[k % 2], m, M(bow(y), y, pass * .03 - .05, side * r(.75, 1.05), [l * .52, l, l], r(-.2, .2), r(-.3, .3))]); }
+  parts.push([leaves[1], m, M(bow(.84), .8, 0, 0, [.12, .2, .2])], [tube([[0, -.02, 0], [bow(.5), .5, 0], [bow(.9), .9, 0]], .011, .003, BROWN), mats(white, white, { dark: .8 })]);
+  return parts;
+}
+// ---- a leafy branch end: stem, side twigs, leaves on short stalks
+async function leafCard({ s, set, rects, turn = false, size, aspect, twigs, per, reach, droop = 0, stalk = .02, tint }) {
+  seed = s; const base = `${R}acg/${set}/${set}_1K-PNG_`, map = await load(base + 'Color.png'), a = await load(base + 'Opacity.png');
+  const leaves = rects.map(q => tinted(quadLeaf(q, turn, .22))), m = mats(map, a, { z0: -.22, z1: .12, dark: .40, cut: .5, tint }), wood = mats(white, white, { dark: .75 }), parts = [];
+  const bow = y => Math.sin(y * 2.6 + s) * .05, leaf = (x, y, z, way) => { const l = size * r(.7, 1.15); parts.push([leaves[Math.floor(rnd() * leaves.length)], m, M(x, y, z, way + droop * -Math.sign(Math.sin(way) || 1) * -.6, [l * aspect, l, l], r(-.75, .55), r(-.8, .8))]); };
+  parts.push([tube([[0, -.02, -.05], [bow(.3), .3, -.05], [bow(.6), .6, -.04], [bow(.85), .85, -.04]], .011, .003, BROWN), wood]);
+  for (let k = 0; k < twigs; k++) {
+    const y = .06 + .80 * (k + .5) / twigs, side = k % 2 ? 1 : -1, way = side * r(.65, 1.15), l = reach * Math.sin(Math.PI * Math.min(.94, .30 + y * .66)) * r(.8, 1.1), z = r(-.12, .06), x0 = bow(y), dx = Math.sin(way) * l, dy = Math.cos(way) * l - droop * l * .5;
+    parts.push([tube([[x0, y, -.05], [x0 + dx * .5, y + dy * .56, z], [x0 + dx, y + dy, z]], .005, .0015, BROWN, 4), wood]);
+    for (let j = 0; j < per; j++) { const t = .12 + .88 * (j + rnd()) / per; leaf(x0 + dx * t, y + dy * t, z + r(-.05, .06), way + r(-1.25, 1.25)); }
+    leaf(x0 + dx, y + dy, z, way + r(-.3, .3));
+  }
+  for (let j = 0; j < 6; j++) leaf(bow(.85), .80 + j * .012, r(-.05, .1), r(-1.2, 1.2));
+  return parts;
+}
+// ---- bare twigs: forks of forks
+function twigCard({ s, colour, depth, wide, start = .016, hang = 0 }) {
+  seed = s; const parts = [], m = mats(white, white, { z0: -.25, z1: .15, dark: .6 });
+  const grow = (x, y, z, way, l, w, d) => {
+    const bend = r(-.3, .3), x1 = x + Math.sin(way) * l * .5, y1 = y + Math.cos(way) * l * .5, x2 = x1 + Math.sin(way + bend) * l * .5, y2 = y1 + Math.cos(way + bend) * l * .5 - hang * l, z2 = z + r(-.05, .05);
+    parts.push([tube([[x, y, z], [x1, y1, z], [x2, y2, z2]], w, w * .55, colour, 5), m]);
+    if (!d) return;
+    const n = 2 + (rnd() < .6 ? 1 : 0); for (let i = 0; i < n; i++) { const t = i ? r(.35, .95) : 1; grow(x + (x2 - x) * t, y + (y2 - y) * t, z + (z2 - z) * t, way + bend + (i % 2 ? 1 : -1) * r(.3, .85) * wide * (i ? 1 : .4), l * r(.62, .82), w * (i ? .5 : .62), d - 1); }
+  };
+  const bow = y => Math.sin(y * 3) * .03; for (let y = .04, k = 0; k < 13; k++, y += .055) grow(bow(y), y, 0, (k % 2 ? 1 : -1) * r(.5, .95) * wide, .25 * (1 - y * .35), start * .5, depth - 1);
+  parts.push([tube([[0, -.02, 0], [bow(.25), .25, 0], [bow(.5), .5, 0], [bow(.74), .74, 0]], start, start * .4, colour), m]); grow(bow(.74), .73, 0, 0, .13, start * .4, depth - 1); return parts;
+}
+// ---- tufts: scanned grass set side by side
+async function tuftCard({ s, name, pick, count, w, scale, lean = .2 }) {
+  seed = s; const g = await model(name), am = await load(`${R}${name}/alpha.png`), list = Object.entries(g).filter(([k]) => pick.some(p => k.includes(p))).map(([, v]) => v), parts = [];
+  const m = new Map(list.map(v => [v.map, mats(v.map, am, { z0: -.25, z1: .2, dark: .55, cut: .35 })]));
+  for (let i = 0; i < count; i++) { const v = list[Math.floor(rnd() * list.length)], k = scale * r(.7, 1.2), x = r(-.36, .36) * w; parts.push([v.geo, m.get(v.map), new THREE.Matrix4().compose(new THREE.Vector3(x, -.01, r(-.15, .15)), new THREE.Quaternion().setFromEuler(new THREE.Euler(r(-lean, lean), r(0, 6.28), -x * lean / w * 2 + r(-lean, lean) * .5)), new THREE.Vector3(k, k, k))]); }
+  return parts;
+}
+const OAK = [[.03, .02, .30, .46], [.33, .03, .62, .44], [.66, .04, .95, .44], [.03, .54, .33, .96], [.36, .55, .62, .95], [.69, .55, .93, .96]];
+const MAPLE = [[.05, .03, .48, .47], [.56, .04, .92, .47], [.05, .49, .46, .985], [.58, .49, .91, .98]];
+const ALDER = [[.035, .0, .30, .33], [.37, .0, .63, .33], [.70, .0, .96, .33], [.035, .335, .30, .665], [.37, .345, .63, .665], [.70, .335, .96, .665], [.035, .67, .30, .99], [.37, .67, .63, .99]];
+const POPLAR = [[.0, .02, .47, .30], [.50, .02, .99, .33], [.02, .35, .47, .66], [.50, .35, .99, .64], [.0, .68, .47, .98], [.52, .69, .98, .98]];
+const CARDS = {
+  firA: [1.02, 1.04, () => firCard({ s: 11, sweep: .42, len: .47, gap: .046, thin: .95, tip: .93 })],
+  firB: [.86, 1.04, () => firCard({ s: 29, sweep: .60, len: .37, gap: .050, thin: .85, tip: .93 })],
+  cedar: [1.02, 1.04, () => sprayCard({ s: 5, len: .46, gap: .06 })],
+  oak: [1.16, 1.12, () => leafCard({ s: 7, set: 'LeafSet016', rects: OAK, size: .100, aspect: .74, twigs: 26, per: 18, reach: .52 })],
+  maple: [1.16, 1.12, () => leafCard({ s: 17, set: 'LeafSet010', rects: MAPLE, size: .150, aspect: .92, twigs: 22, per: 13, reach: .50, droop: .3 })],
+  alder: [1.12, 1.12, () => leafCard({ s: 23, set: 'LeafSet024', rects: ALDER, size: .082, aspect: .80, twigs: 28, per: 19, reach: .51 })],
+  poplar: [1.12, 1.12, () => leafCard({ s: 31, set: 'LeafSet023', rects: POPLAR, turn: true, size: .090, aspect: .62, twigs: 26, per: 17, reach: .49, droop: .4 })],
+  twigA: [1.10, 1.10, async () => twigCard({ s: 3, colour: [.40, .35, .30], depth: 3, wide: 1.05 })],
+  twigB: [1.00, 1.10, async () => twigCard({ s: 14, colour: [.44, .39, .35], depth: 3, wide: .8, start: .012, hang: .05 })],
+  bush: [1.10, 1.10, () => leafCard({ s: 41, set: 'LeafSet024', rects: ALDER, size: .080, aspect: .74, twigs: 26, per: 14, reach: .54 })],
+  grass: [1.0, .5, () => tuftCard({ s: 9, name: 'grass_medium_01', pick: ['mid', 'large', 'tall'], count: 26, w: .9, scale: 1.55 })],
+  tall: [1.0, 1.0, () => tuftCard({ s: 19, name: 'grass_medium_01', pick: ['tall', 'mid_b'], count: 24, w: .85, scale: 2.7 })],
+  dry: [1.0, 1.0, () => tuftCard({ s: 27, name: 'grass_medium_02', pick: ['_d', '_e', '_c'], count: 18, w: .8, scale: 2.1 })],
+};
+window.model = model; window.names = Object.keys(CARDS);
+window.bake = async name => { const [w, h, f] = CARDS[name]; const out = shoot(await f(), w, h); return out.map(px => { let s = ''; for (let i = 0; i < px.length; i += 32768) s += String.fromCharCode(...px.subarray(i, i + 32768)); return btoa(s); }); };
+</script>
