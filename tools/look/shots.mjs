@@ -36,9 +36,9 @@ try {
       if (v.bench) console.log(look, name, JSON.stringify(await page.evaluate(async () => {
         const g = game, gl = g.renderer.getContext(), px = new Uint8Array(4), d = []; let last = 0; const until = performance.now() + 2500;
         await new Promise(done => { const tick = () => { gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); const n = performance.now(); if (last) d.push(n - last); last = n; n < until ? requestAnimationFrame(tick) : done(); }; requestAnimationFrame(tick); });
-        d.sort((a, b) => a - b); const q = k => +d[Math.floor(d.length * k)].toFixed(2), s = g.fullStats; return { p25: q(.25), median: q(.5), p95: q(.95), calls: s.calls, tris: s.triangles, textures: g.renderer.info.memory.textures, trees: g.world.woods?.stats };
+        d.sort((a, b) => a - b); const q = k => +d[Math.floor(d.length * k)].toFixed(2), s = g.fullStats; return { p25: q(.25), median: q(.5), p95: q(.95), calls: s.calls, tris: s.triangles, textures: g.renderer.info.memory.textures, trees: g.world.woods?.stats, plants: g.world.plants?.stats };
       })));
-      else { await page.screenshot({ path: `${v.out}/${name}-${look}${v.tag}.jpg`, type: 'jpeg', quality: 88 }); console.log(look, name, JSON.stringify(await page.evaluate(() => ({ calls: game.fullStats?.calls, tris: game.fullStats?.triangles, trees: game.world.woods?.stats, dropped: game.world.woods?.dropped })))); }
+      else { await page.screenshot({ path: `${v.out}/${name}-${look}${v.tag}.jpg`, type: 'jpeg', quality: 88 }); console.log(look, name, JSON.stringify(await page.evaluate(() => ({ calls: game.fullStats?.calls, tris: game.fullStats?.triangles, trees: game.world.woods?.stats, plants: game.world.plants?.stats, dropped: game.world.woods?.dropped })))); }
     }
     await page.close();
   }

@@ -80,6 +80,7 @@ export async function loadWorld(renderer, detailIn = {}) {
   const treeMat = weathered(sway(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })), 'tree');
   let woods = createTrees({ sway, finish: material => weathered(material, 'tree'), own: W.lite });
   if (REAL && !W.lite) { woods = await (await import('./look/realtrees.js')).createRealTrees(woods, renderer); group.add(woods.group); }      // the detailed look
+  let plants = null;                                // its grass and ferns, once the world is there (below)
   let sceneryTime = 0, nightAmount = 0;
   const buildingMat = weathered(nightMaterial(new THREE.MeshLambertMaterial({ vertexColors: true })), 'roof');
   const campusMat = weathered(nightMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })), 'roof');
@@ -613,7 +614,7 @@ export async function loadWorld(renderer, detailIn = {}) {
         }
       }
     }
-    woods.update?.(vis, cam, version);
+    woods.update?.(vis, cam, version); plants?.update(vis, cam, vel, sceneryTime, version);
     notePerf();
   }
   // Phones let go of a mesh's data once the graphics card has it. When the phone has taken that memory back (a lost
@@ -627,11 +628,13 @@ export async function loadWorld(renderer, detailIn = {}) {
   // Settings → Graphics: new distances from the next updateLOD; props and campus items are copied again at once
   function setDetail(next = {}) {
     Object.assign(detail, next);
-    waterUniforms.waveAmp.value = detail.water ? 1 : 0;
+    waterUniforms.waveAmp.value = detail.water ? 1 : 0; plants?.size(plantsReach());
     for (const v of vis.values()) for (const t of [...v.propLods, ...v.campusItemLods]) t.x = t.z = Infinity;
     if (lastShadowAt !== 'off') lastShadowAt = null;
   }
-  return Object.assign(world, { treeFX, woods, group, updateLOD, updateShadows, townRange, setDetail, forget, graphicsDetail: () => ({ ...detail }), setWetness(value) { world.wetness = Math.max(0, Math.min(1, Number(value) || 0)); stripMat.color.setScalar(1 - world.wetness * .24); }, setNight(value) { nightAmount = Math.max(0, Math.min(1, Number(value) || 0)); nightUniform.value = nightAmount; },
+  const plantsReach = () => detail.treeNear >= 700 ? 64 : detail.treeNear >= 420 ? 44 : detail.treeNear >= 300 ? 30 : 0;
+  if (woods.real && !/[?&]grass=0\b/.test(location.search)) { plants = (await import('./look/plants.js')).createPlants(world); plants.size(plantsReach()); group.add(plants.group); }
+  return Object.assign(world, { treeFX, woods, plants, group, updateLOD, updateShadows, townRange, setDetail, forget, graphicsDetail: () => ({ ...detail }), setWetness(value) { world.wetness = Math.max(0, Math.min(1, Number(value) || 0)); stripMat.color.setScalar(1 - world.wetness * .24); }, setNight(value) { nightAmount = Math.max(0, Math.min(1, Number(value) || 0)); nightUniform.value = nightAmount; },
     tick(t) { treeFX.update(t); waterUniforms.time.value = t; windTime.value = t; if (woods.real) woods.windTime.value = t; sceneryTime = t; },
     // Keep the departure ground resident until loading finishes or is cancelled. It is not part of race readiness.
     setRaceReturnPoint(point) {
