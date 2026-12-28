@@ -13,7 +13,7 @@ vec3 lkNatural(vec3 c, vec2 p) {
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722)), top = max(max(c.r, c.g), max(c.b, 1e-4)), low = min(c.r, min(c.g, c.b));
   float green = smoothstep(0.03, 0.3, (c.g - max(c.r, c.b)) / top), vivid = smoothstep(0.12, 0.45, (top - low) / top);
   float a = texture2D(lkMarks, p / 512.0).g, b = texture2D(lkMarks, p / 128.0 + 0.31).b, m = (a - 0.5) * 1.1 + (b - 0.5) * 0.7;
-  vec3 grass = l * mix(vec3(0.76, 1.03, 0.34), vec3(1.14, 0.98, 0.44), clamp(0.30 + m * 1.7, 0.0, 1.0));
+  vec3 grass = l * mix(vec3(0.72, 1.05, 0.40), vec3(1.06, 1.0, 0.48), clamp(0.30 + m * 1.7, 0.0, 1.0));
   vec3 earth = mix(vec3(l), c, 0.72);
   vec3 o = mix(earth, grass, green * 0.78);
   return o * mix(1.0, 0.80 + m * 0.34, vivid) * mix(1.0, 0.64, green);
@@ -55,7 +55,7 @@ void lkGround(inout vec3 c, vec3 up, float snow, float dist, inout vec3 bump) {
   if (near > 0.0 && snow < 0.97) {
     const float size[6] = float[6](2.0, 2.0, 2.0, 2.0, 1.0, 8.0);
     Surf s = lkFree(float(a), p / size[a], dx / size[a], dy / size[a], slow);
-    if (wb > 0.06) {
+    if (wb > 0.14) {
       Surf t = lkFree(float(b), p / size[b], dx / size[b], dy / size[b], slow);
       float m = smoothstep(-0.16, 0.16, (wb + t.h * 0.42) - (wa + s.h * 0.42)); s = Surf(mix(s.tint, t.tint, m), mix(s.n, t.n, m), mix(s.h, t.h, m));
     }
@@ -76,7 +76,7 @@ void lkSnow(float snow, float dist, inout vec3 bump) {
   if (snow < 0.02) return;
   vec2 p = vLk.xz; float near = 1.0 - smoothstep(30.0, 110.0, dist);
   if (near > 0.0) {
-    vec2 drift = lkDrift(p, 8.0) * 2.6 + lkDrift(p, 2.0) * 1.7;
+    vec2 drift = lkDrift(p, 8.0) * 2.0 + lkDrift(p, 2.0) * 1.1;
     vec2 fine = lkOnce(10.0, p / 2.0).n; bump -= vec3(drift.x, 0.0, drift.y) * snow * near; bump += vec3(fine.x, 0.0, fine.y) * 0.3 * snow * near;
     lkRough = mix(lkRough, 0.62, snow); lkShine = max(lkShine, snow * near * 0.5); lkAO = mix(lkAO, 1.0, snow);
     if (dist < 28.0) { vec2 cell = floor(p * 90.0); vec3 r = fract(sin(vec3(dot(cell, vec2(12.99, 78.23)), dot(cell, vec2(39.35, 11.14)), dot(cell, vec2(73.16, 52.24)))) * 43758.5) * 2.0 - 1.0;
@@ -118,7 +118,7 @@ export function far(shader, { season, snow, snowColor }) {
 const ROAD = `varying vec4 vLane; varying float vKind;
 float lkPuddle = 0.0;
 void lkRoad(inout vec3 c, float snow, float dist, inout vec3 bump, vec3 up) {
-  vec2 p = vLk.xz, dx = dFdx(p), dy = dFdy(p); float packed_ = floor(vKind + 0.5), kind = mod(packed_, 8.0), walks = floor(packed_ / 8.0);
+  vec2 p = up.y < 0.6 ? vec2(dot(vLk.xz, vec2(-up.z, up.x) / max(length(up.xz), 1e-3)), vLk.y) : vLk.xz, dx = dFdx(p), dy = dFdy(p); float packed_ = floor(vKind + 0.5), kind = mod(packed_, 8.0), walks = floor(packed_ / 8.0);
   float o = vLane.x, hw = vLane.y, along = vLane.z, side = o > 0.0 ? mod(walks, 2.0) : floor(walks / 2.0);
   float slow = texture2D(lkMarks, p / 64.0).g, age = texture2D(lkMarks, p / 256.0 + 0.4).g, spots = texture2D(lkMarks, p / 16.0).b;
   float near = 1.0 - smoothstep(60.0, 170.0, dist), known = step(0.5, hw), wet = lkWet * (1.0 - snow);
@@ -138,7 +138,7 @@ void lkRoad(inout vec3 c, float snow, float dist, inout vec3 bump, vec3 up) {
     lkRough = 0.86 - 0.10 * ruts; lkF0 = 0.04; bump = vec3(s.n.x, 0.0, s.n.y) * 0.75 * near;
     if (kind > 0.5 && kind < 1.5) {
       float worn = smoothstep(0.18, 0.5, s.h * 0.45 + 0.49 - 0.35 * crack + (texture2D(lkMarks, p / 4.0).b - 0.5) * 0.62 - 0.14 * ruts - (age - 0.5) * 0.5);
-      road = mix(road, min(c, vec3(0.80)) * vec3(0.62, 0.58, 0.50) * (0.88 + 0.2 * s.tint.g), worn * 0.93); lkRough = mix(lkRough, 0.62, worn);
+      road = mix(road, min(c, vec3(0.80)) * vec3(0.52, 0.49, 0.44) * (0.88 + 0.2 * s.tint.g), worn * 0.93); lkRough = mix(lkRough, 0.62, worn);
     }
     // the edge crumbles into gravel, dust lies along it
     float bite = rim - 0.30 * smoothstep(0.35, 0.75, texture2D(lkMarks, p / 4.0).b) - 0.22 * smoothstep(0.4, 0.7, spots);
@@ -148,7 +148,7 @@ void lkRoad(inout vec3 c, float snow, float dist, inout vec3 bump, vec3 up) {
     c = road;
   } else if (kind < 3.5) {                              // concrete: sidewalks and kerbs (2), flat paving (3)
     if (near > 0.0) s = lkFree(8.0, p / 2.0, dx / 2.0, dy / 2.0, slow);
-    float l = dot(c, vec3(0.333)); c = vec3(1.02, 1.0, 0.95) * l * (0.62 + 0.22 * slow + 0.24 * spots) * mix(vec3(1.0), s.tint, 0.9);
+    float l = dot(c, vec3(0.333)); c = vec3(1.02, 1.0, 0.95) * l * (0.50 + 0.22 * slow + 0.24 * spots) * mix(vec3(1.0), s.tint, 0.9);
     float f = fwidth(along) + 0.004, j = abs(fract(along / 1.5 + 0.5) - 0.5) * 1.5, joint = kind < 2.5 ? (1.0 - smoothstep(0.012, 0.012 + f, j)) * clamp(0.02 / f, 0.0, 1.0) : 0.0;
     c *= (1.0 - 0.55 * joint) * (1.0 - 0.45 * texture2D(lkMarks, p / 8.0).r * near * smoothstep(0.4, 0.7, age)); lkRough = 0.85; bump = vec3(s.n.x, 0.0, s.n.y) * 0.5 * near;
   } else {                                              // gravel (4), dirt (5)

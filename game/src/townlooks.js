@@ -179,7 +179,7 @@ const sided = (c, r) => { const q = r * 37 % 1; return q < .74 ? c : as(c, q < .
 function homes(c) {
   const { plan, r, front, floor } = c, kind = plan.kind, house = kind === 'house', school = kind === 'school', flats = kind === 'apartment';
   const masonry = school || flats && r[12] < .3, wall = plan.store ? as(rgb(plan.store.wall), 1) : masonry ? pick([...BRICK.slice(1, 5), ...RENDER], r[0]) : sided(pick(SIDING, r[0]), r[0]), dark = wall[0] + wall[1] + wall[2] < 1.35, trim = !dark && r[1] < .18 ? shade(wall, .55) : TRIM;
-  const second = r[2] < .3 && !plan.store ? r[3] < .5 ? shade(wall, dark ? 1.35 : .78) : pick(SIDING, r[3]) : null;       // upper storey and gables
+  const other = pick(SIDING, r[3]), second = r[2] < .3 && !plan.store ? r[3] < .5 ? shade(wall, dark ? 1.35 : .78) : other === pick(SIDING, r[0]) && !masonry ? wall : other : null;       // upper storey and gables
   const size = school ? [2.3, 1.7, 'slide', 3.1] : flats ? [1.5, 1.35, 'slide', 3.2] : SIZES[Math.floor(r[4] * SIZES.length)], shutters = house && r[5] < .2 && size[0] < 1.4 ? pick(ACCENT, r[6]) : null;
   for (const p of c.parts) {
     const { part, walls, top, low } = p, rows = p.garage ? 1 : part.win?.rows || 1, step = part.h / rows, upper = second && !p.garage ? second : wall;

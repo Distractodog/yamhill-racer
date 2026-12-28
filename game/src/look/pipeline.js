@@ -48,11 +48,11 @@ uniform float marching; uniform vec3 eye; uniform sampler2D lkMarks; uniform flo
 vec3 mirrored(vec3 c, float share, float d) {
   bool water = share > 0.5; share = water ? (share - 0.5) * 2.0 : share * 2.0; vec3 p = place(at, d), ray = turn * normalize(p), n = vec3(0.0, 1.0, 0.0);
   vec2 w = (eye + turn * p).xz; float calm = 1.0 / (1.0 + d * 0.05);
-  if (water) { vec2 a = textureLod(lkMarks, w / 7.0 + lkTime * vec2(0.011, -0.008), 1.0 + d * 0.02).gb - 0.5, b = textureLod(lkMarks, w.yx / 2.3 + lkTime * vec2(-0.02, 0.013), 1.0 + d * 0.05).gb - 0.5; n.xz += (a * 0.07 + b * 0.05) * (0.35 + 0.65 * calm); }
+  if (water) { vec2 a = textureLod(lkMarks, w / 7.0 + lkTime * vec2(0.011, -0.008), 2.5 + d * 0.03).gb - 0.5, b = textureLod(lkMarks, w.yx / 2.3 + lkTime * vec2(-0.02, 0.013), 3.0 + d * 0.05).gb - 0.5; n.xz += (a * 0.06 + b * 0.035) * (0.35 + 0.65 * calm); }
   else n.xz += (textureLod(lkMarks, w * 1.7 + lkTime * 0.9, 1.0).gb - 0.5) * 0.02 * lkRain * calm;
   vec3 world = reflect(ray, normalize(n)); if (world.y < 0.004) world.y = 0.004; vec3 dir = normalize(world) * turn;      // (turn is a rotation: times it = back into view space)
   float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))), t = 0.25 + d * 0.02, last = 0.0, grow = 1.0 + 0.9 * 16.0 / marching; vec2 hit = vec2(-1.0);
-  t *= 0.85 + 0.3 * noise;
+  t *= water ? 1.0 : 0.85 + 0.3 * noise;
   for (float i = 0.0; i < marching; i++) {
     vec3 q = p + dir * t; if (q.z > -0.2) break; vec2 uv = q.xy * lens.xy / -q.z * 0.5 + 0.5; if (uv.x < 0.0 || uv.x > 1.0 || uv.y > 1.0 || uv.y < 0.0) break;
     float gap = -q.z - far(uv);
@@ -130,6 +130,7 @@ void main() { vec3 to = normalize(ray), c = lkAir(vec3(to.x, abs(to.y), to.z));
   float cloud = smoothstep(0.5, 0.75, texture2D(lkMarks, to.xz / (abs(to.y) + 0.25) * 0.11).g);
   c = mix(c, vec3(dot(lkHaze, vec3(0.42))), cloud * 0.35 * smoothstep(0.02, 0.3, to.y));
   gl_FragColor = vec4(mix(lkLand, c, smoothstep(0.0, 0.05, to.y)), 1.0); }` })));
+  const tune = { shade: 1, march: 1 };              // for measuring (tools)
   let env = null, made = null, age = 0;
   const colours = [U.lkZenith, U.lkSkyMid, U.lkHaze, U.lkLand, U.lkGlow], sky = () => [...colours.flatMap(u => u.value.toArray()), ...U.lkGlowDir.value.toArray(), U.lkGlowPower.value];
   function environment(dt) {
@@ -155,9 +156,9 @@ void main() { vec3 to = normalize(ray), c = lkAir(vec3(to.x, abs(to.y), to.z));
     environment(dt);
   }
   return {
-    target, uniforms: U,
+    target, uniforms: U, tune,
     render(draw) {
-      const ratio = graphics.level === 'low' ? 0 : 1; fit();
+      const ratio = graphics.level === 'low' ? 0 : tune.shade; fit();
       const power = [sun.intensity, hemi.intensity], day = 1 - atmosphere.night, fog = scene.fog.color, back = scene.background?.isColor ? scene.background : null;
       kept[0].copy(fog); toned(fog); if (back) { kept[1].copy(back); toned(back); } skyTone.fn = toned;
       U.lkSun.value.copy(sun.color).multiplyScalar(sun.intensity / Math.PI);
@@ -166,7 +167,7 @@ void main() { vec3 to = normalize(ray), c = lkAir(vec3(to.x, abs(to.y), to.z));
       drawing = true; renderer.setRenderTarget(target);
       try { draw(); } finally { drawing = false; fog.copy(kept[0]); back?.copy(kept[1]); skyTone.fn = null; [sun.intensity, hemi.intensity] = power; renderer.setRenderTarget(null); }
       const auto = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false;
-      final.uniforms.useShade.value = ratio; final.uniforms.marching.value = graphics.level === 'ultra' ? 26 : ratio * 16;
+      final.uniforms.useShade.value = ratio; final.uniforms.marching.value = graphics.level === 'ultra' ? 26 : tune.march * 16;
       if (ratio) { const ultra = graphics.level === 'ultra'; ao.uniforms.dirs.value = ultra ? 8 : 5; ao.uniforms.taps.value = ultra ? 5 : 3; show(ao, half[0]); show(blur, half[1]); }
       show(final, null); renderer.shadowMap.autoUpdate = auto;
     },

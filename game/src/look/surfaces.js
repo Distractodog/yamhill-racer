@@ -102,7 +102,7 @@ export const FINISH = `
 		vec3 lkView = normalize(vViewPosition), lkTo = inverseTransformDirection(reflect(-lkView, normal), viewMatrix);
 		float lkEdge = pow(1.0 - clamp(dot(normal, lkView), 0.0, 1.0), 5.0), lkSmooth = 1.0 - lkRough;
 		float lkBack = (lkF0 + (max(lkSmooth, lkF0) - lkF0) * lkEdge) * lkShine; lkShare = clamp(lkBack, 0.0, 1.0);
-		if (lkBack > 0.002 && lkRough < 0.85) reflectedLight.indirectSpecular += lkMirror(lkTo, lkRough) * lkBack * lkAO * (1.0 - smoothstep(0.6, 0.85, lkRough));
+		if (lkBack > 0.004 && lkRough < 0.7) reflectedLight.indirectSpecular += lkMirror(lkTo, lkRough) * lkBack * lkAO * (1.0 - smoothstep(0.5, 0.7, lkRough));
 	}
 	vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + reflectedLight.directSpecular + reflectedLight.indirectSpecular + totalEmissiveRadiance;`;
 export const LIGHT = THREE.ShaderChunk.lights_lambert_pars_fragment.replace('reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );',

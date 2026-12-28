@@ -13,6 +13,7 @@ const VIEWS = {
   main: { eye: MAIN }, evening: { eye: MAIN, t: 27 }, night: { eye: MAIN, t: 40 }, snow: { eye: MAIN, sky: { season: 'winter', weather: 'clear' } }, rain: { eye: MAIN, sky: { weather: 'rain' } },
   side: { eye: [3930, 1.5, 2064, 3850, 2, 2065] }, bridge: { eye: [3560, 5, 1392, 3598, 2, 1335] }, out: { eye: [2420, 1.5, 1376.5, 2300, 1.6, 1383] },
   dusksnow: { eye: [2420, 1.5, 1376.5, 2300, 1.6, 1383], t: 25.5, sky: { season: 'winter', weather: 'clear' } }, nightrain: { eye: MAIN, t: 40, sky: { weather: 'rain' } }, field: { eye: [2300, 1.4, 1420, 2200, 1, 1480] },
+  close: { eye: [3905, .9, 2061, 3890, .1, 2066] }, wall: { eye: [3893, 1.6, 2064, 3880, 2.6, 2050] }, low: { eye: MAIN, t: 28.5 },
   shops: { eye: [3492, 2, 1573, 3530, 2.6, 1556] },
   ...(v.extra ? JSON.parse(v.extra) : {}),
 };
