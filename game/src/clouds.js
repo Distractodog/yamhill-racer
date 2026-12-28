@@ -159,14 +159,14 @@ function cloudMaterial(layer) {
 // ground(x, z): terrain height for the mist (optional; sea level without it)
 // high(x, z): the highest land around there (farterrain.js peaks); the solid clouds always float CLEAR m above it
 const CLEAR = 90;
-export function createClouds({ scene, wind = null, atmosphere = null, quality = () => 'high', seed = 1, ground = null } = {}) {
+export function createClouds({ scene, wind = null, atmosphere = null, quality = () => 'high', seed = 1, ground = null, look = null } = {}) {
   const group = new THREE.Group(); group.name = 'clouds';
   const layers = LAYERS.map((def, li) => {
     const span = Math.ceil(2 * def.radius / def.cell) + 1;
     const capacity = Math.ceil(Math.PI * (def.radius / def.cell + 1.5) ** 2);   // cells whose cloud can be in range
-    const material = cloudMaterial(def), meshes = [];
+    const soft = look?.(def), material = soft?.material || cloudMaterial(def), meshes = [];      // soft: look/clouds.js
     for (let v = 0; v < def.variants; v++) {
-      const mesh = new THREE.InstancedMesh(def.shape === 'patch' ? patchGeometry(def, v) : cloudGeometry(def, v), material, capacity);
+      const mesh = new THREE.InstancedMesh(soft ? soft.geometry() : def.shape === 'patch' ? patchGeometry(def, v) : cloudGeometry(def, v), material, capacity);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.name = `clouds-${def.id}-${v}`; mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = false;
       mesh.count = 0; mesh.visible = false; mesh.raycast = () => {};   // sky decoration: never a hit for weapons / camera probes

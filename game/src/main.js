@@ -219,7 +219,7 @@ const wind = createWind({ seed: crypto.getRandomValues(new Uint32Array(1))[0], w
   racing: () => challenges.state !== 'idle' });
 for (const v of [vehicles.car, vehicles.bike, ...vehicles.aircraft]) v.wind = wind;
 const windView = createWindView({ scene, wind, current: () => vehicles.current });
-const clouds = createClouds({ scene, wind, atmosphere, quality: () => graphics.level, ground: (x, z) => (earth?.world || world).terrainAt(x, z) });
+const clouds = createClouds({ look: realLook?.clouds, scene, wind, atmosphere, quality: () => graphics.level, ground: (x, z) => (earth?.world || world).terrainAt(x, z) });
 // Find a place on the full map (placepanel.js, assets/places.json): loaded when first opened
 let placePanel = null;
 const loadPlaces = lazy(async () => {

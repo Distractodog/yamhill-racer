@@ -2,10 +2,12 @@
 // corners, haze over the distance, and the whole is brought to screen colours with a film-like curve and a gentle grade.
 import * as THREE from '../../vendor/three/three.module.js';
 import { ANCHOR, SKY, U } from './surfaces.js';
+import { EXPOSURE, FILM, NIGHT_EXPOSURE, unfilm } from './film.js';
+import { skyTone } from '../farterrain.js';
 
 const VERT = 'varying vec2 at; void main() { at = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 const DEPTH = `uniform sampler2D depthMap; uniform vec4 lens;       // lens: projection's x, y, and its two depth terms
-float far(vec2 uv) { float z = texture2D(depthMap, uv).r; return z >= 1.0 ? 1e6 : lens.w / (z * 2.0 - 1.0 + lens.z); }
+float far(vec2 uv) { float z = textureLod(depthMap, uv, 0.0).r; return z >= 1.0 ? 1e6 : lens.w / (z * 2.0 - 1.0 + lens.z); }
 vec3 place(vec2 uv, float d) { return vec3((uv * 2.0 - 1.0) / lens.xy * d, -d); }`;
 
 const AO = `varying vec2 at; uniform vec2 step1; uniform float dirs, taps; ${DEPTH}
@@ -31,22 +33,42 @@ void main() {
 }`;
 const BLUR = `varying vec2 at; uniform sampler2D map; uniform vec2 step1;
 void main() {
-  vec2 c = texture2D(map, at).rg; float sum = c.r, w = 1.0;
+  vec2 c = textureLod(map, at, 0.0).rg; float sum = c.r, w = 1.0;
   for (float i = -2.0; i <= 1.0; i++) for (float j = -2.0; j <= 1.0; j++) {
-    vec2 q = texture2D(map, at + (vec2(i, j) + 0.5) * step1).rg; float k = exp(-abs(q.g - c.g) / (0.03 * c.g + 0.02)); sum += q.r * k; w += k;
+    vec2 q = textureLod(map, at + (vec2(i, j) + 0.5) * step1, 0.0).rg; float k = exp(-abs(q.g - c.g) / (0.03 * c.g + 0.02)); sum += q.r * k; w += k;
   }
   gl_FragColor = vec4(sum / w, c.g, 0.0, 1.0);
 }`;
 const FINAL = `varying vec2 at; uniform sampler2D map, shade; uniform vec2 step2; uniform float useShade, exposure, thick, night; uniform mat3 turn;
 ${DEPTH} ${SKY}
-// a film's curve: straight in the middle, a soft shoulder, a short toe; on brightness and on each colour, half and half
-float film1(float x) { x = max(x, 0.0); return (x * (2.35 * x + 0.10)) / (x * (2.15 * x + 0.86) + 0.13); }
-vec3 film(vec3 c) {
-  float l = max(dot(c, vec3(0.2126, 0.7152, 0.0722)), 1e-5), m = film1(l); vec3 each = vec3(film1(c.r), film1(c.g), film1(c.b)), keep = c * (m / l);
-  vec3 o = mix(each, keep, 0.35 * (1.0 - smoothstep(0.6, 1.0, m))); return clamp(mix(o, vec3(m), 0.45 * smoothstep(0.62, 0.98, m)), 0.0, 1.0);
+${FILM}
+uniform float marching; uniform vec3 eye; uniform sampler2D lkMarks; uniform float lkTime, lkRain;
+// what stands around a puddle or on the bank, found in the picture itself: nothing off the screen is mirrored.
+// The scene's alpha says how strongly a place mirrors: 1 not at all, 1 to 0.5 wet road, 0.5 to 0 water with waves.
+vec3 mirrored(vec3 c, float share, float d) {
+  bool water = share > 0.5; share = water ? (share - 0.5) * 2.0 : share * 2.0; vec3 p = place(at, d), ray = turn * normalize(p), n = vec3(0.0, 1.0, 0.0);
+  vec2 w = (eye + turn * p).xz; float calm = 1.0 / (1.0 + d * 0.05);
+  if (water) { vec2 a = textureLod(lkMarks, w / 7.0 + lkTime * vec2(0.011, -0.008), 1.0 + d * 0.02).gb - 0.5, b = textureLod(lkMarks, w.yx / 2.3 + lkTime * vec2(-0.02, 0.013), 1.0 + d * 0.05).gb - 0.5; n.xz += (a * 0.07 + b * 0.05) * (0.35 + 0.65 * calm); }
+  else n.xz += (textureLod(lkMarks, w * 1.7 + lkTime * 0.9, 1.0).gb - 0.5) * 0.02 * lkRain * calm;
+  vec3 world = reflect(ray, normalize(n)); if (world.y < 0.004) world.y = 0.004; vec3 dir = normalize(world) * turn;      // (turn is a rotation: times it = back into view space)
+  float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))), t = 0.25 + d * 0.02, last = 0.0, grow = 1.0 + 0.9 * 16.0 / marching; vec2 hit = vec2(-1.0);
+  t *= 0.85 + 0.3 * noise;
+  for (float i = 0.0; i < marching; i++) {
+    vec3 q = p + dir * t; if (q.z > -0.2) break; vec2 uv = q.xy * lens.xy / -q.z * 0.5 + 0.5; if (uv.x < 0.0 || uv.x > 1.0 || uv.y > 1.0 || uv.y < 0.0) break;
+    float gap = -q.z - far(uv);
+    if (gap > 0.0 && gap < 0.8 + (t - last) * 1.8) {
+      float lo = last, hi = t; for (int k = 0; k < 5; k++) { float m = 0.5 * (lo + hi); vec3 v = p + dir * m; vec2 z = v.xy * lens.xy / -v.z * 0.5 + 0.5; if (-v.z > far(z)) { hi = m; uv = z; } else lo = m; }
+      hit = uv; break;
+    }
+    last = t; t = t * grow * 0.72 + 0.12;
+  }
+  if (hit.x < 0.0) return c;
+  vec2 rim = smoothstep(vec2(0.0), vec2(0.08), hit) * smoothstep(vec2(0.0), vec2(0.08), 1.0 - hit);
+  return mix(c, min(textureLod(map, hit, 0.0).rgb, vec3(4.0)), min(1.0, share * 1.5) * rim.x * rim.y * (1.0 - smoothstep(60.0, 160.0, t)));
 }
 void main() {
-  vec3 c = texture2D(map, at).rgb; float d = far(at);
+  vec4 seen = texture2D(map, at); vec3 c = min(seen.rgb, vec3(60.0)); float d = far(at);
+  if (seen.a < 0.985 && d < 400.0 && marching > 0.0) c = mirrored(c, 1.0 - seen.a, d);
   if (useShade > 0.0 && d < 200.0) {
     float sum = 0.0, w = 1e-4;
     for (int i = 0; i < 4; i++) { vec2 q = texture2D(shade, at + (vec2(i & 1, i >> 1) - 0.5) * step2).rg; float k = 1.0 / (0.02 + abs(q.g - d) / d); sum += q.r * k; w += k; }
@@ -58,18 +80,14 @@ void main() {
     vec3 ray = turn * normalize(place(at, 1.0)); float haze = (1.0 - exp(-d / thick)) * 0.85;
     c = mix(c, lkAir(vec3(ray.x, max(ray.y, 0.0), ray.z)), haze);
   }
-  c = film(c * exposure);
-  float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  // cool in the dark, warm in the light, very little of each
-  c *= mix(vec3(0.965, 0.995, 1.05), vec3(1.022, 1.0, 0.965), smoothstep(0.02, 0.55, l));
-  c = mix(vec3(l), c, 1.06 - 0.12 * night);
+  c = film(c * exposure, night);
   gl_FragColor = vec4(c, 1.0);
   #include <colorspace_fragment>
   gl_FragColor.rgb += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
 }`;
 
 // how much stronger the sun and how much weaker the sky's light is than in the old look, whose picture had no curve
-const SUN = 1.75, SKYLIGHT = 0.92;
+const SUN = 2.15, SKYLIGHT = 0.78;
 
 export function createPipeline({ renderer, scene, camera, sun, atmosphere, graphics }) {
   const size = new THREE.Vector2(), hemi = scene.children.find(o => o.isHemisphereLight);
@@ -79,7 +97,7 @@ export function createPipeline({ renderer, scene, camera, sun, atmosphere, graph
   const pass = (fragmentShader, uniforms) => new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader, uniforms, depthTest: false, depthWrite: false });
   const ao = pass(AO, { depthMap, lens, step1: { value: new THREE.Vector2() }, dirs: { value: 5 }, taps: { value: 3 } });
   const blur = pass(BLUR, { map: { value: half[0].texture }, step1: ao.uniforms.step1 });
-  const final = pass(FINAL, { map: { value: target.texture }, shade: { value: half[1].texture }, depthMap, lens, step2: ao.uniforms.step1, useShade: { value: 1 }, exposure: { value: 1 }, thick: { value: 9000 }, night: { value: 0 }, turn: { value: new THREE.Matrix3() }, ...U });
+  const final = pass(FINAL, { map: { value: target.texture }, shade: { value: half[1].texture }, depthMap, lens, step2: ao.uniforms.step1, useShade: { value: 1 }, exposure: { value: 1 }, thick: { value: 9000 }, night: { value: 0 }, marching: { value: 0 }, eye: { value: new THREE.Vector3() }, turn: { value: new THREE.Matrix3() }, ...U });
   const quad = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)), final);
   quad.frustumCulled = false;
   const flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), stage = new THREE.Scene(); stage.add(quad);
@@ -99,8 +117,9 @@ export function createPipeline({ renderer, scene, camera, sun, atmosphere, graph
     try { return compile.apply(this, args); } finally { if (!was) renderer.setRenderTarget(null); }
   };
   // the lens as it is while drawing: the far land shifts it (farterrain.js)
-  scene.onBeforeRender = (_, __, view) => { const p = view.projectionMatrix.elements; if (drawing) lens.value.set(p[0], p[5], p[10], p[14]); };
-  let drawing = false;
+  scene.onBeforeRender = (_, __, view) => { const p = view.projectionMatrix.elements; if (!drawing) return; lens.value.set(p[0], p[5], p[10], p[14]);
+    const at = view.matrixWorld.elements, f = final.uniforms; f.turn.value.setFromMatrix4(view.matrixWorld); f.eye.value.set(at[12] - U.lkAnchor.value.x, at[13], at[14] - U.lkAnchor.value.y); };
+  let drawing = false; const kept = [new THREE.Color(), new THREE.Color()];
 
   // ---- the sky as light for shiny things (cars, glass): scene.environment, made again when the sky has changed
   const maker = new THREE.PMREMGenerator(renderer), dome = new THREE.Scene();
@@ -119,17 +138,19 @@ void main() { vec3 to = normalize(ray), c = lkAir(vec3(to.x, abs(to.y), to.z));
     made = now; const old = env; env = maker.fromScene(dome, 0, 1, 20); scene.environment = env.texture; scene.environmentIntensity = 1; old?.dispose();
   }
 
+  // a colour of the sky as it must be before the film curve to come out as chosen
+  const toned = c => unfilm(c, atmosphere.cycle.out.look.night);
   let last = performance.now();
   function values() {
     const now = performance.now(), dt = Math.min(.1, (now - last) / 1000); last = now;
     const o = atmosphere.cycle.out, L = o.look;
-    U.lkZenith.value.setRGB(...L.zenith); U.lkSkyMid.value.copy(scene.background?.isColor ? scene.background : U.lkSkyMid.value); U.lkHaze.value.copy(scene.fog.color);
-    U.lkGlow.value.setRGB(...L.glow); U.lkGlowDir.value.fromArray(o.glow); U.lkGlowPower.value = L.shine * o.glowUp;
+    toned(U.lkZenith.value.setRGB(...L.zenith)); U.lkSkyMid.value.copy(scene.background?.isColor ? scene.background : U.lkSkyMid.value); U.lkHaze.value.copy(scene.fog.color);
+    toned(U.lkGlow.value.setRGB(...L.glow)); U.lkGlowDir.value.fromArray(o.glow); U.lkGlowPower.value = L.shine * o.glowUp;
     U.lkLand.value.copy(hemi.groundColor).multiplyScalar(hemi.intensity * .3).lerp(U.lkHaze.value, .12);
     const eye = camera.position; U.lkAnchor.value.set(Math.round(eye.x / ANCHOR) * ANCHOR, Math.round(eye.z / ANCHOR) * ANCHOR);
     U.lkTime.value = now / 1000 % 3600; U.lkWet.value = atmosphere.wetness; U.lkRain.value = o.kind === 'snow' ? 0 : o.rain;
     const night = final.uniforms.night.value = L.night;
-    final.uniforms.exposure.value = .92 + .35 * night;
+    final.uniforms.exposure.value = EXPOSURE + NIGHT_EXPOSURE * night;
     final.uniforms.thick.value = 15000 - 7000 * Math.min(1, o.rain + o.mist);
     environment(dt);
   }
@@ -137,13 +158,15 @@ void main() { vec3 to = normalize(ray), c = lkAir(vec3(to.x, abs(to.y), to.z));
     target, uniforms: U,
     render(draw) {
       const ratio = graphics.level === 'low' ? 0 : 1; fit();
-      const power = [sun.intensity, hemi.intensity], day = 1 - atmosphere.night;
+      const power = [sun.intensity, hemi.intensity], day = 1 - atmosphere.night, fog = scene.fog.color, back = scene.background?.isColor ? scene.background : null;
+      kept[0].copy(fog); toned(fog); if (back) { kept[1].copy(back); toned(back); } skyTone.fn = toned;
+      U.lkSun.value.copy(sun.color).multiplyScalar(sun.intensity / Math.PI);
       values();
       sun.intensity *= 1 + (SUN - 1) * (.35 + .65 * day); hemi.intensity *= SKYLIGHT;
       drawing = true; renderer.setRenderTarget(target);
-      try { draw(); } finally { drawing = false; [sun.intensity, hemi.intensity] = power; renderer.setRenderTarget(null); }
+      try { draw(); } finally { drawing = false; fog.copy(kept[0]); back?.copy(kept[1]); skyTone.fn = null; [sun.intensity, hemi.intensity] = power; renderer.setRenderTarget(null); }
       const auto = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false;
-      final.uniforms.useShade.value = ratio;
+      final.uniforms.useShade.value = ratio; final.uniforms.marching.value = graphics.level === 'ultra' ? 26 : ratio * 16;
       if (ratio) { const ultra = graphics.level === 'ultra'; ao.uniforms.dirs.value = ultra ? 8 : 5; ao.uniforms.taps.value = ultra ? 5 : 3; show(ao, half[0]); show(blur, half[1]); }
       show(final, null); renderer.shadowMap.autoUpdate = auto;
     },

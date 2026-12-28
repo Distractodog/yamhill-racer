@@ -12,7 +12,7 @@ export const U = {
   lkAnchor: { value: new THREE.Vector2() },       // (m) taken off world positions: short numbers stay exact far from the middle
   lkWet: { value: 0 }, lkRain: { value: 0 }, lkTime: { value: 0 },
   lkZenith: { value: new THREE.Color() }, lkSkyMid: { value: new THREE.Color() }, lkHaze: { value: new THREE.Color() }, lkLand: { value: new THREE.Color() },
-  lkGlow: { value: new THREE.Color() }, lkGlowDir: { value: new THREE.Vector3(0, 1, 0) }, lkGlowPower: { value: 0 }, lkCover: { value: 0 },
+  lkGlow: { value: new THREE.Color() }, lkGlowDir: { value: new THREE.Vector3(0, 1, 0) }, lkGlowPower: { value: 0 }, lkSun: { value: new THREE.Color() }, lkCover: { value: 0 },
 };
 export const ANCHOR = 1024;                        // every surface's tile size divides this
 
@@ -85,14 +85,15 @@ Surf lkOnce(float layer, vec2 uv) { return lkTap(layer, uv, dFdx(uv), dFdy(uv));
 Surf lkFree(float layer, vec2 uv, vec2 dx, vec2 dy, float pick) {
   float k = pick * 9.0, i = floor(k), f = k - i;
   vec2 p = fract(sin(vec2(12.7, 78.2) * (i + 1.0)) * 437.58), q = fract(sin(vec2(12.7, 78.2) * (i + 2.0)) * 437.58);
-  if (f < 0.3) return lkTap(layer, uv + p, dx, dy);
-  if (f > 0.7) return lkTap(layer, uv + q, dx, dy);
-  Surf a = lkTap(layer, uv + p, dx, dy), b = lkTap(layer, uv + q, dx, dy);
-  float w = smoothstep(0.35, 0.65, f + (b.h - a.h) * 0.12);
-  return Surf(mix(a.tint, b.tint, w), mix(a.n, b.n, w), mix(a.h, b.h, w));
+  Surf a = lkTap(layer, uv + (f > 0.7 ? q : p), dx, dy);
+  if (f >= 0.3 && f <= 0.7) {
+    Surf b = lkTap(layer, uv + q, dx, dy); float w = smoothstep(0.35, 0.65, f + (b.h - a.h) * 0.12);
+    a = Surf(mix(a.tint, b.tint, w), mix(a.n, b.n, w), mix(a.h, b.h, w));
+  }
+  return a;
 }
 // ---- light: diffuse as before, plus the sun's and the lamps' highlight and what the surface mirrors
-float lkRough = 0.9, lkF0 = 0.04, lkShine = 1.0, lkAO = 1.0;
+float lkRough = 0.9, lkF0 = 0.04, lkShine = 1.0, lkAO = 1.0, lkShare = 0.0;      // lkShare: how much this place mirrors
 `;
 // after the lights: small shade in the hollows, and the sky mirrored
 export const FINISH = `
@@ -100,7 +101,7 @@ export const FINISH = `
 		reflectedLight.indirectDiffuse *= lkAO; reflectedLight.directDiffuse *= mix(1.0, lkAO, 0.35);
 		vec3 lkView = normalize(vViewPosition), lkTo = inverseTransformDirection(reflect(-lkView, normal), viewMatrix);
 		float lkEdge = pow(1.0 - clamp(dot(normal, lkView), 0.0, 1.0), 5.0), lkSmooth = 1.0 - lkRough;
-		float lkBack = (lkF0 + (max(lkSmooth, lkF0) - lkF0) * lkEdge) * lkShine;
+		float lkBack = (lkF0 + (max(lkSmooth, lkF0) - lkF0) * lkEdge) * lkShine; lkShare = clamp(lkBack, 0.0, 1.0);
 		if (lkBack > 0.002 && lkRough < 0.85) reflectedLight.indirectSpecular += lkMirror(lkTo, lkRough) * lkBack * lkAO * (1.0 - smoothstep(0.6, 0.85, lkRough));
 	}
 	vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + reflectedLight.directSpecular + reflectedLight.indirectSpecular + totalEmissiveRadiance;`;

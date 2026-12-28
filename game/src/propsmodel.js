@@ -4,6 +4,7 @@
 import { nightAttribute, lampPoolSteps } from './nightlights.js';
 import * as THREE from 'three';
 import { SAG, WIRE } from './props.js';
+import { REAL } from './look/look.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const PROP_R = 250;
@@ -102,7 +103,7 @@ function pack(group, mat, geo, name, items, yAt) {
   });
   const mesh = new THREE.InstancedMesh(geo, mat, items.length);
   mesh.name = 'prop:' + name; mesh.count = 0; mesh.visible = false;
-  mesh.frustumCulled = false; mesh.castShadow = false; mesh.receiveShadow = false;
+  mesh.frustumCulled = false; mesh.castShadow = REAL; mesh.receiveShadow = false;
   group.add(mesh);
   return { mesh, src, xz, n: items.length };
 }

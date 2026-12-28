@@ -3,6 +3,7 @@ import { useLook } from '../groundlook.js';
 import * as materials from './materials.js';
 import { loadSurfaces } from './surfaces.js';
 export { createPipeline } from './pipeline.js';
+export { clouds } from './clouds.js';
 
 // before the world is made: its materials ask for the look when they are created
 export async function prepare(renderer) {

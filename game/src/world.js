@@ -4,6 +4,7 @@ import { nightAttribute, nightMaterial, nightUniform } from './nightlights.js';
 import * as THREE from 'three';
 import { roadJoin } from './roads.js';
 import { weathered, waterLook, GRAIN, grainPixels, lookUniforms } from './groundlook.js';
+import { REAL } from './look/look.js';
 import { createTreeBreakFX } from './treebreakfx.js';
 import { treeCode } from './treeshapes.js';
 import { createTrees } from './treestyles.js';
@@ -95,6 +96,7 @@ export async function loadWorld(renderer, detailIn = {}) {
     sh.vertexShader = towardsCamera(sh.vertexShader, 0.002);
     waterLook(sh);
   };
+  if (REAL) waterMat.transparent = false;          // the detailed look mirrors on it and paints its depth
   const propGeos = propGeometries();
   const campusItemGeos = campusItemGeometries();
   const propMat = weathered(nightMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })), 'roof');
@@ -586,7 +588,7 @@ export async function loadWorld(renderer, detailIn = {}) {
         const near = b.ids ? housesReady(k, v, b, d, nearR) && d < nearR : d < nearR;
         b.near.visible = near;
         b.far.visible = !near && d < townFar;
-        b.near.castShadow = d < townRange.shadow;
+        b.near.castShadow = d < townRange.shadow + (REAL ? 130 : 0);      // (the detailed look: every house near enough, not only blocks whose middle is)
       }
       showBridges(v.bridges, cam);
       showSigns(v.signBlocks, cam, SIGN_R * detail.props);
