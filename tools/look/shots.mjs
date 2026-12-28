@@ -44,10 +44,10 @@ try {
     });
     for (const [name, p] of list) {
       await page.evaluate(p => { game.eye = null; const a = game.atmosphere; a.set({ cycle: true, season: p.season || 'summer', weather: p.weather || 'clear' }, false); a.jump((p.hour || 14) * 60); a.settle?.(); if (!p.weather) a.cycle.out.overcast = 0; }, p);
-      await holdCar(page, { yaw: 0, ...p }); await page.evaluate(() => game.setCam(0));
+      await holdCar(page, { yaw: 0, ...p }); await page.evaluate(cam => game.setCam(+cam), p.cam || 0);
       if (p.eye) await page.evaluate(p => { const w = game.world, y = p.yaw || 0, at = (o, base) => { const x = p.x + Math.cos(y) * -o[0] + Math.sin(y) * o[2], z = p.z + Math.sin(y) * o[0] + Math.cos(y) * o[2]; return [x, (base ?? w.terrainAt(x, z)) + o[1], z]; }; const e = at(p.eye), l = at(p.look, p.level ? w.terrainAt(e[0], e[2]) : undefined); game.eye = [...e, ...l]; }, p);
       if (v.noshade) await page.evaluate(() => { game.picture.tune.shade = 0; });
-      await wait(p.weather === 'snow' ? 5000 : 1200);
+      await wait(p.weather === 'snow' ? 5000 : 1400); await page.waitForFunction(() => !game.world.plants?.stats.waiting && game.world.pendingTiles() === 0, { timeout: 6000 }).catch(() => {});
       if (v.eval) console.log(name, JSON.stringify(await page.evaluate(v.eval)));
       if (v.bench) console.log(look, v.level, name, JSON.stringify(await page.evaluate(measure)));
       else { await page.screenshot({ path: `${v.out}/${name}-${look}${v.tag}.jpg`, type: 'jpeg', quality: 88 }); console.log(look, name, JSON.stringify(await page.evaluate(() => ({ calls: game.fullStats?.calls, tris: game.fullStats?.triangles, trees: game.world.woods?.stats, plants: game.world.plants?.stats, dropped: game.world.woods?.dropped })))); }

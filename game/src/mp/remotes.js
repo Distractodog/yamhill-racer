@@ -1,3 +1,4 @@
+import { REAL } from '../look/look.js';
 import { groundWreckLook, disposeCombatLook } from '../combatlook.js';
 // Other players in a multiplayer game: their vehicle in their own skin, their glider, a name tag, and a named dot on
 // the corner and full maps. Drawing and collision prediction; physics responses live in collide.js.
@@ -231,7 +232,7 @@ export function animate(pz, a, r, V, F, dt, moving = true) {
 }
 
 // ---------------------------------------------------------------- meshes
-const BODY_MAT = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+const BODY_MAT = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: !REAL });      // (the detailed look: as each model's own directions say)
 const SAIL_MAT = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide });
 // Aircraft paint stays on top of the skin far away (models/airparts.js LAYER) without a draw call of its own: vertices
 // with `layer` 1 get the same small step toward the camera. Meshes without the attribute read 0.

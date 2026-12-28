@@ -268,6 +268,7 @@ function deformModel(model, sites) {
 // one cross/normalization per face instead of clearing and normalizing every duplicate.
 // Indexed lamp/attachment geometry keeps three's shared-vertex implementation.
 function updateNormals(g) {
+  if (g.userData.smooth) { g.userData.smooth(g); return; }      // the detailed look's rounded bodies (look/racecar.js)
   if (g.index || !g.attributes.normal) { g.computeVertexNormals(); return; }
   const p = g.attributes.position.array, n = g.attributes.normal.array;
   for (let i = 0; i < p.length; i += 9) {

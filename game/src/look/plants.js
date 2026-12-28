@@ -6,6 +6,8 @@
 import * as THREE from 'three';
 import { SEASON_GLSL, SNOW_COLOR, lookUniforms, weathered } from '../groundlook.js';
 import { DITHER, lit, maps, windTime } from './foliage.js';
+import { NATURAL } from './materials.js';
+import { U } from './surfaces.js';
 import { LAYER } from './treemodels.js';
 
 const CELL = 8, ROWS = 13, STEP = CELL / ROWS, TUFTS = ROWS * ROWS, SHRUBS = 26, QUARTER = 1000, PRESSED = 4;
@@ -16,7 +18,7 @@ function drift(x, z, size, n) {        // 0..1, slow changes over the land
   const u = x / size, v = z / size, a = Math.floor(u), b = Math.floor(v), s = soft(u - a), t = soft(v - b);
   return (hash(a, b, n) * (1 - s) + hash(a + 1, b, n) * s) * (1 - t) + (hash(a, b + 1, n) * (1 - s) + hash(a + 1, b + 1, n) * s) * t;
 }
-// leaves of a tuft: x across -.5...5, y up 0..1, z which one
+// The pictures stand on their last row. Leaves of a tuft: x across -.5...5, y up 0..1, z which one
 function blades(leaves, steps) {
   const p = [], ix = [];
   for (let l = 0; l < leaves; l++) for (let s = 0; s <= steps; s++) { p.push(-.5, s / steps, l, .5, s / steps, l); if (s < steps) { const a = (l * (steps + 1) + s) * 2; ix.push(a, a + 1, a + 3, a, a + 3, a + 2); } }
@@ -27,10 +29,14 @@ const VERTEX = `
 uniform float windTime, snowCover, wrap, reach, clock, seasonOnV; uniform vec2 camIn, camAt, quarterAt; uniform vec4 have, pressed[${PRESSED}], pressedAt[${PRESSED}];
 uniform sampler2D land0, land1, land2, land3; attribute vec4 spot, trait, lie; varying vec2 vLeaf; varying vec4 vPart; varying vec3 vLand, vRootAt;
 ${SEASON_GLSL}
+uniform sampler2D lkMarks; vec4 lkMark(vec2 uv, float size2) { return textureLod(lkMarks, uv, 0.0); }
+${NATURAL}
 vec3 landAt(vec2 world) {
+  vec3 c = vec3(0.0);
   vec2 q = floor(world / ${QUARTER}.0), uv = world / ${QUARTER}.0 - q, k = q - quarterAt;
-  if (k.x < 0.5) return k.y < 0.5 ? textureLod(land0, uv, 0.0).rgb * have.x : textureLod(land2, uv, 0.0).rgb * have.z;
-  return k.y < 0.5 ? textureLod(land1, uv, 0.0).rgb * have.y : textureLod(land3, uv, 0.0).rgb * have.w;
+  if (k.x < 0.5) c = k.y < 0.5 ? textureLod(land0, uv, 0.0).rgb * have.x : textureLod(land2, uv, 0.0).rgb * have.z;
+  else c = k.y < 0.5 ? textureLod(land1, uv, 0.0).rgb * have.y : textureLod(land3, uv, 0.0).rgb * have.w;
+  return c;
 }`;
 // spot: x, z inside the carpet (it wraps round), height, turn; trait: picture (+ .5: a lawn, only its low part), width,
 // height, how far off it may be seen (0..1); lie: slope x, z, when it was planted, shade of its own
@@ -45,6 +51,7 @@ const place = shrub => `
     float green = smoothstep(1.10, 1.30, gr), ripe = (1.0 - green) * smoothstep(0.66, 0.74, gr) * (1.0 - smoothstep(0.40, 0.50, br));
     grown *= max(green, ripe) * step(0.004, land.g); if (ripe > green) layer = ${LAYER.dry}.0;`}
     if (seasonOnV > 0.0) land = seasonGround(land);
+    land = lkNatural(land, world);            // as the ground itself is coloured (materials.js)
   }
   float turn = spot.w + position.z * ${shrub ? '(layer == ' + LAYER.fern + '.0 ? 1.2 : 1.05)' : '1.0472'}, high = trait.z * grown * (1.0 - ${shrub ? '0.25' : '0.45'} * snowCover), wide = trait.y * mix(0.6, 1.0, grown);
   vec2 along = vec2(cos(turn), sin(turn)), across = vec2(-along.y, along.x); float t = position.y;
@@ -69,13 +76,13 @@ const place = shrub => `
     float room = max(b.x, b.y); if (room < 0.35 && abs(spot.y - pressedAt[i].y) < 4.0) local.y = min(local.y, mix(0.03, max(local.y, 0.03), smoothstep(-0.10, 0.35, room)));
   }
   transformed = vec3(off.x, spot.y, off.y) + local; if (grown <= 0.0) transformed = vec3(0.0, -1e5, 0.0);
-  vLeaf = vec2(position.x + 0.5, t * mix(1.0, 0.40, lawn) + 0.004); vPart = vec4(layer, t, lie.w, lawn); vLand = land; vRootAt = vec3(world.x, spot.y, world.y);
+  vLeaf = vec2(position.x + 0.5, 0.996 - t * mix(0.992, 0.40, lawn)); vPart = vec4(layer, t, lie.w, lawn); vLand = land; vRootAt = vec3(world.x, spot.y, world.y);
   transformedNormal = normalMatrix * facing; vCrown = normalize(transformedNormal);`;
 
 function material(shrub, own) {
   const m = weathered(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, alphaTest: .38 }), 'tree'), before = m.onBeforeCompile; m.alphaToCoverage = true;
   m.onBeforeCompile = (shader, renderer) => {
-    before.call(m, shader, renderer); Object.assign(shader.uniforms, own, { windTime, leafMap: maps.leaf, seasonOnV: lookUniforms.seasonOn });
+    before.call(m, shader, renderer); Object.assign(shader.uniforms, own, { windTime, lkMarks: U.lkMarks, leafMap: maps.leaf, seasonOnV: lookUniforms.seasonOn });
     let v = shader.vertexShader; const a = v.indexOf('if (seasonOn > 0.0 && color.r'), b = v.indexOf('\n}', a); if (a > 0) v = v.slice(0, a) + v.slice(b + 2);
     v = v.replace('uniform float seasonOn, seasonSome;', 'uniform float seasonSome;').replace('vec4 shadeAt = vec4(0.0, 1.12, 0.0, 1.0);', 'vec4 shadeAt = vec4(vRootAt.x, vRootAt.y + 0.3, vRootAt.z, 1.0);').replace('farShadeMatrix * modelMatrix * shadeAt', 'farShadeMatrix * shadeAt');
     shader.vertexShader = v.replace('#include <common>', `#include <common>\n${VERTEX}\nvarying vec3 vCrown;`).replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);').replace('#include <begin_vertex>', `vec3 transformed;${place(shrub)}`);
@@ -86,7 +93,7 @@ precision highp sampler2DArray; uniform sampler2DArray leafMap; varying vec2 vLe
   vec4 card = texture(leafMap, vec3(vLeaf, vPart.x + 0.01)); vec2 span = max(abs(dFdx(vLeaf)), abs(dFdy(vLeaf))) * 512.0;
   diffuseColor.a = card.a * (1.0 + 0.32 * max(0.0, log2(max(span.x, span.y))));
   vec3 flatWay = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))); diffuseColor.a *= smoothstep(0.02, 0.22, abs(dot(flatWay, normalize(vViewPosition))));
-  float bright = dot(card.rgb, vec3(0.2126, 0.7152, 0.0722)); leafy = 0.8;
+  float bright = dot(card.rgb, vec3(0.2126, 0.7152, 0.0722)); leafy = ${shrub ? '0.8' : '0.25'};
   ${shrub ? 'diffuseColor.rgb = card.rgb * (0.55 + 0.45 * vPart.y) * vPart.z * 1.15;' : `
   // the land's own colour at the foot, more of the blades' towards the tips
   float usual = vPart.x < ${LAYER.grass}.5 ? 0.163 : vPart.x < ${LAYER.tall}.5 ? 0.188 : 0.270;
@@ -169,7 +176,7 @@ export function createPlants(world) {
       const cars = this.list || []; for (let i = 0; i < PRESSED; i++) { const c = cars[i]; u.pressedAt.value[i].set(c ? c.x - cam.x : 0, c ? c.y : 0, c ? c.z - cam.z : 0, c ? 1 : 0); if (c) u.pressed.value[i].set(Math.sin(c.yaw), Math.cos(c.yaw), c.long, c.wide); }
       const here = `${cx},${cz}`;
       if (here !== center || tiles !== version) {
-        center = here; version = tiles; queue = []; for (const k of kinds) for (const a of Object.values(k.geometry.attributes)) if (a.isInstancedBufferAttribute && !a.needsUpdate) a.clearUpdateRanges();
+        center = here; version = tiles; queue = [];
         for (let j = 0; j < side; j++) for (let i = 0; i < side; i++) {
           const x = cx - Math.floor(half) + i, z = cz - Math.floor(half) + j, slot = (((z % side) + side) % side) * side + (((x % side) + side) % side); if (keys[slot] === `${x},${z}`) continue;
           if (keys[slot]) { keys[slot] = ''; clear(slot); send(slot, false); }

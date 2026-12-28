@@ -111,7 +111,7 @@ export async function createRealTrees(old, renderer) {
     },
     scale(k) { this.size = k; dirty = true; },                // for measuring (tools)
     range(nearR) {
-      const r = Math.max(1, Math.min(nearR, 1e4)) * (this.size || 1); fades.near.value.set(r * .062, r * .076); fades.mid.value.set(r * .19, r * .225);
+      const r = Math.max(1, Math.min(nearR, 1e4)) * (this.size || 1); fades.near.value.set(r * .070, r * .086); fades.mid.value.set(r * .19, r * .225);
     },
     update(views, cam, version) {
       const was = far.bare; far.bare = followSeason(); if (was !== undefined && was !== far.bare) far.retake(); far.work();

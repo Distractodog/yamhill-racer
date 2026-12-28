@@ -407,6 +407,9 @@ function recolour(meshes, colors) {
   }
 }
 
+// the detailed look (look/racecar.js) refines the body before the arms are added, and gives everything its own surfaces
+let look = null;
+export const useCarLook = l => { look = l; };
 export function buildRaceCarModel(wheelPos, colors = {}) {
   const root = new THREE.Group(); root.name = 'car-race';
   const bodyPivot = new THREE.Group(); bodyPivot.name = 'race-body'; root.add(bodyPivot);
@@ -422,7 +425,7 @@ export function buildRaceCarModel(wheelPos, colors = {}) {
     return { holder, spin, restY: W.restY, r: W.r, front: W.front, hubWidth: W.w + .01 };
   });
 
-  const near = body(false), far = body(true);
+  const near = body(false), far = body(true), skin = look?.refine(near);
   // suspension: the last vertices of the near body mesh (no extra draw call, and mp/remotes.js bakeParts keeps their
   // order), one block per wheel hinged on the chassis; the far body has fixed arms
   const armStart = near.p.length / 3, farArmStart = far.p.length / 3;
@@ -437,6 +440,7 @@ export function buildRaceCarModel(wheelPos, colors = {}) {
   });
   const armEnd = near.p.length / 3;
   const nearMeshes = near.meshes({ fixed }), farMeshes = far.meshes({ fixed });
+  look?.finish(nearMeshes[0], farMeshes[0], skin, wheels, spec, mats);
   nearMeshes[0].userData.damageVertexCount = armStart;
   farMeshes[0].userData.damageVertexCount = farArmStart;
   recolour([...nearMeshes, ...farMeshes], colors);
@@ -515,6 +519,7 @@ export function buildRaceCarModel(wheelPos, colors = {}) {
   };
   // tyre-top ceilings (body frame): nothing is over an open wheel, so the old model's ones, its measured fallback (tyre
   // top at the WHEEL_POS hub + 8 cm). They also bound the body roll / dive bodyclearance.js allows: keep them.
+  if (look) for (const k of ['decalPanels', 'scuffPanels']) root.userData[k] = look.panels(root.userData[k]);
   root.userData.wheelArch = measureWheelArch(root).map((c, i) => Number.isFinite(c) ? c : +(spec[i].restY + spec[i].r + .08).toFixed(3));
   return root;
 }

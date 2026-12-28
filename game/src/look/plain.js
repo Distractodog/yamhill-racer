@@ -23,10 +23,10 @@ void lkRoad(inout vec3 c, float snow, float dist, inout vec3 bump, vec3 up) {
   float hw = vLane.y, lanes = max(1.0, floor(hw / 3.3 + 0.35)), wide = max(hw / lanes, 1.0), x = mod(abs(vLane.x), wide) - wide * 0.5, rut = (abs(x) - min(0.78, wide * 0.27)) / 0.34, ruts = step(0.5, hw) * exp(-rut * rut);
   float age = lkMark(p / 256.0 + 0.4, 8.0).g, spots = lkMark(p / 16.0, 4.0).b;
   if (kind < 1.5) {
-    vec3 grain = lkGrain(6.0, p / 2.0, 1.0, near), road = vec3(0.071, 0.077, 0.084) * (0.89 + 0.34 * age) * (0.93 + 0.14 * spots) * (kind < 0.5 ? mix(1.0, clamp(dot(c, vec3(0.333)) / 0.0914, 0.7, 1.35), 0.75) : 1.0) * (1.0 + 0.13 * ruts) * grain;
+    vec3 grain = lkGrain(6.0, p / 2.0, 1.0, near), road = vec3(0.071, 0.077, 0.084) * (0.93 + 0.22 * age) * (0.95 + 0.10 * spots) * (kind < 0.5 ? mix(1.0, clamp(dot(c, vec3(0.333)) / 0.0914, 0.7, 1.35), 0.75) : 1.0) * (1.0 + 0.13 * ruts) * grain;
     c = kind > 0.5 ? mix(road, min(c, vec3(0.80)) * vec3(0.52, 0.49, 0.44) * grain, 0.88 - 0.35 * spots * ruts) : road;
   } else if (kind < 3.5) c = vec3(1.02, 1.0, 0.95) * dot(c, vec3(0.333)) * (0.61 + 0.24 * spots) * lkGrain(8.0, p / 2.0, 1.0, near);
-  else { float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); c = kind > 5.5 ? vec3(0.205, 0.185, 0.155) : mix(vec3(l), c, 0.62) * (0.79 + 0.2 * spots) * (1.0 + 0.12 * ruts); c *= lkGrain(kind > 4.5 && kind < 5.5 ? 7.0 : 4.0, p, 0.0, near); }
+  else { float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); c = kind > 5.5 ? vec3(0.205, 0.185, 0.155) : mix(vec3(l), c, kind < 4.5 ? 0.42 : 0.62) * (0.62 + 0.16 * spots) * (1.0 + 0.12 * ruts); c *= lkGrain(kind > 4.5 && kind < 5.5 ? 7.0 : 4.0, p / 2.0, 1.0, near); }
   c *= 1.0 - 0.44 * lkWet * (1.0 - snow);
 }`;
 export const WALLS_PLAIN = `varying float vWall; varying vec3 vWorldRay; varying float vWallY;
@@ -36,7 +36,7 @@ void lkWalls(inout vec3 c, vec3 n, float dist, inout vec3 bump) {
   float stain = lkMark(q / 16.0, 4.0).g, dirt = 0.90 + 0.22 * (stain - 0.5) + 0.06 * near; vec3 tint = vec3(1.0);
   if (kind < 0.5) dirt = 1.0;
   else if (kind < 1.5) { float t = v_(q) / 0.142; tint = vec3(1.0 - 0.42 * near * smoothstep(0.80, 0.95, fract(t)) * clamp(1.6 - exp2(lkPx - 9.0) * 14.0, 0.0, 1.0)); }
-  else if (kind < 2.5) tint = lkGrain(9.0, q, 0.0, near);
+  else if (kind < 2.5) { c = mix(vec3(dot(c, vec3(0.3, 0.6, 0.1))), c, 0.66) * vec3(0.90, 0.92, 0.95); tint = mix(vec3(1.0), lkGrain(9.0, q, 0.0, near), 0.7); }
   else if (kind < 3.5) tint = lkGrain(10.0, q / 2.0, 1.0, near);
   else if (kind > 5.5 && kind < 6.5) { tint = lkGrain(11.0, q / 2.0, 1.0, near); dirt *= 0.86; }
   else if (kind > 6.5 && kind < 7.5) dirt *= 0.82;

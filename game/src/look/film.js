@@ -31,6 +31,8 @@ export function unfilm(c, night) {
 // Into three.js's own shader pieces, before any material of the look is compiled. The curve comes with renderer.toneMapping
 // = CustomToneMapping (pipeline.js), the night with the exposure. Haze over the distance comes with the fog: thin at first,
 // the fog's colour, some of it from 120 m on.
+// fog, with a thin haze that begins long before it
+export const HAZE = (fog, far) => `1.0 - ( 1.0 - ${fog} ) * ( 0.15 + 0.85 * exp( min( 120.0 - ${far}, 0.0 ) / 8000.0 ) )`;
 // The headlight is worked out only while it is on; without it a clear day pays for it in every pixel.
 export function onlyLit(src) {
   const a = src.indexOf('spotLight = spotLights[ i ];'), b = src.indexOf('#pragma unroll_loop_end', a), end = src.lastIndexOf('}', b); if (a < 0 || b < 0) return src;
@@ -45,23 +47,26 @@ export function filmChunks() {
   // whether there is an edge here at all: nearly everywhere there is none.
   const soft = C.shadowmap_pars_fragment.indexOf('SHADOWMAP_TYPE_PCF_SOFT'), sum = C.shadowmap_pars_fragment.indexOf('shadow = (', soft), done = C.shadowmap_pars_fragment.indexOf('( 1.0 / 9.0 );', sum) + 14;
   if (soft < 0 || sum < 0 || done < 14) throw Error('three.js has changed');
-  const at = (x, y) => `texture2DCompare( shadowMap, uv + texelSize * vec2( ${x}.0, ${y}.0 ), shadowCoord.z )`;
-  C.shadowmap_pars_fragment = C.shadowmap_pars_fragment.slice(0, sum) + `
-			#ifdef YR_LEAF
-			shadowCoord.z += fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) * 0.012 - 0.036;      // shadows are thrown by flat pictures (impostors.js): none on the crown itself, no straight edge across another
-			#endif
-			float some = ${[[-1, 0], [0, 2], [1, -1], [2, 1], [0, 0], [1, 1]].map(p => at(...p)).join(' + ')};
+  const PLACES = [[-1, 0], [0, 2], [1, -1], [2, 1], [0, 0], [1, 1]], at = ([x, y], i) => `texture2DCompare( shadowMap, uv + texelSize * vec2( ${x}.0, ${y}.0 ), shadowCoord.z + yrLift( ${i}.0 ) )`;
+  // Trees throw their shadow from one flat picture each (impostors.js). A crown must not catch its own, nor another's with a
+  // straight edge: on leaves the six look a different way (3 to 9 m) towards the sun each.
+  C.shadowmap_pars_fragment = C.shadowmap_pars_fragment.slice(0, sum) + `float some = ${PLACES.map(at).join(' + ')};
 			#ifdef YR_LEAF
 			shadow = some / 6.0;      // between leaves nobody sees the difference
 			#else
 			if ( some < 0.5 ) shadow = 0.0; else if ( some < 5.5 ) ${C.shadowmap_pars_fragment.slice(sum, done)}
 			#endif
 ` + C.shadowmap_pars_fragment.slice(done);
-  C.shadowmap_pars_fragment = C.shadowmap_pars_fragment.replace('unpackRGBAToDepth( texture2D( depths, uv ) )', 'unpackRGBAToDepth( textureLod( depths, uv, 0.0 ) )');      // (no slopes needed: they may not stand in a branch)
+  C.shadowmap_pars_fragment = `#ifdef YR_LEAF
+#define yrLift( i ) ( - 0.015 - 0.006 * i )
+#else
+#define yrLift( i ) 0.0
+#endif
+${C.shadowmap_pars_fragment}`.replace('unpackRGBAToDepth( texture2D( depths, uv ) )', 'unpackRGBAToDepth( textureLod( depths, uv, 0.0 ) )');      // (no slopes needed: they may not stand in a branch)
   C.tonemapping_pars_fragment = C.tonemapping_pars_fragment.replace('vec3 CustomToneMapping( vec3 color ) { return color; }',
     `${FILM}\nvec3 CustomToneMapping( vec3 color ) {return film( min( color, vec3( 60.0 ) ) * toneMappingExposure, clamp( ( toneMappingExposure - ${EXPOSURE.toFixed(2)} ) / ${NIGHT_EXPOSURE.toFixed(2)}, 0.0, 1.0 ) ); }`);
   C.fog_fragment = C.fog_fragment.replace('gl_FragColor.rgb = mix(', `#ifdef TONE_MAPPING
-		fogFactor = 1.0 - ( 1.0 - fogFactor ) * ( 0.15 + 0.85 * exp( min( 120.0 - vFogDepth, 0.0 ) / 10000.0 ) );
+		fogFactor = ${HAZE('fogFactor', 'vFogDepth')};
 	#endif
 	gl_FragColor.rgb = mix(`);
   if (!C.tonemapping_pars_fragment.includes('film(') || !C.fog_fragment.includes('TONE_MAPPING')) throw Error('three.js has changed');
