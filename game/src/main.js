@@ -1059,7 +1059,7 @@ function fit() {
 addEventListener('resize', fit);
 new ResizeObserver(() => { const v = renderer.domElement; if (v.clientWidth !== fitted[0] || v.clientHeight !== fitted[1]) fit(); }).observe(renderer.domElement);
 // for debugging / automated test drives
-window.game = { scene, sun, mirrors, effects, setCam: m => { camMode = m; }, teleport: (x, z, cls = 2) => { car.reset(...world.placeOn(x, z, cls)); car.safe = []; }, car, world, input, keys, tuning, camera, renderer, minimap, challenges, pinGuide, directions, autoland };
+window.game = { scene, sun, mirrors, effects, setCam: m => { camMode = m; }, teleport: (x, z, cls = 2) => { car.reset(...world.placeOn(x, z, cls)); car.safe = []; }, car, world, input, keys, tuning, camera, renderer, minimap, challenges, pinGuide, directions, autoland, picture };
 // Read-only snapshots let input stress tests distinguish physical keys, layout aliases and smoothed steering.
 window.game.inputState = () => ({ keys: [...keys], letters: [...letters] });
 window.game.glider = glider; window.game.bikeGlider = bikeGlider;

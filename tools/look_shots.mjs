@@ -17,7 +17,7 @@ const VIEWS = {
 };
 const errors = [], only = v.only?.split(','), wait = ms => new Promise(r => setTimeout(r, ms)), [width, height] = v.size.split('x').map(Number);
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, protocolTimeout: 120000,
-  args: ['--enable-gpu', '--ignore-gpu-blocklist', '--use-angle=metal', ...(v.measure ? ['--disable-frame-rate-limit', '--disable-gpu-vsync'] : [])] });
+  args: ['--enable-gpu', '--ignore-gpu-blocklist', '--use-angle=metal'] });
 const stop = setTimeout(() => { console.log('TIME LIMIT'); browser.close(); }, 5 * 60000);
 try {
   const page = await browser.newPage(); await page.setViewport({ width, height }); await page.bringToFront();
@@ -42,10 +42,12 @@ try {
     await page.evaluate((q, m, sky) => { game.eyeAt = q; const a = game.atmosphere; a.set({ cycle: true, weather: 'clear', season: 'summer', ...sky }, false); a.jump(m * 60); a.settle?.(); game.clouds.settle(); }, eye, t, sky);
     await wait(500); await page.waitForFunction(() => game.world.pendingTiles() === 0, { timeout: 60000 }); await wait(1800);
     if (v.measure) console.log(v.look, v.level, name, JSON.stringify(await page.evaluate(async () => {
-      const g = game, gl = g.renderer.getContext(), px = new Uint8Array(4), times = [], info = g.renderer.info; let calls = 0, tris = 0, last = 0;
+      // at the screen's own rhythm (uncapped it floods the computer): each frame's work from its start until the GPU has drawn it
+      const { renderer } = game, gl = renderer.getContext(), px = new Uint8Array(4), times = [], info = renderer.info, ask = window.requestAnimationFrame; let calls = 0, tris = 0;
       const auto = info.autoReset; info.autoReset = false;
-      await new Promise(done => { const step = now => { const was = performance.now(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); if (last) times.push(now - last); last = now; calls = info.render.calls; tris = info.render.triangles; info.reset(); times.length < 150 ? requestAnimationFrame(step) : done(); }; requestAnimationFrame(step); });
-      info.autoReset = auto; times.sort((a, b) => a - b); return { ms: +times[75].toFixed(1), p95: +times[142].toFixed(1), calls, tris, textures: info.memory.textures };
+      await new Promise(done => { window.requestAnimationFrame = f => ask(now => { info.reset(); const a = performance.now(); f(now); if (!info.render.calls) return; gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        times.push(performance.now() - a); calls = info.render.calls; tris = info.render.triangles; if (times.length === 150) done(); }); });
+      window.requestAnimationFrame = ask; info.autoReset = auto; times.sort((a, b) => a - b); return { ms: +times[75].toFixed(1), p95: +times[142].toFixed(1), calls, tris, textures: info.memory.textures };
     })));
     await page.screenshot({ path: `${v.out}/${name}.${v.look}.jpg`, quality: 90, type: 'jpeg' });
   }
