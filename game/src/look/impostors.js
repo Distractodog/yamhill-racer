@@ -110,7 +110,7 @@ uniform vec3 sunWay;
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${PARS}\nvec3 frame; float level;`)
       .replace('#include <map_fragment>', `${once ? GONE : ''}
   ${FRAME} ${once ? COVER : ''}
-  vec3 seen = textureLod(shots, frame, level).rgb; seen *= seen; float leaf = smoothstep(0.02, 0.20, (seen.g - seen.r) / max(seen.g, 1e-3)); leafy = leaf;
+  vec3 seen = textureLod(shots, frame, level).rgb; seen *= seen; float leaf = smoothstep(0.02, 0.20, (seen.g - seen.r) / max(seen.g, 1e-3)); leafy = max(leaf, vFalls * (1.0 - bare) * step(seen.r, seen.g * 1.02));
   if (vFalls > 0.5 && seasonOnF > 0.0 && bare < 0.5) seen = mix(seen, vSeason * (0.12 + 0.66 * dot(seen, vec3(0.2126, 0.7152, 0.0722)) / 0.13), leaf * 0.88);
   diffuseColor.rgb *= seen;`)
       .replace('#include <normal_fragment_begin>', `float faceDirection = 1.0; vec3 way = textureLod(facing, frame, max(level - 1.0, 0.0)).rgb * 2.0 - 1.0; way = vec3(way.x * vTurn.x - way.z * vTurn.y, way.y, way.x * vTurn.y + way.z * vTurn.x);

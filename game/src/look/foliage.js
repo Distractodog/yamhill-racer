@@ -52,12 +52,12 @@ export const SEASON_ROOT = `
   float pick = fract(sin(dot(floor(root * 4.0), vec2(0.1299, 0.7823))) * 4375.85), tone = fract(pick * 7.31);
   vSeason = (pick < seasonSome ? seasonOther : mix(seasonTreeA, seasonTreeB, tone));`;
 export const SNOWY = `if (snowCover > 0.0) diffuseColor.rgb = mix(clean, diffuseColor.rgb, leafy > 0.5 ? 0.10 + 0.62 * smoothstep(0.015, 0.085, dot(clean, vec3(0.3, 0.6, 0.1))) : 0.42);`;
-export function lit(shader) {
+export function lit(shader, deep = true) {
   shader.fragmentShader = '#define YR_LEAF\n' + shader.fragmentShader;
   shader.uniforms.lkAbove = U.lkAbove; shader.uniforms.lkBelow = U.lkBelow;
   shader.fragmentShader = shadeStill(onlyLit(shader.fragmentShader)).replace('#include <lights_lambert_pars_fragment>', `#include <lights_lambert_pars_fragment>${LIGHT}`).replace('#include <lights_fragment_maps>', SOFT_ENV)
     // the scanned leaves are paler than a wood is: deeper and a little less yellow, the light ones most; not under snow
-    .replace('#include <lights_lambert_fragment>', 'if (leafy > 0.5) { float l = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); diffuseColor.rgb *= mix(vec3(0.70, 0.76, 0.80) * (1.0 - 0.9 * min(l, 0.3)), vec3(1.0), snowCover); }\n#include <lights_lambert_fragment>');
+    .replace('#include <lights_lambert_fragment>', deep ? '{ float l = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); diffuseColor.rgb *= mix(vec3(0.70, 0.76, 0.80) * (1.0 - 0.9 * min(l, 0.3)), vec3(1.0), max(snowCover, 1.0 - smoothstep(0.0, 0.25, leafy))); }\n#include <lights_lambert_fragment>' : '#include <lights_lambert_fragment>');
 }
 
 // First only which leaves cover what (first: their depth, no light), then each spot is lit once, where the depth is the

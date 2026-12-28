@@ -86,7 +86,7 @@ function material(shrub, own) {
     let v = shader.vertexShader; const a = v.indexOf('if (seasonOn > 0.0 && color.r'), b = v.indexOf('\n}', a); if (a > 0) v = v.slice(0, a) + v.slice(b + 2);
     v = v.replace('uniform float seasonOn, seasonSome;', 'uniform float seasonSome;').replace('vec4 shadeAt = vec4(0.0, 1.12, 0.0, 1.0);', 'vec4 shadeAt = vec4(vRootAt.x, vRootAt.y + 0.3, vRootAt.z, 1.0);').replace('farShadeMatrix * modelMatrix * shadeAt', 'farShadeMatrix * shadeAt');
     shader.vertexShader = v.replace('#include <common>', `#include <common>\n${VERTEX}\nvarying vec3 vCrown;`).replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);').replace('#include <begin_vertex>', `vec3 transformed;${place(shrub)}`);
-    lit(shader);
+    lit(shader, shrub);
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
 precision highp sampler2DArray; uniform sampler2DArray leafMap; varying vec2 vLeaf; varying vec4 vPart; varying vec3 vLand, vCrown; ${DITHER}`)
       .replace('#include <map_fragment>', `
