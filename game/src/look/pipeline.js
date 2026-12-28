@@ -43,7 +43,7 @@ ${DEPTH} ${SKY}
 float film1(float x) { x = max(x, 0.0); return (x * (2.35 * x + 0.10)) / (x * (2.15 * x + 0.86) + 0.13); }
 vec3 film(vec3 c) {
   float l = max(dot(c, vec3(0.2126, 0.7152, 0.0722)), 1e-5), m = film1(l); vec3 each = vec3(film1(c.r), film1(c.g), film1(c.b)), keep = c * (m / l);
-  return clamp(mix(each, keep, 0.35 * (1.0 - smoothstep(0.6, 1.0, m))), 0.0, 1.0);
+  vec3 o = mix(each, keep, 0.35 * (1.0 - smoothstep(0.6, 1.0, m))); return clamp(mix(o, vec3(m), 0.45 * smoothstep(0.62, 0.98, m)), 0.0, 1.0);
 }
 void main() {
   vec3 c = texture2D(map, at).rgb; float d = far(at);
@@ -127,7 +127,7 @@ void main() { vec3 to = normalize(ray), c = lkAir(vec3(to.x, abs(to.y), to.z));
     U.lkGlow.value.setRGB(...L.glow); U.lkGlowDir.value.fromArray(o.glow); U.lkGlowPower.value = L.shine * o.glowUp;
     U.lkLand.value.copy(hemi.groundColor).multiplyScalar(hemi.intensity * .3).lerp(U.lkHaze.value, .12);
     const eye = camera.position; U.lkAnchor.value.set(Math.round(eye.x / ANCHOR) * ANCHOR, Math.round(eye.z / ANCHOR) * ANCHOR);
-    U.lkTime.value = now / 1000 % 3600; U.lkRain.value = o.kind === 'snow' ? 0 : o.rain;
+    U.lkTime.value = now / 1000 % 3600; U.lkWet.value = atmosphere.wetness; U.lkRain.value = o.kind === 'snow' ? 0 : o.rain;
     const night = final.uniforms.night.value = L.night;
     final.uniforms.exposure.value = .92 + .35 * night;
     final.uniforms.thick.value = 15000 - 7000 * Math.min(1, o.rain + o.mist);

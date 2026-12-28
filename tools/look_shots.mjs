@@ -7,24 +7,28 @@ import puppeteer from 'puppeteer-core';
 import { GAME_URL, startGame, holdCar, watchErrors } from './lib/startgame.mjs';
 const { values: v } = parseArgs({ options: { out: { type: 'string', default: '/tmp/yr-look' }, only: { type: 'string' }, look: { type: 'string', default: 'real' }, level: { type: 'string', default: 'high' }, extra: { type: 'string' }, measure: { type: 'boolean', default: false }, size: { type: 'string', default: '1600x900' } } });
 await mkdir(v.out, { recursive: true });
-const MAIN = [3492, 2, 1573, 3530, 2.6, 1556];
+const MAIN = [3835, 1.5, 1301, 3755, 2.4, 1279];
 // eye: x, height over the ground there, z, then the point looked at the same way; t: minute of the day cycle
 const VIEWS = {
   main: { eye: MAIN }, evening: { eye: MAIN, t: 27 }, night: { eye: MAIN, t: 40 }, snow: { eye: MAIN, sky: { season: 'winter', weather: 'clear' } }, rain: { eye: MAIN, sky: { weather: 'rain' } },
+  side: { eye: [3930, 1.5, 2064, 3850, 2, 2065] }, bridge: { eye: [3560, 5, 1392, 3598, 2, 1335] }, out: { eye: [2420, 1.5, 1376.5, 2300, 1.6, 1383] },
+  shops: { eye: [3492, 2, 1573, 3530, 2.6, 1556] },
   ...(v.extra ? JSON.parse(v.extra) : {}),
 };
 const errors = [], only = v.only?.split(','), wait = ms => new Promise(r => setTimeout(r, ms)), [width, height] = v.size.split('x').map(Number);
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, protocolTimeout: 120000,
-  args: ['--enable-gpu', '--ignore-gpu-blocklist', '--use-angle=metal'] });
+  args: ['--enable-gpu', '--ignore-gpu-blocklist', '--use-angle=metal', ...(v.measure ? ['--disable-frame-rate-limit', '--disable-gpu-vsync'] : [])] });
 const stop = setTimeout(() => { console.log('TIME LIMIT'); browser.close(); }, 5 * 60000);
 try {
   const page = await browser.newPage(); await page.setViewport({ width, height }); await page.bringToFront();
   watchErrors(page, v.look, errors);
+  let started = false; page.on('pageerror', e => { if (!started) { console.log('PAGE ERROR while starting:', e.message); browser.close(); } });
   let shown = 0; page.on('console', m => { const t = m.text(); if (/THREE|shader|ERROR:/i.test(t) && shown++ < 4) { errors.push(t); console.log(t.slice(0, 1500)); } });
   const url = new URL(GAME_URL); url.searchParams.set('nostats', ''); if (v.look === 'real') url.searchParams.set('look', 'real');
   const first = Object.entries(VIEWS).find(([n]) => !only || only.includes(n))[1].eye;
   await startGame(page, { url: url.href, spawn: { x: first[0], z: first[2] }, storage: { 'yr-graphics-2': JSON.stringify({ mode: v.level, auto: null, autoResolution: false }) } });
   await page.waitForFunction(() => game.warmup.done, { timeout: 60000 });
+  started = true;
   await page.addStyleTag({ content: 'body > *:not(canvas) { visibility: hidden !important } canvas { visibility: visible } #hud, #minimap, #map { display: none !important }' });
   await page.evaluate(() => {
     const g = game; g.atmosphere.speed = 0;

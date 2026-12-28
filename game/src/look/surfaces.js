@@ -64,13 +64,17 @@ uniform float lkWet, lkRain, lkTime;
 varying vec3 vLk;
 ${SKY}
 // what a mirror sees: sky with soft clouds, and dark land with a ragged skyline under it (made up: nothing is rendered twice)
+float lkBank = 0.0;                                  // 1: trees on the banks stand in it (water)
 vec3 lkMirror(vec3 ray, float rough) {
   vec3 air = lkAir(vec3(ray.x, abs(ray.y), ray.z));
   float cloud = smoothstep(0.5, 0.75, texture2D(lkMarks, ray.xz / (abs(ray.y) + 0.25) * 0.11, rough * 7.0).g);
   air = mix(air, mix(lkHaze, vec3(1.0) * dot(lkHaze, vec3(0.33)) * 1.25, 0.6), cloud * 0.5 * smoothstep(0.02, 0.3, ray.y));
-  float hills = 0.02 + 0.09 * texture2D(lkMarks, vec2(atan(ray.z, ray.x) * 0.9549, 0.3), rough * 6.0).b;
+  float hills = 0.02 + lkBank * 0.10 + (0.09 + lkBank * 0.22) * texture2D(lkMarks, vec2(atan(ray.z, ray.x) * 0.9549, 0.3), rough * 6.0).b;
   return mix(lkLand, air, smoothstep(hills - 0.015 - rough * 0.3, hills + 0.015 + rough * 0.3, ray.y));
 }
+// how much of this pixel (w wide) lies in the last part of a pattern that repeats every 1: never flickers or breaks up
+float lkBandUp(float t, float part) { return floor(t) * part + max(fract(t) - 1.0 + part, 0.0); }
+float lkBand(float t, float w, float part) { w = max(w, 1e-4); return (lkBandUp(t + 0.5 * w, part) - lkBandUp(t - 0.5 * w, part)) / w; }
 struct Surf { vec3 tint; vec2 n; float h; };        // tint: 1 on average; n: slope in x and y of the picture; h: 0 low .. 1 high
 Surf lkTap(float layer, vec2 uv, vec2 dx, vec2 dy) {
   vec4 a = textureGrad(lkColor, vec3(uv, layer), dx, dy); vec2 b = textureGrad(lkShape, vec3(uv, layer), dx, dy).xy;
