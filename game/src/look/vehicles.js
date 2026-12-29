@@ -24,7 +24,7 @@ import { dressGlider } from './gliderlook.js';
 import { inside, seatForm, seatMerge } from './seats.js';
 
 const V3 = THREE.Vector3, kept = new Map(), code = (r, g, b) => (Math.round(r * 4000) * 4096 + Math.round(g * 4000)) * 4096 + Math.round(b * 4000);
-let making = null, busy = null, lite = false, mergedMaterial = null;
+let making = null, busy = null, lite = false; const mergedMaterials = new Map();
 
 // ---- parts that are put together one by one: every one rounded by what it is
 export function fineGeometry(o, spec, lite) {
@@ -127,7 +127,11 @@ export const vehicleLook = {
   fine(group) { if (making?.air) airParts(group, making, lite); else if (making) for (const o of [...group.children]) if (o.isMesh) fineGeometry(o, making, lite); },
   form(what, ...args) { return making?.air ? airForm(what, making, lite, args) : null; },
   fill(g) { const n = g.attributes.position.count; if (!g.attributes.finish) { const f = new Uint8Array(n * 4), b = finishBytes(SURFACE.plastic); for (let i = 0; i < n; i++) f.set(b, i * 4); g.setAttribute('finish', new THREE.BufferAttribute(f, 4, true)); } if (!g.attributes.rest) g.setAttribute('rest', new THREE.BufferAttribute(new Int16Array(n * 4), 4, true)); },
-  merged() { return mergedMaterial ||= new VehiclePaint({ vertexColors: true, any: true }); },
+  // one for all, and one for each set of gaps between panels
+  merged(gaps) {
+    const key = gaps?.value.some(v => v.x) ? JSON.stringify(gaps.value.map(v => v.toArray())) : ''; let m = mergedMaterials.get(key);
+    if (!m) { mergedMaterials.set(key, m = new VehiclePaint({ vertexColors: true, any: true })); if (key) m.uSeams = gaps; } return m;
+  },
   // a plain room with soft lamps, for the small pictures
   studio(renderer, scene) {
     const maker = new THREE.PMREMGenerator(renderer), room = new THREE.Scene(), panel = (color, k, w, h, x, y, z) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(k), side: THREE.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); room.add(m); };

@@ -24,4 +24,4 @@ export const seatBlockers = new WeakMap();
 export const studio = (renderer, scene) => { look?.studio(renderer, scene); };
 // merged copies of other players' vehicles: their one material, and the surface of parts that have none of their own
 export const fillFinish = g => { look?.fill(g); };
-export const mergedPaint = () => look?.merged() || null;
+export const mergedPaint = seams => look?.merged(seams) || null;
