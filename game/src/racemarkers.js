@@ -4,6 +4,7 @@
 // a race inside one doesn't pop the menu. Hidden while a race is on (update's `active` false).
 // Cost: two small meshes per marker (no textures, no lights), drawn only within SHOW_DIST.
 import * as THREE from 'three';
+import { raceLook } from './racelook.js';
 
 const R = 7, WALL_H = 2.6, SHOW_DIST = 1200, SLOW = 30 / 3.6, GROUP_DIST = 30;
 const RING = new THREE.RingGeometry(R - 0.9, R, 48).rotateX(-Math.PI / 2);
@@ -22,13 +23,14 @@ export function createRaceMarkers({ scene, world, list, car, onEnter = () => {},
     depthWrite: false, side: THREE.DoubleSide });
   const wallMat = new THREE.MeshBasicMaterial({ color: 0xffd23f, vertexColors: true, transparent: true, opacity: 0.5,
     blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  const shape = raceLook.on?.marker(R, WALL_H) || { ring: RING, wall: WALL }; raceLook.on?.markerMaterials(ringMat);
   const group = new THREE.Group(); group.name = 'race-markers'; scene.add(group);
   const markers = [];
   list.forEach((c, i) => {
     const near = markers.find(m => Math.hypot(m.x - c.start.x, m.z - c.start.z) < GROUP_DIST);
     if (near) { near.races.push(i); return; }
     const grp = new THREE.Group();
-    const ring = new THREE.Mesh(RING, ringMat), wall = new THREE.Mesh(WALL, wallMat);
+    const ring = new THREE.Mesh(shape.ring, ringMat), wall = new THREE.Mesh(shape.wall, wallMat);
     ring.position.y = 0.12; ring.renderOrder = wall.renderOrder = 4;
     grp.add(ring, wall); grp.position.set(c.start.x, 0, c.start.z); grp.visible = false;
     group.add(grp);
