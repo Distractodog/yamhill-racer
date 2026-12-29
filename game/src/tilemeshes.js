@@ -8,6 +8,7 @@ import { terrainGeometry, TERRAIN_CHUNK, TERRAIN_STEPS } from './terrainmesh.js'
 import { FAR_AT as ROAD_FAR_AT, roadLODSteps, roadBatches, drawnJunctions, buildJunctions } from './roads.js';
 import { mergeRoadBatches, placeRoadBlockSteps } from './meshmerge.js';
 import { placeProps } from './props.js';
+import { flatNormals, waterInput, waterMesh } from './watermesh.js';
 import { dropProps, signBlocks, stopSigns, tagPaint } from './signs.js';
 import { floorOf } from './townbuild.js';
 import { drawnTop, planRoofs } from './townroofs.js';
@@ -179,6 +180,12 @@ export function* tileMeshes(td, W, focus) {
     return h;
   };
   yield* terrainChunks(out, td, W, heightFor, false);
+  const water = waterMesh(td.water === undefined ? waterInput(td, W) : td.water, td, W);
+  if (water) {
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(water, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(flatNormals(water), 3)); g.computeBoundingSphere(); out.water = packGeometry(g);
+  }
+  yield 'water';
   // lane counts and the signs file's stop lines, crossings and arrows, for the paint
   const strips = (td.sourcePaths || []).filter(p => p.pts.length > 1);
   if (strips.length === td.renderRoads.length) strips.forEach((p, i) => { td.renderRoads[i].lanes = p.lanes || 0; });
