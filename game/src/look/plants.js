@@ -114,7 +114,7 @@ export function createPlants(world) {
   const u = { wrap: { value: 1 }, reach: { value: 40 }, clock: { value: 0 }, camIn: { value: new THREE.Vector2() }, camAt: { value: new THREE.Vector2() }, quarterAt: { value: new THREE.Vector2() }, have: { value: new THREE.Vector4() },
     land0: { value: blank }, land1: { value: blank }, land2: { value: blank }, land3: { value: blank }, pressed: { value: Array.from({ length: PRESSED }, () => new THREE.Vector4()) }, pressedAt: { value: Array.from({ length: PRESSED }, () => new THREE.Vector4()) } };
   const kinds = [{ per: TUFTS, geometry: blades(3, 1), material: material(false, u) }, { per: SHRUBS, geometry: blades(5, 3), material: material(true, u) }];
-  for (const k of kinds) { k.mesh = new THREE.Mesh(k.geometry, k.material); k.mesh.frustumCulled = false; k.mesh.receiveShadow = true; k.mesh.renderOrder = -1; group.add(k.mesh); }
+  for (const k of kinds) { k.draft = Object.fromEntries(['spot', 'trait', 'lie'].map(name => [name, new Float32Array(k.per * 4)])); k.mesh = new THREE.Mesh(k.geometry, k.material); k.mesh.frustumCulled = false; k.mesh.receiveShadow = true; k.mesh.renderOrder = -1; group.add(k.mesh); }
   let side = 0, reach = 0, keys = [], queue = [], center = '', version = -1; const stats = { cells: 0, waiting: 0, ms: 0, worst: 0, tufts: 0 };
   const zero = new THREE.InstancedBufferAttribute(new Float32Array(4), 4);
 
@@ -122,26 +122,30 @@ export function createPlants(world) {
     reach = r; u.reach.value = r; const n = r ? Math.ceil(2 * r / CELL) + 3 : 0; group.visible = !!r; if (n === side) return;
     side = n; u.wrap.value = Math.max(1, n * CELL); keys = Array(n * n).fill(''); queue = []; center = '';
     for (const k of kinds) {
-      k.geometry.dispose(); k.live = Array(n * n).fill(0);
+      k.geometry.dispose(); k.live = Array(n * n).fill(0); k.block = Array(n * n).fill(-1); k.taken = Array(n * n).fill(false);
       for (const name of ['spot', 'trait', 'lie']) { const a = n ? new THREE.InstancedBufferAttribute(new Float32Array(n * n * k.per * 4), 4) : zero; a.setUsage(THREE.DynamicDrawUsage); k.geometry.setAttribute(name, a); }
-      k.geometry.instanceCount = n * n * k.per; k.mesh.visible = false;
+      k.geometry.instanceCount = 0; k.mesh.visible = false;
     }
   }
-  const send = (slot, all) => { for (const k of kinds) for (const name of all ? ['spot', 'trait', 'lie'] : ['trait']) { const a = k.geometry.attributes[name]; a.addUpdateRange(slot * k.per * 4, k.per * 4); a.needsUpdate = true; } };
-  const clear = slot => { for (const k of kinds) { k.geometry.attributes.trait.array.fill(0, slot * k.per * 4, (slot + 1) * k.per * 4); k.live[slot] = 0; } };
+  // Only cells where something grows take a block of the buffers, always the first free one, and what is drawn ends with the
+  // last block taken: a street with three ferns does not pay for a carpet of them.
+  const NAMES = ['spot', 'trait', 'lie'], send = (k, b, names) => { for (const name of names) { const a = k.geometry.attributes[name]; a.addUpdateRange(b * k.per * 4, k.per * 4); a.needsUpdate = true; } };
+  const fit = k => { k.geometry.instanceCount = (k.taken.lastIndexOf(true) + 1) * k.per; };
+  const clear = slot => { for (const k of kinds) { const b = k.block[slot]; k.live[slot] = 0; if (b < 0) continue; k.block[slot] = -1; k.taken[b] = false; k.geometry.attributes.trait.array.fill(0, b * k.per * 4, (b + 1) * k.per * 4); send(k, b, ['trait']); fit(k); } };
+  const settle = slot => { for (const k of kinds) { const n = k.live[slot] * 4; if (!n) continue; const b = k.block[slot] = k.taken.indexOf(false); k.taken[b] = true; for (const name of NAMES) k.geometry.attributes[name].array.set(k.draft[name].subarray(0, n), b * k.per * 4); send(k, b, NAMES); fit(k); } };
   const grows = c => c === 0 || c === 1;
 
   function plant(slot, cx, cz) {
     clear(slot); keys[slot] = `${cx},${cz}`; const x0 = cx * CELL, z0 = cz * CELL, P = u.wrap.value, bx = ((x0 % P) + P) % P, bz = ((z0 % P) + P) % P;
     // a quick look first: all one kind of open ground needs no search for edges
     let kindsHere = 0, edge = false; for (let i = 0; i <= 4; i++) for (let j = 0; j <= 4; j++) { const c = world.surfaceAt(x0 + i * 2, z0 + j * 2, 1e4); kindsHere |= 1 << Math.min(7, c); if (!grows(c)) edge = true; }
-    if (!(kindsHere & 3)) { send(slot, false); return; }
+    if (!(kindsHere & 3)) return;
     let lawn = false; for (const b of world.buildingsNear(x0 + 4, z0 + 4, 1)) { const c = b.c || (b.c = b.pts?.length ? [b.pts.reduce((s, p) => s + p[0], 0) / b.pts.length, b.pts.reduce((s, p) => s + p[1], 0) / b.pts.length] : null); if (c && Math.abs(c[0] - x0) < 34 && Math.abs(c[1] - z0) < 34) { lawn = true; break; } }
     const wet = world.waterLevelAt(x0 + 4, z0 + 4) > -1e4 || world.waterLevelAt(x0, z0) > -1e4 || world.waterLevelAt(x0 + 8, z0 + 8) > -1e4 || world.waterLevelAt(x0 + 8, z0) > -1e4 || world.waterLevelAt(x0, z0 + 8) > -1e4;
     const add = (k, x, z, layer, wide, high, seen, shade, turn) => {
-      const n = slot * k.per + k.live[slot]; if (k.live[slot] >= k.per) return;
+      const n = k.live[slot]; if (n >= k.per) return;
       const h = world.terrainAt(x, z), sx = (world.terrainAt(x + .4, z) - h) / .4, sz = (world.terrainAt(x, z + .4) - h) / .4; if (sx * sx + sz * sz > 1.7) return;
-      k.live[slot]++; k.geometry.attributes.spot.array.set([bx + x - x0, h, bz + z - z0, turn], n * 4); k.geometry.attributes.trait.array.set([layer, wide, high, seen], n * 4); k.geometry.attributes.lie.array.set([sx, sz, u.clock.value, shade], n * 4);
+      k.live[slot]++; k.draft.spot.set([bx + x - x0, h, bz + z - z0, turn], n * 4); k.draft.trait.set([layer, wide, high, seen], n * 4); k.draft.lie.set([sx, sz, u.clock.value, shade], n * 4);
     };
     const free = (x, z, room) => { const c = world.surfaceAt(x, z, 1e4); if (!grows(c)) return -1; if (wet && world.waterLevelAt(x, z) > -1e4) return -1; if (edge) for (const [a, b] of [[room, 0], [-room, 0], [0, room], [0, -room]]) if (!grows(world.surfaceAt(x + a, z + b, 1e4))) return -1; return c; };
     for (let i = 0; i < ROWS; i++) for (let j = 0; j < ROWS; j++) {
@@ -156,7 +160,7 @@ export function createPlants(world) {
       if (free(x, z, 1) !== 1) continue;
       if (fern) add(kinds[1], x, z, LAYER.fern, .8 + .35 * r(5), .5 + .4 * r(6), .55 + .45 * r(7), .8 + .4 * r(8), r(9) * 6.283); else add(kinds[1], x, z, LAYER.bush, .8 + .6 * r(5), .55 + .6 * r(6), .55 + .45 * r(7), .75 + .4 * r(8), r(9) * 6.283);
     }
-    send(slot, true);
+    settle(slot);
   }
 
   return { group, stats, kinds, size,
@@ -182,13 +186,13 @@ export function createPlants(world) {
         center = here; version = tiles; queue = [];
         for (let j = 0; j < side; j++) for (let i = 0; i < side; i++) {
           const x = cx - Math.floor(half) + i, z = cz - Math.floor(half) + j, slot = (((z % side) + side) % side) * side + (((x % side) + side) % side); if (keys[slot] === `${x},${z}`) continue;
-          if (keys[slot]) { keys[slot] = ''; clear(slot); send(slot, false); }
+          if (keys[slot]) { keys[slot] = ''; clear(slot); }
           const d = Math.hypot(x * CELL + 4 - cam.x, z * CELL + 4 - cam.z); if (d < reach + CELL && views.has(world.key(Math.floor((x * CELL + 1004) / 2000), Math.floor((z * CELL + 1004) / 2000)))) queue.push({ slot, x, z, d: d - (vel ? ((x * CELL + 4 - cam.x) * vel.x + (z * CELL + 4 - cam.z) * vel.z) / (d * (fast + 1)) * 8 : 0) });
         }
         queue.sort((a, b) => b.d - a.d);
       }
       const start = performance.now(); while (queue.length && performance.now() - start < 1.2) { const c = queue.pop(); plant(c.slot, c.x, c.z); }
-      stats.ms = performance.now() - start; stats.worst = Math.max(stats.worst, stats.ms); stats.waiting = queue.length; for (const k of kinds) k.mesh.visible = k.live.some(n => n); stats.tufts = kinds[0].live.reduce((a, b) => a + b, 0);
+      stats.ms = performance.now() - start; stats.worst = Math.max(stats.worst, stats.ms); stats.waiting = queue.length; for (const k of kinds) k.mesh.visible = k.geometry.instanceCount > 0; stats.tufts = kinds[0].live.reduce((a, b) => a + b, 0);
     },
   };
 }

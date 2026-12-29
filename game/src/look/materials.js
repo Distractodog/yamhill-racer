@@ -31,6 +31,12 @@ const VARY = (extra = '') => shader => {
 	#endif
 	  at = modelMatrix * at; vLk = vec3(at.x - lkAnchor.x, at.y, at.z - lkAnchor.y); }`);
 };
+// the old grain (world.js) only says where snow lies first: looked up only while there is some
+const grain = shader => {
+  shader.fragmentShader = shader.fragmentShader.replace(/float g1 = texture2D\(detailMap, ([^)]*)\)\.r;\s*float g2 = texture2D\(detailMap, ([^)]*)\)\.g;/, (_, a, b) => `float g1 = 0.5, g2 = 0.5;
+	{ vec2 a = ${a}, b = ${b}, ax = dFdx(a), ay = dFdy(a), bx = dFdx(b), by = dFdy(b); if (snowCover > 0.0) { g1 = textureGrad(detailMap, a, ax, ay).r; g2 = textureGrad(detailMap, b, bx, by).g; } }`)
+    .replace('#include <common>', '#include <common>\nuniform float snowCover;').replace('uniform float snowCover;\n#if defined( USE_SHADOWMAP )', '#if defined( USE_SHADOWMAP )');
+};
 // plain: the small version (plain.js), if this surface has one; always: it is enough on every level
 const light = (shader, pars, plain, always = false) => {
   const small = plain && (always || quality.tier === 'plain');
@@ -103,8 +109,8 @@ const GLINT = FINISH.replace('+ totalEmissiveRadiance;', '+ totalEmissiveRadianc
 const BEND = 'normal = normalize((viewMatrix * vec4(normalize(lkUp + bump), 0.0)).xyz);';
 
 export function ground(shader, { season, snow, snowColor }) {
-  VARY()(shader);
-  // the old grain is only needed where snow lies and tyre tracks look it up; it no longer colours the ground
+  VARY()(shader); grain(shader);
+  // it no longer colours the ground
   shader.fragmentShader = shader.fragmentShader.replace('diffuseColor.rgb *= mix(1.0, 0.82 + g1 * 0.32, fade) * (0.9 + g2 * 0.2);', '');
   light(shader, GROUND, `${NATURAL}\n${GROUND_PLAIN}`); shader.fragmentShader = shader.fragmentShader.replace(FINISH, GLINT)
     .replace('#include <normal_fragment_maps>', `
@@ -156,8 +162,9 @@ void lkRoad(inout vec3 c, float snow, float dist, inout vec3 bump, vec3 up) {
     float tone = clamp(dot(c, vec3(0.333)) / 0.0914, 0.7, 1.35);
     vec3 road = vec3(0.071, 0.077, 0.084) * (0.93 + 0.22 * age) * (0.95 + 0.10 * spots) * (kind < 0.5 ? mix(1.0, tone, 0.75) : 1.0);
     road *= 1.0 + 0.13 * ruts - 0.13 * mid * (0.4 + slow);
-    vec2 cr = vec2(0.0); if (near > 0.0) { cr = vec2(lkCrack(p / 4.0, dx / 4.0, dy / 4.0), lkCrack(vec2(p.y, -p.x) / 8.0 + 0.37, vec2(dx.y, -dx.x) / 8.0, vec2(dy.y, -dy.x) / 8.0)); cr *= cr; } float open = smoothstep(0.42, 0.72, age + (spots - 0.5) * 0.7);
-    float crack = max(cr.x * open, cr.y * smoothstep(0.35, 0.6, slow)) * (0.3 + 0.7 * near);
+    vec2 cr = vec2(0.0), open = near > 0.0 ? vec2(smoothstep(0.42, 0.72, age + (spots - 0.5) * 0.7), smoothstep(0.35, 0.6, slow)) : vec2(0.0);
+    if (open.x > 0.0) cr.x = lkCrack(p / 4.0, dx / 4.0, dy / 4.0); if (open.y > 0.0) cr.y = lkCrack(vec2(p.y, -p.x) / 8.0 + 0.37, vec2(dx.y, -dx.x) / 8.0, vec2(dy.y, -dy.x) / 8.0);
+    cr *= cr * open; float crack = max(cr.x, cr.y) * (0.3 + 0.7 * near);
     road *= mix(vec3(1.0), s.tint, 0.85) * (1.0 - 0.6 * crack);
     lkRough = 0.86 - 0.10 * ruts; lkF0 = 0.04; bump = vec3(s.n.x, 0.0, s.n.y) * 0.75 * near;
     if (kind > 0.5 && kind < 1.5) {
@@ -165,8 +172,9 @@ void lkRoad(inout vec3 c, float snow, float dist, inout vec3 bump, vec3 up) {
       road = mix(road, min(c, vec3(0.80)) * vec3(0.60, 0.575, 0.53) * (0.88 + 0.2 * s.tint.g), worn * 0.93); lkRough = mix(lkRough, 0.62, worn);
     }
     // the edge crumbles into gravel, dust lies along it
-    float bite = rim - 0.30 * smoothstep(0.35, 0.75, lkMark(p / 4.0, 2.0).b) - 0.22 * smoothstep(0.4, 0.7, spots);
-    float gone = kind > 5.5 ? 1.0 : ragged * (1.0 - smoothstep(-0.05, 0.05, bite - 0.04 * s.h)), dust = ragged * (1.0 - smoothstep(0.0, 0.9, rim)) * (kind > 0.5 && kind < 1.5 ? 0.08 : 0.35);
+    float gone = step(5.5, kind);
+    if (gone < 1.0 && ragged > 0.0 && rim < 0.62) { float bite = rim - 0.30 * smoothstep(0.35, 0.75, lkMark(p / 4.0, 2.0).b) - 0.22 * smoothstep(0.4, 0.7, spots); gone = ragged * (1.0 - smoothstep(-0.05, 0.05, bite - 0.04 * s.h)); }
+    float dust = ragged * (1.0 - smoothstep(0.0, 0.9, rim)) * (kind > 0.5 && kind < 1.5 ? 0.08 : 0.35);
     if (gone > 0.0 && near > 0.0) { Surf g = lkFree(4.0, p, dx, dy, slow); vec3 verge = loose * mix(vec3(1.0), g.tint, near); road = mix(road, verge, gone); bump = mix(bump, vec3(g.n.x, 0.0, g.n.y) * near, gone); lkRough = mix(lkRough, 0.95, gone); s.h = mix(s.h, g.h, gone); } else road = mix(road, loose, gone);
     road = mix(road, loose, dust * (1.0 - gone)); road *= 1.0 - 0.35 * side * known * (1.0 - smoothstep(0.0, 0.5, rim));
     c = road;
@@ -200,7 +208,7 @@ const share = (shader, sum) => { if (quality.tier === 'fine') shader.fragmentSha
 export function road(shader, { snow, snowColor }) {
   VARY('attribute vec4 lane; varying vec4 vLane; varying float vKind;')(shader);
   shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvLane = vec4(lane.x * 0.01, lane.y * 0.01, lane.w * 0.05, 0.0); vKind = lane.z;');
-  light(shader, ROAD, ROAD_PLAIN);
+  grain(shader); light(shader, ROAD, ROAD_PLAIN);
   // faces thinner than a pixel have no direction of their own: up
   shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 lkFace = cross(dFdx(vViewPosition), dFdy(vViewPosition)); float lkLong = length(lkFace), faceDirection = 1.0; vec3 normal = lkLong > 1e-9 ? lkFace / lkLong : (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz, nonPerturbedNormal = normal;');
   share(shader, '1.0 - 0.5 * lkShare * (1.0 - smoothstep(0.08, 0.5, lkRough))');
@@ -227,7 +235,7 @@ void lkWalls(inout vec3 c, vec3 n, float dist, inout vec3 bump) {
   vec2 flat_ = length(n.xz) > 0.02 ? normalize(n.xz) : vec2(0.0, 1.0); vec3 side = vec3(flat_.y, 0.0, -flat_.x), rise = cross(n, side); if (rise.y < 0.0) rise = -rise;
   float u = dot(vLk.xz, side.xz), v = abs(n.y) > 0.9 ? dot(vLk.xz, rise.xz) : vLk.y / max(rise.y, 0.05);
   if (abs(n.y) > 0.995) { u = vLk.x; v = vLk.z; side = vec3(1.0, 0.0, 0.0); rise = vec3(0.0, 0.0, 1.0); }
-  vec2 q = vec2(u, v), dx = dFdx(q), dy = dFdy(q), fw = abs(dx) + abs(dy); lkSpan(dx, dy); float pick = lkMark(vLk.xz / 32.0 + vLk.y / 64.0, 5.0).g;
+  vec2 q = vec2(u, v), dx = dFdx(q), dy = dFdy(q), fw = abs(dx) + abs(dy); lkSpan(dx, dy); float pick = 0.0; if (kind > 2.5) pick = lkMark(vLk.xz / 32.0 + vLk.y / 64.0, 5.0).g;
   float streak = mix(lkMark(vec2(u / 8.0, v / 64.0), 4.0).b, lkMark(vec2(u / 32.0 + 0.3, v / 128.0), 6.0).b, 0.5), stain = lkMark(q / 16.0, 4.0).g; vec2 b = vec2(0.0); vec3 tint = vec3(1.0);
   lkRough = 0.72; lkF0 = 0.04; lkShine = 0.6;
   float dirt = 0.84 + 0.18 * streak + 0.16 * (stain - 0.5);
