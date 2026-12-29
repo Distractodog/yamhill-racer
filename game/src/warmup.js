@@ -10,6 +10,7 @@ import { VEHICLE_TYPES, buildVehicleTypeModel, typeModel } from './vehicletypes.
 import { ensureGroundInterior } from './models/interiors.js';
 import { seatsToWarm } from './models/vehiclelook.js';
 import { wheelLook } from './wheelblur.js';
+import { raceLook } from './racelook.js';
 
 export function createWarmup({ renderer, scene, camera, vehicles, cosmetics, lights }) {
   const tasks = [];
@@ -38,6 +39,8 @@ export function createWarmup({ renderer, scene, camera, vehicles, cosmetics, lig
     const mesh = new THREE.Mesh(geometry, groundsMaterial(1)); mesh.receiveShadow = true;
     return compile(mesh, scene);
   });
+  // the detailed look's race things (none without it): or the first race would wait for their shaders
+  if (raceLook.on) tasks.push(() => compile(raceLook.on.warm(), scene));
   let busy = false;
   function compile(object, target = null) {
     // compileAsync lets the driver compile in the background (KHR_parallel_shader_compile) where it can

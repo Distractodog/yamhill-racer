@@ -5,7 +5,7 @@ import { waterLook } from '../groundlook.js';
 import { TREE_SHAPES } from '../treeshapes.js';
 import { grown } from './realtrees.js';
 import { bare, maps } from './foliage.js';
-import { BARE, CONCRETE, DARK, IRON, PAINT, STEEL, block, colour, geometryOf, raceMaterial, run } from './racekit.js';
+import { BARE, CONCRETE, DARK, IRON, PAINT, STEEL, block, colour, corners, geometryOf, raceMaterial, run } from './racekit.js';
 
 const YELLOW = [0xc7a53b, 0xc0a03c, 0xcbab45, 0xbd9a35].map(c => colour(c, PAINT)), DASH = colour(0x24282b, PAINT), SHEET = colour(0x5d6367, 5), WOOD = colour(0x86684a, 9), WALLS = colour(0x9a9e9e, CONCRETE), ASPHALT = colour(0x4b4e52, 7);
 const unit = v => { const l = Math.hypot(...v) || 1; return v.map(q => q / l); }, mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
@@ -36,9 +36,9 @@ function skirt(m, tris, { sheet = SHEET, edge = YELLOW[0], posts = 2.4 } = {}) {
   const corner = new Map(), id = p => `${p[0].toFixed(3)},${p[2].toFixed(3)}`; for (const r of rims) for (const p of [r.a, r.b]) (corner.get(id(p)) || corner.set(id(p), []).get(id(p))).push(r.n);
   const back = (p, d, y) => { const L = corner.get(id(p)), u = L[0], v = L[1] || u, k = 1 + u[0] * v[0] + u[2] * v[2]; return [p[0] - (u[0] + (v === u ? 0 : v[0])) * d / (v === u ? 1 : k), y, p[2] - (u[2] + (v === u ? 0 : v[2])) * d / (v === u ? 1 : k)]; };
   for (const { a, b, n } of rims) {
-    if (Math.max(a[1], b[1]) < .02) continue; const y = (p, d) => Math.max(0, p[1] - d), wall = (d0, d1, o0, o1, col, want) => { const q = [back(a, o0, y(a, d0)), back(b, o0, y(b, d0)), back(b, o1, y(b, d1)), back(a, o1, y(a, d1))]; if (Math.max(...q.slice(0, 2).map(p => p[1])) > 0) m.quad(...q, col, want); }, down = [0, -1, 0];
+    if (Math.max(a[1], b[1]) < .02) continue; const y = (p, d) => Math.max(0, p[1] - d), wall = (d0, d1, o0, o1, col, want) => { const q = [back(a, o0, y(a, d0)), back(b, o0, y(b, d0)), back(b, o1, y(b, d1)), back(a, o1, y(a, d1))]; if (Math.max(...q.slice(0, 2).map(p => p[1])) > 0) corners(m, ...q, col, want); }, down = [0, -1, 0];
     wall(0, .06, 0, 0, edge, n); wall(.06, .06, 0, .02, edge, down); wall(.06, .1, .02, .02, STEEL, n); wall(.1, .1, .02, .06, STEEL, down); wall(.1, .2, .06, .06, IRON, n); wall(.2, .2, .06, .02, STEEL, [0, 1, 0]); wall(.2, .24, .02, .02, STEEL, n); wall(.24, .24, .02, .16, IRON, down);
-    if (Math.max(y(a, .24), y(b, .24)) > 0) m.quad(back(a, .16, y(a, .24)), back(b, .16, y(b, .24)), back(b, .16, 0), back(a, .16, 0), sheet, n);
+    if (Math.max(y(a, .24), y(b, .24)) > 0) corners(m, back(a, .16, y(a, .24)), back(b, .16, y(b, .24)), back(b, .16, 0), back(a, .16, 0), sheet, n);
   }
   // posts at even steps along every straight side
   const sides = []; for (const r of rims) { const s = sides.find(q => q.n[0] * r.n[0] + q.n[2] * r.n[2] > .999 && Math.abs((r.a[0] - q.p[0]) * q.n[0] + (r.a[2] - q.p[2]) * q.n[2]) < .01); (s || sides[sides.push({ n: r.n, p: r.a, list: [] }) - 1]).list.push(r); }
@@ -54,6 +54,9 @@ function road(m, g, bridge) {
   const s = g.index ? g.toNonIndexed() : g, p = s.attributes.position, c = s.attributes.color, tone = new THREE.Color(), known = new Map(); s.computeVertexNormals(); const n = s.attributes.normal, P = i => [p.getX(i), p.getY(i), p.getZ(i)];
   for (let i = 0; i < p.count; i += 3) { tone.setRGB(c.getX(i), c.getY(i), c.getZ(i)); const h = tone.getHex(), dark = Math.max(tone.r, tone.g, tone.b) < .2, side = Math.abs(n.getY(i)) < .7; const k = `${h} ${side}`; let col = known.get(k); if (!col) known.set(k, col = colour(h, side ? CONCRETE : dark ? 7 : PAINT));
     const N = [n.getX(i), n.getY(i), n.getZ(i)]; m.tri(P(i), P(i + 1), P(i + 2), col, side || bridge && N[1] < 0 ? N : [0, 1, 0]); }
+  // an end that stands high is closed down to the ground: what is under a road is solid
+  if (!bridge) for (const s of [-1, 1]) { let far = 0; for (let i = 0; i < p.count; i++) far = Math.max(far, s * p.getZ(i)); const line = new Map(); for (let i = 0; i < p.count; i++) if (s * p.getZ(i) > far - .01) { const x = +p.getX(i).toFixed(3); line.set(x, Math.max(line.get(x) ?? -1, p.getY(i))); }
+    const L = [...line].sort((a, b) => a[0] - b[0]); if (Math.max(...L.map(q => q[1])) < .3) continue; for (let i = 1; i < L.length; i++) { const [x0, y0] = L[i - 1], [x1, y1] = L[i], z = s * far; corners(m, [x0, 0, z], [x1, 0, z], [x1, Math.max(0, y1), z], [x0, Math.max(0, y0), z], WALLS, [0, 0, s]); } }
 }
 // ---- things
 function cone(m) {

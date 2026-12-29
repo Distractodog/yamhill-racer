@@ -4,6 +4,7 @@
 // which gate is next (MAT there): they only get folds, a hem and a little shape in their light here.
 import * as THREE from 'three';
 import { DARK, IRON, STEEL, PAINT, block, colour, geometryOf, raceMaterial, run } from './racekit.js';
+import { quality } from './surfaces.js';
 
 const V = 'varying vec3 vRaceN, vRaceTo, vRaceOwn; varying vec2 vRaceHem;';
 // the light of a banner or a glowing tube: always as bright as before, whatever the hour
@@ -25,7 +26,9 @@ function checks() {                                              // two by two, 
   for (let i = 0; i < 4; i++) { g.fillStyle = (i + (i >> 1)) % 2 ? '#111' : '#fff'; g.fillRect((i & 1) * 64, (i >> 1) * 64, 64, 64); }
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
+let mats = null;
 export function gateMaterials(MAT) {
+  mats = MAT;
   for (const k of ['next', 'later', 'start', 'finish', 'ringFinish']) lively(MAT[k]); lively(MAT.beam, { beam: true });
   MAT.finish.map.dispose(); MAT.finish.map = checks();
 }
@@ -49,10 +52,14 @@ function frame(m, w) {
   for (let x = -a + .35; x < a - .1; x += .7) for (const s of [-1, 1]) for (const [y, d] of [[LOW, .1], [H - .05, -.1]]) m.tube([[x, y, s * (S + .045)], [x, y + d, s * (S + .062)]], .012, 4, DARK);      // cords
 }
 // from afar, where a lattice bar is a fraction of a dot: the legs, the four long tubes and the weights
-function farFrame(m, w) {
-  const a = w / 2 - S; for (const s of [-1, 1]) { block(m, s * w / 2, .3, 0, .9, 1, .9, colour(0xa8a49a, 11), 0, 'y-'); for (const i of [-1, 1]) for (const j of [-1, 1]) m.tube([[s * w / 2 + i * S, .8, j * S], [s * w / 2 + i * S, H, j * S]], .055, 4, STEEL); }
-  for (const y of [LOW, H - .05]) for (const z of [-S, S]) m.tube([[-a, y, z], [a, y, z]], .05, 4, STEEL);
+function farFrame(m, w, thin = 1) {
+  const a = w / 2 - S; for (const s of [-1, 1]) { block(m, s * w / 2, .3, 0, .9, 1, .9, colour(0xa8a49a, 11), 0, 'y-'); for (const i of [-1, 1]) for (const j of [-1, 1]) m.tube([[s * w / 2 + i * S, .8, j * S], [s * w / 2 + i * S, H, j * S]], .055 * thin, 4, STEEL); }
+  for (const y of [LOW, H - .05]) for (const z of [-S, S]) m.tube([[-a, y, z], [a, y, z]], .05 * thin, 4, STEEL);
 }
+// painted steel in plain light, as the old posts were: hundreds of thin bars must be cheap to colour
+let metal = null;
+// the close frame; in the shadow picture only its thin far shape is drawn (the first `cast` corners), which lies inside the tubes
+const nearFrame = w => { let cast = 0; const g = geometryOf(m => { farFrame(m, w, .7); cast = m.k; frame(m, w); }, { size: 9000 }); g.setDrawRange(cast, Infinity); g.userData.cast = cast; return g; };
 // two sheets of cloth, pulled at their cords; u runs 0 … 1 (or in checks) as on the old board
 function banner(w, checked, small = false) {
   const a = w / 2 - .47, y0 = LOW + .07, y1 = H - .12, nx = small ? 24 : Math.max(8, Math.round(a * 2 / .117)), ny = small ? 2 : 6, P = [], N = [], U = [], E = [], I = [];
@@ -65,7 +72,8 @@ function banner(w, checked, small = false) {
 // which of the two shapes, by the distance from the car; asked four times a second (racewalls.js)
 const live = new Set();
 export function gatesNear(at) {
-  for (const a of live) { const p = a.grp.position, far = !!at && Math.hypot(p.x - at.x, p.z - at.z) > (a.far ? 110 : 125); if (far === a.far) continue; a.far = far; [a.stand.geometry, a.bar.geometry] = a.shapes[+far]; }
+  const reach = quality.tier === 'fine' ? 125 : quality.tier ? 45 : 75;
+  for (const a of live) { const p = a.grp.position, far = !!at && Math.hypot(p.x - at.x, p.z - at.z) > (a.far ? reach * .88 : reach); if (far === a.far) continue; a.far = far; [a.stand.geometry, a.bar.geometry] = a.shapes[+far]; }
 }
 const kept = new Map(), once = (k, make) => { if (!kept.has(k)) kept.set(k, make()); return kept.get(k); };
 export function arch(g, kind, MAT) {
@@ -74,23 +82,29 @@ export function arch(g, kind, MAT) {
     const bar = new THREE.Mesh(once(`ring ${g.r}`, () => new THREE.TorusGeometry(g.r, Math.max(1.2, g.r * .05), 20, 120)), kind === 'finish' ? MAT.ringFinish : MAT.later);
     grp.add(bar); return { grp, bar, kind, placed: true, ring: true };
   }
-  const w = Math.round(g.w * 100) / 100, stand = new THREE.Mesh(once(`frame ${w}`, () => geometryOf(m => frame(m, w), { size: 9000 })), raceMaterial());
+  const w = Math.round(g.w * 100) / 100, stand = new THREE.Mesh(once(`frame ${w}`, () => nearFrame(w)), metal ||= new THREE.MeshLambertMaterial({ vertexColors: true }));
+  stand.onBeforeShadow = () => { const g = stand.geometry; if (g.userData.cast) g.setDrawRange(0, g.userData.cast); }; stand.onAfterShadow = () => { const g = stand.geometry; if (g.userData.cast) g.setDrawRange(g.userData.cast, Infinity); };
   const bar = new THREE.Mesh(once(`banner ${w} ${kind === 'finish'}`, () => banner(w, kind === 'finish')), kind === 'finish' ? MAT.finish : kind === 'start' ? MAT.start : MAT.later);
-  stand.castShadow = stand.receiveShadow = true; grp.add(stand, bar);
+  stand.castShadow = true; grp.add(stand, bar);
   const a = { grp, bar, kind, placed: false, stand, shapes: [[stand.geometry, bar.geometry], [once(`far frame ${w}`, () => geometryOf(m => farFrame(m, w))), once(`far banner ${w} ${kind === 'finish'}`, () => banner(w, kind === 'finish', true))]], far: false }; live.add(a); return a;
 }
 
 // ---- the line across the road under the start and the finish, painted in squares on the asphalt there. Laid on the
 // road's own height corner by corner, 3 cm up (road paint is at 2).
 const WHITE = colour(0xe9e7df, PAINT), BLACK = colour(0x1d1f21, PAINT); let paint = null;
+const linePaint = () => paint ||= raceMaterial(.55, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
 export function line(a, g, world) {
   if (a.ring || a.kind === 'cp') return;
   const c = Math.cos(g.yaw), s = Math.sin(g.yaw), at = (x, z) => [g.x + x * c + z * s, g.z + z * c - x * s], Y0 = a.grp.position.y, h = (x, z) => world.heightAt(...at(x, z)) - Y0 + .03, n = Math.floor((g.w - 1) / .5);
   const geo = geometryOf(m => { for (let j = 0; j < 3; j++) for (let i = 0; i < n; i++) { const x = (i - n / 2) * .5, z = (j - 1.5) * .5, q = at(x + .25, z + .25); if (world.surfaceAt(...q) !== 3) continue;
     m.quad([x, h(x, z), z], [x + .5, h(x + .5, z), z], [x + .5, h(x + .5, z + .5), z + .5], [x, h(x, z + .5), z + .5], (i + j) % 2 ? WHITE : BLACK, [0, 1, 0]); } });
   if (!geo.index.count) return geo.dispose();
-  paint ||= raceMaterial(.55, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-  const mesh = new THREE.Mesh(geo, paint); mesh.name = 'race-line'; mesh.receiveShadow = true; a.grp.add(mesh); a.line = mesh;
+  const mesh = new THREE.Mesh(geo, linePaint()); mesh.name = 'race-line'; mesh.receiveShadow = true; a.grp.add(mesh); a.line = mesh;
+}
+// one mesh for each material of a gate (look/race.js warm)
+export function samples() {
+  const a = arch({ x: 0, z: 0, yaw: 0, w: 16 }, 'start', mats), plate = new THREE.Mesh(a.stand.geometry, linePaint()); live.delete(a); plate.receiveShadow = true; a.grp.removeFromParent();
+  return [a.grp, plate, ...['next', 'later', 'finish', 'ringFinish', 'beam'].map(k => new THREE.Mesh(a.bar.geometry, mats[k]))];
 }
 export const gone = a => { live.delete(a); a.line?.geometry.dispose(); };
 

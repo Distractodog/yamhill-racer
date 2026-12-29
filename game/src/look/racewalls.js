@@ -4,7 +4,7 @@
 // near the car: two draws however long the course is.
 import * as THREE from 'three';
 import { BARRIER_HEIGHT as H, BARRIER_WIDTH as W } from '../racebarriers.js';
-import { BARE, CONCRETE, IRON, STEEL, block, colour, geometryOf, raceMaterial, run } from './racekit.js';
+import { BARE, CONCRETE, IRON, STEEL, block, colour, farMaterial, geometryOf, raceMaterial, run } from './racekit.js';
 import { gatesNear } from './racegates.js';
 import { quality } from './surfaces.js';
 
@@ -36,15 +36,15 @@ const near = () => geometryOf(m => {
   for (const z of [-1.89, -1, 0, 1, 1.89]) for (const s of [-1, 1]) { block(m, s * .118, TOP + .006, z, .05, .012, .09, IRON, 0, 'y-'); m.lathe(s * .126, z, [[.013, TOP + .01], [.013, TOP + .02], [0, TOP + .023]], 6, STEEL); }
 });
 const far = () => geometryOf(m => {
-  const side = s => [[s * w, .1], [s * w, TOP - .032], [s * (w - .032), TOP], [s * .105, TOP]];
+  const side = s => [[s * w, .1], [s * w, TOP - .012], [s * .105, TOP]];                 // no strip thinner than a dot of the screen
   run(m, side(1), -2, 2, WHITE); run(m, side(-1).reverse(), -2, 2, WHITE); m.own(true); run(m, [[w, -.08], [w, .1]], -2, 2, BARE); run(m, [[-w, .1], [-w, -.08]], -2, 2, BARE);
-  run(m, [[.105, TOP], [.105, TOP + .03], [.06, H], [-.06, H], [-.105, TOP + .03], [-.105, TOP]], -2, 2, STEEL, true);
+  run(m, [[.105, TOP], [.06, H], [-.06, H], [-.105, TOP]], -2, 2, STEEL, true);
 });
 
 let shapes = null; const NONE = new THREE.Matrix4().makeScale(0, 0, 0), M = new THREE.Matrix4(), red = new THREE.Color(0xc9342d), white = new THREE.Color(0xe8e5dc);
-const REACH = { plain: 25, '': 45, fine: 90 };
+const REACH = { plain: 25, '': 32, fine: 90 };
 export function raceWalls(layer) {
-  shapes ||= [near(), far()]; const list = layer.segments, paint = raceMaterial(.8), mesh = new THREE.InstancedMesh(shapes[1], paint, Math.max(1, list.length)), close = new THREE.InstancedMesh(shapes[0], paint, SLOTS * RUN);
+  shapes ||= [near(), far()]; const list = layer.segments, paint = raceMaterial(.8), mesh = new THREE.InstancedMesh(shapes[1], farMaterial(), Math.max(1, list.length)), close = new THREE.InstancedMesh(shapes[0], paint, SLOTS * RUN);
   mesh.name = 'race-barriers'; close.name = 'race-barriers-near'; mesh.receiveShadow = close.receiveShadow = close.castShadow = true; mesh.frustumCulled = close.frustumCulled = false; mesh.count = list.length;
   const full = new Float32Array(list.length * 16), slots = new Array(SLOTS).fill(null), runs = [];
   for (let i = 0; i < list.length; i++) mesh.setMatrixAt(i, NONE), mesh.setColorAt(i, list[i].index % 2 ? red : white);

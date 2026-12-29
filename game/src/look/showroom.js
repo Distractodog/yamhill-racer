@@ -26,13 +26,13 @@ export function chevrons() {
 // a vehicle. Its size is set by garage.js: one unit is the plate's radius
 export function stand() {
   const at = [[0, .075], [.955, .075], [.972, .071], [.985, .057], [.99, .04], [.99, .01]], g = new THREE.LatheGeometry(at.map(p => new THREE.Vector2(...p)).reverse(), 160);
-  const n = 1024, c = document.createElement('canvas'); c.width = c.height = n; const x = c.getContext('2d'), h = n / 2;
+  const n = 768, c = document.createElement('canvas'); c.width = c.height = n; const x = c.getContext('2d'), h = n / 2;
   x.fillStyle = '#26302e'; x.fillRect(0, 0, n, n); const light = x.createRadialGradient(h, h, 0, h, h, h); light.addColorStop(0, '#46534f'); light.addColorStop(.6, '#2c3835'); light.addColorStop(1, '#1b2321'); x.fillStyle = light; x.fillRect(0, 0, n, n);
   for (let r = 6; r < h; r += 3) { x.strokeStyle = `rgba(${r % 2 ? '255,255,255' : '0,0,0'},${.012 + .02 * ((r * 7919) % 13) / 13})`; x.lineWidth = 1.5; x.beginPath(); x.arc(h, h, r, 0, 7); x.stroke(); }
   x.strokeStyle = '#8fa39c'; x.lineWidth = 3; x.beginPath(); x.arc(h, h, h * .9, 0, 7); x.stroke();
   const p = g.attributes.position, uv = g.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, .5 + p.getX(i) / 2, .5 - p.getZ(i) / 2);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
-  const plate = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: t, roughness: .72, metalness: .05, envMapIntensity: .35 })); plate.position.y = -.08;
+  const plate = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: t })); plate.position.y = -.08;
   const shade = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, color: '#000000' })); shade.position.y = .079;
   shade.material.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vAt;').replace('#include <project_vertex>', '#include <project_vertex>\nvAt = position.xz;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vAt;').replace('#include <opaque_fragment>', `vec2 q = max(abs(vAt) * 2.0 - 0.42, 0.0) / 0.58; diffuseColor.a = 0.78 * pow(max(0.0, 1.0 - dot(q, q)), 1.6);\n#include <opaque_fragment>`); };
   shade.material.customProgramCacheKey = () => 'yr-stand-shade'; plate.add(shade);

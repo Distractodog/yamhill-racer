@@ -27,6 +27,13 @@ export function raceMaterial(snow = 1, more = {}) {
   if (snow !== 1) { const before = m.onBeforeCompile; m.onBeforeCompile = (sh, r) => { before.call(m, sh, r); sh.fragmentShader = sh.fragmentShader.replace('float lies = ', `float lies = ${snow.toFixed(2)} * `); }; }
   if (plain) made.set(snow, m); return m;
 }
+// the same for a mesh of copies far away, where no grain or joint of the surface can be seen: colour, light, shade and snow
+let distant = null;
+export function farMaterial() {
+  if (distant) return distant; const m = distant = new THREE.MeshLambertMaterial({ vertexColors: true });
+  m.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <color_vertex>', '#include <color_vertex>\n#if defined( USE_INSTANCING_COLOR ) && defined( USE_COLOR_ALPHA )\nif (color.a < 0.5) vColor = vec4(color.rgb, 1.0);\n#endif'); };
+  m.customProgramCacheKey = () => 'yr-race-far'; return weathered(m, 'flat');
+}
 // a drawn CloseMesh as a geometry. own: faces from there on keep their colour in a mesh of copies
 export function geometryOf(draw, { size = 2000, uv = null } = {}) {
   const m = new CloseMesh(size), keep = []; let from = -1;
@@ -39,6 +46,11 @@ export function geometryOf(draw, { size = 2000, uv = null } = {}) {
   g.setIndex(new THREE.BufferAttribute(n < 65536 ? Uint16Array.from(I.subarray(0, k)) : I.slice(0, k), 1)); g.computeBoundingSphere(); return g;
 }
 export const X = [1, 0, 0], Y = [0, 1, 0], Z = [0, 0, 1], times = (v, k) => [v[0] * k, v[1] * k, v[2] * k];
+// four corners of which two may fall together (the toe of a ramp): three different ones come first, they say which way it faces
+export function corners(m, a, b, c, d, col, want) {
+  const same = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 1e-5; if (same(a, b) || same(c, d)) return same(b, c) || same(a, d) ? undefined : same(a, b) ? m.tri(b, c, d, col, want) : m.tri(a, b, c, col, want);
+  if (same(a, d)) return same(b, c) ? undefined : m.tri(a, b, c, col, want); if (same(b, c)) return m.tri(a, b, d, col, want); return m.quad(a, b, c, d, col, want);
+}
 // a block by its middle and size, bevelled
 export function block(m, x, y, z, w, h, l, col, soft = .02, skip = '') {
   m.block([x, y, z], [w / 2, 0, 0], [0, h / 2, 0], [0, 0, l / 2], col, soft, skip); if (!soft) return;
