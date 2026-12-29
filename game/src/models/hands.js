@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { material, mesh, batch } from './truckbikeparts.js';
 import { limb } from './cabinkit.js';
+import { seatForm } from './vehiclelook.js';
 
 // how far (radians) a hand moves for a wheel turned by `turn`; s = 1 the left hand, -1 the right one; + = up the rim
 export function handTravel(turn, s, { up = .14, down = .95 } = {}) {
@@ -30,6 +31,7 @@ function tube(g, mat, points, sizes, wide = [0, 1, 0], profile = HEX) {
 // index … little finger: place along the handle, radius, how far round the handle the tip reaches (degrees), knuckle's reach forward
 const FINGERS = [[.0300, .0092, 186, 0], [.0104, .0096, 204, .0035], [-.0092, .0090, 197, .0015], [-.0276, .0078, 176, -.004]];
 function shapeHand(g, { glove, pad, cuff, sleeve }, t) {
+  if (seatForm('hand', g, { glove, pad, cuff, sleeve }, t)) return;
   const o = t - .016;                                                           // a thicker handle opens the hand
   // palm: narrow at the wrist, widest and thinnest at the knuckles; its hollow lies on the handle
   tube(g, glove, [[.042 + o, -.029, -.066], [.040 + o, -.018, -.046], [.0375 + o, -.004, -.020], [.0365 + o, .001, .008], [.030 + o, .001, .026]],
@@ -47,7 +49,7 @@ function shapeHand(g, { glove, pad, cuff, sleeve }, t) {
 }
 // Sleeve from the wrist (y 0) to the elbow (y 1): a hem, folds pushed up behind it, the forearm's swell, folds before the elbow; it bows a little
 const SLEEVE = [[-.02, .0295], [.035, .0325], [.065, .0300], [.115, .0355], [.150, .0325], [.40, .0415], [.60, .0465], [.70, .0440], [.77, .0510], [.83, .0465], [.91, .0530], [1.03, .0490]];
-const sleeveShape = (g, mat, length = 1) => tube(g, mat, SLEEVE.map(([y]) => [Math.sin(Math.max(y, 0) * Math.PI) * .010, y * length, 0]), SLEEVE.map(([, r]) => r), [0, 0, 1], EIGHT);
+const sleeveShape = (g, mat, length = 1) => seatForm('sleeve', g, mat, length) || tube(g, mat, SLEEVE.map(([y]) => [Math.sin(Math.max(y, 0) * Math.PI) * .010, y * length, 0]), SLEEVE.map(([, r]) => r), [0, 0, 1], EIGHT);
 const EIGHT = [0, 1, 2, 3, 4, 5, 6, 7].map(i => [Math.cos(i * 45 * DEG), Math.sin(i * 45 * DEG)]);
 // grips: the hands stay where they hold the wheel (a race car's) instead of letting it slide through.
 // rim(angle) → distance of the rim's middle from the hub at that angle of the WHEEL; elbows: [left, right] in column space
@@ -87,7 +89,7 @@ export function gripHand(g, { at, axis, elbow, shoulder, side, thick, colors, si
   const m = {}; for (const k of ['glove', 'pad', 'cuff', 'sleeve']) m[k] = colors[k].isMaterial ? colors[k] : material(colors[k]);
   const O = new THREE.Vector3(...at), y = new THREE.Vector3(...axis).normalize(), z = O.clone().sub(new THREE.Vector3(...elbow)); z.addScaledVector(y, -z.dot(y)).normalize();
   const x = y.clone().cross(z).multiplyScalar(side), frame = new THREE.Matrix4().makeBasis(x, y, z).scale(new THREE.Vector3(size, size, size)).setPosition(O), own = new THREE.Group(); shapeHand(own, m, thick);
-  for (const part of [...own.children]) {
+  if (!seatForm('moved', g, own, frame)) for (const part of [...own.children]) {
     part.updateMatrix(); const geo = (part.geometry.index ? part.geometry.toNonIndexed() : part.geometry).applyMatrix4(part.matrix).applyMatrix4(frame), p = geo.attributes.position;
     if (side < 0) for (let i = 0; i < p.count; i += 3) { const b = [p.getX(i + 1), p.getY(i + 1), p.getZ(i + 1)]; p.setXYZ(i + 1, p.getX(i + 2), p.getY(i + 2), p.getZ(i + 2)); p.setXYZ(i + 2, ...b); }   // mirrored: turn the faces back out
     geo.computeVertexNormals(); mesh(g, geo, part.material);

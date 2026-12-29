@@ -8,6 +8,7 @@ import { material, mesh, box, rod, batch } from './truckbikeparts.js';
 import { linings, strips, mirror, limb, seatedBody, cutOpening, solid } from './cabinkit.js';
 import { loft } from './planekit.js';
 import { gripHand } from './hands.js';
+import { insideLook, seatForm } from './vehiclelook.js';
 import { hoops, loftRing, sectionAt, tube, soup } from './airparts.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildNeedles, litMaterial, flightState, Sheet, floating } from './flightdials.js';
@@ -63,7 +64,7 @@ export function buildShell(fixed, S, m, { rail = .075, coaming, consoleTop = -.3
   const arch = (z, wide, deep, mats) => {
     const o = S.ring(z, .006), i = S.ring(z, wide), i2 = S.ring(z + deep, wide), o2 = S.ring(z + deep, .006);
     i[4][1] = o[4][1]; i2[4][1] = o2[4][1]; i[4][0] = o[4][0] - wide; i2[4][0] = o2[4][0] - wide;
-    for (const [a, b, mat, to] of [[o, i, mats[0], [0, .02, -.6]], [i, i2, mats[1], [0, 0, z]], [o2, i2, mats[1], [0, 0, 3]]]) { const q = strips([a, b]); linings(fixed, mat, to, [...q, ...q.map(mirror)]); }
+    for (const [a, b, mat, to] of [[o, i, mats[0], [0, .02, -.6]], [i, i2, mats[1], [0, 0, z]], [o2, i2, mats[1], [0, 0, 3]]]) { const round = r => seatForm('curve', r) || r, q = strips([round(a), round(b)]); linings(fixed, mat, to, [...q, ...q.map(mirror)]); }
   };
   if (bow) arch(bow.z, bow.wide, bow.deep, [m.frame, m.frameDark]);
   if (rearBow) arch(-.42, .045, .05, [m.frame, m.frame]);
@@ -130,7 +131,7 @@ export function buildPilot(fixed, m, { board = true, pads = true, feet = 0, knee
   const dir = new THREE.Vector3(knee[0] - hip[0], knee[1] - hip[1], knee[2] - hip[2]), pitch = -Math.atan2(dir.y, Math.hypot(dir.x, dir.z)), yaw = Math.atan2(dir.x, dir.z);
   // knee pads and, on the left thigh, the pilot's note board: what you see of your own legs without looking down
   if (pads) for (const s of [1, -1]) place(fixed, tilt(s * knee[0], knee[1], knee[2], pitch, s * yaw), g => {
-    limb(g, m.suitLight, [0, -.004, -.12], [0, -.002, -.015], .069, .068, 8); box(g, m.dark, .144, .014, .014, 0, .030, -.125); box(g, m.belt, .05, .012, .05, -s * .02, .066, -.06);
+    if (!seatForm('kneepad', g, m, s)) { limb(g, m.suitLight, [0, -.004, -.12], [0, -.002, -.015], .069, .068, 8); box(g, m.dark, .144, .014, .014, 0, .030, -.125); box(g, m.belt, .05, .012, .05, -s * .02, .066, -.06); }
     if (s > 0 && board) { box(g, m.black, .115, .010, .155, 0, .074, -.215); box(g, m.paper, .100, .004, .130, 0, .081, -.215); for (const z of [-.17, -.195, -.22, -.245]) box(g, m.dark, .070, .002, .004, .004, .0835, z); }
   });
 }
@@ -172,7 +173,7 @@ const COLORS = { floor: '#1c2024', black: '#0f1114', metal: '#a3abb1', key: '#d9
 const HEAD = { yaw: 2.35, up: .96, down: .96, lean: .10, forward: .05 };
 export function seat(V, paint) {
   const lip = V.shield ? [0, ...V.shield] : V.lip(shape(V.shape))[0];
-  return { eye: V.eye, fov: V.fov, head: V.head || HEAD, shield: [V.eye[0] + lip[1], V.eye[1] + lip[2]], build: () => build(V, paint) };
+  return { eye: V.eye, fov: V.fov, head: V.head || HEAD, shield: [V.eye[0] + lip[1], V.eye[1] + lip[2]], build: () => insideLook(`jet/${V.name}`, () => build(V, paint)) };
 }
 const GRIPS = {
   stick(g, m, to, { grip: [x, y, z], axis, thick }) {
@@ -187,6 +188,7 @@ const GRIPS = {
   },
 };
 function build(V, paint) {
+  seatForm('middle', -(V.eye[2] || 0));
   const group = new THREE.Group(), fixed = new THREE.Group(), S = V.cabin ? null : shape(V.shape), m = Object.fromEntries(Object.entries({ ...COLORS, ...V.m }).map(([k, c]) => [k, material(c)])); group.name = `${V.name}-cabin`;
   const room = V.cabin?.({ fixed, group, m }); if (!room) buildShell(fixed, S, m, { plain: V.plain, coaming: { lip: V.lip, thick: V.lipThick }, consoleTop: V.consoleTop, bow: V.bow, rearBow: V.rearBow, bulkhead: V.bulkhead });
   buildPilot(fixed, m, V.pilot);
@@ -196,6 +198,7 @@ function build(V, paint) {
   linings(fixed, m.face, [0, 0, 0], room ? [half] : [half, mirror(half)]);
   const d = new Sheet(), dials = [], panes = { compass: [], attitude: null, ladder: null, hud: null }, float = new THREE.Group();
   V.build({ fixed, m, S, on, d, dials, float, panes }); const canopy = room ? room.glass : V.windows ? V.windows({ fixed, group, S, m }) : buildGlass(group, S, V.glass);
+  seatForm('dials', { fixed, dials, d, at: T });
   batch(fixed); const body = fixed.children[0]; shade(body.geometry); const inside = seatMaterial(body.material); flood(body.geometry); body.name = 'cabin-body'; group.add(body);
   const own = V.controls?.({ group, inside, m, flood }), handle = (k, side) => buildHandle(group, inside, m, { ...V[k], side, colors: V.colors }, (g, to) => (V.grips?.[k] || GRIPS[k])(g, m, to, V[k])), stick = own ? own.stick : handle('stick', -1), lever = own ? own.lever : handle('lever', 1);
   const shell = buildNose(group, S, paint, V.eye, room ? { skin: null, ...V.nose, around: room.skin } : V.nose), band = group.getObjectByName('cabin-trim');

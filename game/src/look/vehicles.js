@@ -21,6 +21,7 @@ import { wheelGeometry } from './wheelkit.js';
 import { VEHICLES, COMMON } from './vehicletable.js';
 import { dressAir, airForm, airParts } from './aircraft.js';
 import { dressGlider } from './gliderlook.js';
+import { inside, seatForm, seatMerge } from './seats.js';
 
 const V3 = THREE.Vector3, kept = new Map(), code = (r, g, b) => (Math.round(r * 4000) * 4096 + Math.round(g * 4000)) * 4096 + Math.round(b * 4000);
 let making = null, busy = null, lite = false, mergedMaterial = null;
@@ -116,6 +117,7 @@ function join(a, e) {
 }
 
 export const vehicleLook = {
+  inside, seatForm, seatMerge, warmSeats: [['car', 'hatch'], ['jet', 'prop'], ['bike', 'sport']],
   build(kind, type, make) {
     const spec = VEHICLES[`${kind}/${type}`], name = `${kind}/${type}`; if (!spec || busy === name) return make(); const k = `${kind}/${type}/${lite}`, was = making; let entry = kept.get(k);
     making = entry || spec.shell ? null : spec; let model; busy = name; try { model = make(); } finally { making = was; busy = null; }

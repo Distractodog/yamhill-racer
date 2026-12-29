@@ -1,5 +1,6 @@
 // The stealth fighter from the pilot's seat: dark faceted nose with saw-toothed seams, a canopy bow and sills whose edges are cut
 // like a saw, side stick, one wide cool-blue screen and flight data that floats ahead. Put together by jetcockpit.js; metres from the eye.
+import { seatForm } from './vehiclelook.js';
 import * as THREE from 'three';
 import { material, mesh, box } from './truckbikeparts.js';
 import { linings, mirror } from './cabinkit.js';
@@ -11,7 +12,7 @@ const BOW = { z: .62, wide: .040, deep: .05 };
 function sawtooth(fixed, S, mat) {
   const at = (z, u) => { const r = S.ring(z, .004), L = r.slice(1).map((p, i) => Math.hypot(p[0] - r[i][0], p[1] - r[i][1])), all = L.reduce((a, b) => a + b); let l = u * all, i = 0; while (i < L.length - 1 && l > L[i]) l -= L[i++]; const t = l / L[i]; return r[i].map((v, k) => v + (r[i + 1][k] - v) * t); };
   const teeth = [], bow = (u, inset) => { const p = at(BOW.z + BOW.deep, u), l = Math.hypot(p[0], p[1] - .02); return [p[0] * (1 - inset / l), p[1] - (p[1] - .02) * inset / l, p[2]]; }, N = 12;
-  for (let i = 0; i < N; i++) teeth.push([bow(i / N, BOW.wide - .006), bow((i + 1) / N, BOW.wide - .006), bow((i + .5) / N, BOW.wide + .012)]);
+  const root = seatForm('teeth') || .006, back = root > .006 ? .002 : 0; for (let i = 0; i < N; i++) teeth.push([bow(i / N, BOW.wide - root), bow((i + 1) / N, BOW.wide - root), bow((i + .5) / N, BOW.wide + .012)].map(p => [p[0], p[1], p[2] + back]));
   for (let z0 = BACK + .30; z0 < 1.15; z0 += .11) teeth.push([at(z0, 1), at(z0 + .11, 1), at(z0 + .055, .965)]);
   linings(fixed, mat, [0, 0, 0], [...teeth, ...teeth.map(mirror)]);
 }

@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { mesh, box } from './truckbikeparts.js';
 import { Display, setNumber } from './dashdisplay.js';
+import { seatForm } from './vehiclelook.js';
 import { aircraftSpeed, MACH_MPS } from '../units.js';
 
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -54,8 +55,8 @@ export class Sheet extends Display {
   update(s) { for (let i = 0; i < this.live.length; i++) this.live[i](s); this.flush(); }
 }
 export const rect = (x, y, w, h) => [[x - w / 2, y - h / 2], [x + w / 2, y - h / 2], [x + w / 2, y + h / 2], [x - w / 2, y + h / 2]];
-export const disc = (x, y, r, n = 20) => Array.from({ length: n }, (_, i) => [x + Math.cos(i / n * 2 * Math.PI) * r, y + Math.sin(i / n * 2 * Math.PI) * r]);
-export function ringOn(d, x, y, r, w, color, n = 24, z = 0, from = 0, to = Math.PI * 2) { for (let i = 0; i < n; i++) { const a = lerp(from, to, i / n), b = lerp(from, to, (i + 1) / n); d.poly([[x + Math.sin(a) * r, y + Math.cos(a) * r], [x + Math.sin(b) * r, y + Math.cos(b) * r], [x + Math.sin(b) * (r - w), y + Math.cos(b) * (r - w)], [x + Math.sin(a) * (r - w), y + Math.cos(a) * (r - w)]], hexColor(color), z); } }
+export const disc = (x, y, r, n = 20) => seatForm('disc', x, y, r) || Array.from({ length: n }, (_, i) => [x + Math.cos(i / n * 2 * Math.PI) * r, y + Math.sin(i / n * 2 * Math.PI) * r]);
+export function ringOn(d, x, y, r, w, color, n = 24, z = 0, from = 0, to = Math.PI * 2) { n = seatForm('sides', n) || n; for (let i = 0; i < n; i++) { const a = lerp(from, to, i / n), b = lerp(from, to, (i + 1) / n); d.poly([[x + Math.sin(a) * r, y + Math.cos(a) * r], [x + Math.sin(b) * r, y + Math.cos(b) * r], [x + Math.sin(b) * (r - w), y + Math.cos(b) * (r - w)], [x + Math.sin(a) * (r - w), y + Math.cos(a) * (r - w)]], hexColor(color), z); } }
 
 // artificial horizon on a pane w × h, `scale` radians per metre; a thin white horizon and a pitch line every 10 degrees
 export function horizonPane(w, h, { round = false, lines = true, scale = 7, sky = 0x2f86c4, ground = 0x8a5a30 } = {}) {
