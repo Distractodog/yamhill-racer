@@ -46,11 +46,11 @@ void main() {
   float own = fract(position.x * 7.0); vec3 p = position + vec3(time * 1.4 + sin(time * 0.9 + position.y) * 0.7, -time * (2.6 + own * 1.6), time * 0.5 + cos(time * 0.7 + position.x) * 0.7);
   p = mod(p - eye, ${box}.0) - ${box / 2}.0; float d = length(p), size = 0.7 + 0.9 * fract(position.y * 5.3);
   float on = step(fract(position.z * 3.7), amount) * smoothstep(${box / 2}.0, 11.0, d) * smoothstep(0.8, 2.5, d); vec4 view = viewMatrix * vec4(p + eye, 1.0); if (length(view.xyz) < shelter) on = 0.0;
-  gl_Position = projectionMatrix * view; float px = projectionMatrix[1][1] * 26.0 * size / max(0.5, -view.z); gl_PointSize = on > 0.0 ? clamp(px, 1.6, 15.0) : 0.0; if (on <= 0.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-  vC = vec4(vec3(0.86, 0.9, 0.96) * (fxSky * 0.9 + fxLand * 0.35 + fxSun * (0.35 + 0.6 * pow(max(dot(normalize(p), fxSunDir), 0.0), 6.0)) + fxLamp * lampOn(p + eye) * 1.6), on * min(1.0, px / 1.6)); vTurn = vec3(position.y * 9.0 + time * (own - 0.5) * 3.0, 0.5 + 0.5 * own, smoothstep(5.0, 10.0, px));
+  gl_Position = projectionMatrix * view; float px = projectionMatrix[1][1] * 33.0 * size / max(0.5, -view.z); gl_PointSize = on > 0.0 ? clamp(px, 2.2, 17.0) : 0.0; if (on <= 0.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+  vC = vec4(vec3(0.98, 1.0, 1.04) * (fxSky * 1.25 + fxLand * 0.35 + fxSun * (0.35 + 0.6 * pow(max(dot(normalize(p), fxSunDir), 0.0), 6.0)) + fxLamp * lampOn(p + eye) * 1.6), on * min(1.0, px / 1.9)); vTurn = vec3(position.y * 9.0 + time * (own - 0.5) * 3.0, 0.5 + 0.5 * own, smoothstep(5.0, 10.0, px));
 }`,
   fragmentShader: `varying vec4 vC; varying vec3 vTurn;
-void main() { vec2 q = (gl_PointCoord - 0.5) * 2.0; float r = length(q), a = atan(q.y, q.x) + vTurn.x, arms = mix(1.0, 0.62 + 0.38 * cos(a * 6.0) * (0.6 + 0.4 * vTurn.y), vTurn.z), k = vC.a * (1.0 - smoothstep(0.15, 1.0, r / max(arms, 0.2))); if (k < 0.01) discard; gl_FragColor = vec4(vC.rgb, k * 0.92);
+void main() { vec2 q = (gl_PointCoord - 0.5) * 2.0; float r = length(q), a = atan(q.y, q.x) + vTurn.x, arms = mix(1.0, 0.62 + 0.38 * cos(a * 6.0) * (0.6 + 0.4 * vTurn.y), vTurn.z), k = vC.a * (1.0 - smoothstep(0.15, 1.0, r / max(arms, 0.2))); if (k < 0.01) discard; gl_FragColor = vec4(vC.rgb, min(1.0, k * 1.35));
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }` });
