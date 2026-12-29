@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { BARRIER_HEIGHT, BARRIER_WIDTH } from './racebarriers.js';
+import { raceLook } from './racelook.js';
 
 // One vertex-coloured mesh for the active race, filled as the road tiles stream in. No per-segment draw calls.
 export function buildRaceBarrierModel(layer) {
+  if (raceLook.on) return dressedModel(layer, raceLook.on.walls(layer));
   const size = layer.segments.length * 60 * 3;
   const positions = new Float32Array(size), colours = new Float32Array(size), normals = new Float32Array(size);
   let used = 0;
@@ -51,14 +53,25 @@ export function buildRaceBarrierModel(layer) {
     }
   }
   update();
+  return { mesh, update, ...readiness(layer, pending),
+    dispose() { geometry.dispose(); material.dispose(); } };
+}
+// which segments are still to come: what the loading screen waits for
+function readiness(layer, pending) {
   const near = (s, points, radius) => (!layer.canLoad || layer.canLoad(s)) &&
     points.some(([x, z]) => Math.hypot((s.ax + s.bx) / 2 - x, (s.az + s.bz) / 2 - z) < radius);
-  return { mesh, update,
+  return {
     loadPoints(points, radius = 150) {
       return layer.segments.filter(s => near(s, points, radius)).flatMap(s => [[s.ax, s.az], [s.bx, s.bz]]);
     },
     readyNear(points, radius = 150) {
       return ![...pending].some(s => near(s, points, radius));
-    },
-    dispose() { geometry.dispose(); material.dispose(); } };
+    } };
+}
+// the detailed look draws them (look/racewalls.js): the same segments at the same heights
+function dressedModel(layer, walls) {
+  const pending = new Set(layer.segments), number = new Map(layer.segments.map((s, i) => [s, i]));
+  const update = at => { for (const s of pending) if (layer.prepare(s)) { walls.add(s, number.get(s)); pending.delete(s); } walls.show(at); };
+  update();
+  return { mesh: walls.mesh, update, ...readiness(layer, pending), dispose: () => walls.dispose() };
 }

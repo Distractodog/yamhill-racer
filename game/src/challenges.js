@@ -21,6 +21,7 @@ import { createRaceMenu } from './racemenu.js';
 import { raceRefuses } from './racevehicles.js';
 import { typeInfo, vehicleTypes } from './vehicletypes.js';
 import { createRaceMarkers } from './racemarkers.js';
+import { raceLook } from './racelook.js';
 import { raceLoadPoints, raceGroundProgress, createRaceLoadState, createRaceLoadingView } from './raceloading.js';
 
 const BEST_KEY = 'yr-best-1';
@@ -103,6 +104,7 @@ const BAR = new THREE.BoxGeometry(1, 1.4, 0.5);
 const BEAM = new THREE.CylinderGeometry(2.2, 2.2, 260, 12, 1, true).translate(0, 130 + POST_H, 0);
 
 function makeArch(g, kind) {
+  if (raceLook.on) return raceLook.on.arch(g, kind, MAT);
   const grp = new THREE.Group();
   if (g.y !== undefined) {                 // jet races: a ring floating in the air, facing along the course
     const ring = new THREE.Mesh(new THREE.TorusGeometry(g.r, Math.max(1.2, g.r * 0.05), 8, 40), kind === 'finish' ? MAT.ringFinish : MAT.later);
@@ -154,6 +156,7 @@ function makeRamp(world, r) {
       for (const sd of [0, 1]) { const A = (a + sd) * 2, B = (b + sd) * 2; si.push(A, A + 1, B, B, A + 1, B + 1); }
     }
   });
+  if (raceLook.on) return raceLook.on.ramp(world, r, us, top, uvs, ti);
   const gt = new THREE.BufferGeometry();
   gt.setAttribute('position', new THREE.Float32BufferAttribute(top, 3)); gt.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   gt.setIndex(ti); gt.computeVertexNormals();
@@ -188,6 +191,7 @@ export async function createChallenges({ scene, world, car, minimap, vehicles = 
   MAT.ringFinish = new THREE.MeshBasicMaterial({ color: 0xffd23f });
   RAMP_MAT = new THREE.MeshLambertMaterial({ map: chevronTexture() });
   MAT.finish.map.repeat.set(4, 1); MAT.finish.map.wrapS = THREE.RepeatWrapping;
+  raceLook.on?.gateMaterials(MAT);
   let arrows = null, checks = null;
   const paintGates = () => {
     for (const k of ['later', 'start']) MAT[k].color.set(signal(k));
@@ -217,7 +221,7 @@ export async function createChallenges({ scene, world, car, minimap, vehicles = 
     refuses: c => refusal(c)?.reason, others: c => vehicleTypes(kindOf(c), { race: true }).filter(t => !raceRefuses(c, t.id)), onStart: (i, opponent, type) => start(i, { opponent, type }), onInvite: i => mpHook?.pick?.(i), canInvite: () => !!mpHook?.canInvite?.(), onClose: () => menuClosed() });
 
   const group = new THREE.Group(); group.name = 'challenge-markers'; scene.add(group);
-  const beam = new THREE.Mesh(BEAM, MAT.beam); beam.visible = false; beam.renderOrder = 5; beam.frustumCulled = false;
+  const beam = new THREE.Mesh(raceLook.on?.beamGeometry(POST_H) || BEAM, MAT.beam); beam.visible = false; beam.renderOrder = 5; beam.frustumCulled = false;
   group.add(beam);
   const markers = createRaceMarkers({ scene, world, list, car,
     isOpen: () => menuOpen || !!minimap.open || !!vehicles?.open || !canOpenMenu() || !canAutoOpen(),
@@ -252,7 +256,7 @@ export async function createChallenges({ scene, world, car, minimap, vehicles = 
     bounds = null;
   }
   function clearArches() {
-    for (const a of arches) group.remove(a.grp); arches = []; beam.visible = false;
+    for (const a of arches) { group.remove(a.grp); raceLook.on?.gone(a); } arches = []; beam.visible = false;
     clearBarriers(); track = null;
   }
 
@@ -367,17 +371,18 @@ export async function createChallenges({ scene, world, car, minimap, vehicles = 
         // Placement keeps ownership if a crash/remote control requests a respawn during the wait.
         onPlace(); swapRefused(opts.type); car.pos.x = startPose.x; car.pos.z = startPose.z; car.vel.set(0, 0, 0); car._lastLoaded = null;
         car.savePrev?.(); car.interpolate?.(0);
-        barrierModel?.update();
+        barrierModel?.update(car.pos);
         // Only the prepared part of the course must be placed now; distant checkpoints stream normally during play.
         for (const a of arches) if (!a.placed && world.loadedAt(a.grp.position.x, a.grp.position.z)) {
           a.grp.position.y = world.heightAt(a.grp.position.x, a.grp.position.z) - .2; a.placed = true;
+          raceLook.on?.line(a, run.gates[arches.indexOf(a)], world);
         }
         const ground = world.raceLoadProgress?.() ?? raceGroundProgress(world, samples);
         const furniture = (!barrierModel || barrierModel.readyNear(samples)) && nearbyArches.every(a => a.placed);
         if (ground === 1 && furniture && !compiling) {
           compiling = true;
           onPlace(); car.reset(startPose.x, startPose.z, startPose.yaw); car.safe = []; car._lastLoaded = null;
-          styleArches(); car.syncMesh?.(0);
+          styleArches(); car.syncMesh?.(0); ghost.soon(ch, car, opponent);
           // Compile the race scene (including the active vehicle, arches and new barrier material) with its real lights.
           Promise.resolve().then(() => token === placeToken && compileRace()).then(() => { compiled = true; }).catch(e => console.warn('race loading compile:', e));
         }
@@ -628,11 +633,12 @@ export async function createChallenges({ scene, world, car, minimap, vehicles = 
         const { x, z, yaw } = q.r, ex = x + Math.sin(yaw) * RAMP_LEN, ez = z + Math.cos(yaw) * RAMP_LEN;
         if (world.loadedAt(x, z) && world.loadedAt(ex, ez)) { q.grp = makeRamp(world, q.r); group.add(q.grp); }
       }
-      if (barrierModel && (barrierTick -= dt) <= 0) { barrierModel.update(); barrierTick = 0.25; }
+      if (barrierModel && (barrierTick -= dt) <= 0) { barrierModel.update(car.pos); barrierTick = 0.25; }
       if (ch) {
         // drop arches onto the ground once their tile has streamed in
         for (const a of arches) if (!a.placed && world.loadedAt(a.grp.position.x, a.grp.position.z)) {
           a.grp.position.y = world.heightAt(a.grp.position.x, a.grp.position.z) - 0.2; a.placed = true;
+          raceLook.on?.line(a, ch.gates[arches.indexOf(a)], world);
           if (state === 'running' || state === 'countdown') styleArches();
         }
       }

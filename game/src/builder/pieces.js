@@ -6,6 +6,7 @@ import { buildRoads } from '../roads.js';
 import { buildBridgeSteps } from '../bridges.js';
 import { buildCampusGeometry } from '../campusmodel.js';
 import { treeGeometry } from '../treestyles.js';
+import { raceLook } from '../racelook.js';
 
 const definitions = [
   ['ramp-small', 'Small jump', 'Ramps', 6, 16, 1.1, 'jump'],
@@ -111,6 +112,10 @@ function paint(g, color) {
 }
 function model(d) {
   if(models.has(d.id)) return models.get(d.id);
+  const group=raceLook.on?.piece(d,{surfaceTriangles,oldRoad:plainModel}) || plainModel(d);
+  models.set(d.id,group);return group;
+}
+function plainModel(d, loose=false) {      // loose: its parts one by one, for the detailed look
   const group=new THREE.Group();
   const mesh=(g,col)=>{ const m=new THREE.Mesh(col === undefined ? g : paint(g,col),material); m.castShadow=m.receiveShadow=true;group.add(m);return m; };
   const box=(w,h,l,x,y,z,col)=>mesh(new THREE.BoxGeometry(w,h,l).translate(x,y,z),col);
@@ -167,7 +172,7 @@ function model(d) {
     if(d.shape==='start') for(let x=-d.w/2+.5;x<d.w/2;x++) for(let z=-.5;z<1;z++) box(1,.015,1,x,d.h+.02,z,((Math.round(x)+Math.round(z))%2)?0xf0f0e8:0x222428);
   }
   // Merge trim/markings into the same draw call as their piece before instancing.
-  if (group.children.length > 1 && d.shape !== 'pool') {
+  if (group.children.length > 1 && d.shape !== 'pool' && !loose) {
     const geometries = group.children.map(m => {
       const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry;
       g.deleteAttribute('uv'); return g;
@@ -176,5 +181,5 @@ function model(d) {
     if (merged) { for (const m of [...group.children]) group.remove(m); mesh(merged); }
     for (const g of geometries) g.dispose();
   }
-  models.set(d.id,group);return group;
+  return group;
 }

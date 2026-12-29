@@ -3,6 +3,7 @@ import { releaseFocus } from './gamefocus.js';
 import { VEHICLE_TYPES, typeInfo } from './vehicletypes.js';
 import { LIVERIES, sanitizeCosmetics } from './cosmetics.js';
 import { studio } from './models/vehiclelook.js';
+import { raceLook } from './racelook.js';
 
 let activeKeyboard = null;
 // Registered during module evaluation, before settings/vehicle/race capture handlers.
@@ -39,7 +40,7 @@ export function createGarage({ cosmetics, vehicles, gliderColors = null, onOpen 
     model.position.sub(center); model.position.y += size.y/2;
     modelRadius = Math.max(size.x,size.z,size.y); modelHeight = size.y;
     orbit();
-    platform.scale.set(modelRadius*.78,1,modelRadius*.78);
+    platform.scale.set(modelRadius*.78,1,modelRadius*.78); platform.userData.under?.(size, modelRadius*.78);
   }
   function orbit() {
     if (!camera) return;
@@ -57,7 +58,7 @@ export function createGarage({ cosmetics, vehicles, gliderColors = null, onOpen 
       const key = new THREE.DirectionalLight('#fff0db',2.4); key.position.set(3,6,5);scene.add(key);
       const rim = new THREE.DirectionalLight('#b2d6ff',1.6);rim.position.set(-4,3,-4);scene.add(rim);
       studio(renderer,scene);
-      platform = new THREE.Mesh(new THREE.CylinderGeometry(1,1,.06,48),new THREE.MeshLambertMaterial({color:'#243a34'})); platform.position.y=-.08;scene.add(platform);
+      platform = raceLook.on?.stand() || new THREE.Mesh(new THREE.CylinderGeometry(1,1,.06,48),new THREE.MeshLambertMaterial({color:'#243a34'})); platform.position.y=-.08;scene.add(platform);
     } catch {
       renderer?.dispose(); renderer = null; scene = null; camera = null; platform = null;
       canvasHost.textContent='Live preview is unavailable on this device. Your colors still apply in the game.';

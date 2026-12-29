@@ -153,9 +153,9 @@ function applyBinding(binding, config, wear) {
 
 // Another player's vehicle (mp/remotes.js): the same model (of their type, vehicletypes.js) and paint rules, in their
 // colours (no wear, no unlock check); colours they don't send take their type's factory colours.
-export function paintedModel(kind, colors, type = null) {
+export function paintedModel(kind, colors, type = null, full = false) {      // full (detailed look only): as fine as your own
   kind = Object.hasOwn(BUILDERS, kind) ? kind : 'car';
-  const model = lightCopy(() => type && VEHICLE_TYPES[kind] ? buildVehicleTypeModel(kind, type) : BUILDERS[kind]());
+  const build = () => type && VEHICLE_TYPES[kind] ? buildVehicleTypeModel(kind, type) : BUILDERS[kind](), model = full ? build() : lightCopy(build);
   applyBinding(bindModel(model, kind), sanitizeCosmetics({ ...typeColors(kind, type), ...colors }, kind, () => true), { dirt: 0, scuff: 0, wet: 0 }); return model;
 }
 

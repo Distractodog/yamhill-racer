@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { BY_ID, localPoint, worldPoint, surfaceTriangles, triangleSample, housePart } from './pieces.js';
 import { validateLayout } from './layouts.js';
 import { trunkRadius } from '../data.js';
-const CELL=64;
+const CELL=64, WHITE=new THREE.Color(1,1,1);
 export function createPlacedLayer() {
   let pieces=[],grid=new Map();
   const boostInside=new WeakMap();
@@ -100,6 +100,7 @@ export function createPlacedMeshes(scene) {
           if(!part.isMesh)return;
           const mesh=new THREE.InstancedMesh(part.geometry,part.material,list.length);mesh.userData.pieces=list;mesh.castShadow=mesh.receiveShadow=true;
           list.forEach((p,i)=>{rotation.setFromAxisAngle(up,p.yaw);matrix.compose(pos.set(p.x,p.y,p.z),rotation,scale.setScalar(p.scale));matrix.multiply(part.matrixWorld);mesh.setMatrixAt(i,matrix);});
+          if(part.userData.tint) { for(let i=0;i<list.length;i++) mesh.setColorAt(i,WHITE); mesh.customDepthMaterial=part.customDepthMaterial; }
           mesh.computeBoundingSphere();group.add(mesh);
         });
       }

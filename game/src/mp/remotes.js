@@ -1,4 +1,5 @@
 import { REAL } from '../look/look.js';
+import { raceLook } from '../racelook.js';
 import { groundWreckLook, disposeCombatLook } from '../combatlook.js';
 // Other players in a multiplayer game: their vehicle in their own skin, their glider, a name tag, and a named dot on
 // the corner and full maps. Drawing and collision prediction; physics responses live in collide.js.
@@ -245,10 +246,10 @@ BODY_MAT.customProgramCacheKey = () => 'remote-body';
 const SHARED = new Set([BODY_MAT, SAIL_MAT]);
 const _m = new THREE.Matrix4(), _inv = new THREE.Matrix4(), _c = new THREE.Color();
 
-const plain = o => o.isMesh && o.geometry && (o.material?.isMeshLambertMaterial || o.material?.yrPaint) && !o.material.transparent && !o.material.map;
+export const plain = o => o.isMesh && o.geometry && (o.material?.isMeshLambertMaterial || o.material?.yrPaint) && !o.material.transparent && !o.material.map;
 // a mesh's geometry as position / normal / colour (colour = material colour, or `color`, × any vertex colour), moved by matrix
 // (fine: the detailed look's own attributes stay, or are filled in for a part without them)
-function coloured(o, matrix, color = o.material.color, fine = false) {
+export function coloured(o, matrix, color = o.material.color, fine = false) {
   const mat = o.material, g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
   for (const name of Object.keys(g.attributes)) if (!['position', 'normal', 'color'].includes(name) && !(fine && (name === 'finish' || name === 'rest'))) g.deleteAttribute(name);
   if (fine) fillFinish(g);
@@ -303,7 +304,7 @@ export function bakeParts(model, material = BODY_MAT, { keep = new Set(), recolo
     const merged = g.children.filter(o => plain(o) && o.visible && !o.children.length && !keep.has(o));
     if (!merged.length) continue;
     merged.forEach(o => o.updateMatrix());
-    const fine = merged.some(o => o.material.yrPaint), paint = fine ? mergedPaint() : material; if (fine) SHARED.add(paint);
+    const fine = merged.some(o => o.material.yrPaint), paint = fine ? mergedPaint(merged.find(o => o.material.uSeams)?.material.uSeams) : material; if (fine) SHARED.add(paint);
     const parts = merged.map(o => coloured(o, o.matrix, undefined, fine)), onTop = merged.map(o => o.material.polygonOffset && o.material.polygonOffsetUnits < 0 && !o.userData.inset);
     if (onTop.includes(true)) parts.forEach((g, i) => g.setAttribute('layer', new THREE.BufferAttribute(new Uint8Array(g.attributes.position.count).fill(onTop[i] ? 1 : 0), 1)));
     const mesh = new THREE.Mesh(mergeGeometries(parts), paint); mesh.castShadow = merged.some(o => o.castShadow);
@@ -355,7 +356,7 @@ function makePuppet(kind, model, tune) {
 // One player's vehicle of one kind (and type: Sports car, Sport bike…), painted, merged per part, with its puppet and
 // its lights as glowing lenses (lights.js; no light sources); the glider comes later if needed
 function buildBody(kind, colors, tune, type = null) {
-  const model = paintedModel(kind, colors, type), ud = model.userData;
+  const model = paintedModel(kind, colors, type, !!raceLook.on?.fullBodies()), ud = model.userData;
   // Resolve fallback arches before batching replaces the source geometry. SYNC applies the same
   // visual soft stop as the local vehicle, including older clients' standing-spring fallback.
   if (kind === 'car' || kind === 'bike') ud.wheels.forEach((_, i) => wheelArch(model, i));
@@ -515,7 +516,7 @@ export function makeRemotes({ scene, camera, minimap, mp = null, world = null, a
     return r;
   }
   function remove(id) {
-    const r = players.get(id); if (!r) return;
+    const r = players.get(id); if (!r) return; raceLook.on?.otherLeft(r);
     for (const k of KINDS) if (r.bodies[k]) disposeBody(r.bodies[k]);
     r.standMat.dispose(); r.tag.material.map?.dispose(); r.tag.material.dispose();
     r.root.removeFromParent(); r.tag.removeFromParent();
@@ -688,6 +689,7 @@ export function makeRemotes({ scene, camera, minimap, mp = null, world = null, a
         if (animateBody(r, body, s, mode, dt)) { fxN++; fxIdle = 0; }
         heard.push({ id: r.id, dist });
       }
+      raceLook.on?.other(r, body, s);      // the detailed look: the same vehicle, simpler with distance, not a block
       if (s.a?.cp && mp?.watching !== r.id && Math.floor(clock * 8) % 2) { if (body) body.model.visible = false; r.stand.visible = false; }
       // name tag: same size on screen, a little smaller further off, fades out from TAG_FADE to TAG_HIDE m
       const tag = r.tag;

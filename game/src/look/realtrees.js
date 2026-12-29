@@ -26,12 +26,15 @@ function cardOrder(g, width, side, hidden, bits, at) {
 const geometry = g => { const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.BufferAttribute(g.position, 3)); o.setAttribute('normal', new THREE.BufferAttribute(g.normal, 3)); o.setAttribute('uv', new THREE.BufferAttribute(g.uv, 2)); o.setAttribute('leafAt', new THREE.BufferAttribute(g.leafAt, 4)); for (const k of ['alongU', 'alongV']) o.setAttribute(k, new THREE.BufferAttribute(g[k], 3, true)); o.setIndex(new THREE.BufferAttribute(g.index, 1)); o.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, .5, 0), 1.2); return o; };
 
 // old: createTrees of treestyles.js, which still stands in for the woods in the coarse shadow picture (farshadows.js)
+// the same trees one by one, for the builder's pieces (racepieces.js)
+export const grown = { whole: null, top() { const m = treeMaterial({ alone: true }); m.clone = () => { const c = grown.top(); c.opacity = m.opacity; return c; }; return m; } };
 export async function createRealTrees(old, renderer) {
   await loadMaps(); followSeason();
   const all = Array.from({ length: SHAPES }, (_, n) => n), raw = all.map(n => treeModel(n)), whole = raw.map(geometry);
   // where each tree's part of the table begins; a table that does not fit these trees is not used
   let bits = null, end = 0; const starts = raw.map(g => { const at = end; end += g.leaves.length * SEEN_FROM; return at; });
   try { const answer = await fetch('assets/look/sides.bin'), b = answer.ok && new Uint8Array(await answer.arrayBuffer()); if (b.length === Math.ceil(end / 8)) bits = b; else console.warn('sides.bin does not fit the trees: tools/look/bake_sides.mjs'); } catch (e) { console.warn('sides.bin', e.message); }
+  grown.whole = whole;
   const far = createImpostors(renderer, whole); far.takeAll();
   const material = treeMaterial(), closed = treeMaterial({ body: true }), ghost = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide, alphaTest: .5 });
   const group = new THREE.Group(); group.name = 'real-trees';
