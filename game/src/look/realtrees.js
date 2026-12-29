@@ -119,7 +119,8 @@ export async function createRealTrees(old, renderer) {
   }
   // Which trees stand nearly wholly behind nearer ones: a coarse picture of what is covered, filled from the front. A tree of
   // which less than SEEN shows is drawn as its picture, for of those few spots nobody can tell which it is.
-  const GX = 96, GY = 54, cover = new Float32Array(GX * GY), SEEN = .12, clip = new THREE.Vector4();
+  // Not one nearer than CLOSE (m): there a picture looks blurred through the smallest gap.
+  const GX = 96, GY = 54, cover = new Float32Array(GX * GY), SEEN = .12, CLOSE = 46, clip = new THREE.Vector4();
   function shows(mats, o, shape) {
     const h = mats[o + 5], x = mats[o + 12], y = mats[o + 13], z = mats[o + 14], w = Math.hypot(mats[o], mats[o + 2]), E = matrix.elements, { rows, widths } = far.outlines[shape]; let all = 0, open = 0;
     clip.set(x, y + h * .5, z, 1).applyMatrix4(matrix); if (clip.w < 6) return 1;                  // right at the camera: always itself
@@ -151,7 +152,7 @@ export async function createRealTrees(old, renderer) {
       const { d, i, mats, colors } = found[j], o = i * 16;
       if (view) { const h = mats[o + 5], x = mats[o + 12], y = mats[o + 13] + h * .5, z = mats[o + 14], r = -(h * .62 + STEP + d * WIDER); let seen = true; for (let k = 0; k < 4 && seen; k++) { const e = P[k]; seen = e.normal.x * x + e.normal.y * y + e.normal.z * z + e.constant > r; } if (!seen) continue; }
       const s = Math.floor(colors[i * 3] / SHAPE_STEP);
-      const swap = d < until ? swapOf(mats, i, view ? shows(mats, o, s) : 1) : 0; if (swap > 0) stats.hidden++;
+      const swap = d < until ? swapOf(mats, i, view ? Math.max(shows(mats, o, s), d < CLOSE ? 1 : 0) : 1) : 0; if (swap > 0) stats.hidden++;
       if (d < until && !(swap > 0 && swapTime.value - swap >= SWAP)) pick(d, i, mats, colors, s, cam, swap);
       if (d > after || swap) { if (q < CAP.cards) { cards.instanceMatrix.array.set(mats.subarray(o, o + 16), q * 16); cards.instanceColor.array.set(colors.subarray(i * 3, i * 3 + 3), q * 3); cards.userData.swap.array[q++] = swap; } else dropped++; }
     }

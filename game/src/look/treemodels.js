@@ -54,9 +54,9 @@ class Model {
   // skips what is hidden only where the thing in front has no holes, and leaves are all holes: this is what hides the far
   // side of the crown and the wood behind it. Seen only between leaves, as more leaves in the dark.
   core(rings, sides, layer, role, light) {
-    let last = null;
+    let last = null; const w = role === ROLE.leafCore ? .44 : .17;      // (its leaves as large as the real ones)
     rings.forEach(([c, r], i) => {
-      const row = []; for (let k = 0; k <= sides; k++) { const j = k % sides, a = (j + (i % 2) * .5) / sides * Math.PI * 2, q = r * (1 + .13 * Math.sin(j * 2.4 + i * 1.9)), p = [c[0] + Math.sin(a) * q, c[1], c[2] + Math.cos(a) * q], [n, shade] = light(p); row.push(this.point(p, n, .5 + (k % 2 ? .17 : -.17), .45 + (i % 2 ? .17 : -.17), layer, shade, 0, role)); }
+      const row = []; for (let k = 0; k <= sides; k++) { const j = k % sides, a = (j + (i % 2) * .5) / sides * Math.PI * 2, q = r * (1 + .13 * Math.sin(j * 2.4 + i * 1.9)), p = [c[0] + Math.sin(a) * q, c[1], c[2] + Math.cos(a) * q], [n, shade] = light(p); row.push(this.point(p, n, .5 + (k % 2 ? w : -w), .5 - w * .3 + (i % 2 ? w : -w), layer, shade, 0, role)); }
       if (last) for (let k = 0; k < sides; k++) this.quad(last[k], last[k + 1], row[k + 1], row[k]);
       last = row;
     });
