@@ -69,14 +69,15 @@ uniform highp sampler2DArray lkColor, lkShape; uniform sampler2D lkMarks;
 uniform float lkWet, lkRain, lkTime, lkNear;
 varying vec3 vLk;
 ${SKY}
-// what a mirror sees: sky with soft clouds, and dark land with a ragged skyline under it (made up: nothing is rendered twice)
-float lkBank = 0.0;                                  // 1: trees on the banks stand in it (water)
+// What a mirror sees: the sky with soft clouds, down to a low, smooth line of land. Nothing here knows what really stands
+// there, so nothing may look like something: no treetops, no hills. (Ultra adds the real things from the picture itself.)
+float lkLine = 0.018;                                // the land's height: sine of the angle to its middle
+bool lkFlat = false;                                 // lying level (water): it never mirrors what is below the horizon
 vec3 lkMirror(vec3 ray, float rough) {
-  vec3 air = lkAir(vec3(ray.x, abs(ray.y), ray.z));
+  float up = lkFlat ? abs(ray.y) : ray.y, soft = lkLine + rough * 0.3; vec3 air = lkAir(vec3(ray.x, abs(ray.y), ray.z));
   float cloud = smoothstep(0.5, 0.75, textureLod(lkMarks, ray.xz / (abs(ray.y) + 0.25) * 0.11, 1.0 + rough * 7.0).g);
-  air = mix(air, mix(lkHaze, vec3(1.0) * dot(lkHaze, vec3(0.33)) * 1.25, 0.6), cloud * 0.5 * smoothstep(0.02, 0.3, ray.y));
-  float hills = 0.02 + lkBank * 0.10 + (0.09 + lkBank * 0.22) * textureLod(lkMarks, vec2(atan(ray.z, ray.x) * 0.9549, 0.3), 1.0 + rough * 6.0).b;
-  return mix(lkLand, air, smoothstep(hills - 0.015 - rough * 0.3, hills + 0.015 + rough * 0.3, ray.y));
+  air = mix(air, mix(lkHaze, vec3(1.0) * dot(lkHaze, vec3(0.33)) * 1.25, 0.6), cloud * 0.5 * smoothstep(0.02, 0.3, up));
+  return mix(lkLand, air, smoothstep(lkLine - soft, lkLine + soft, up));
 }
 // how much of this pixel (w wide) lies in the last part of a pattern that repeats every 1: never flickers or breaks up
 float lkBandUp(float t, float part) { return floor(t) * part + max(fract(t) - 1.0 + part, 0.0); }

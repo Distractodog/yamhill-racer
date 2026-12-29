@@ -263,7 +263,7 @@ void lkWalls(inout vec3 c, vec3 n, float dist, inout vec3 bump) {
     vec2 wallAt = (step(0.0, vec2(du, dv)) * cell - in_) / (vec2(du, dv) + 1e-4 * (step(0.0, vec2(du, dv)) - 0.5)); float back = 3.2 / dn, hit = min(back, min(wallAt.x, wallAt.y));
     vec3 room = back <= hit + 1e-3 ? vec3(0.052, 0.047, 0.041) * (0.6 + 0.8 * lkMark((q + vec2(du, dv) * back) / 9.0 + r, 3.2).b) : wallAt.x < wallAt.y ? vec3(0.066, 0.061, 0.054) : dv > 0.0 ? vec3(0.085, 0.082, 0.076) : vec3(0.038, 0.029, 0.021);
     room *= 1.25 - 0.8 * clamp(hit * dn / 3.2, 0.0, 1.0); room = mix(vec3(0.045), room, near) + 0.008 * stain; room = mix(room, vec3(0.34, 0.33, 0.30) * slat, blind * 0.7); room = mix(room, vec3(0.36, 0.33, 0.29) * (0.7 + 0.3 * sin(u * 42.0) * near), curtain * 0.55);
-    c = mix(c * 0.10, room, 0.85); dirt = 1.0; lkRough = 0.05; lkF0 = 0.13; lkShine = 1.0; lkBank = 0.35; b = (vec2(lkMark(q / 8.0, 3.0).g, lkMark(q.yx / 8.0 + 0.3, 3.0).g) - 0.5) * 0.02;
+    c = mix(c * 0.10, room, 0.85); dirt = 1.0; lkRough = 0.05; lkF0 = 0.13; lkShine = 1.0; lkLine = 0.07; b = (vec2(lkMark(q / 8.0, 3.0).g, lkMark(q.yx / 8.0 + 0.3, 3.0).g) - 0.5) * 0.02;
   } else if (kind < 9.5) {                              // bare and stained boards, upright
     float t = u / 0.19, w = fw.x / 0.19, clear = near * (1.0 - smoothstep(0.35, 0.9, w)), id = floor(t); tint *= (1.0 - 0.7 * lkBand(t, w, 0.07) * near) * (0.86 + 0.28 * fract(sin(id * 78.23) * 437.5) * clear + 0.14 * (1.0 - clear));
     Surf s = lkTap(10.0, q * vec2(2.0, 0.125), dx * vec2(2.0, 0.125), dy * vec2(2.0, 0.125)); tint *= mix(vec3(1.0), s.tint, 0.8 * near); b = s.n * vec2(0.4, 0.0) * near; lkRough = 0.9; dirt = 0.78 + 0.3 * streak;
@@ -295,7 +295,7 @@ export function water(shader, lakeShade) {
 	  normal = normalize((viewMatrix * vec4(normalize(vec3(-w.x * 0.62 * calm, 1.0, -w.y * 0.62 * calm)), 0.0)).xyz);
 	  float mud = texture2D(lkMarks, p / 128.0).g; diffuseColor.rgb = mix(vec3(0.030, 0.045, 0.036), vec3(0.075, 0.072, 0.045), mud);
 	  float f = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 4.0); diffuseColor.a = mix(0.86, 0.99, f);
-	  lkRough = 0.07 + 0.06 * (1.0 - calm); lkF0 = 0.03; lkShine = 1.0; lkBank = 1.0; }`);
+	  lkRough = 0.07 + 0.06 * (1.0 - calm); lkF0 = 0.03; lkShine = 1.0; lkFlat = true; }`);
   if (lakeShade) shader.fragmentShader = lakeShade(shader.fragmentShader);
 }
 export const tag = () => quality.tier;
