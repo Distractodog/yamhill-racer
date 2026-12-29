@@ -3,6 +3,7 @@
 // code is skipped and the picture is the one from before; without sun shadows (Low) the shade is not compiled in at all.
 // atmosphere.js sets the season and the snow, farshadows.js the shade. Colours are linear.
 import * as THREE from '../vendor/three/three.module.js';
+import { WOOD_PARS, woodland } from './woodlook.js';
 
 export const SEASONS = [
   { id: 'spring', name: 'Spring' }, { id: 'summer', name: 'Summer' }, { id: 'autumn', name: 'Autumn' }, { id: 'winter', name: 'Winter' },
@@ -103,6 +104,7 @@ const SHADE_CHUNK = THREE.ShaderChunk.lights_fragment_begin.replace('getDirectio
 
 // A low beam grazing a bank lights every second facet: a saw-tooth edge. On open ground the lamps see the smooth slope
 // (terrainmesh.js edgeNormal); sun and moon keep the facets.
+const WOOD_CHUNK = c => c.replace('directLight.color *= farShadeAt();', 'woodOpen = farShadeAt(); directLight.color *= woodOpen;');      // (woodlook.js)
 const spotAt = SHADE_CHUNK.indexOf('NUM_SPOT_LIGHTS');
 const GROUND_CHUNK = spotAt < 0 ? SHADE_CHUNK : SHADE_CHUNK.slice(0, spotAt)
   + SHADE_CHUNK.slice(spotAt).replace('geometryPosition, geometryNormal,', 'geometryPosition, normalize(vEdgeNormal),');
@@ -159,12 +161,13 @@ float farShadeAt() {
 #endif
   return 1.0;
 }
-${plants ? SEASON_GLSL : ''}`)
+${plants ? SEASON_GLSL + WOOD_PARS : ''}`)
       .replace('#include <normal_fragment_maps>', look?.[kind] ? '#include <normal_fragment_maps>' : `#include <normal_fragment_maps>
 ${plants ? 'if (seasonOn > 0.0) diffuseColor.rgb = seasonGround(diffuseColor.rgb);' : ''}
 ${SNOW[kind] ? `if (snowCover > 0.0) { float up = dot(normal, ${UP}); diffuseColor.rgb = mix(diffuseColor.rgb, ${SNOW_COLOR}, ${SNOW[kind]}); }` : ''}`)
-      .replace('#include <lights_fragment_begin>', kind === 'ground' ? GROUND_CHUNK : SHADE_CHUNK);
+      .replace('#include <lights_fragment_begin>', kind === 'ground' ? WOOD_CHUNK(GROUND_CHUNK) : plants ? WOOD_CHUNK(SHADE_CHUNK) : SHADE_CHUNK);
     look?.[kind]?.(shader, { snow: SNOW[kind], snowColor: SNOW_COLOR });
+    if (plants) woodland(shader, SNOW_COLOR, look?.wood);
   };
   material.customProgramCacheKey = () => `yr-look-${kind}|${key}${look?.[kind] ? `|real${look.tag()}` : ''}`;
   return material;

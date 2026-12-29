@@ -694,10 +694,12 @@ export function groundMaterial(tex, tileSize, chunkSize, aerial, far) {
           if (aerialStrength > 0.0) {
             vec4 aerial = texture2D(aerialMap, (vWorld.xz - tileOrigin) / ${tileSize.toFixed(1)});
             float painted = mix(smoothstep(0.5, 0.9, aerial.a), min(1.0, aerial.a * 2.0), aerialEdge.z);
-            diffuseColor.rgb = mix(diffuseColor.rgb, aerial.rgb, painted * aerialStrength
-              * smoothstep(aerialEdge.x, aerialEdge.y, distance(vWorld.xz, cameraPosition.xz)));
-            if (farEdge.z > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(farMap, (vWorld.xz - farRect.xy) / farRect.zw).rgb,
-              farEdge.z * smoothstep(farEdge.x, farEdge.y, distance(vWorld.xz, cameraPosition.xz)));
+            float shown = aerialStrength * smoothstep(aerialEdge.x, aerialEdge.y, distance(vWorld.xz, cameraPosition.xz));
+            diffuseColor.rgb = mix(diffuseColor.rgb, aerial.rgb, painted * shown); woodPainted(aerial); wood *= shown;
+            if (farEdge.z > 0.0) {
+              float share = farEdge.z * smoothstep(farEdge.x, farEdge.y, distance(vWorld.xz, cameraPosition.xz)); vec3 valley = texture2D(farMap, (vWorld.xz - farRect.xy) / farRect.zw).rgb;
+              diffuseColor.rgb = mix(diffuseColor.rgb, valley, share); if (share > 0.0) woodFar(valley, share);
+            }
           }`);
     }
   };

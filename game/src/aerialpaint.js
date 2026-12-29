@@ -9,6 +9,7 @@ import { campusRoad, sidewalkSides, ROAD_COLOURS } from './roads.js';
 import { planFootprint, roadContext } from './townmodel.js';
 import { crownLooks, treeShape, treeTint } from './treeshapes.js';
 import { TRACK, trackXZ } from './campustrack.js';
+import { WOOD_ALPHA, WOOD_SHADE } from './woodlook.js';
 
 export const AERIAL_PX = 1024, AERIAL_WATER = 128;
 const N = AERIAL_PX, STEP = 1.5;                    // STEP: data.js road sampling
@@ -110,36 +111,46 @@ function* paintWater(out, W, tile, H, pond, levels) {
   }
 }
 
+// What lies between the crowns of a close wood, in screen colours: lower boughs in the shade, not the ground
+const UNDER = [[41, 70, 44], [72, 105, 46]], CELL = 32;      // [needle, leafy]; m
 function* paintTrees(out, trees, x0, z0, scale) {
   const looks = crownLooks(), tint = [0, 0, 0], c = [0, 0, 0], colour = new THREE.Color();
-  // two rounds: the shade beside every tree (once per pixel: alpha 254 marks it), then the crowns over it
+  // how many trees stand together: the land between them is hidden from every side but straight above
+  const cells = Math.ceil(N / scale / CELL) + 1, many = new Uint16Array(cells * cells), cell = t => ((trees[t + 1] - z0) / CELL | 0) * cells + ((trees[t] - x0) / CELL | 0);
+  for (let t = 0; t < trees.length; t += 4) many[cell(t)]++;
+  // two rounds: the shade beside every tree (once per pixel: alpha 254, or WOOD_SHADE on open ground, marks it), then the crowns over it
   for (const shade of [true, false]) for (let t = 0; t < trees.length; t += 4) {
     if (t % 32000 === 0) yield 'aerial-trees';
     const broad = trees[t + 3] > 0, h = trees[t + 2], look = looks[treeShape(trees[t], trees[t + 1], h, broad)];
-    const r = h * look.radius * scale * (shade ? 1.25 : 1);     // mean crown radius of the meshes
-    const cx = (trees[t] - x0) * scale + (shade ? r * .3 : 0), cz = (trees[t + 1] - z0) * scale - (shade ? r * .25 : 0);
-    if (!shade) {       // darkened by the light a crown's sloping sides lose against flat ground at midday
-      treeTint(trees[t], trees[t + 1], broad, tint, 0);
-      const light = broad ? .86 : .72, k = look.colour;
-      colour.setRGB(k[0] * tint[0] * light, k[1] * tint[1] * light, k[2] * tint[2] * light).convertLinearToSRGB();
-      c[0] = colour.r * 255; c[1] = colour.g * 255; c[2] = colour.b * 255;
-    }
+    const close = shade ? Math.max(0, Math.min(1, ((many[cell(t)] || 0) - 6) / 10)) : 0;      // 0 a tree by itself .. 1 a close wood
+    const r = h * look.radius * scale * (shade ? 1.25 + (broad ? .1 : .5) * close : 1);     // mean crown radius of the meshes
+    const cx = (trees[t] - x0) * scale + (shade ? r * .3 * (1 - close) : 0), cz = (trees[t + 1] - z0) * scale - (shade ? r * .25 * (1 - close) : 0);
     const x1 = Math.max(0, Math.floor(cx - r)), x2 = Math.min(N - 1, Math.floor(cx + r));
     const z1 = Math.max(0, Math.floor(cz - r)), z2 = Math.min(N - 1, Math.floor(cz + r));
+    if (shade) {
+      const under = UNDER[broad ? 1 : 0], keep = .7 * (1 - .8 * close);
+      for (let z = z1; z <= z2; z++) for (let x = x1; x <= x2; x++) {
+        const dx = x + .5 - cx, dz = z + .5 - cz, o = (z * N + x) * 4, was = out[o + 3];
+        if (dx * dx + dz * dz > r * r || was === 254 || was === WOOD_SHADE || was === AERIAL_WATER) continue;
+        if (was) { for (let k = 0; k < 3; k++) out[o + k] *= .7; out[o + 3] = 254; continue; }
+        for (let k = 0; k < 3; k++) out[o + k] = out[o + k] * keep + under[k] * .8 * close;
+        out[o + 3] = WOOD_SHADE;
+      }
+      continue;
+    }
+    // darkened by the light a crown's sloping sides lose against flat ground at midday
+    treeTint(trees[t], trees[t + 1], broad, tint, 0);
+    const less = broad ? .86 : .72, q = look.colour;
+    colour.setRGB(q[0] * tint[0] * less, q[1] * tint[1] * less, q[2] * tint[2] * less).convertLinearToSRGB();
+    c[0] = colour.r * 255; c[1] = colour.g * 255; c[2] = colour.b * 255;
     for (let z = z1; z <= z2; z++) for (let x = x1; x <= x2; x++) {
-      const dx = (x + .5 - cx) / r, dz = (z + .5 - cz) / r, d = Math.hypot(dx, dz);
+      const dx = (x + .5 - cx) / r, dz = (z + .5 - cz) / r, d = Math.sqrt(dx * dx + dz * dz);
       const a = Math.min(1, (1 - d) * r + .5); if (a <= 0) continue;     // soft rim, one pixel wide
       const o = (z * N + x) * 4;
-      if (shade) {
-        if (a < .5 || out[o + 3] === 254 || out[o + 3] === AERIAL_WATER) continue;
-        for (let k = 0; k < 3; k++) out[o + k] *= .7;
-        out[o + 3] = 254;
-        continue;
-      }
       const light = 1.06 - d * .12 + (dz - dx) * .16;                    // brighter towards the midday sun
       const wet = out[o + 3] === AERIAL_WATER, part = wet ? a * .3 : a;  // a creek still shows between the trees over it
       for (let k = 0; k < 3; k++) out[o + k] += (c[k] * light - out[o + k]) * part;
-      if (a > .15 && !wet) out[o + 3] = 255;
+      if (a > .15 && !wet) out[o + 3] = WOOD_ALPHA;
     }
   }
 }

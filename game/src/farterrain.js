@@ -103,6 +103,7 @@ function landscape(tiles, world, positions, texture, skyColor, melt, haze, glow,
     shader.vertexShader = 'uniform vec4 farRect;\n' + shader.vertexShader.replace('#include <uv_vertex>',
       '#include <uv_vertex>\n vMapUv = (position.xz - farRect.xy) / farRect.zw;');
     shader.uniforms.sky = { value: skyColor }; shader.uniforms.melt = melt; shader.uniforms.haze = { value: haze }; Object.assign(shader.uniforms, glow);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n woodFar(diffuseColor.rgb, 1.0);');
     // after the fog, in screen colours, the same as the backdrop below: hazed land keeps matching it all the way
     shader.fragmentShader = `uniform vec3 sky, haze; uniform float melt;\n${GLOW}\n` + shader.fragmentShader.replace('#include <fog_fragment>',
       'vec3 ray = normalize((vec4(-vViewPosition, 0.0) * viewMatrix).xyz);\n gl_FragColor.rgb = mix(gl_FragColor.rgb, linearToOutputTexel(vec4(withGlow(haze, ray), 1.0)).rgb, smoothstep(fogNear, fogFar, vFogDepth));\n gl_FragColor.rgb = mix(gl_FragColor.rgb, linearToOutputTexel(vec4(sky, 1.0)).rgb, melt);');

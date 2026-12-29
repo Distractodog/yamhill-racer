@@ -135,6 +135,16 @@ export function far(shader, { season, snow, snowColor }) {
 	if (snowCover > 0.0) { float up = lkUp.y; diffuseColor.rgb = mix(diffuseColor.rgb, ${snowColor} * vec3(0.84, 0.875, 0.92), ${snow}); }`);
 }
 
+// ---- a wood seen as a picture (woodlook.js): coloured and lit like the look's own trees (leaflight.js)
+export const wood = `uniform vec3 lkAbove, lkBelow, woodTwig;
+vec3 woodColour() {
+  vec3 leaf = woodRaw * woodLeafy;
+  if (seasonOn > 0.0) leaf = seasonTreeA.x > seasonTreeA.y && seasonTreeB.x < 0.3 ? woodTwig : mix(leaf, woodSeason() * woodAuto, 0.88);      // (bare in winter)
+  return mix(mix(woodRaw * woodNeedle, leaf, woodLeaf), SNOW_COLOR, snowCover * mix(woodMore.x, woodMore.y, woodLeaf));
+}
+vec3 woodSky() { return mix(lkBelow, lkAbove, 0.7); }
+vec3 woodGlow(float d) { return 0.42 * pow(saturate(d), 5.0) * vec3(1.15, 1.25, 0.55); }`;
+
 // ---- roads. lane: metres left of the middle, half the road's width (0 = unknown), kind + 8 × sidewalks, metres along
 const ROAD = `varying vec4 vLane; varying float vKind;
 float lkPuddle = 0.0;
