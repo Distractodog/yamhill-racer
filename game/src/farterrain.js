@@ -227,13 +227,15 @@ function landscape(tiles, world, positions, texture, skyColor, melt, haze, glow,
 }
 
 // The sky behind everything: the fog colour at and below the horizon, blending up to the sky colour, so fully hazed
-// land has no edge. One screen-filling triangle, drawn first. `low` is the height (sine of the angle) where the blend
+// land has no edge. One screen-filling triangle at the far end of the depth, drawn after everything solid, so only
+// where sky is seen. `low` is the height (sine of the angle) where the blend
 // starts; up to there fogged hills can stand in front. The colours are the live scene ones, set by atmosphere.js.
+const SKY_LAST = 1000;
 function backdrop(scene, melt, zenith, glow) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 1, 3, -1, 1, -1, 3, 1], 3));
   const low = { value: 0 };
-  const mat = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, fog: false, toneMapped: false,
+  const mat = new THREE.ShaderMaterial({ depthWrite: false, fog: false, toneMapped: false,
     uniforms: { sky: { value: scene.background }, haze: { value: scene.fog.color }, zenith, low, melt, ...glow },
     vertexShader: `varying vec3 ray;
 void main() {
@@ -250,8 +252,8 @@ void main() {
   gl_FragColor.rgb += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
   gl_FragColor.rgb = mix(gl_FragColor.rgb, linearToOutputTexel(vec4(sky, 1.0)).rgb, melt);
 }` });
-  const mesh = new THREE.Mesh(geo, mat); if (REAL) mesh.renderOrder = .6;
-  mesh.name = 'sky-backdrop'; mesh.frustumCulled = false; mesh.renderOrder = -1000; mesh.visible = false;
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.name = 'sky-backdrop'; mesh.frustumCulled = false; mesh.renderOrder = SKY_LAST; mesh.visible = false;
   mesh.raycast = () => {};
   scene.add(mesh);
   return { mesh, low };
@@ -311,7 +313,7 @@ export async function createHorizon(world, scene) {
   // Past the far side of the map from its edge (89 km on the 1,740 square map).
   const farPlane = Math.max(80000, (world.W.rim?.r || 0) * 2 + 10000);
   const range = [0, 30000, 15000, 7000][Number(new URLSearchParams(location.search).get('haze'))] || 30000;
-  const high = highest(peaks);
+  const high = highest(peaks); let guide;
   return Object.assign(render, { high });
   function render(camera, graphics, atmosphere, space) {
     const fog = scene.fog, original = fog.far, now = atmosphere.cycle.out;
@@ -327,6 +329,8 @@ export async function createHorizon(world, scene) {
     const covered = !!atmosphere.sheet?.hides(y);
     land.update(camera.position, low, covered);
     land.mesh.visible = !covered; sky.mesh.visible = true;
+    // (the line that shows the way up to space leaves no depth: the sky goes under it)
+    guide ||= scene.getObjectByName('space-climb-guide'); sky.mesh.renderOrder = guide?.visible ? -SKY_LAST : SKY_LAST;
     sky.low.value = hazeTop(y, fog.far);
     // Perspective depth = A + B / distance. Shift only A so the far
     // plane reaches past the map diagonal. B (depth spacing at every
