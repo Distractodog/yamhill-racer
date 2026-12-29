@@ -1,12 +1,12 @@
-// One tree of the detailed look alone, each of its levels (near model, mid model, picture) at the same distances, or as the game
+// One tree of the detailed look alone, each of its levels (the model, its picture) at the same distances, or as the game
 // mixes them: how much it covers for its distance, its outline, its brightness and colour. For handovers nobody can see.
-//   YR_URL=... node tools/look/levels.mjs [--shapes 0,5,7] [--at 80,65,58,50,35,26,22,15] [--levels near,mid,card,game] [--strip out.jpg] [--query treepass=one] [--sides 6]
+//   YR_URL=... node tools/look/levels.mjs [--shapes 0,5,7] [--at 80,65,58,50,35,26,22,15] [--levels near,card,game] [--strip out.jpg] [--sides 6]
 // cover: covered pixels / (height in pixels)², in %; wide, high: outline (between the 1st and the 99th hundredth of the cover) / height in pixels
 import { writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import puppeteer from 'puppeteer-core';
 import { startGame, watchErrors, GAME_URL } from '../lib/startgame.mjs';
-const { values: v } = parseArgs({ options: { shapes: { type: 'string', default: '0,5,7' }, at: { type: 'string', default: '80,65,58,50,35,26,22,15' }, levels: { type: 'string', default: 'near,mid,card,game' }, strip: { type: 'string' }, query: { type: 'string', default: 'treepass=one' }, sides: { type: 'string', default: '6' }, json: { type: 'string' }, level: { type: 'string', default: 'high' } } }), win = process.platform === 'win32', errors = [];
+const { values: v } = parseArgs({ options: { shapes: { type: 'string', default: '0,5,7' }, at: { type: 'string', default: '80,65,58,50,35,26,22,15' }, levels: { type: 'string', default: 'near,card,game' }, strip: { type: 'string' }, query: { type: 'string', default: '' }, sides: { type: 'string', default: '6' }, json: { type: 'string' }, level: { type: 'string', default: 'high' } } }), win = process.platform === 'win32', errors = [];
 const b = await puppeteer.launch({ executablePath: process.env.CHROME || (win ? 'C:/Program Files/Google/Chrome/Application/chrome.exe' : '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'), headless: true, protocolTimeout: 100000, ...(process.env.PROFILE && { userDataDir: process.env.PROFILE }), args: ['--enable-gpu', '--ignore-gpu-blocklist', win ? '--use-angle=d3d11' : '--use-angle=metal'] }), stop = setTimeout(() => { console.log('TIME LIMIT'); b.close(); }, 100000);
 try {
   const page = await b.newPage(); await page.setViewport({ width: 960, height: 600 }); watchErrors(page, 'levels', errors); page.on('console', m => { if (/GL_|THREE/.test(m.text())) console.log(m.text().slice(0, 300)); });
@@ -26,7 +26,7 @@ try {
       const sum = [0, 0, 0, 0, 0, 0]; const from = level === 'game' && strip ? 1 : 0;
       for (let q = 0; q < sides; q++) {
         const turn = q / sides * Math.PI * 2 + .2, m = new THREE.Matrix4().compose(new THREE.Vector3(0, 0, 0), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), turn), new THREE.Vector3(wide(shape), height, wide(shape)));
-        m.toArray(block.near.instanceMatrix.array); block.near.instanceColor.array.set([1 + shape * 10, 1, 1]);
+        m.toArray(block.near.instanceMatrix.array); block.near.instanceColor.array.set([1 + shape * 4, 1, 1]);
         eye.position.set(0, 2.2, d); eye.rotation.set(Math.atan2(height / 2 - 2.2, d), 0, 0); eye.updateMatrixWorld(); const mid = new THREE.Vector3(0, height / 2, 0).distanceTo(eye.position);
         if (level === 'near') { F.near.value.set(1e5, 2e5); F.mid.value.set(1e5, 2e5); } else if (level === 'mid') { F.near.value.set(-2, -1); F.mid.value.set(1e5, 2e5); } else if (level === 'card') { F.near.value.set(-2, -1); F.mid.value.set(-2, -1); } else { F.near.value.copy(N); F.mid.value.copy(M); }
         cards.visible = false; W.view = null; W.changed(); const pace = performance.now; W.update(views, eye.position, 'v' + Math.random());

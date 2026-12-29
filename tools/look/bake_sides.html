@@ -7,8 +7,8 @@ window.bake = async LOSS => {
   const mat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, side: THREE.DoubleSide, uniforms: { leafMap: maps.leaf }, vertexShader: `attribute vec4 leafAt; attribute float id; out vec2 at; out vec4 part; out vec3 seen; flat out float who;
 void main() { at = uv; part = leafAt; who = id; seen = (modelViewMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * vec4(seen, 1.0); }`,
     fragmentShader: `precision highp sampler2DArray; uniform sampler2DArray leafMap; in vec2 at; in vec4 part; in vec3 seen; flat in float who; out vec4 o;
-void main() { float a = part.w < 0.5 ? 1.0 : texture(leafMap, vec3(at, part.x + 0.01)).a; vec2 s = max(abs(dFdx(at)), abs(dFdy(at))) * 512.0;
-  if (part.w > 0.5) a *= smoothstep(0.05, 0.30, abs(dot(normalize(cross(dFdx(seen), dFdy(seen))), normalize(seen)))) * (1.0 + 0.30 * log2(max(max(s.x, s.y), 1.0)));
+void main() { float a = part.w < 0.5 || part.w > 3.5 ? 1.0 : texture(leafMap, vec3(at, part.x + 0.01)).a; vec2 s = max(abs(dFdx(at)), abs(dFdy(at))) * 512.0;
+  if (part.w > 0.5 && part.w < 3.5) a *= smoothstep(0.05, 0.30, abs(dot(normalize(cross(dFdx(seen), dFdy(seen))), normalize(seen)))) * (1.0 + 0.30 * log2(max(max(s.x, s.y), 1.0)));
   if (a < 0.40) discard; o = vec4(mod(who, 256.0) / 255.0, floor(who / 256.0) / 255.0, 0.0, 1.0); }` });
   const scene = new THREE.Scene(), mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat), eye = new THREE.PerspectiveCamera(60, 1, .01, 20); mesh.frustumCulled = false; scene.add(mesh); r.setClearColor(0, 0);
   for (let shape = 0; shape < 24; shape++) {
