@@ -141,6 +141,12 @@ export function* nearHouses(td, ids) {
   return { geometry: restoreGeometry(packGeometry(g), true), casts };
 }
 
+function closeBlock(buildings, order) {
+  let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+  for (const b of buildings) for (const [x, z] of b.pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+  return { ids: buildings.map(b => order.get(b)), box: [x0, z0, x1, z1] };
+}
+
 export function* tileMeshes(td, W, focus) {
   const { H, NN } = td, T = W.tile, HS = W.hstep; td.lite = W.lite;
   const out = { chunks: [], roads: [], treeLods: [], buildingLods: [] };
@@ -245,6 +251,7 @@ export function* tileMeshes(td, W, focus) {
   out.treeMats = treeMats;
   const roads = roadContext(td.renderRoads), street = streetGrid(td.renderRoads), roleOf = farmFinder(td.buildings, street), tops = roofTops(td, street, roleOf);
   const ids = W.lite && new Map(td.buildings.filter(b => !b.campusPart).map((b, i) => [b, i]));
+  const order = REAL && !W.lite && new Map(td.buildings.map((b, i) => [b, i]));      // (look/closetown.js: which houses a block holds, and where)
   let planned = 0; const names = [];           // names over the shops (townfronts.js)
   for (const cell of townBlocks(td.buildings, focus)) {
     const near = [], far = [];
@@ -262,7 +269,7 @@ export function* tileMeshes(td, W, focus) {
     const nearG = mergeBlock(near), farG = mergeBlock(far);
     if (!nearG || !farG) { nearG?.dispose(); farG?.dispose(); continue; }
     const casts = cell.buildings.some(b => b.store) ? shadowFirst(nearG) : undefined;
-    out.buildingLods.push({ near: packGeometry(nearG), far: packGeometry(farG), cx: cell.cx, cz: cell.cz, casts });
+    out.buildingLods.push({ near: packGeometry(nearG), far: packGeometry(farG), cx: cell.cx, cz: cell.cz, casts, ...(order && { close: closeBlock(cell.buildings, order) }) });
     yield 'buildings';
   }
   out.props = dropProps(placeProps({ paths: td.sourcePaths, junctions: td.renderJunctions, buildings: td.buildings },

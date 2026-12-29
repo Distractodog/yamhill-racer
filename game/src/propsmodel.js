@@ -104,6 +104,8 @@ function pack(group, mat, geo, name, items, yAt) {
   const mesh = new THREE.InstancedMesh(geo, mat, items.length);
   mesh.name = 'prop:' + name; mesh.count = 0; mesh.visible = false;
   mesh.frustumCulled = false; mesh.castShadow = REAL; mesh.receiveShadow = false;
+  const { casts } = geo.userData;                 // (the detailed look: a few plain shapes behind the drawn ones throw the shadow)
+  if (casts) { mesh.onBeforeShadow = () => geo.setDrawRange(...casts); mesh.onAfterShadow = () => geo.setDrawRange(0, casts[0]); }
   group.add(mesh);
   return { mesh, src, xz, n: items.length };
 }

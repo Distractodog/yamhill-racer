@@ -6,7 +6,8 @@ import { waterInput } from './watermesh.js';
 // Inputs stay usable for a sliced local retry if a worker cannot start (e.g. a content security policy) or fails.
 // idleMs (phones): a worker with nothing to do for that long is ended, and its memory with it; the next request starts it again.
 import { REAL } from './look/look.js';
-export function createTileWorkers(idleMs = 0) {
+// connect (the detailed look): called with every worker started, so that the worker of the nearest houses hears from it
+export function createTileWorkers(idleMs = 0, connect = null) {
   const lanes = [{}, {}], decodes = [], meshes = [];
   let disabled = typeof Worker === 'undefined', serial = 0;
   function disable(error) {
@@ -32,7 +33,7 @@ export function createTileWorkers(idleMs = 0) {
       if (idleMs && !lane.request) lane.idle = setTimeout(() => { lane.worker?.terminate(); lane.worker = null; }, idleMs);
     };
     worker.onerror = e => { e.preventDefault(); disable(e.message); };
-    worker.onmessageerror = disable;
+    worker.onmessageerror = disable; connect?.(worker);
   }
   function take(list, ok = () => true) {
     for (let i = 0; i < list.length;) {

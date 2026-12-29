@@ -46,7 +46,8 @@ function pointInPolygon(x, z, pts) {
   for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [a,b] = pts[i], [d,e] = pts[j]; if ((b > z) !== (e > z) && x < (d-a)*(z-b)/(e-b)+a) c = !c; }
   return c;
 }
-export function createTileScenery(td) {
+// shapes: the detailed look's (look/sceneryshapes.js)
+export function createTileScenery(td, shapes = null) {
   const group = new THREE.Group(); group.name = 'local-scenery';
   const materials = [], textures = [], sites = [], animated = [], litWindows = [];
   const baseMat = new THREE.MeshLambertMaterial({vertexColors:true,flatShading:true}); materials.push(baseMat);
@@ -60,7 +61,7 @@ export function createTileScenery(td) {
     // Short roadside fence keeps the entrance readable, set back beyond the road edge.
     for(const side of [-1,1])for(let i=0;i<4;i++){const x=side*(4+i*2.5);addBox(parts,x,.65,0,.12,1.3,.12,'#a59372');if(i<3)for(const y of [.45,1])addBox(parts,x+side*1.25,y,0,2.5,.1,.1,'#b6a17c');}
     addBox(parts,4,3.5,.6,.1,7,.1,'#b9c3c0');
-    const mesh=new THREE.Mesh(merge(parts),baseMat);site.add(mesh);mesh.receiveShadow=true;
+    const mesh=shapes?new THREE.Mesh(shapes.entrance(),shapes.material):new THREE.Mesh(merge(parts),baseMat);site.add(mesh);mesh.receiveShadow=true;
     const flagGeo=new THREE.PlaneGeometry(2.4,1.15,8,2);flagGeo.translate(1.2,0,0);
     const flagMat=new THREE.MeshLambertMaterial({color:town.color,side:THREE.DoubleSide});materials.push(flagMat);
     const flag=new THREE.Mesh(flagGeo,flagMat);flag.position.set(4,6.1,.6);site.add(flag);animated.push({kind:'flag',mesh:flag,site});
@@ -84,15 +85,15 @@ export function createTileScenery(td) {
     if(barn){
       const parts=[];addBox(parts,0,h*.5,0,length*.85,h*.9,.08,'#9a4e42');for(const side of [-1,1])addBox(parts,side*1.6,1.6,.07,3,3.2,.1,'#674d3a');
       for(const side of [-1,1]){const g=new THREE.BoxGeometry(.12,3.8,.12);g.rotateZ(side*.75);g.translate(0,1.6,.16);parts.push(painted(g,'#e3d4ad'));}
-      facade.add(new THREE.Mesh(merge(parts),baseMat));
+      if(shapes)facade.add(new THREE.Mesh(shapes.barn(length,h),shapes.material));else facade.add(new THREE.Mesh(merge(parts),baseMat));
     }
     // Window patches share a material but follow each facade's distance culling.
     const windowParts=[];
     for(let i=-1;i<=1;i++){const w=new THREE.PlaneGeometry(1.25,1.35);w.translate(i*2,2,.08);windowParts.push(w);}
     const windowMesh=new THREE.Mesh(merge(windowParts),windowMat);windowMesh.visible=false;litWindows.push(windowMesh);facade.add(windowMesh);
     if(index===0){
-      const chimney=new THREE.Mesh(new THREE.BoxGeometry(.8,2,.8),baseMat.clone());chimney.material.vertexColors=false;chimney.material.color.set('#75665a');materials.push(chimney.material);chimney.position.set(cx,td.terrainAt(cx,cz)+h+1,cz);group.add(chimney);sites.push(chimney);
-      const smokeGeo=new THREE.IcosahedronGeometry(1,0),smokeMat=new THREE.MeshLambertMaterial({color:'#c7c7bf',transparent:true,opacity:.19,depthWrite:false});materials.push(smokeMat);
+      const chimney=new THREE.Mesh(new THREE.BoxGeometry(.8,2,.8),baseMat.clone());chimney.material.vertexColors=false;chimney.material.color.set('#75665a');materials.push(chimney.material);if(shapes){chimney.geometry.dispose();chimney.geometry=shapes.chimney(0x75665a);chimney.material=shapes.material;}chimney.position.set(cx,td.terrainAt(cx,cz)+h+1,cz);group.add(chimney);sites.push(chimney);
+      const smokeGeo=shapes?shapes.puff():new THREE.IcosahedronGeometry(1,0),smokeMat=new THREE.MeshLambertMaterial({color:'#c7c7bf',transparent:true,opacity:.19,depthWrite:false});materials.push(smokeMat);
       const smoke=new THREE.InstancedMesh(smokeGeo,smokeMat,5);smoke.position.copy(chimney.position);smoke.position.y+=1.5;smoke.instanceMatrix.setUsage(THREE.DynamicDrawUsage);smoke.frustumCulled=false;group.add(smoke);sites.push(smoke);animated.push({kind:'smoke',mesh:smoke,site:smoke});
     }
   }

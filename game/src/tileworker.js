@@ -2,6 +2,8 @@
 import { aerialPaint, AERIAL_PX } from './aerialpaint.js';
 import { decodeTileSteps } from './tilepack.js';
 import { tileMeshes, simpleChunks } from './tilemeshes.js';
+import { meshGround } from './meshground.js';
+export { meshGround };
 
 function drain(steps) {
   let result;
@@ -9,24 +11,20 @@ function drain(steps) {
   return result.value;
 }
 
-// Render-only sampler for the transferred padded mesh grid. Match the b-c diagonal,
-// clamp and operation order of the tile query, including points outside the core.
-export function meshGround({ H, NN, gx0, gz0, hs }) {
-  return (x, z) => {
-    const u = Math.min(Math.max((x - gx0) / hs, 0), NN - 1.001);
-    const v = Math.min(Math.max((z - gz0) / hs, 0), NN - 1.001);
-    const j = u | 0, i = v | 0, fx = u - j, fz = v - i, k = i * NN + j;
-    const a = H[k], b = H[k + 1], c = H[k + NN], d = H[k + NN + 1];
-    return fx + fz <= 1 ? a + (b - a) * fx + (c - a) * fz : d + (c - d) * (1 - fx) + (b - d) * (1 - fz);
-  };
-}
+// What the nearest houses of this tile are drawn from, without the page having to send it
+const tileContext = ({ tx, tz, H, NN, gx0, gz0, hs, buildings, renderRoads }) => ({ tile: { key: tx + ',' + tz, H, NN, gx0, gz0, hs, buildings, roads: renderRoads.map(({ kind, osm, sw, hw, n, x, z }) => ({ kind, osm, sw, hw, n, x, z })) } });
 
 function buffers(value, out) {
   if (ArrayBuffer.isView(value)) out.add(value.buffer);
   else if (value && typeof value === 'object') for (const k in value) buffers(value[k], out);
 }
 
-self.onmessage = async ({ data: { id, raw, td, W, view } }) => {
+// The detailed look: the way to the worker of the nearest houses (look/closetown.js), and the last tiles, sent only when
+// it asks for one: a tile flown over costs nothing.
+let close = null; const last = new Map();
+function keep(context) { const { key } = context.tile; last.delete(key); last.set(key, context); if (last.size > 14) last.delete(last.keys().next().value); }
+self.onmessage = async ({ data: { id, raw, td, W, view, port } }) => {
+  if (port) { close = port; port.onmessage = ({ data: { want } }) => { const c = last.get(want); if (c) port.postMessage(c); }; return; }
   try {
     if (raw) {
       const value = drain(decodeTileSteps(raw));
@@ -46,7 +44,7 @@ self.onmessage = async ({ data: { id, raw, td, W, view } }) => {
       td.terrainAt = meshGround(td);
       const value = drain(tileMeshes(td, W, view)), transfer = new Set();
       buffers(value, transfer);
-      self.postMessage({ id, value }, [...transfer]);
+      self.postMessage({ id, value }, [...transfer]); if (close) keep(tileContext(td));
     }
   } catch (e) { self.postMessage({ id, error: String(e) }); }
 };

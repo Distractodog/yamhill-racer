@@ -5,7 +5,8 @@ import { BufferAttribute } from '../vendor/three/three.module.js';
 import { mergeGeometries } from '../vendor/three/addons/utils/BufferGeometryUtils.js';
 import { townMeshes, buildCampusGeometry } from './campusmodel.js';
 import { floorOf, planBuilding, roadContext, streetGrid } from './townbuild.js';
-import { churchParts, dressChurch } from './towndetail.js';
+import { churchParts, dressChurch, spires } from './towndetail.js';
+import { REAL } from './look/look.js';
 import { drawTown, recolour } from './townlooks.js';
 import { farmFinder } from './townroofs.js';
 export { farmFinder, roadContext, streetGrid };
@@ -78,7 +79,7 @@ export function footprintMeshes(plan, ground, street = streetGrid(), role) {
     // Draw the openings into both buffers in one pass, including their night thresholds.
     const detail = townMeshes(shell);
     const near = buildCampusGeometry({ floor, parts: shell, dress: dressChurch }, ground, false, detail);
-    const far = buildCampusGeometry({ floor, parts: shell.map(p => ({ ...p, boxes: undefined })) }, ground, true, detail.distant);
+    const far = buildCampusGeometry(REAL ? { floor, parts: shell, dress: (m, part) => spires(m, part, floor) } : { floor, parts: shell.map(p => ({ ...p, boxes: undefined })) }, ground, true, detail.distant);
     if (!near.getAttribute('position')?.count) { near.dispose(); far.dispose(); return null; }
     return { near, far };
   } catch {
