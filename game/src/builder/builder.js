@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { PIECES, BY_ID, CATEGORIES, snapPlacement } from './pieces.js';
 import { createLayouts, createHistory, emptyLayout, encodeLayout, decodeLayout, MAX_PIECES } from './layouts.js';
 import { createPlacedLayer, createPlacedMeshes } from './placed.js';
+import { raceLook } from '../racelook.js';
 import { layoutChunks, acceptChunk } from './wire.js';
 import { isKey, keyDown, keyText, onKeys } from '../keys.js';
 
@@ -148,7 +149,7 @@ export function createBuilder({scene,camera,renderer,world,vehicle,mp,canOpen=()
   function thumbnail(){
     if(!thumbQueue.length)return;
     if(!thumbRenderer){thumbRenderer=new THREE.WebGLRenderer({alpha:true,antialias:true});thumbRenderer.setSize(128,72);thumbScene=new THREE.Scene();thumbScene.add(new THREE.HemisphereLight(0xffffff,0x556655,3));thumbCamera=new THREE.PerspectiveCamera(35,128/72,.1,1000);}
-    const {d,c}=thumbQueue.shift(),model=d.build().clone(true);thumbScene.add(model);
+    const {d,c}=thumbQueue.shift(),model=raceLook.on?.picture(d.build()) || d.build().clone(true);thumbScene.add(model);
     const box=new THREE.Box3().setFromObject(model),center=box.getCenter(new THREE.Vector3()),size=box.getSize(new THREE.Vector3()).length();thumbCamera.position.copy(center).add(new THREE.Vector3(size*.8,size*.65,size*.95));thumbCamera.lookAt(center);thumbRenderer.render(thumbScene,thumbCamera);c.getContext('2d').drawImage(thumbRenderer.domElement,0,0);thumbScene.remove(model);
   }
   mp?.on('connected',()=>{pending=null;if(readOnly()){close(false);remote=emptyLayout();apply(false);}else{remote=null;apply(false);broadcast();}});
