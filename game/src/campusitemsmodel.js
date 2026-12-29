@@ -4,6 +4,7 @@ import { nightAttribute, lampPoolSteps } from './nightlights.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { placeCampusItems } from './campusitems.js';
+import { campusLook } from './campusmodel.js';
 
 export const CAMPUS_ITEM_R = 250;
 const MOVE2 = 30 * 30;
@@ -26,6 +27,7 @@ const pole = (r0, r1, h, hex) => { const g = new THREE.CylinderGeometry(r0, r1, 
 const box = (w, h, d, x, y, z, hex) => { const g = new THREE.BoxGeometry(w, h, d); g.translate(x, y, z); return paint(g, hex); };
 
 export function campusItemGeometries() {
+  if (campusLook) return campusLook.items();
   const discHead = new THREE.CylinderGeometry(0.55, 0.55, 0.06, 8); discHead.translate(0, 3.25, 0);
   const discNeck = new THREE.CylinderGeometry(0.08, 0.12, 0.16, 6); discNeck.translate(0, 3.12, 0);
   const disc = mergeGeometries([pole(0.06, 0.08, 3.2, 0xb7bcc2), paint(discHead, 0xd5d8dc), lit(discNeck, 0xf0d48a)]);

@@ -4,6 +4,7 @@
 // and gives the tuft its own colour. A carpet of 8 m cells moves along with the camera; each tuft shrinks into the
 // ground towards the edge, one after the other, so there is no line where they end.
 import * as THREE from 'three';
+import { drawnLift } from '../drawnlayers.js';
 import { SEASON_GLSL, SNOW_COLOR } from '../groundlook.js';
 import { cut, maps, windTime } from './foliage.js';
 import { FRAGMENT, VERTEX as LEAF_VERTEX, leafUniforms } from './leaflight.js';
@@ -147,7 +148,8 @@ export function createPlants(world) {
       const h = world.terrainAt(x, z), sx = (world.terrainAt(x + .4, z) - h) / .4, sz = (world.terrainAt(x, z + .4) - h) / .4; if (sx * sx + sz * sz > 1.7) return;
       k.live[slot]++; k.draft.spot.set([bx + x - x0, h, bz + z - z0, turn], n * 4); k.draft.trait.set([layer, wide, high, seen], n * 4); k.draft.lie.set([sx, sz, u.clock.value, shade], n * 4);
     };
-    const free = (x, z, room) => { const c = world.surfaceAt(x, z, 1e4); if (!grows(c)) return -1; if (wet && world.waterLevelAt(x, z) > -1e4) return -1; if (edge) for (const [a, b] of [[room, 0], [-room, 0], [0, room], [0, -room]]) if (!grows(world.surfaceAt(x + a, z + b, 1e4))) return -1; return c; };
+    const free = (x, z, room) => { const c = world.surfaceAt(x, z, 1e4); if (!grows(c)) return -1; if (drawnLift(x, z, world.terrainAt(x, z)) > .03) return -1;      // (paving, walks and mown lawn lie there)
+      if (wet && world.waterLevelAt(x, z) > -1e4) return -1; if (edge) for (const [a, b] of [[room, 0], [-room, 0], [0, room], [0, -room]]) if (!grows(world.surfaceAt(x + a, z + b, 1e4))) return -1; return c; };
     for (let i = 0; i < ROWS; i++) for (let j = 0; j < ROWS; j++) {
       const a = cx * ROWS + i, b = cz * ROWS + j, r = n => hash(a, b, n), x = x0 + (i + r(1)) * STEP, z = z0 + (j + r(2)) * STEP, c = free(x, z, .42); if (c < 0) continue;
       const seen = .34 + .66 * r(3) ** 1.35, shade = .84 + .30 * r(4), turn = r(5) * 6.283, high = drift(x, z, 5, 6), wide = drift(x, z, 31, 7);

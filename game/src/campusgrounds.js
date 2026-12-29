@@ -2,11 +2,14 @@
 // evergreens. Where things stand, and what of it is solid, is in campusplan.js (u metres east along the front, n metres out).
 // Everything that lies on the ground is cut along the terrain's own triangles, so it hugs the hill without gaps.
 import * as THREE from '../vendor/three/three.module.js';
-import { snowed } from './groundlook.js';
-import { nightAttribute } from './nightlights.js';
+import { snowed, weathered } from './groundlook.js';
+import { addLampPools, nightAttribute } from './nightlights.js';
 import { addDrawnLayer } from './drawnlayers.js';
 import { ENTRANCE, toWorld as P, toPlan, beside, between, UPPER, LOWER, EDGE, WALK, PLAZA, BED, HEDGE, BANK_STEPS, bankSteps } from './campusplan.js';
 import { lamps } from './campusprops.js';
+import { REAL } from './look/look.js';
+import { as } from './look/wallkinds.js';
+import { campusLook } from './campusmodel.js';
 
 const { U, N } = ENTRANCE;
 const LAWN = [0.42, 0.53, 0.25], PAVE = [0.74, 0.73, 0.69], BRICK = [0.56, 0.33, 0.25], BUFF = [0.75, 0.62, 0.47], BARK = [0.41, 0.30, 0.225];
@@ -15,11 +18,12 @@ const LEAF = [0.24, 0.35, 0.18], COVER = [0.25, 0.33, 0.175], WALL = [0.78, 0.68
 const _c = new THREE.Color();
 const lin = c => { _c.setRGB(c[0], c[1], c[2], THREE.SRGBColorSpace); return [_c.r, _c.g, _c.b]; };
 class Shape {
-  constructor() { this.p = []; this.c = []; }
+  constructor() { this.p = []; this.c = []; this.kind = []; }
   tri(a, b, c, col, want) {
     const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
     if ((u[1] * v[2] - u[2] * v[1]) * want[0] + (u[2] * v[0] - u[0] * v[2]) * want[1] + (u[0] * v[1] - u[1] * v[0]) * want[2] < 0) [b, c] = [c, b];
     const k = lin(col); this.p.push(...a, ...b, ...c); for (let i = 0; i < 3; i++) this.c.push(...k);
+    if (REAL) { const f = col === PAVE ? 2 : col === BRICK || col === BUFF ? 3 : col === BARK ? 4 : 1; this.kind.push(f, f, f); }      // look/campusflat.js FLAT
   }
   quad(a, b, c, d, col, want) { this.tri(a, b, c, col, want); this.tri(a, c, d, col, want); }
   geometry() {
@@ -79,10 +83,10 @@ function hedge(shape, line, w, h, ground, col = LEAF) {
   for (const [i, j] of [[0, 1], [n, n - 1]]) shape.quad(v(L[i], -0.3), v(R[i], -0.3), v(r[i], h), v(l[i], h), col, dir(line[j], line[i]));
 }
 
-export const groundsMaterial = (step) => snowed(new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -step, polygonOffsetUnits: -step }));
-function layer(group, shape, name, step, far = null) {
+export const groundsMaterial = (step) => (REAL ? m => weathered(m, 'flat') : snowed)(new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -step, polygonOffsetUnits: -step }));
+function layer(group, shape, name, step, far = null, laid = null) {
   if (!shape.p.length) return;
-  const mesh = new THREE.Mesh(shape.geometry(), groundsMaterial(step)); mesh.name = name; mesh.renderOrder = step; mesh.receiveShadow = true;
+  const mesh = new THREE.Mesh(laid ? laid(shape) : shape.geometry(), groundsMaterial(step)); mesh.name = name; mesh.renderOrder = step; mesh.receiveShadow = true;
   addDrawnLayer(name, shape.p); group.add(mesh);
   if (far) { const copy = new THREE.Mesh(mesh.geometry, mesh.material); copy.name = name; copy.renderOrder = step; copy.receiveShadow = true; far.add(copy); }     // seen from across the valley too; shadows as near by: a second shader is a long frame when the campus comes into view
 }
@@ -120,7 +124,8 @@ function columnGeometry() {
 // the trees of campusplan.js, unit height: [fir, leafy]. Drawn, felled and grown back with the tile's other trees (world.js)
 export const plantedGeometries = () => [firGeometry(), columnGeometry()];
 
-export function addGrounds(near, far, ground, mat) {
+// real: the detailed look's parts (look/campus.js)
+export function addGrounds(near, far, ground, mat, real = null) {
   const lawn = new Shape(), paths = new Shape(), marks = new Shape(), mass = new Shape(), stairs = new Shape();
   const line = between(UPPER, -14, 44), { half, from, to } = PLAZA;
   // ---- lawn: from the foot of the walls down to the walk, one even green with a clean edge
@@ -141,21 +146,39 @@ export function addGrounds(near, far, ground, mat) {
     const t0 = Math.max(0, -i), t1 = Math.min(rows, 3 - i); if (t1 <= t0) continue;
     stripe([s * (-X + (i + t0) * dx), y0 + t0 * dy], [s * (-X + (i + t1) * dx), y0 + t1 * dy], b * 0.85);
   }
-  bedsAtDoor(mass, ground);
+  if (!real) bedsAtDoor(mass, ground);
 
   // bark and one low hedge along the east wing, the trees standing in it
   drape(paths, [[18.6, foot], [18.6, -2.0], [53.4, -2.0], [53.4, foot]], ground, 0.065, BARK);
-  hedge(mass, dense([[HEDGE.u0, HEDGE.n], [HEDGE.u1, HEDGE.n]]), HEDGE.w, HEDGE.h, ground);
+  if (!real) hedge(mass, dense([[HEDGE.u0, HEDGE.n], [HEDGE.u1, HEDGE.n]]), HEDGE.w, HEDGE.h, ground);
   // the Gym's concrete walk: from the doors round the brick corner
   drape(paths, GYM_WALK.map(toPlan), ground, 0.07, PAVE);
   // Larson Hall: steps down the bank, and across the lower drive a path to the doors with a strip of paving along the terrace
-  steps(stairs, paths, ground);
+  let flight = null; steps(stairs, paths, ground, f => { flight = f; });
   for (const un of LARSON_WALK) drape(paths, un.map(toPlan), ground, 0.07, PAVE);
 
-  near.add(lamps(ground, near, [[-4.5, 5.0], [4.5, 5.0], [-16, 11.5], [16, 9.5]]));
+  const posts = [[-4.5, 5.0], [4.5, 5.0], [-16, 11.5], [16, 9.5]];
+  if (real) {      // the same things from look/campusthings.js, in one mesh near by and the plain ones far off
+    const K = new real.Kit({ night: true }), F = new real.Kit({ night: true }), { things: T, kit } = real, low = [[HEDGE.u0, HEDGE.n], [HEDGE.u1, HEDGE.n]];
+    // in small steps, one after another (look/campus.js)
+    real.jobs.push(() => T.beds(K, kit, P, { BED, ENTRANCE }, ground), () => T.hedge(K, kit, dense(low).map(p => { const [x, z] = P(...p); return [x, ground(x, z), z]; }), HEDGE.w, HEDGE.h), () => T.bank(K, kit, flight), () => T.courtyard(K, kit, real.court, ground),
+      () => { bedsAtDoor(F, ground); hedge(F, dense(low), HEDGE.w, HEDGE.h, ground); T.bank(F, null, flight); });
+    addLampPools(near, posts.map(p => { const [x, z] = P(...p); T.lampPost(K, [x, ground(x, z), z]); return { x, z }; }), ground);
+    const along = [...walk], laid = s => real.flats(s.p, s.c, s.kind, (x, z, kind) => { const [u, n] = toPlan([x, z]); return kind === 2 ? beat(along, u, n) : [u, n]; }, ground);
+    real.jobs.push(() => layer(near, lawn, 'campus-lawn', 1, far, laid), () => layer(near, paths, 'campus-walks', 2, far, laid), () => layer(near, marks, 'campus-pattern', 3, null, laid));
+    for (const [g, k] of [[near, K], [far, F]]) real.jobs.push(() => { const m = new THREE.Mesh(k.geometry(), mat); m.name = 'campus-planting'; m.castShadow = g === near; m.receiveShadow = true; g.add(m); });
+    return;
+  }
+  near.add(lamps(ground, near, posts));
   layer(near, lawn, 'campus-lawn', 1, far); layer(near, paths, 'campus-walks', 2, far); layer(near, marks, 'campus-pattern', 3);
   solid(near, mass, 'campus-planting', mat);
   const s = solid(near, stairs, 'campus-steps', mat); const copy = new THREE.Mesh(s.geometry, mat); copy.receiveShadow = true; far.add(copy);
+}
+// how far across and along a walk a place lies; away from it just where it is
+function beat(line, u, n) {
+  let best = 3, at = [u, n], run = 0;
+  for (let i = 0; i + 1 < line.length; i++) { const a = line[i], b = line[i + 1], dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1, t = Math.max(0, Math.min(1, ((u - a[0]) * dx + (n - a[1]) * dy) / L / L)), d = Math.hypot(u - a[0] - dx * t, n - a[1] - dy * t); if (d < best) { best = d; at = [((u - a[0]) * dy - (n - a[1]) * dx) / L, run + L * t]; } run += L; }
+  return at;
 }
 const dense = line => line.flatMap((p, i) => { const q = line[i + 1]; if (!q) return [p]; const k = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 2)); return Array.from({ length: k }, (_, j) => [p[0] + (q[0] - p[0]) * j / k, p[1] + (q[1] - p[1]) * j / k]); });
 const smooth = pts => new THREE.SplineCurve(pts.map(p => new THREE.Vector2(...p))).getPoints(30).map(p => [p.x, p.y]);
@@ -172,7 +195,7 @@ function strip(un, u, side) {
 }
 // Plain concrete steps straight down the bank, a walk where the ground is nearly level. Every step has the same rise: a new
 // tread where the ground has dropped by it, so the hill itself, which is what the wheels touch, is just below the treads.
-function steps(shape, walks, ground) {
+function steps(shape, walks, ground, tell) {
   const { half: w, rise } = BANK_STEPS, { length, at, d, end } = bankSteps, g = (s, o) => ground(...P(...at(s, o)));
   const h = s => Math.max(g(s, -w), g(s, 0), g(s, w)), v = (o, s, y) => { const q = P(...at(s, o)); return [q[0], y, q[1]]; };
   let s0 = 0, s1 = length; while (s0 < s1 && h(s0) - h(s0 + 1) < 0.2) s0 += 0.05; while (s1 > s0 && h(s1 - 1) - h(s1) < 0.2) s1 -= 0.05;
@@ -182,6 +205,7 @@ function steps(shape, walks, ground) {
   drape(walks, [at(end(-w, false), -w), at(end(w, false), w), at(s0, w), at(s0, -w)], ground, 0.07, PAVE);
   drape(walks, [at(s1, -w), at(s1, w), at(end(w, true), w), at(end(-w, true), -w)], ground, 0.07, PAVE);
   const across = [U[0] * d[1] - N[0] * d[0], 0, U[1] * d[1] - N[1] * d[0]], down = [U[0] * d[0] + N[0] * d[1], 0, U[1] * d[0] + N[1] * d[1]];
+  tell?.({ w, cuts, top: h(s0) + 0.07, drop, at: (s, o) => P(...at(s, o)), down: [down[0], down[2]], across: [across[0], across[2]] });
   for (let i = 0; i < count; i++) {
     const a = cuts[i], b = cuts[i + 1], y = h(s0) + 0.07 - drop * i, next = i + 1 < count ? y - drop : y - drop - 0.3;
     shape.quad(v(-w, a, y), v(w, a, y), v(w, b, y), v(-w, b, y), i % 2 ? PAVE : PAVE.map(q => q * 0.97), [0, 1, 0]);

@@ -1,7 +1,8 @@
 // Extra athletics surfaces merged into the track's two existing draw calls.
 import { APRON, COURTS, courtXZ } from './campussat.js';
 const RED=[.59,.25,.22],GREEN=[.28,.46,.36],WHITE=[.91,.92,.88];
-export function addSatelliteSurfaces(base,top,ground) {
+// nets: drawn here, or by the detailed look (look/campussport.js)
+export function addSatelliteSurfaces(base,top,ground,nets=true) {
   const patch=(quad,col,lift=.045)=> {
     const [a,b,c,d]=quad,at=(s,t)=> {
       const x=(a[0]*(1-s)+b[0]*s)*(1-t)+(d[0]*(1-s)+c[0]*s)*t;
@@ -24,6 +25,7 @@ export function addSatelliteSurfaces(base,top,ground) {
     for(const e of [-11.89,11.89])line(u+e-.04,u+e+.04,v-5.485,v+5.485);
     for(const e of [-6.4,6.4])line(u+e-.04,u+e+.04,v-4.115,v+4.115);
     line(u-6.4,u+6.4,v-.04,v+.04);
+    if(!nets)continue;
     const p=(vv,h)=>{const [x,z]=courtXZ(u,v+vv);return [x,ground(x,z)+h,z];};
     // Dark low-poly net with a bright tape; opaque, no extra material/program.
     top.quad(p(-6,.1),p(6,.1),p(6,1.05),p(-6,1.05),[.20,.24,.22]);

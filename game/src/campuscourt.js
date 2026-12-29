@@ -5,6 +5,7 @@ import * as THREE from '../vendor/three/three.module.js';
 import { snowed } from './groundlook.js';
 import { addDrawnLayer } from './drawnlayers.js';
 import { ENTRANCE } from './campus.js';
+import { campusLook } from './campusmodel.js';
 
 const PAVER = [0.72, 0.66, 0.52];
 const INSET = [0.55, 0.42, 0.32];
@@ -35,6 +36,7 @@ export function addCourtyardDressing(group, ground) {
   slab(-4, 4, 14, 20, INSET, 0.14);
   slab(-1.6, 1.8, 15.2, 18.6, [0.28, 0.36, 0.38], 0.16);      // the fountain's wet disc
   addDrawnLayer('courtyard', P);                               // the floor only: what follows stands on it
+  if (campusLook) { group.add(campusLook.layer(P, C, C.map(() => 3), 'courtyard', 2, (x, z) => [(x - c[0]) * U[0] + (z - c[1]) * U[1], (x - c[0]) * N[0] + (z - c[1]) * N[1]], ground)); return at; }
   // three-tier seat-wall, then a single planter arc, east of the pavers
   for (let i = 0; i < 14; i++) {
     const a0 = -0.4 + i / 14 * 2.2, a1 = -0.4 + (i + 1) / 14 * 2.2;

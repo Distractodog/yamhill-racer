@@ -10,28 +10,33 @@ import { nameSign, nameLetters } from './campusprops.js';
 import { addCourtyardDressing } from './campuscourt.js';
 import { addCampusPaint } from './campuspaint.js';
 import { addGrounds } from './campusgrounds.js';
+import { REAL } from './look/look.js';
+import { as, kinds } from './look/wallkinds.js';
 
 const BRICK = [0.82, 0.585, 0.40], STONE = [0.90, 0.865, 0.785], STONE_D = [0.80, 0.765, 0.69];
 const FRAME = [0.84, 0.83, 0.79], GLASS_HI = [0.45, 0.52, 0.57], GLASS_LO = [0.25, 0.31, 0.38], GLASS_FAR = [0.31, 0.37, 0.43];
 const BRONZE = [0.23, 0.22, 0.21];
+// the detailed look (look/campus.js): what things are made of, and who hears where windows, sills and copings are
+if (REAL) { kinds([BRICK], 2); kinds([STONE, STONE_D], 11); kinds([FRAME, BRONZE], 10); }
+export const trace = { on: null };
 
 // A wall's own axes: s along it, y up, d out of it
 export function frame(o, u, n, y0) {
   return { u, n, y0, at: (s, y, d) => [o[0] + u[0] * s + n[0] * d, y0 + y, o[1] + u[1] * s + n[1] * d], out: [n[0], 0, n[1]] };
 }
-const noise = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v) - 0.5; };
+export const noise = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v) - 0.5; };
 // brick: one tone per band of courses, warm to buff, and a trace of it per panel
 const BAND = 1.2;
-const brickTone = (base = BRICK, k = 1) => (s, y) => {
+export const brickTone = (base = BRICK, k = 1) => (s, y) => {
   const band = Math.floor(y / BAND), t = 1 + noise(band, 3) * 0.05 + noise(Math.floor(s / 2.4), band) * 0.03, warm = noise(band, 9) * 0.02;
-  return [base[0] * t * k, base[1] * (t - warm) * k, base[2] * (t - warm * 2) * k];
+  const c = [base[0] * t * k, base[1] * (t - warm) * k, base[2] * (t - warm * 2) * k]; return base.s ? as([c[0] * 1.03, c[1], c[2] * 0.84], base.s) : c;      // (the look's brick picture is a little pink)
 };
 const stoneTone = (s, y) => shade(STONE, 1 + noise(Math.floor(s / 1.3 + 0.5), Math.floor(y / 1.15)) * 0.055);
 
 const face = (m, F, a, b, y0, y1, d, col) => m.quad(F.at(a, y0, d), F.at(b, y0, d), F.at(b, y1, d), F.at(a, y1, d), col, F.out);
 const cuts = list => [...new Set(list.map(v => +v.toFixed(4)))].sort((a, b) => a - b);
 // holes: [{ a, b, y0, y1 }]; seams: extra cuts { s: [], y: [] }
-function wall(m, F, s0, s1, y0, y1, d, tone, holes = [], far = false, seams = {}) {
+export function wall(m, F, s0, s1, y0, y1, d, tone, holes = [], far = false, seams = {}) {
   const S = cuts([s0, s1, ...holes.flatMap(h => [h.a, h.b]), ...(seams.s || [])].filter(v => v >= s0 && v <= s1));
   const ys = [y0, y1, ...holes.flatMap(h => [h.y0, h.y1]), ...(seams.y || [])];
   if (!far) for (let y = Math.ceil((y0 + 0.2) / BAND) * BAND; y < y1 - 0.2; y += BAND) if (!ys.some(v => Math.abs(v - y) < 0.12)) ys.push(y);
@@ -43,7 +48,7 @@ function wall(m, F, s0, s1, y0, y1, d, tone, holes = [], far = false, seams = {}
   }
 }
 // a block standing on the wall: front, top, underside and both ends
-function slab(m, F, a, b, y0, y1, d0, d1, col, { top = true, under = true, ends = true, dark = 0.6 } = {}) {
+export function slab(m, F, a, b, y0, y1, d0, d1, col, { top = true, under = true, ends = true, dark = 0.6 } = {}) {
   face(m, F, a, b, y0, y1, d1, col);
   const q = (p, c, w) => m.quad(...p, c, w), along = [F.u[0], 0, F.u[1]];
   if (top) q([F.at(a, y1, d0), F.at(b, y1, d0), F.at(b, y1, d1), F.at(a, y1, d1)], shade(col, 1.04), [0, 1, 0]);
@@ -51,7 +56,7 @@ function slab(m, F, a, b, y0, y1, d0, d1, col, { top = true, under = true, ends 
   if (ends) for (const [s, k] of [[a, -1], [b, 1]]) q([F.at(s, y0, d0), F.at(s, y0, d1), F.at(s, y1, d1), F.at(s, y1, d0)], shade(col, 0.94), along.map(v => v * k));
 }
 // the four sides of an opening, from the wall's face d back to d - deep
-function reveal(m, F, h, d, deep, col, { sill = true, sillCol = col } = {}) {
+export function reveal(m, F, h, d, deep, col, { sill = true, sillCol = col } = {}) {
   const b = d - deep, along = [F.u[0], 0, F.u[1]];
   m.quad(F.at(h.a, h.y0, d), F.at(h.a, h.y0, b), F.at(h.a, h.y1, b), F.at(h.a, h.y1, d), shade(col, 0.82), along);
   m.quad(F.at(h.b, h.y0, d), F.at(h.b, h.y0, b), F.at(h.b, h.y1, b), F.at(h.b, h.y1, d), shade(col, 0.82), along.map(v => -v));
@@ -59,9 +64,10 @@ function reveal(m, F, h, d, deep, col, { sill = true, sillCol = col } = {}) {
   if (sill) m.quad(F.at(h.a, h.y0, d), F.at(h.b, h.y0, d), F.at(h.b, h.y0, b), F.at(h.a, h.y0, b), sillCol, [0, 1, 0]);
 }
 // panes and frame as one jigsaw in one plane. lights: panes across; rail: height of the split (0..1), 0 = none
-function glazing(m, F, h, d, far, { lights = 1, rail = 0.5, frameCol = FRAME, hi = GLASS_HI, lo = GLASS_LO, bar = 0.075, glow = null } = {}) {
+export function glazing(m, F, h, d, far, { lights = 1, rail = 0.5, frameCol = FRAME, hi = GLASS_HI, lo = GLASS_LO, bar = 0.075, glow = null } = {}) {
   const lit = () => { if (glow === null) m.pane(F.at((h.a + h.b) / 2, h.y0, 0)); else m.glow = glow; };
   if (far) { lit(); face(m, F, h.a, h.b, h.y0, h.y1, d, GLASS_FAR); m.glow = -1; return; }
+  trace.on?.window(F, h, d, { lights, rail, frameCol, bar });
   const S = [h.a, h.a + bar], Y = [h.y0, h.y0 + bar], w = (h.b - h.a - bar) / lights;
   for (let i = 1; i < lights; i++) S.push(h.a + bar / 2 + w * i - bar / 2, h.a + bar / 2 + w * i + bar / 2);
   S.push(h.b - bar, h.b);
@@ -76,12 +82,13 @@ function glazing(m, F, h, d, far, { lights = 1, rail = 0.5, frameCol = FRAME, hi
     face(m, F, S[i], S[i + 1], Y[j], Y[j + 1], d, col); m.glow = -1;
   }
 }
-const sillOf = (m, F, h, d, far) => { if (!far) slab(m, F, h.a - 0.07, h.b + 0.07, h.y0 - 0.15, h.y0, d - 0.02, d + 0.07, STONE, { dark: 0.85 }); };       // (a darker line this thin would sparkle)
+export const sillOf = (m, F, h, d, far) => { if (!far) trace.on?.sill(F, h, d); if (!far) slab(m, F, h.a - 0.07, h.b + 0.07, h.y0 - 0.15, h.y0, d - 0.02, d + 0.07, STONE, { dark: 0.85 }); };       // (a darker line this thin would sparkle)
 function windowIn(m, F, h, d, deep, far, revealCol, opts) {
   reveal(m, F, h, d, deep, revealCol, { sillCol: STONE_D });
+  if (!far && revealCol === BRICK) trace.on?.lintel(F, h, d);
   glazing(m, F, h, d - deep, far, opts); sillOf(m, F, h, d, far);
 }
-const hole = (c, w, y0, y1) => ({ a: c - w / 2, b: c + w / 2, y0, y1 });
+export const hole = (c, w, y0, y1) => ({ a: c - w / 2, b: c + w / 2, y0, y1 });
 
 // a tall recess between two brick piers, the storeys' windows one above the other in it
 const DEEP = 0.42;
@@ -92,6 +99,7 @@ function channel(m, F, h, d, sills, winH, far) {
   for (const w of wins) windowIn(m, F, w, d - DEEP, 0.13, far, BRICK);
 }
 function coping(m, pts, y, far, tall = 0.24, over = 0.1) {      // the thin light cap along a parapet, and the roof behind it
+  if (!far) trace.on?.coping(pts, y, tall, over);
   const o = grow(pts, over), i = grow(pts, -0.38), t = y + tall;
   const E = edges(o), I = edges(i);
   E.forEach((e, k) => {
@@ -101,14 +109,13 @@ function coping(m, pts, y, far, tall = 0.24, over = 0.1) {      // the thin ligh
     m.quad([f.p[0], y - 0.8, f.p[1]], [f.q[0], y - 0.8, f.q[1]], [f.q[0], t, f.q[1]], [f.p[0], t, f.p[1]], shade(BRICK, 0.85), [-e.ox, 0, -e.oz]);
     if (!far) { const b = edges(pts)[k]; m.quad([e.p[0], y, e.p[1]], [e.q[0], y, e.q[1]], [b.q[0], y, b.q[1]], [b.p[0], y, b.p[1]], shade(STONE, 0.6), [0, -1, 0]); }
   });
-  cap(m, i, y - 0.75, [0.80, 0.81, 0.80]);
+  cap(m, i, y - 0.75, REAL ? as([0.80, 0.81, 0.80], 7) : [0.80, 0.81, 0.80]);
 }
 
-const PARAPET = 0.72;                 // brick above the roof; the cap comes on top
-export function mainBuilding(b, ground, far) {
-  const m = new Mesh(buildingSeed(b.parts.flatMap(partPts)));
+export const PARAPET = 0.72;                 // brick above the roof; the cap comes on top
+export function mainBuilding(b, ground, far, m = new Mesh(buildingSeed(b.parts.flatMap(partPts))), others = buildCampusGeometry) {
   // everything that is not the front: today's builder (rear, courtyard, chapel); the front parts give their sides and backs
-  buildCampusGeometry({ ...b, parts: b.parts.map(p => p.front ? { ...p, wall: BRICK, h: p.h + PARAPET, openFace: ENTRANCE.N, roof: null, boxes: null, doors: null } : p.wall[0] === 0.86 ? { ...p, wall: BRICK } : p) }, ground, far, m);
+  others({ ...b, parts: b.parts.map(p => p.front ? { ...p, wall: BRICK, h: p.h + PARAPET, openFace: ENTRANCE.N, roof: null, boxes: null, doors: null } : p.wall[0] === 0.86 ? { ...p, wall: BRICK } : p) }, ground, far, m);
   for (const p of b.parts) if (p.front) coping(m, partPts(p), b.floor + p.h + PARAPET + (p.name === 'west wing' ? 0.02 : 0), far, p.name === 'tower' ? 0.34 : 0.24);
   const F = frame(ENTRANCE.at, ENTRANCE.U, ENTRANCE.N, b.floor), brick = brickTone(), low = -2.6;
   const { half, back, setback, west, east, hWing, hSet, hCore, hTower } = FRONT;
@@ -169,7 +176,7 @@ export function mainBuilding(b, ground, far) {
     const [a, c] = k < 0 ? [-W.b, -W.a] : [W.a, W.b];
     slab(m, F, a, c, low, W.h - 0.15, W.n0, W.n1, shade(BRICK, 0.95), { top: false, under: false });
     slab(m, F, a - 0.06, c + 0.06, W.h - 0.15, W.h, W.n0, W.n1 + 0.06, STONE);
-    if (far) continue;
+    if (far || REAL) continue;                 // (the detailed look draws round ones: look/campusmain.js)
     // a plain tube rail beside each wall
     const s = 2.9 * k, rail = (d, y) => { slab(m, F, s - 0.025, s + 0.025, y, y + 0.92, d - 0.025, d + 0.025, BRONZE, { under: false }); };
     rail(2.0, land); rail(3.7, land - 5 * rise);
@@ -188,8 +195,9 @@ function channelWing(m, F, h, d, far) {
 
 // ---- the Gym: a plain sand-coloured box with a dark metal edge, one brick strip at the corner by the door, a flat canopy
 const SAND = [0.83, 0.775, 0.65], SAND_D = [0.70, 0.645, 0.53], EDGE = [0.27, 0.29, 0.31], RUST = [0.66, 0.31, 0.19], GREEN = [0.13, 0.25, 0.20];
-export function gym(b, ground, far) {
-  const p = b.parts[0], m = new Mesh(buildingSeed(partPts(p))), pts = partPts(p), top = p.h + 0.35, low = -2.6;
+if (REAL) { kinds([SAND, SAND_D], 3); kinds([EDGE, RUST, GREEN], 10); }
+export function gym(b, ground, far, m = new Mesh(buildingSeed(partPts(b.parts[0])))) {
+  const p = b.parts[0], pts = partPts(p), top = p.h + 0.35, low = -2.6;
   for (const e of edges(pts)) {
     const F = frame([(e.p[0] + e.q[0]) / 2, (e.p[1] + e.q[1]) / 2], [e.ux, e.uz], [e.ox, e.oz], b.floor), L = e.L / 2, south = e.oz > 0.9;
     const n = Math.round(e.L / 8.1), w = e.L / n, base = 1.9, panels = [], tone = (s, y) => y < base ? SAND_D : shade(SAND, 1 + noise(Math.floor((s + L) / w), 5) * 0.03);
@@ -221,7 +229,7 @@ export function gym(b, ground, far) {
       box(m, { c: [q[0], q[2]], L: post, W: post, a: 0, y0: g - 0.3, y1: under, color: SAND }, b.floor);
     }
   }
-  cap(m, grow(pts, -0.35), b.floor + p.h, [0.88, 0.88, 0.87]);
+  cap(m, grow(pts, -0.35), b.floor + p.h, REAL ? as([0.88, 0.88, 0.87], 7) : [0.88, 0.88, 0.87]);
   for (const e of edges(grow(pts, -0.35))) m.quad([e.p[0], b.floor + p.h, e.p[1]], [e.q[0], b.floor + p.h, e.q[1]], [e.q[0], b.floor + top + 0.25, e.q[1]], [e.p[0], b.floor + top + 0.25, e.p[1]], SAND_D, [-e.ox, 0, -e.oz]);
   for (const bx of p.boxes || []) box(m, bx, b.floor);
   return m.geometry();
@@ -230,8 +238,9 @@ export function gym(b, ground, far) {
 // ---- Larson Hall: a brick base cut into the hill, its top the entrance level; on it a blue-grey hall behind a terrace, all
 // under one wide, low metal roof
 const SIDING = [0.44, 0.50, 0.57], METAL = [0.56, 0.545, 0.52], POST = [0.86, 0.86, 0.83], PAVER = [0.60, 0.36, 0.28], LBRICK = [0.76, 0.555, 0.415], WHITE = [0.88, 0.88, 0.85];
-export function larson(b, ground, far) {
-  const p = b.parts[0], m = new Mesh(buildingSeed(partPts(p))), r = p.rect, t = r.a * Math.PI / 180;
+if (REAL) { kinds([SIDING], 1); kinds([METAL, POST, WHITE], 10); kinds([PAVER], 11); kinds([LBRICK], 2); }
+export function larson(b, ground, far, m = new Mesh(buildingSeed(partPts(b.parts[0])))) {
+  const p = b.parts[0], r = p.rect, t = r.a * Math.PI / 180;
   const D = [Math.cos(t), Math.sin(t)], E = [D[1], -D[0]], L = r.L / 2, W = r.W / 2, UP = 3.5, eave = p.h, low = -5;      // D: down the hill, E: east
   const at = (s, e) => [r.c[0] + D[0] * s + E[0] * e, r.c[1] + D[1] * s + E[1] * e], brick = brickTone(LBRICK);
   const neg = v => [-v[0], -v[1]], F = (s, e, u, n) => frame(at(s, e), u, n, b.floor);

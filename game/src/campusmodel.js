@@ -320,6 +320,10 @@ export function buildCampusGeometry(b, ground, far = false, m = new Mesh(buildin
   return m.geometry();
 }
 
+// the detailed look builds the campus itself (look/campus.js); not loaded without ?look=real
+export let campusLook = null;
+export const useCampusLook = l => { campusLook = l; };
+
 // Detailed front and the plain far copy, for a building whose windows name a bay face.
 // Other buildings are pushed onto `geos` and merged by the caller.
 export function placeCampus(group, lods, geos, building, ground, mat) {

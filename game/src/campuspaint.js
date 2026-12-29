@@ -5,6 +5,7 @@ import * as THREE from '../vendor/three/three.module.js';
 import { snowed } from './groundlook.js';
 import { addDrawnLayer } from './drawnlayers.js';
 import { ENTRANCE } from './campus.js';
+import { campusLook } from './campusmodel.js';
 
 const RED = [0.62, 0.16, 0.14];
 const WHITE = [0.92, 0.92, 0.90];
@@ -43,6 +44,7 @@ export function addCampusPaint(group, ground) {
   quad(P, C, y(bx - 1.6, bz - 2.2, 0.1), y(bx + 1.6, bz - 2.2, 0.1), y(bx + 1.6, bz + 0.4, 0.1), y(bx - 1.6, bz + 0.4, 0.1), KEY);
   quad(P, C, y(bx - 1.8, bz + 0.3, 0.12), y(bx + 1.8, bz + 0.3, 0.12), y(bx + 1.8, bz + 0.45, 0.12), y(bx - 1.8, bz + 0.45, 0.12), WHITE);
 
+  if (campusLook) { addDrawnLayer('campus-paint', P); const F = { [PAD[0]]: 7, [KEY[0]]: 8, [WHITE[0]]: 6 }, kinds = [...Array(8).fill(WHITE), PAD, KEY, WHITE].flatMap(c => Array(6).fill(F[c[0]])); group.add(campusLook.layer(P, C, kinds, 'campus-paint', 2, (x, z) => [x, z], ground)); return; }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
