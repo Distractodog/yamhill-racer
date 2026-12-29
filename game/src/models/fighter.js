@@ -6,6 +6,7 @@ import { STRIPE, fighterSeat } from './fightercockpit.js';
 import { linings } from './cabinkit.js';
 import { speedBrakePanels } from '../speedbrakes.js';
 import { flapPanels } from '../flaps.js';
+import { fineForm } from './vehiclelook.js';
 import { material, put, pivot, batch, loft, ribbon } from './planekit.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { soup, wing, upright, mirrored, pair, hoops, loftRing, ink, addLines, lampGlass } from './airparts.js';
@@ -36,7 +37,7 @@ export function buildFighterModel(air) {
   put(root, linings(new THREE.Group(), orange, [0, 9, 5], bands).geometry, orange);
   for (const s of [1, -1]) {
     // ---- side intakes: raked lips a hand's width off the body, dark ducts, splitter plates
-    const rake = g => { const p = g.attributes.position; for (let i = 0; i < p.count; i++) if (p.getZ(i) > 2) p.setZ(i, p.getZ(i) + (p.getY(i) + .1) * .5); g.computeVertexNormals(); return g; };
+    const rake = g => { const p = g.attributes.position; for (let i = 0; i < p.count; i++) if (p.getZ(i) > 2) p.setZ(i, p.getZ(i) + (p.getY(i) + .1) * .5); if (!fineForm('light', g)) g.computeVertexNormals(); return g; };
     put(root, rake(loft(INTAKE, .72)), white, s * 1.0);
     put(root, rake(loft([[2.262, .2, -.475, .255], [2.1, .2, -.475, .255]], .72)), black, s * 1.0);
     put(root, rake(loft([[2.42, .018, -.5, .32], [1.5, .018, -.5, .32]], .9)), metal, s * .74);

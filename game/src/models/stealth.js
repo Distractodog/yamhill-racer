@@ -5,6 +5,7 @@ import { stealthSeat } from './stealthcockpit.js';
 import * as THREE from 'three';
 import { speedBrakePanels } from '../speedbrakes.js';
 import { flapPanels } from '../flaps.js';
+import { fineParts } from './vehiclelook.js';
 import { wing, upright, mirrored, pair, hoops, sectionAt, LAYER, ink, addLines, lampGlass } from './airparts.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -118,6 +119,7 @@ export function buildStealthModel() {
   const groups = []; root.traverse(o => { if (o.isGroup) groups.push(o); });
   for (const group of groups) {
     if (wheels.some(w => w.spin === group)) continue;
+    fineParts(group);
     const batches = new Map();
     for (const m of [...group.children]) if (m.isMesh && !m.material.transparent && m !== canopy && m !== flame && m !== cockpitHull && m !== cockpitRim) {
       m.updateMatrix();

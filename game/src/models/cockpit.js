@@ -2,6 +2,7 @@
 // Static fittings merge into two meshes. Needles share one instanced draw; instrument updates allocate nothing.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { seatBlockers } from './vehiclelook.js';
 
 // The spaceship's panel; it has no night lighting.
 const SHIP_PANEL = { y: -.43, box: [.235, .205, -.43], screen: [.207, .177], keys: [.043, .016, .008, -.535], horizon: .077, bezel: .082,
@@ -10,6 +11,7 @@ const PANEL_LIGHT = 0xffc27a;                 // warm instrument lighting
 // A finished, closed cockpit: `fit` = { eye, head, fov, shield, build() } from jetcockpit.js seat(). It brings everything itself,
 // instruments too, and nothing is built before the first look from inside: until then userData.cockpit only holds the eye and build().
 export function addCockpit(root, spec) {
+  seatBlockers.set(root, spec.blockers || []);
   if (!spec.fit) return build(root, spec);
   const wreck = root.userData.wreck, { eye, head, fov, shield } = spec.fit; let wrecked = false;
   root.userData.wreck = on => { wreck(on); wrecked = on; };
