@@ -2,6 +2,8 @@
 // and letters together, for a single draw call. Letters are quads over a shared picture of the alphabet (signsmodel.js).
 // Built in the tile worker: no bare imports. Stop signs are props (props.js). Signs are not solid.
 import * as THREE from '../vendor/three/three.module.js';
+import { REAL } from './look/look.js';
+import { blade, post, shield, speed } from './look/signshapes.js';
 
 export const STOP = 0, SPEED = 1, NAMES = 2, ROUTE = 3;
 const BLOCK = 250;
@@ -15,7 +17,7 @@ export const textWidth = text => [...text].reduce((w, ch) => w + glyphWidth(ch),
 
 const lin = hex => new THREE.Color(hex).toArray().map(v => Math.round(v * 255));
 const POST = lin(0x7d8488), BACK = lin(0x9aa1a5), WHITE = lin(0xf4f4ef), BLACK = lin(0x1c1f22), GREEN = lin(0x146b43);
-const SHIELD = [[-.44, .5], [.44, .5], [.5, .12], [.3, -.38], [0, -.56], [-.3, -.38], [-.5, .12]];
+const PAINT = { POST, BACK, BLACK, WHITE }, SHIELD = [[-.44, .5], [.44, .5], [.5, .12], [.3, -.38], [0, -.56], [-.3, -.38], [-.5, .12]];
 
 class Block {
   constructor(cx, cz) { this.cx = cx; this.cz = cz; this.p = []; this.c = []; this.u = []; this.k = []; }
@@ -65,20 +67,22 @@ class Block {
 
 function draw(m, type, text, yaw2, text2, yaw) {
   if (type === SPEED) {
+    if (REAL) speed(m, PAINT); else {
     m.post(2.75);
     m.plate(-.45, .45, 1.65, 2.8, .05, BLACK); m.plate(-.45, .45, 1.65, 2.8, .03, BACK, true);
-    m.plate(-.41, .41, 1.69, 2.76, .065, WHITE);
+    m.plate(-.41, .41, 1.69, 2.76, .065, WHITE); }
     m.text('SPEED', 2.52, .17, .08, WHITE, true); m.text('LIMIT', 2.29, .17, .08, WHITE, true); m.text(text, 1.8, .4, .08, WHITE, true, .72);
   } else if (type === ROUTE) {
-    m.post(2.6);
+    if (!REAL) m.post(2.6);
     const [n, bus] = text.split(' '), y = 2.25;
     const face = (k, z, colour, back) => { for (let i = 1; i < SHIELD.length - 1; i++) { const q = [0, i, i + 1].map(j => [SHIELD[j][0] * k, y + SHIELD[j][1] * k, z]); if (back) m.tri(q[0], q[1], q[2], colour, 0); else m.tri(q[0], q[2], q[1], colour, 0); } };
-    face(1.12, .05, BLACK); face(1.12, .03, BACK, true); face(1.02, .065, WHITE);
+    if (REAL) shield(m, y, PAINT); else { face(1.12, .05, BLACK); face(1.12, .03, BACK, true); face(1.02, .065, WHITE); }
     m.text(bus || 'OREGON', y + .3, .13, .08, WHITE, true, .72); m.text(n, y - .2, .42, .08, WHITE, true, .76);
   } else if (type === NAMES) {
-    m.post(3.2);
+    if (REAL) post(m, 2.42, POST); else m.post(3.2);
     for (const [name, angle, y] of [[text, yaw, 3.0], [text2, yaw2, 2.55]]) {
       const h = .27, w = textWidth(name) * h / 2 + .12;
+      if (REAL) { blade(m, w, y, flip => m.turn(angle + flip), GREEN, PAINT); for (const flip of [0, Math.PI]) { m.turn(angle + flip); m.text(name, y, h, .031, GREEN, false); } continue; }
       for (const flip of [0, Math.PI]) {
         m.turn(angle + flip); m.plate(-w, w, y - .1, y + .33, .05, GREEN); m.text(name, y, h, .065, GREEN, false);
       }
