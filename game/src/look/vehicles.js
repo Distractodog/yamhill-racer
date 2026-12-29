@@ -25,7 +25,7 @@ function fineGeometry(o, spec) {
   const put = (a, b, c, na, nb, nc) => { k.p.push(...a, ...b, ...c); k.n.push(...na, ...nb, ...nc); }, mean = (from, n, step = 1) => { const s = [0, 0, 0]; for (let i = 0; i < n; i++) { const v = P(from + i * step); for (let j = 0; j < 3; j++) s[j] += v[j] / n; } return s; };
   if (g.type === 'CylinderGeometry' && q.thetaLength > 6.2 && q.radiusTop && q.radiusBottom) {
     const n = q.radialSegments, a = mean(0, n), b = mean(q.heightSegments * (n + 1), n), far = (i, c) => Math.hypot(...P(i).map((v, j) => v - c[j]));
-    const ra = far(0, a), rb = far(q.heightSegments * (n + 1), b), R = Math.max(ra, rb); tube(put, b, a, rb, ra, { open: q.openEnded && R < .05, seg: lite ? Math.max(6, Math.min(12, n)) : roundness(R), bevel: Math.min(.008, spec.bevel ?? .008) });
+    const ra = far(0, a), rb = far(q.heightSegments * (n + 1), b), R = Math.max(ra, rb); tube(put, b, a, rb, ra, { open: q.openEnded && R < .02, seg: lite ? Math.max(6, Math.min(12, n)) : roundness(R), bevel: Math.min(.008, spec.bevel ?? .008) });
   } else if (g.type === 'IcosahedronGeometry') {
     const c = mean(0, pos.count), r = Math.hypot(...P(0).map((v, j) => v - c[j])), b = new Parts(); b.ball(c, [r, r, r], null, 'plastic', { seg: lite ? 10 : r > .12 ? 36 : 20 }); k.p = b.p; k.n = b.n;
   } else if (g.type === 'TorusGeometry' && q.arc > 6.2) {
@@ -34,6 +34,7 @@ function fineGeometry(o, spec) {
   } else if (g.type === 'CircleGeometry') return;
   else {
     const flat = g.index ? g.toNonIndexed() : g, role = o.material.userData.cosmeticRole, more = spec.pieces?.(o, role) || {};
+    if (more.skip && !lite) { o.visible = false; o.parent.remove(o); return; }
     const m = refine(flat.attributes.position.array, { crease: spec.crease ?? 40, bevel: spec.bevel ?? .008, parts: lite ? 1 : spec.parts ?? 3, follow: false, ...more }); k.p = m.p; k.n = m.n;
   }
   const out = new THREE.BufferGeometry(); out.setAttribute('position', new THREE.Float32BufferAttribute(k.p, 3)); out.setAttribute('normal', new THREE.Float32BufferAttribute(k.n, 3)); g.dispose(); o.geometry = out;
@@ -45,12 +46,13 @@ const LEAVE = /^cabin-|^vehicle-|^cosmetic-|^mirror/;
 function dress(model, spec, entry) {
   const ud = model.userData, first = !entry.length, mats = new Map(), wheels = ud.wheels || [], uSeams = seams(spec.seams); let turn = 0;
   const once = make => { if (first) entry.push(make()); return entry[turn++]; };
-  const material = old => { let m = mats.get(old); if (!m) { if (old.transparent) m = windowGlass(old); else { m = new VehiclePaint({ color: old.color.clone(), vertexColors: old.vertexColors, side: old.side }); m.uSeams = uSeams; m.name = old.name; if (old.userData.cosmeticRole) m.userData.cosmeticRole = old.userData.cosmeticRole; } mats.set(old, m); } return m; };
+  const plainFixed = new THREE.MeshLambertMaterial({ color: '#ffffff', vertexColors: true });
+  const material = (old, coloured = false) => { if (coloured && !old.vertexColors) old = plainFixed; let m = mats.get(old); if (!m) { if (old.transparent) m = windowGlass(old); else { m = new VehiclePaint({ color: old.color.clone(), vertexColors: old.vertexColors, side: old.side }); m.uSeams = uSeams; m.name = old.name; if (old.userData.cosmeticRole) m.userData.cosmeticRole = old.userData.cosmeticRole; } mats.set(old, m); } return m; };
   const tables = [{ ...COMMON, ...spec.surfaces }, { ...COMMON, ...spec.surfaces, ...spec.rider }].map(t => ({ role: t, fixed: new Map(Object.entries(t).filter(([k]) => k[0] === '#').map(([hex, s]) => { const c = new THREE.Color(hex), [name, to] = [s].flat(), n = to && new THREE.Color(to); return [code(c.r, c.g, c.b), [finishBytes(SURFACE[name]), n && [n.r, n.g, n.b]]]; })) }));
   const OTHER = [finishBytes(SURFACE.plastic), null];
   // the finish of every corner; `c` (corner colours) may be changed for a truer one
   const finishes = (count, c, m, rider) => {
-    const f = new Uint8Array(count * 4), t = tables[rider ? 1 : 0]; if (!c) { const b = finishBytes(SURFACE[t.role[m.userData.cosmeticRole] || 'plastic']); for (let i = 0; i < count; i++) f.set(b, i * 4); return f; }
+    const f = new Uint8Array(count * 4), t = tables[rider ? 1 : 0]; if (!c) { const role = m.userData.cosmeticRole, b = role ? finishBytes(SURFACE[t.role[role] || 'plastic']) : (t.fixed.get(code(m.color.r, m.color.g, m.color.b)) || OTHER)[0]; for (let i = 0; i < count; i++) f.set(b, i * 4); return f; }
     for (let i = 0; i < count; i++) { const o = i * 3, [b, to] = t.fixed.get(code(c[o], c[o + 1], c[o + 2])) || OTHER; f.set(b, i * 4); if (to) { c[o] = to[0]; c[o + 1] = to[1]; c[o + 2] = to[2]; } } return f;
   };
   // geometry of its own for this model over the kept numbers; colours are its own (the Garage paints them)
@@ -87,7 +89,7 @@ function dress(model, spec, entry) {
       for (const name of group.yrRoles || []) if (!role.has(name)) result.push([name, extra[name].geometry()]);
       return result.map(g => { const k = Array.isArray(g) ? g : [null, g]; if (k[1].attributes.position.count) k[1].computeBoundingSphere(); return k; });
     });
-    made.forEach(([name, g], i) => { let o = list[i]; if (!o) { const old = [...mats.keys()].find(m => named({ material: m }) === name) || find(model, name) || new THREE.MeshLambertMaterial({ color: '#ffffff', vertexColors: name === 'fixed' }); o = new THREE.Mesh(new THREE.BufferGeometry(), old); o.castShadow = true; group.add(o); } o.material = material(o.material); use(o, g); if (!g.attributes.position.count) o.visible = false; });
+    made.forEach(([name, g], i) => { let o = list[i]; if (!o) { const old = [...mats.keys()].find(m => named({ material: m }) === name) || find(model, name) || new THREE.MeshLambertMaterial({ color: '#ffffff', vertexColors: name === 'fixed' }); o = new THREE.Mesh(new THREE.BufferGeometry(), old); o.castShadow = true; group.add(o); } o.material = material(o.material, g.attributes.color); if (group.yrGone) { o.position.set(0, 0, 0); o.quaternion.identity(); o.scale.set(1, 1, 1); } use(o, g); if (!g.attributes.position.count) o.visible = false; });
     delete group.yrRoles; delete group.yrGone;
   }
   // far away: the old faces, the new surfaces (a car must not change its colour there)
@@ -114,7 +116,7 @@ export const vehicleLook = {
     if (!entry) kept.set(k, entry = []); return dress(model, spec, entry);
   },
   light(make) { const was = lite; lite = true; try { return make(); } finally { lite = was; } },
-  fine(group) { if (making) for (const o of group.children) if (o.isMesh) fineGeometry(o, making); },
+  fine(group) { if (making) for (const o of [...group.children]) if (o.isMesh) fineGeometry(o, making); },
   merged() { return mergedMaterial ||= new VehiclePaint({ vertexColors: true }); },
   // a plain room with soft lamps, for the small pictures
   studio(renderer, scene) {

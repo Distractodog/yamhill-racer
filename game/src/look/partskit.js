@@ -45,7 +45,18 @@ export class Parts {
   ring(R, r, x, seg, color, surface, round = 8) { const prof = Array.from({ length: round + 1 }, (_, i) => { const w = -i / round * Math.PI * 2; return [R + r * Math.cos(w), x + r * Math.sin(w)]; }).reverse(); return this.turned(prof, seg, color, surface, { hard: -1 }); }
   // a soup of flat triangles through the rounding of bodykit.js
   soup(P, color, surface, options) { this.paint(color, surface); const m = refine(P, options); for (let i = 0; i < m.p.length; i += 9) { const v = (a, k) => [a[i + k], a[i + k + 1], a[i + k + 2]]; this.put(v(m.p, 0), v(m.p, 3), v(m.p, 6), v(m.n, 0), v(m.n, 3), v(m.n, 6)); } return this; }
-  box(w, h, d, [x, y, z], color, surface, { bevel = .006, rx = 0, ry = 0, rz = 0 } = {}) { const g = new THREE.BoxGeometry(w, h, d).toNonIndexed(); if (rx || ry || rz) g.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz))); g.translate(x, y, z); return this.soup(g.attributes.position.array, color, surface, { bevel, follow: false }); }
+  // a block with bevelled edges, turned about its middle (x, then y, then z)
+  box(w, h, d, [x, y, z], color, surface, { bevel = .006, rx = 0, ry = 0, rz = 0 } = {}) {
+    this.paint(color, surface); const e = Math.min(bevel, w * .28, h * .28, d * .28), H = [w / 2, h / 2, d / 2], turn = rx || ry || rz ? new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)).elements : null;
+    const T = v => turn ? [turn[0] * v[0] + turn[4] * v[1] + turn[8] * v[2], turn[1] * v[0] + turn[5] * v[1] + turn[9] * v[2], turn[2] * v[0] + turn[6] * v[1] + turn[10] * v[2]] : v, L = [0, 1, 2].map(a => [-1, 1].map(s => T([0, 1, 2].map(k => k === a ? s : 0))));
+    // corner (signs) as seen by the side across axis a
+    const P = (s, a) => { const v = T(s.map((q, k) => q * (k === a ? H[k] : H[k] - e))); return [v[0] + x, v[1] + y, v[2] + z]; }, n = (s, a) => L[a][s[a] > 0 ? 1 : 0];
+    const quad = q => { this.put(q[0][0], q[1][0], q[2][0], q[0][1], q[1][1], q[2][1]); this.put(q[0][0], q[2][0], q[3][0], q[0][1], q[2][1], q[3][1]); }, S = [-1, 1];
+    for (let a = 0; a < 3; a++) { const b = (a + 1) % 3, c = (a + 2) % 3, mk = (i, j, k) => { const s = [0, 0, 0]; s[a] = i; s[b] = j; s[c] = k; return s; };
+      for (const i of S) quad([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([j, k]) => { const s = mk(i, j, k); return [P(s, a), n(s, a)]; }));
+      if (e > 1e-5) for (const i of S) for (const j of S) { const s = mk(i, j, -1), t = mk(i, j, 1); quad([[P(s, a), n(s, a)], [P(t, a), n(t, a)], [P(t, b), n(t, b)], [P(s, b), n(s, b)]]); } }
+    if (e > 1e-5) for (const i of S) for (const j of S) for (const k of S) { const s = [i, j, k]; this.put(P(s, 0), P(s, 1), P(s, 2), n(s, 0), n(s, 1), n(s, 2)); } return this;
+  }
   // an ellipsoid; part of one with cut = [from, to] of the way from top (0) to bottom (1)
   ball([x, y, z], [rx, ry, rz], color, surface, { seg = 24, cut = [0, 1], around = [0, Math.PI * 2], rot = null } = {}) {
     this.paint(color, surface); const rows = Math.max(3, Math.round(seg * .5 * (cut[1] - cut[0]))), cols = Math.max(4, Math.round(seg * (around[1] - around[0]) / Math.PI / 2)), m = rot && new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...rot)), v = new THREE.Vector3();
