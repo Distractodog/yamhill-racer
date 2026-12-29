@@ -1,22 +1,25 @@
 import * as THREE from 'three';
 import { trunkRadius } from './data.js';
 import { weathered } from './groundlook.js';
+import { fxLook } from './fxlook.js';
 
 // standing: a mesh of every kind of tree in the woods and on campus, compiled with the rest before the start.
 // Only the affected chunk uploads. Original matrices stay intact for regrowth and falling tops.
 export function createTreeBreakFX(world, group, geometries, views, invalidateShadows, standing = [], topMaterial = null) {
   const matrix = new THREE.Matrix4(), zero = new THREE.Matrix4().makeScale(0, 0, 0);
-  const color = new THREE.Color(), stumpGeo = new THREE.CylinderGeometry(.8, 1, 1, 7);
+  const fx = topMaterial && fxLook()?.treeCrash(world, group, geometries) || null;      // the detailed look's stumps, torn ends and flying pieces
+  const color = new THREE.Color(), stumpGeo = fx?.stumpGeo || new THREE.CylinderGeometry(.8, 1, 1, 7);
   const stumpMat = new THREE.MeshLambertMaterial({ color: 0x785137, flatShading: true });
   const tops = Array.from({ length: 12 }, () => {
-    const material = topMaterial?.() || weathered(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, transparent: true }), 'tree');
+    const material = fx?.material() || topMaterial?.() || weathered(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, transparent: true }), 'tree');
     const pivot = new THREE.Group(), mesh = new THREE.Mesh(geometries[0], material);
     pivot.add(mesh); group.add(pivot); pivot.visible = false;
     return { pivot, mesh, axis: new THREE.Vector3(), age: 11, angle: 0 };
   });
+  fx?.prime(tops);
   const chipGeo = new THREE.BoxGeometry(1, 1, 1);
   const chips = new THREE.InstancedMesh(chipGeo, stumpMat, 192);
-  chips.instanceMatrix.array.fill(0); chips.frustumCulled = false; group.add(chips);
+  chips.instanceMatrix.array.fill(0); chips.frustumCulled = false; group.add(chips); if (fx) chips.visible = false;
   for (let i = 0; i < chips.count; i++) chips.setColorAt(i, color.setHex(0xffffff));
   const particles = Array.from({ length: 192 }, () => ({ age: 3, p: new THREE.Vector3(), v: new THREE.Vector3(), floor: 0, size: 0 }));
   let nextChip = 0, lastTime = null, warmup = null, warmed = false;
@@ -31,7 +34,7 @@ export function createTreeBreakFX(world, group, geometries, views, invalidateSha
     chunk.near.setMatrixAt(slot, event.broken ? zero : matrix);
     chunk.far.setMatrixAt(slot, event.broken ? zero : matrix);
     chunk.near.instanceMatrix.needsUpdate = chunk.far.instanceMatrix.needsUpdate = true;
-    if (!chunk.stumps && event.broken) {
+    if (!fx && !chunk.stumps && event.broken) {
       chunk.stumps = new THREE.InstancedMesh(stumpGeo, stumpMat, chunk.near.count);
       // Match the chips' already-warmed shader variant, even though every stump tint is white.
       chunk.stumps.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(chunk.near.count * 3).fill(1), 3);
@@ -40,6 +43,7 @@ export function createTreeBreakFX(world, group, geometries, views, invalidateSha
     }
     const x = td.trees[offset], z = td.trees[offset + 1], h = td.trees[offset + 2], broad = td.trees[offset + 3];
     const y = td.terrainAt(x, z), r = trunkRadius(h, broad);
+    if (fx) fx.stump(event, chunk, slot, view.treeMats, x, y, z, h);
     if (chunk.stumps) {
       dummy.position.set(x, y + .25, z); dummy.rotation.set(0, 0, 0); dummy.scale.set(r, .5, r); dummy.updateMatrix();
       chunk.stumps.setMatrixAt(slot, event.broken ? dummy.matrix : zero); chunk.stumps.instanceMatrix.needsUpdate = true;
@@ -55,6 +59,7 @@ export function createTreeBreakFX(world, group, geometries, views, invalidateSha
     matrix.decompose(top.mesh.position, top.mesh.quaternion, top.mesh.scale); top.mesh.position.set(0, -.5, 0);
     top.baseY = y + .5; top.radius = top.mesh.scale.x * (index >= td.plantedFrom ? .2 : .5); top.crownBase = h * (broad ? .245 : .18);
     chunk.near.getColorAt(slot, color); top.mesh.geometry = chunk.top ? chunk.top(color) : chunk.near.geometry; top.mesh.material.color.copy(color); top.mesh.material.opacity = 1;
+    if (fx) { fx.fall(top, event, x, y, z, h, dx, dz); return; }
     for (let i = 0; i < 24; i++) {
       const n = nextChip++ % particles.length, p = particles[n];
       p.age = 0; p.floor = y; p.size = .08 + Math.random() * .22;
@@ -78,7 +83,8 @@ export function createTreeBreakFX(world, group, geometries, views, invalidateSha
       if (!warmup) warmup = (async () => {
         const models = new THREE.Group();
         for (const top of tops) models.add(new THREE.Mesh(top.mesh.geometry, top.mesh.material));
-        const chipCopy = chips.clone(); models.add(chipCopy, ...standing);
+        const chipCopy = chips.clone(); models.add(chipCopy, ...standing); for (const m of fx?.extras || []) { const o = new THREE.InstancedMesh(m.geometry, m.material, 1); o.instanceColor = m.instanceColor; o.receiveShadow = true; models.add(o); }
+        if (fx) models.add(...fxLook().standing());
         try {
           if (renderer.compileAsync) await renderer.compileAsync(models, camera, scene);
           else renderer.compile(models, camera, scene);
@@ -102,7 +108,9 @@ export function createTreeBreakFX(world, group, geometries, views, invalidateSha
         top.pivot.position.y = top.baseY + Math.max(0, top.radius * Math.sin(angle) - top.crownBase * Math.cos(angle) - .5);
         top.mesh.material.opacity = Math.min(1, Math.max(0, (10 - top.age) / 2));
         top.pivot.visible = top.age < 10;
+        if (fx && (top.age < 1.8 || top.age > 8)) fx.end(top, top.pivot.visible ? top.mesh.material.opacity : 0);
       }
+      if (fx) { fx.update(elapsed); return; }
       let dirty = false;
       particles.forEach((p, i) => {
         if (p.age >= 3) return;
@@ -114,7 +122,7 @@ export function createTreeBreakFX(world, group, geometries, views, invalidateSha
       });
       if (dirty) chips.instanceMatrix.needsUpdate = true;
     },
-    dispose() { off(); tops.forEach(t => { group.remove(t.pivot); t.mesh.material.dispose(); }); group.remove(chips); chips.dispose(); chipGeo.dispose(); stumpGeo.dispose(); stumpMat.dispose(); },
+    dispose() { off(); fx?.dispose(); tops.forEach(t => { group.remove(t.pivot); t.mesh.material.dispose(); }); group.remove(chips); chips.dispose(); chipGeo.dispose(); stumpGeo.dispose(); stumpMat.dispose(); },
     get activeTops() { return tops.filter(t => t.age < 10).length; },
   };
 }

@@ -3,6 +3,7 @@
 // only changes light and sky values, so nothing compiles. calm() (Settings → Reduce flashes, or the system's reduced
 // motion) keeps the thunder and shows a soft, dim bolt that fades in and out, with no brightening at all.
 import * as THREE from 'three';
+import { fxLook } from './fxlook.js';
 
 const SOUND = 343, GAP = [5, 16], POINTS = 14, FORKS = 2, FORK_POINTS = 6, SEGMENTS = POINTS - 1 + FORKS * (FORK_POINTS - 1);
 export const NEAR = 350, FAR = 4200;
@@ -16,6 +17,7 @@ export function createLightning({ scene, sun, hemi, ground = () => 0, calm = () 
   const geometry = new THREE.BufferGeometry(); geometry.setAttribute('position', position);
   const material = new THREE.MeshBasicMaterial({ color: '#eef3ff', transparent: true, opacity: 0, depthWrite: false, fog: false, side: THREE.DoubleSide });
   const mesh = new THREE.Mesh(geometry, material); mesh.name = 'lightning'; mesh.frustumCulled = false; mesh.visible = false; mesh.raycast = () => {}; scene.add(mesh);
+  const fine = fxLook()?.bolt(scene, SEGMENTS);               // the detailed look's bolt along the same way
   const white = new THREE.Color('#cdd8f5'), side = new THREE.Vector3(), look = new THREE.Vector3(), sounds = [];
   let age = Infinity, next = 4, distance = 0, roof = null, bright = 1, thunder = () => {}, eye = null;
   function line(start, points, top, foot, width, wander, o) {
@@ -42,7 +44,7 @@ export function createLightning({ scene, sun, hemi, ground = () => 0, calm = () 
       const i = (3 + Math.floor(random() * 5) + k * 2) * 18, from = [(a[i] + a[i + 3]) / 2, a[i + 1], (a[i + 2] + a[i + 5]) / 2], out = (random() < .5 ? -1 : 1) * (90 + 160 * random());
       n = line(n, FORK_POINTS, from, [from[0] + side.x * out, from[1] - 120 - 200 * random(), from[2] + side.z * out], w * .5, 50, a);
     }
-    position.needsUpdate = true; age = 0; distance = d; sounds.push({ d, wait: d / SOUND });
+    fine?.strike(a, side); position.needsUpdate = true; age = 0; distance = d; sounds.push({ d, wait: d / SOUND });
   }
   return {
     mesh, strike,
@@ -59,11 +61,12 @@ export function createLightning({ scene, sun, hemi, ground = () => 0, calm = () 
       if (storm > .6 && (next -= dt) <= 0) { next = GAP[0] + (GAP[1] - GAP[0]) * random(); strike(); }
       const soft = calm(), f = soft ? 0 : flashAt(age), shown = soft ? calmAt(age) : f;
       mesh.visible = shown > .01; material.opacity = Math.min(1, shown * 1.6);
+      if (fine) { fine.show(shown); mesh.visible = false; }
       if (f <= 0) return;
       const k = f * (1 - .6 * Math.min(1, distance / FAR)) * bright;
       if (hemi) hemi.intensity += 2 * k;
       scene.background?.lerp?.(white, .45 * k); scene.fog?.color.lerp(white, .4 * k);
     },
-    dispose() { scene.remove(mesh); geometry.dispose(); material.dispose(); },
+    dispose() { fine?.dispose(); scene.remove(mesh); geometry.dispose(); material.dispose(); },
   };
 }

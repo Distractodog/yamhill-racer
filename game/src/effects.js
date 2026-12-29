@@ -9,6 +9,7 @@ import { PuffRing, ChipRing, MarkStrip, TrackStrip, PUFF_A, RING, DROP, STRIDE, 
 import { lookUniforms, snowTrackMaterial } from './groundlook.js';
 import { bare, snowUnder } from './snowground.js';
 import { drawnLift } from './drawnlayers.js';
+import { fxLook } from './fxlook.js';
 import { smearLevel, slotOf, wheelDiscs, wheelLook } from './wheelblur.js';
 
 export const FX_CAPS = { puffs: 900, chips: 420, marks: 12000, discs: 64 };
@@ -205,6 +206,7 @@ export class Effects {
     this.scene = scene; this.time = 0; this.cam = new THREE.Vector3(); this.camSeen = false;
     Object.assign(this, Effects.vehicleState());
     const fog = () => THREE.UniformsUtils.clone(THREE.UniformsLib.fog);
+    const look = fxLook();                                      // the detailed look draws the same buffers its own way (look/effects.js)
     const uLight = this.uLight = { value: new THREE.Vector3(1, 1, 1) }, uTime = this.uTime = { value: 0 };
     this.uLamp = { value: new THREE.Vector3(1, 0.96, 0.9) }; this.uSunDir = { value: new THREE.Vector3(0, 1, 0) };
     this.uSpotPos = { value: new THREE.Vector3() }; this.uSpotDir = { value: new THREE.Vector3(0, 0, 1) };
@@ -212,7 +214,7 @@ export class Effects {
     const seeCamera = (r, s, camera) => { this.cam.setFromMatrixPosition(camera.matrixWorld); this.camSeen = true; };
 
     // ---------------- tyre marks: one ring buffer of quads, uploaded only where it changed
-    const M = this.marksBuf = new MarkStrip(caps.marks), mg = new THREE.BufferGeometry();
+    const M = this.marksBuf = look ? new look.Marks(caps.marks) : new MarkStrip(caps.marks), mg = new THREE.BufferGeometry();
     const idx = new (caps.marks * 4 > 65535 ? Uint32Array : Uint16Array)(caps.marks * 6);
     for (let s = 0; s < caps.marks; s++) idx.set([s * 4, s * 4 + 1, s * 4 + 2, s * 4 + 1, s * 4 + 3, s * 4 + 2], s * 6);
     mg.setIndex(new THREE.BufferAttribute(idx, 1));
@@ -220,14 +222,14 @@ export class Effects {
     mg.setAttribute('mcol', new THREE.BufferAttribute(M.col, 3).setUsage(THREE.DynamicDrawUsage));
     mg.setAttribute('info', new THREE.BufferAttribute(M.info, 4).setUsage(THREE.DynamicDrawUsage));
     mg.setDrawRange(0, 0);
-    this.marks = new THREE.Mesh(mg, new THREE.ShaderMaterial({
+    this.marks = new THREE.Mesh(mg, look ? look.markMaterial(uTime) : new THREE.ShaderMaterial({
       uniforms: { ...fog(), uTime, uLight, snowCover: lookUniforms.snowCover }, vertexShader: MARK_VS, fragmentShader: MARK_FS, fog: true,
       transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
     this.marks.frustumCulled = false; this.marks.renderOrder = 1; this.marks.onBeforeRender = seeCamera;
     scene.add(this.marks);
 
     // ---------------- tracks in snow: a ring of the same size of its own, hidden until the first one (groundlook.js draws them)
-    const K = this.tracksBuf = new TrackStrip(caps.marks), kg = new THREE.BufferGeometry();
+    const K = this.tracksBuf = look ? new look.Tracks(caps.marks) : new TrackStrip(caps.marks), kg = new THREE.BufferGeometry();
     kg.setIndex(mg.index);
     for (const [name, data, n] of [['position', K.pos, 3], ['mcol', K.col, 3], ['info', K.info, 4]]) kg.setAttribute(name, new THREE.BufferAttribute(data, n).setUsage(THREE.DynamicDrawUsage));
     kg.setDrawRange(0, 0);
@@ -241,8 +243,9 @@ export class Effects {
     const pg = this.puffGeo = new THREE.InstancedBufferGeometry();
     pg.setIndex(oct.index); pg.setAttribute('position', oct.attributes.position); oct.dispose();
     this.puffBuf = ringAttributes(pg, this.puffs, ['pA', 'pB', 'pC', 'pD', 'pE']);
-    this.tex = spriteTexture();
-    this.points = new THREE.Mesh(pg, new THREE.ShaderMaterial({
+    this.tex = look ? look.sprites() : spriteTexture();
+    const lamps = { uTime, uLamp: this.uLamp, uSpotPos: this.uSpotPos, uSpotDir: this.uSpotDir, uSpot: this.uSpot };
+    this.points = new THREE.Mesh(pg, look ? look.puffMaterial(lamps) : new THREE.ShaderMaterial({
       uniforms: { ...fog(), uTex: { value: this.tex }, uTime, uLight, uLamp: this.uLamp, uSpotPos: this.uSpotPos, uSpotDir: this.uSpotDir,
         uSpot: this.uSpot, uMaxScreen: { value: 0.6 } },
       vertexShader: PUFF_VS, fragmentShader: PUFF_FS, fog: true, transparent: true, depthWrite: false }));
@@ -251,10 +254,10 @@ export class Effects {
 
     // ---------------- gravel, clods and grass clippings: tiny lit, tumbling chips (flat faces)
     this.chips = new ChipRing(caps.chips);
-    const ico = new THREE.IcosahedronGeometry(1, 0), cg = this.chipGeo = new THREE.InstancedBufferGeometry();
+    const ico = look ? look.chipShape() : new THREE.IcosahedronGeometry(1, 0), cg = this.chipGeo = new THREE.InstancedBufferGeometry();
     cg.setAttribute('position', ico.attributes.position); cg.setAttribute('normal', ico.attributes.normal); ico.dispose();
     this.chipBuf = ringAttributes(cg, this.chips, ['cA', 'cB', 'cC', 'cD', 'cE']);
-    this.chipMesh = new THREE.Mesh(cg, new THREE.ShaderMaterial({
+    this.chipMesh = new THREE.Mesh(cg, look ? look.chipMaterial(lamps) : new THREE.ShaderMaterial({
       uniforms: { ...fog(), uTime, uLight, uSunDir: this.uSunDir }, vertexShader: CHIP_VS, fragmentShader: CHIP_FS, fog: true }));
     this.chipMesh.frustumCulled = false; this.chipMesh.visible = false;
     scene.add(this.chipMesh);
@@ -405,6 +408,7 @@ export class Effects {
         return;
       }
       const amt = Math.max(scrub * (t.skidT > 0.03 ? 1 : 0), !rear && sliding ? 0.25 * slide : 0);
+      fxLook()?.wheelSpray(this, t, wh, wheelInfo(g).hw, car, side, sp, press, dt);
       const burn = rear && burnout, ground = 1 - snow;
       if (snow > 0) {                                         // powder and white clumps, instead of the ground's own
         const trail = 0.6 * Math.min(1, sp / 35) * (rear ? 1 : 0.4), k = snow * (t.snow.kind === 1 ? 0.6 : 1);
@@ -571,7 +575,7 @@ export class Effects {
   advance(dt) {
     dt = Number.isFinite(dt) ? Math.min(0.1, Math.max(0, dt)) : 0;
     this.time += dt; this.uTime.value = this.time;
-    this.lighting(dt);
+    this.lighting(dt); fxLook()?.lightUp(this);
     for (const [R, buf, geo, mesh] of [[this.puffs, this.puffBuf, this.puffGeo, this.points], [this.chips, this.chipBuf, this.chipGeo, this.chipMesh]]) {
       R.count(this.time);
       const ranges = R.takeDirty();

@@ -1,5 +1,6 @@
 // Small fixed pools add scrape sparks and wingtip vapour without touching physics (gravel and dust: effects.js).
 import * as THREE from 'three';
+import { fxLook } from './fxlook.js';
 const COUNT = 220, TRAILS = 80;
 const SPARK = new THREE.Color('#ffb657');
 export class DrivingFX {
@@ -22,6 +23,8 @@ export class DrivingFX {
       vertexShader:'attribute float alpha; varying float a; void main(){a=alpha;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
       fragmentShader:'varying float a; void main(){gl_FragColor=vec4(.85,.92,1.,a);}'
     }));this.trails.frustumCulled=false;scene.add(this.trails);
+    const look=fxLook();                                       // the detailed look draws the same pools its own way
+    if(look){for(const m of [this.points,this.trails]){scene.remove(m);m.geometry.dispose();m.material.dispose();}this.look=look.drivingPools(scene,this);this.points=this.look.points;this.trails=this.look.trails;}
     this.p=new THREE.Vector3();this.lastTips=[null,null];this.lastPos=new THREE.Vector3();this.kind=null;
   }
   emit(p, velocity, color, size, life, gravity, scatter=2) {
@@ -46,6 +49,7 @@ export class DrivingFX {
     if(car.hit>3 && this.hitCooldown<=0 && speed>3){
       this.p.copy(car.renderPos);this.p.y-=.3;
       for(let n=0;n<Math.min(18,Math.ceil(car.hit));n++)this.emit(this.p,car.vel,SPARK,.07,.25+Math.random()*.25,12,9);
+      this.look && fxLook().crash(this,car);
       this.hitCooldown=.15;
     }
     const flying=car.kind==='jet' && car.mode==='air' && speed>75 && !car.mesh?.userData?.mainRotor;   // wing tips (not a helicopter)
@@ -72,6 +76,7 @@ export class DrivingFX {
       if(this.gravity[i]<0)this.size[i]+=dt*.3;
     }
     for(let i=0;i<TRAILS;i++){this.trailLife[i]-=dt;const a=Math.max(0,this.trailLife[i]/1.35)*.32;this.trailA[i*2]=this.trailA[i*2+1]=a;}
+    if(this.look){this.look.send();return;}
     for(const a of Object.values(this.points.geometry.attributes))a.needsUpdate=true;
     this.trails.geometry.attributes.position.needsUpdate=this.trails.geometry.attributes.alpha.needsUpdate=true;
   }
