@@ -56,7 +56,10 @@ if (uSoil.x + uSoil.y + uSoil.z > .004) {
   float lie = ${wheel ? '.25 + n1 * .5' : 'max(smoothstep(.45, .85, up) * (.55 + .5 * n1), (low * .75 + tail * .5) * (.35 + n1 * .8))'};
   diffuseColor.rgb = mix(diffuseColor.rgb, ${lin('#eef3f8')}, smoothstep(.86 - uSoil.z * .62, 1.02 - uSoil.z * .62, lie + n2 * .16) * smoothstep(0., .1, uSoil.z) * .95);
 }`;
+// for materials with a shader of their own (look/vehiclepaint.js): they carry the same dirt and are told of it by takeSoil
+export const SOIL_HEAD = `uniform vec3 uSoil;${NOISE}`, soilPaint = PAINT;
 function patch(material, uSoil, wheel) {
+  if (material.takeSoil) { material.takeSoil(uSoil, wheel); return; }
   if (material.userData.soil) return; material.userData.soil = true;
   material.onBeforeCompile = shader => {
     shader.uniforms.uSoil = uSoil;
@@ -71,7 +74,7 @@ function patch(material, uSoil, wheel) {
 export function soilModel(model) {
   const u = model.userData.soil ||= { value: new THREE.Vector3() };
   const wheels = new Set(); for (const w of model.userData.wheels || []) w.spin.traverse(o => { if (o.isMesh) { wheels.add(o); patch(o.material, u, true); } });
-  model.userData.bodyPivot?.traverse(o => { if (o.isMesh && !wheels.has(o) && o.material.isMeshLambertMaterial && !o.material.transparent && !o.userData.noSoil && !/^vehicle-|^cosmetic-/.test(o.name)) patch(o.material, u, false); });
+  model.userData.bodyPivot?.traverse(o => { if (o.isMesh && !wheels.has(o) && (o.material.isMeshLambertMaterial || o.material.takeSoil) && !o.material.transparent && !o.userData.noSoil && !/^vehicle-|^cosmetic-/.test(o.name)) patch(o.material, u, false); });
   return u;
 }
 export const showSoil = (model, s) => model.userData.soil?.value.set(s.dust, s.mud, s.snow);

@@ -18,6 +18,7 @@ import { realism } from './realism.js';
 //     air (scrub); hands off it slowly lines up with its flight path. Landing far off line is a bail.
 import * as THREE from 'three';
 import { buildDirtBikeModel } from './models/dirtbike.js';
+import { dressed } from './models/vehiclelook.js';
 import { wetGrip, wetBraking } from './wetgrip.js';
 import { beginTerrainStep, endTerrainStep, terrainWheel, terrainGrip, terrainHold, terrainSlide, terrainLift } from './steepterrain.js';
 import { Vehicle } from './vehicle.js';
@@ -553,5 +554,5 @@ function tyreProfile(w) {
 // low-poly motocross bike + rider. Origin = centre of mass (~0.56 m above the ground at rest); the lean group pivots
 // on the ground line so the bike tips over its tyres.
 export function buildBikeModel() {
-  return buildDirtBikeModel();
+  return dressed('bike', 'dirt', buildDirtBikeModel);
 }

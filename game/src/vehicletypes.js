@@ -18,6 +18,7 @@ import { buildHatchModel } from './models/hatch.js';
 import { buildRallyModel } from './models/rally.js';
 import { buildTankModel } from './models/tank.js';
 import { buildSuvModel } from './models/suv.js';
+import { dressed } from './models/vehiclelook.js';
 
 export const VEHICLE_TYPE_KEY = 'yr-vtype-1';
 const TYPE_CATALOG = {
@@ -113,6 +114,9 @@ export function loadVehicleTypes(storage = browserStorage()) {
 }
 export function buildVehicleTypeModel(kind, id, storage = browserStorage()) {
   const type = typeInfo(kind, id, storage)?.id;
+  return dressed(kind, type, () => plainTypeModel(kind, type, storage));      // (the detailed look, look/vehicles.js)
+}
+function plainTypeModel(kind, type, storage) {
   if (kind === 'car' && type === 'hatch') return buildHatchModel(type, typeInfo(kind, type, storage).physics, typeInfo(kind, type, storage).tuning);
   if (kind === 'car' && type === 'tank') return buildTankModel(type, typeInfo(kind, type, storage).physics, typeInfo(kind, type, storage).tuning);
   if (kind === 'car' && type === 'rally') return buildRallyModel(type, typeInfo(kind, type, storage).physics, typeInfo(kind, type, storage).tuning);

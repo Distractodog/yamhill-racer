@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { releaseFocus } from './gamefocus.js';
 import { VEHICLE_TYPES, typeInfo } from './vehicletypes.js';
 import { LIVERIES, sanitizeCosmetics } from './cosmetics.js';
+import { studio } from './models/vehiclelook.js';
 
 let activeKeyboard = null;
 // Registered during module evaluation, before settings/vehicle/race capture handlers.
@@ -55,6 +56,7 @@ export function createGarage({ cosmetics, vehicles, gliderColors = null, onOpen 
       scene.add(new THREE.HemisphereLight('#e3f3ff','#655a47',2.2));
       const key = new THREE.DirectionalLight('#fff0db',2.4); key.position.set(3,6,5);scene.add(key);
       const rim = new THREE.DirectionalLight('#b2d6ff',1.6);rim.position.set(-4,3,-4);scene.add(rim);
+      studio(renderer,scene);
       platform = new THREE.Mesh(new THREE.CylinderGeometry(1,1,.06,48),new THREE.MeshLambertMaterial({color:'#243a34'})); platform.position.y=-.08;scene.add(platform);
     } catch {
       renderer?.dispose(); renderer = null; scene = null; camera = null; platform = null;

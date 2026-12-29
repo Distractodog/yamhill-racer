@@ -5,6 +5,7 @@
 // (requestIdleCallback) after start(); pictures the open picker shows jump the queue (one per frame).
 import * as THREE from 'three';
 import { VEHICLE_TYPES, buildVehicleTypeModel } from './vehicletypes.js';
+import { studio } from './models/vehiclelook.js';
 
 export const THUMB_W = 360, THUMB_H = 225;
 const VIEW = new THREE.Vector3(Math.sin(0.8), 0.42, Math.cos(0.8)).normalize();   // front three-quarter, a little above
@@ -29,6 +30,7 @@ export function createVehicleThumbs({ cosmetics, width = THUMB_W, height = THUMB
       scene.add(new THREE.HemisphereLight('#e3f3ff', '#655a47', 2.2));
       const sun = new THREE.DirectionalLight('#fff0db', 2.4); sun.position.set(3, 6, 5); scene.add(sun);
       const rim = new THREE.DirectionalLight('#b2d6ff', 1.6); rim.position.set(-4, 3, -4); scene.add(rim);
+      studio(renderer, scene);
     } catch (e) {
       console.warn('vehicle thumbnails unavailable:', e); renderer?.dispose(); renderer = null; failed = true;
     }

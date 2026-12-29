@@ -1,6 +1,7 @@
 // Geometry tools for the pickup and road bike. +z forward; all dimensions in metres.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { fineParts } from './vehiclelook.js';
 
 export function material(color, role) {
   const m = new THREE.MeshLambertMaterial({ color, flatShading: true });
@@ -46,7 +47,8 @@ export function sideShape(p, mat, outline, x, width) {
 // Bake static components per paint role; fixed colours share a single vertex-colour draw call.
 // THREE.Color(hex) converts sRGB to linear. Role materials keep uncoloured vertices so Garage
 // recolouring cannot multiply the paint twice (or mistake white vertices for race-car trim).
-export function batch(group) {
+export function batch(group, far = false) {
+  if (!far) fineParts(group);                                      // the detailed look rounds near parts first
   const batches = new Map(), fixed = material('#ffffff'); fixed.vertexColors = true;
   for (const child of [...group.children]) if (child.isMesh) {
     child.updateMatrix();
@@ -64,7 +66,7 @@ export function batch(group) {
   for (const [mat, parts] of batches) { mesh(group, mergeGeometries(parts), mat); parts.forEach(g => g.dispose()); }
 }
 export function lod(parent, near, far, distance = 45) {
-  batch(near); batch(far);
+  batch(near); batch(far, true);
   const level = new THREE.LOD(); level.addLevel(near, 0); level.addLevel(far, distance, .12);
   far.visible = false; parent.add(level); return level;
 }
