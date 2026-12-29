@@ -23,6 +23,8 @@ export class Solid {
   }
   tri(a, b, c) { if (this.m + 3 > this.mostI) this.room(0, this.mostI * 2); const { P, N, I } = this, A = a * 3, B = b * 3, D = c * 3, ux = P[B] - P[A], uy = P[B + 1] - P[A + 1], uz = P[B + 2] - P[A + 2], vx = P[D] - P[A], vy = P[D + 1] - P[A + 1], vz = P[D + 2] - P[A + 2], x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx; if (x * x + y * y + z * z < 1e-18) return;
     const turn = x * (N[A] + N[B] + N[D]) + y * (N[A + 1] + N[B + 1] + N[D + 1]) + z * (N[A + 2] + N[B + 2] + N[D + 2]) < 0; I[this.m++] = a; I[this.m++] = turn ? c : b; I[this.m++] = turn ? b : c; }
+  // the same with its order as given (a sliver has no light to go by)
+  face(a, b, c) { if (this.m + 3 > this.mostI) this.room(0, this.mostI * 2); const { P, I } = this, same = (i, j) => P[i * 3] === P[j * 3] && P[i * 3 + 1] === P[j * 3 + 1] && P[i * 3 + 2] === P[j * 3 + 2]; if (same(a, b) || same(b, c) || same(a, c)) return; I[this.m++] = a; I[this.m++] = b; I[this.m++] = c; }
   // rows of [position, direction of the light, shade?], all as long
   grid(rows) { let last = null; for (const row of rows) { const now = row.map(q => this.vert(q[0], q[1], q[2])); if (last) for (let i = 1; i < now.length; i++) { this.tri(last[i - 1], last[i], now[i]); this.tri(last[i - 1], now[i], now[i - 1]); } last = now; } return this; }
   // a skin over rings of points (closed: the last meets the first), light worked out from the shape; flip where it faces inward
@@ -95,6 +97,6 @@ export function softened(P, { crease = 50, cut = .17, most = 4, who = null, out 
     for (let i = 0; i <= n; i++) for (let j = 0; j <= n - i; j++) { let W = [(n - i - j) / n, i / n, j / n], P = null; const k = j === 0 ? 0 : i + j === n ? 1 : i === 0 ? 2 : -1;      // on an edge: one of its own points
       if (k >= 0) { const l = L[k], to = (k + 1) % 3, t = turn[k] ? W[k] : W[to], i = Math.round(t * l.m), s = i / l.m; P = l.at[i]; W = [0, 0, 0]; W[k] = turn[k] ? s : 1 - s; W[to] = 1 - W[k]; }
       const [u, v, w] = W; at.push(out.vert(P || three.map(q => p[0][q] * u * u * u + p[1][q] * v * v * v + p[2][q] * w * w * w + 3 * (e[0][q] * u * u * v + e[1][q] * u * v * v + e[2][q] * v * v * w + e[3][q] * v * w * w + e[4][q] * w * w * u + e[5][q] * w * u * u) + 6 * mid[q] * u * v * w), unit(three.map(q => m[0][q] * u + m[1][q] * v + m[2][q] * w)))); }
-    const I = (i, j) => at[i * (n + 1) - i * (i - 1) / 2 + j]; for (let i = 0; i < n; i++) for (let j = 0; j < n - i; j++) { out.tri(I(i, j), I(i + 1, j), I(i, j + 1)); if (i + j < n - 1) out.tri(I(i + 1, j), I(i + 1, j + 1), I(i, j + 1)); } }
+    const I = (i, j) => at[i * (n + 1) - i * (i - 1) / 2 + j]; for (let i = 0; i < n; i++) for (let j = 0; j < n - i; j++) { out.face(I(i, j), I(i + 1, j), I(i, j + 1)); if (i + j < n - 1) out.face(I(i + 1, j), I(i + 1, j + 1), I(i, j + 1)); } }
   return who ? out : out.geometry(false);
 }

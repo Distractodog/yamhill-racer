@@ -23,10 +23,10 @@ const _v = new THREE.Vector3();
 function part(s, o, name) {
   const g = o.geometry, q = g.parameters || {}, pos = g.attributes.position, soft = SOFT.has(name); s.place(o.matrix);
   if (g.type === 'BoxGeometry') { const { width: w, height: h, depth: d } = q, small = Math.min(w, h, d), big = Math.max(w, h, d);
-    if (centred(g)) { if (big < .0115 || small < .0042 && big < .12 || small < .0022) s.box(w, h, d, 0, 0, .3); else if (soft && small > .02) s.box(w, h, d, Math.min(.024, small * .44), 2, .17, Math.min(.010, small * .12)); else s.box(w, h, d, Math.min(big > .2 ? .010 : .005, small * .30), big > .24 && small > .03 ? 2 : 1, .32); return; } }
+    if (centred(g)) { if (big < .0165 || small < .0042 && big < .12 || small < .0022) s.box(w, h, d, 0, 0, .3); else if (soft && small > .02) s.box(w, h, d, Math.min(.024, small * .44), 2, .24, Math.min(.010, small * .12)); else s.box(w, h, d, Math.min(big > .2 ? .010 : .005, small * .30), big > .24 && small > .03 ? 2 : 1, .32); return; } }
   if (g.type === 'CylinderGeometry' && q.thetaLength > 6.2) { const n = q.radialSegments, mid = from => { const c = [0, 0, 0]; for (let i = 0; i < n; i++) { c[0] += pos.getX(from + i) / n; c[1] += pos.getY(from + i) / n; c[2] += pos.getZ(from + i) / n; } return c; }, a = mid(q.heightSegments * (n + 1)), b = mid(0), d = sub(b, a), l = len(d), R = Math.max(q.radiusTop, q.radiusBottom), e = Math.min(.004, R * .28, l * .3), r0 = q.radiusBottom, r1 = q.radiusTop;
     if (soft && l > .09 && R > .012) { sleeveOf(s, [a, mix(a, b, .5), b], [r0, (r0 + r1) / 2, r1], { ends: .55, folds: name === 'cloth' ? .05 : .02 }); return; }
-    if (l > R * 7) { s.tube([a, b], [r0, r1], { seg: R < .008 ? 8 : 12, ends: R < .0095 ? 1 : .22 }); return; }
+    if (l > R * 7) { s.tube([a, b], [r0, r1], { seg: R < .008 ? 7 : R < .02 ? 10 : 12, ends: R < .0095 ? 1 : .22 }); return; }
     s.turned(a, d, [[0, 0], [Math.max(0, r0 - e), 0], [r0 - e * .3, e * .3], [r0, e], [r1, l - e], [Math.max(0, r1 - e * .3), l - e * .3], [Math.max(0, r1 - e), l], [0, l]]); return; }
   if (g.type === 'IcosahedronGeometry') { g.computeBoundingSphere(); const c = g.boundingSphere.center; const R = q.radius * .95; s.ball(c.toArray(), [R, R, R], q.radius > .02 ? 16 : 8); return; }
   if (g.type === 'ExtrudeGeometry') { g.computeBoundingBox(); const { min, max } = g.boundingBox, line = [q.shapes].flat()[0].getPoints(1).map(p => [p.x, p.y]); if (Math.abs(max.x - min.x - q.options.depth) < 1e-4) { s.pulled(line, min.x, max.x, (u, v, x) => [x, v, -u], max.x - min.x < .03 ? .006 : soft || name === 'dash' ? .020 : .012); return; } }
@@ -38,7 +38,7 @@ const centred = g => { g.computeBoundingBox(); return g.boundingBox.getCenter(_v
 function torus(s, c, X, Y, rim, tube, from, to, N, M, deep = 1) { const Z = cross(X, Y), rows = [], n = Math.max(2, Math.round((to - from) * N)); for (let i = 0; i <= n; i++) { const a = (from + (to - from) * i / n) * Math.PI * 2, h = .02, d = (rim(a + h) - rim(a - h)) / (2 * h * rim(a)), ca = Math.cos(a), sa = Math.sin(a), k = 1 / Math.hypot(1, d), ox = (ca + d * sa) * k, oy = (sa - d * ca) * k, r = rim(a), row = []; for (let j = 0; j <= M; j++) { const b = j % M / M * Math.PI * 2, u = Math.cos(b), v = Math.sin(b), px = ca * r + ox * u * tube, py = sa * r + oy * u * tube; row.push([[0, 1, 2].map(q => c[q] + X[q] * px + Y[q] * py + Z[q] * v * tube * deep), [0, 1, 2].map(q => X[q] * ox * u + Y[q] * oy * u + Z[q] * v / deep)]); } rows.push(row); } return s.grid(rows); }
 // a limb in cloth: a soft tube through points whose folds gather at `bends` (0..1 along it)
 const fold = (t, w, k) => Math.sin(t * 61 + Math.sin(w * 2 + k) * 1.7 + k) * .5 + Math.sin(t * 37 - Math.sin(w + k * 2) * 2.1) * .5;
-function sleeveOf(s, P, R, { ends = 1, folds = .05, bends = [0, 1], seg = 16, step = .027, flat = null } = {}) {
+function sleeveOf(s, P, R, { ends = 1, folds = .05, bends = [0, 1], seg = 16, step = .036, flat = null } = {}) {
   const way = [0]; for (let i = 1; i < P.length; i++) way.push(way[i - 1] + len(sub(P[i], P[i - 1]))); const L = way.at(-1), n = Math.max(6, Math.min(44, Math.round(L / step))), curve = new THREE.CatmullRomCurve3(P.map(p => new THREE.Vector3(...p)), false, 'centripetal'), pts = [], rad = [];
   for (let i = 0; i <= n; i++) { const t = i / n; let j = 1; while (j < way.length - 1 && way[j] < t * L) j++; const k = (t * L - way[j - 1]) / (way[j] - way[j - 1] || 1), e = k * k * (3 - 2 * k); pts.push(curve.getPoint((j - 1 + k) / (P.length - 1)).toArray()); rad.push(R[j - 1] + (R[j] - R[j - 1]) * e); }
   const near = t => bends.reduce((m, b) => Math.max(m, Math.exp(-(((t - b) * L / .085) ** 2))), .22); let u = null; const rows = [];
@@ -56,7 +56,7 @@ function merge(group) {
   }
   const moving = group.userData.moves;
   // all plain faces together: a skin runs on where one piece meets the next
-  for (const s of sets.values()) if (s.loose) softened(s.loose.p, { crease: 56, cut: .24, most: 3, who: s.loose.who, out: s });
+  for (const s of sets.values()) if (s.loose) softened(s.loose.p, { crease: cab.spec.crease || 56, cut: .32, most: 3, who: s.loose.who, out: s });
   for (const [mat, s] of sets) if (!s.empty) { const m = new THREE.Mesh(s.geometry(!isRole(mat)), mat); if (isRole(mat)) resting(m.geometry); if (moving) m.userData.moves = true; group.add(m); }
 }
 const resting = g => { if (!g.attributes.rest) g.setAttribute('rest', new THREE.BufferAttribute(new Int16Array(g.attributes.position.count * 4), 4, true)); };
@@ -83,7 +83,7 @@ const FORMS = {
   // t: radius of the handle with some air. The skin made for HAND.T opens or closes with it.
   hand(g, m, t) {
     const H = handShape(), o = t - .016, open = t - HAND.T, geo = new THREE.BufferGeometry(), P = H.P.slice(), n = P.length / 3;
-    for (let i = 0; i < n; i++) { const x = P[i * 3], z = P[i * 3 + 2], l = Math.hypot(x, z) || 1, k = Math.min(1, Math.max(0, (-z - .012) / .045)) * (x > 0 ? 1 : 0); P[i * 3] += open * (x / l * (1 - k) + k); P[i * 3 + 2] += open * z / l * (1 - k); }
+    for (let i = 0; i < n; i++) { const x = P[i * 3], z = P[i * 3 + 2], l = Math.hypot(x, z) || 1, k = Math.min(1, Math.max(0, (-z - .012) / .045)) * (x > 0 ? 1 : 0); P[i * 3] += open * (x / l * (1 - k) + k); P[i * 3 + 2] += open * z / l * (1 - k); const y = P[i * 3 + 1] / .030; if (x < 0) P[i * 3] -= .0022 * Math.min(1.4, y * y) * Math.min(1, -x / .012); }      // (a rim bends away under the outer fingers)
     geo.setAttribute('position', new THREE.BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(H.N, 3)); geo.setAttribute('color', new THREE.BufferAttribute(H.C, 3)); geo.setIndex(new THREE.BufferAttribute(H.I, 1));
     const put = (mat, fill) => { const s = new Solid(), [name, colour] = stuff(mat); s.paint(colour, name); fill(s); return own(g, s, mat); }; put(m.glove, s => s.take(geo)); g.userData.moves = true;
     put(m.pad, s => { for (const [y, r, far] of FINGERS) s.tube([[.0452 + o, y, -.006 + far], [.0483 + o, y, .004 + far], [.0474 + o, y, .013 + far], [.0420 + o, y, .0235 + far]], [[r * .46, .0022], [r * .74, .0046], [r * .72, .0046], [r * .46, .0022]], { wide: [0, 1, 0], seg: 8, ends: .4 });
@@ -93,7 +93,7 @@ const FORMS = {
   },
   // from the wrist (y 0) to the elbow (y 1, or `length`); it is stretched to its real length by the caller
   sleeve(g, mat, length) {
-    const s = new Solid(), [name, colour] = stuff(mat), k = length === 1 ? .30 : length, seg = 18, n = 26; s.paint(colour, name); const R = [[-.075, .0120], [-.05, .0200], [-.02, .0252], [.02, .0295], [.10, .0340], [.30, .0385], [.55, .0445], [.80, .0480], [.95, .0470], [1.03, .0450], [1.09, .0380], [1.13, .0240], [1.145, .002]];
+    const s = new Solid(), [name, colour] = stuff(mat), k = length === 1 ? .30 : length, seg = 16, n = 22; s.paint(colour, name); const R = [[-.075, .0120], [-.05, .0200], [-.02, .0252], [.02, .0295], [.10, .0340], [.30, .0385], [.55, .0445], [.80, .0480], [.95, .0470], [1.03, .0450], [1.09, .0380], [1.13, .0240], [1.145, .002]];
     s.skin(Array.from({ length: n + 1 }, (_, i) => { const y = -.075 + 1.22 * i / n; let j = 1; while (j < R.length - 1 && y > R[j][0]) j++; const e = (y - R[j - 1][0]) / (R[j][0] - R[j - 1][0]), r = R[j - 1][1] + (R[j][1] - R[j - 1][1]) * e, near = .28 + .9 * Math.exp(-(((y - .10) / .13) ** 2)) + .9 * Math.exp(-(((y - .86) / .17) ** 2)), hem = Math.exp(-(((y + .03) / .02) ** 2)) * .0012; return Array.from({ length: seg }, (_, q) => { const w = q / seg * Math.PI * 2, d = r + hem + r * .062 * near * fold(y * k * 3.1, w, 1); return [Math.cos(w) * d + Math.sin(Math.max(0, Math.min(1, y)) * Math.PI) * .010, y * length, Math.sin(w) * d]; }); }));
     g.userData.moves = true; return own(g, s, mat);
   },
@@ -127,14 +127,14 @@ const FORMS = {
     const thread = new Solid(); thread.paint(cab.spec.thread || '#9a9ea3', 'stitch'); for (const f of [cushion, back]) for (const u of [-.585, .585]) { const P = T.slice(1, -1).map(t => f(u, t)); thread.stitches(P, P.map((_, i) => f === cushion ? [0, 1, 0] : [0, n, c]), { step: .010, long: .0065, r: .0009 }); } own(g, thread, m.dark);
     put(m.dark, s => { const at = (u, up, off) => [x + u, y + up * c + off * n, z - up * n + off * c], shell = Array.from({ length: 9 }, (_, i) => { const t = i / 8, up = t * tall * .985, k = H * (1 - .20 * Math.max(0, t - .55) / .45) * .985; return [[k, -.035], [k * .92, -.085], [k * .55, -.115], [0, -.12], [-k * .55, -.115], [-k * .92, -.085], [-k, -.035]].map(([u, off]) => at(u, up, off)); }); s.skin(shell, { closed: false, out: at(0, tall / 2, .3) });
       s.place(new THREE.Matrix4().makeTranslation(x, y - .095, z + .24)).box(w * .96, .07, .46, .02, 2); if (base) s.place(new THREE.Matrix4().makeTranslation(x, y - .12 - base / 2, z + .23)).box(w * .80, base, .38, .012, 1); s.place(null); if (head) for (const e of [1, -1]) s.tube([at(e * .05, tall - .03, -.05), at(e * .05, tall + .08, -.05)], [.006, .006], { seg: 10 }); });
-    if (head) { const tilt = new THREE.Matrix4().makeRotationX(-lean).setPosition(x, y + (tall + .105) * c - .05 * n, z - (tall + .105) * n - .05 * c); put(m.cloth, s => s.place(tilt).box(w * .54, .155, .095, .040, 4, .04, .008)); put(m.insert, s => s.place(tilt.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0, .046))).box(w * .32, .095, .020, .009, 2, .04, .004)); }
+    if (head) { const tilt = new THREE.Matrix4().makeRotationX(-lean).setPosition(x, y + (tall + .105) * c - .05 * n, z - (tall + .105) * n - .05 * c); put(m.cloth, s => s.place(tilt).box(w * .54, .155, .095, .040, 3, .04, .008)); put(m.insert, s => s.place(tilt.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0, .046))).box(w * .32, .095, .020, .009, 2, .04, .004)); }
     return true;
   },
   // your own body below the neck, in one piece per leg, with folds at hip, knee and ankle, laced boots and a harness
   body(g, m, { x, hip, knee, ankle, toe, chest, width }) {
     const put = (mat, fill) => { const s = new Solid(), [name, colour] = stuff(mat); s.paint(colour, name); fill(s); own(g, s, mat); }, P = (s, [d, y, z]) => [x + s * d, y, z], base = [x, hip[1] - .02, hip[2]], top = [x, chest[0], chest[1]];
     put(m.suit, s => { for (const e of [1, -1]) { const h = P(e, hip), k = P(e, knee), a = P(e, ankle); sleeveOf(s, [h, mix(h, k, .5), mix(h, k, .93), mix(k, a, .10), mix(k, a, .55), mix(k, a, .90)], [.090, .074, .064, .062, .057, .052], { bends: [0, .52, 1], folds: .055, seg: 18 }); }
-      sleeveOf(s, [base, mix(base, top, .5), add(top, [0, .02, 0])], [width * .84, width * .90, width * .98], { bends: [0, .3], folds: .035, seg: 22, flat: [[0, 0, 1], .66] }); });
+      sleeveOf(s, [base, mix(base, top, .5), add(top, [0, .02, 0])], [width * .84, width * .90, width * .98], { bends: [0, .3], folds: .035, seg: 22, ends: .3, flat: [[0, 0, 1], .66] }); });
     put(m.boot, s => { for (const e of [1, -1]) { const k = P(e, knee), a = P(e, ankle), t = P(e, toe), d = unit(sub(t, a)), up = unit(sub(k, a)); s.tube([mix(a, k, .24), mix(a, k, .10), add(a, up, .01)], [.056, .053, .050], { seg: 18, ends: .3 }); s.tube([add(a, d, -.030), add(a, d, .02), mix(a, t, .5), mix(a, t, .85), add(t, d, .02)], [[.040, .046], [.044, .050], [.046, .040], [.045, .032], [.034, .024]], { seg: 20, wide: [1, 0, 0] }); } });
     put(m.belt, s => { const rel = (d, y, z) => [x + d, y, z], F = [0, 0, 1]; for (const e of [1, -1]) { const line = [[.085, chest[0] - .01, chest[1] + .070], [.088, chest[0] - .06, chest[1] + .128], [.075, mix([chest[0]], [hip[1]], .5)[0], mix([chest[1]], [hip[2]], .5)[0] + .140], [.045, hip[1] + .06, hip[2] + .160]].map(([d, y, z]) => rel(e * d, y, z)); const c = new THREE.CatmullRomCurve3(line.map(p => new THREE.Vector3(...p))).getPoints(14).map(p => p.toArray()); s.tube(c, c.map(() => [.022, .0022]), { wide: [1, 0, 0], seg: 8, ends: .1 }); } s.place(new THREE.Matrix4().makeTranslation(x, hip[1] + .07, hip[2] + .165)).box(.066, .050, .022, .009, 2); s.place(null); });
     return true;
@@ -175,19 +175,26 @@ function shadeAll(group, list) {
         let ux = y, uy = -x, uz = 0; if (z > .8 || z < -.8) { ux = 0; uy = z; uz = -y; } const ul = .8 / (Math.sqrt(ux * ux + uy * uy + uz * uz) || 1); ux *= ul; uy *= ul; uz *= ul; const vx = y * uz - z * uy, vy = z * ux - x * uz, vz = x * uy - y * ux, sx = px + x * .036, sy = py + y * .036, sz = pz + z * .036, near = at(sx, sy, sz) * .35;
         for (let k = 0; k < 5; k++) { const r = k ? .6 : 1, cu = k === 1 ? 1 : k === 2 ? -1 : 0, cv = k === 3 ? 1 : k === 4 ? -1 : 0, dx = x * r + ux * cu + vx * cv, dy = y * r + uy * cu + vy * cv, dz = z * r + uz * cu + vz * cv, h1 = at(sx + dx * .04, sy + dy * .04, sz + dz * .04), h2 = at(sx + dx * .11, sy + dy * .11, sz + dz * .11) * .72; shut += Math.min(1, Math.max(near, h1, h2)); } }
       const low = Math.min(1, Math.max(0, (floor - py) / deep)), open = (1 - .124 * shut) * (1 - .55 * low * low * (3 - 2 * low)); if (C) { const w = roofed && py > sill && !own ? open * (.80 + .55 * Math.min(1, Math.max(Math.abs(px - mx) / half, (pz - mid) / ahead)) ** 3) : open; C[i] *= w; C[i + 1] *= w; C[i + 2] *= w; } if (paint) continue; const f = i / 3 * 4 + 3; F[f] = (F[f] & 240) + Math.round(open * 15); } });
+  return P;
+}
+// near faces first: what they hide is never shaded (shells of distance from the eye, one pass)
+function nearFirst(list, P, eye) {
+  const M = 48, start = new Uint32Array(M + 1); list.forEach((o, q) => { const p = P[q][0], a = o.geometry.index, I = a.array, n = I.length / 3, shell = new Uint8Array(n); start.fill(0);
+    for (let t = 0; t < n; t++) { const i = I[t * 3] * 3, x = p[i] - eye[0], y = p[i + 1] - eye[1], z = p[i + 2] - eye[2], k = Math.min(M - 1, Math.sqrt(x * x + y * y + z * z) * 24 | 0); shell[t] = k; start[k + 1]++; }
+    for (let k = 0; k < M; k++) start[k + 1] += start[k]; const J = new I.constructor(I.length); for (let t = 0; t < n; t++) { const to = start[shell[t]]++ * 3; J[to] = I[t * 3]; J[to + 1] = I[t * 3 + 1]; J[to + 2] = I[t * 3 + 2]; } o.geometry.setIndex(new THREE.BufferAttribute(J, 1)); });
 }
 const OUTSIDE = /^cabin-(hull|nose|trim|glass|streaks|panes|hud)/;
-function finish(group, room) {
+function finish(group, room, eye) {
   const list = [], seen = new Set();
   group.traverse(o => { if (!o.isMesh || !(o.material.isMeshLambertMaterial || isRole(o.material)) || o.material.transparent || OUTSIDE.test(o.name)) return; const g = o.geometry; if (!g.attributes.finish) { const s = new Solid(), [name, colour] = stuff(o.material); s.paint(g.attributes.color ? white : colour, name); s.take(softened((g.index ? g.toNonIndexed() : g).attributes.position.array)); o.geometry = s.geometry(); } if (seen.has(o.geometry)) return; if (isRole(o.material) && o.geometry.attributes.color) { const F = o.geometry.attributes.finish.array, b = live(stuff(o.material)[0]); for (let i = 0; i < F.length; i++) F[i] = b[i & 3]; o.geometry.deleteAttribute('color'); resting(o.geometry); } seen.add(o.geometry); list.push(o); });
-  shadeAll(group, list); const follow = r => room.follow(r);
-  group.traverse(o => { if (!o.isMesh || !o.geometry.attributes.finish || !o.material.isMeshLambertMaterial || isRole(o.material)) return; if (OUTSIDE.test(o.name)) { o.material.flatShading = false; return; } const m = o.material; if (!m.vertexColors) { m.vertexColors = true; m.color.set('#ffffff'); } paintSeat(m, room, o.name === 'lining' || o.userData.roof ? 0 : 26); o.onBeforeRender = follow; });
+  nearFirst(list, shadeAll(group, list), eye); const follow = (r, s, camera) => room.follow(r, camera);
+  group.traverse(o => { if (!o.isMesh || !o.geometry.attributes.finish || !o.material.isMeshLambertMaterial || isRole(o.material)) return; if (OUTSIDE.test(o.name)) { o.material.flatShading = false; return; } const m = o.material; if (!m.vertexColors) { m.vertexColors = true; m.color.set('#ffffff'); } paintSeat(m, room, o.name === 'lining' || o.userData.roof ? 0 : 26); o.onBeforeRender = follow; if (!o.renderOrder) o.renderOrder = -40; });      // (-40: nearer than all else, so before the body, the trees at -20 and the land)
 }
 
 export function inside(name, build) {
   const row = SEATS[name]; if (!row || cab) return build(); const spec = { ...row, room: { ...row.room } };
   cab = { spec, table: new Map(Object.entries(spec.surfaces).map(([hex, s]) => { const [f, to] = [s].flat(); return [code(new THREE.Color(hex)), [f, to && tint(to)]]; })) };
-  try { const out = build(); if (spec.room.mid === 'eye') spec.room.mid = cab.middle || 0; finish(out.group, cabinRoom(out.group, spec.room)); return out; } finally { cab = null; }
+  try { const out = build(); if (spec.room.mid === 'eye') spec.room.mid = cab.middle || 0; finish(out.group, cabinRoom(out.group, spec.room), out.eye?.isVector3 ? out.eye.toArray() : [0, 0, 0]); return out; } finally { cab = null; }
 }
 export const seatMerge = group => { if (!cab) return false; merge(group); return true; };
 export const seatForm = (what, ...args) => cab && FORMS[what]?.(...args);

@@ -6,7 +6,9 @@
 // step() once a frame from main.js; done = finished.
 import * as THREE from 'three';
 import { groundsMaterial } from './campusgrounds.js';
-import { VEHICLE_TYPES, typeModel } from './vehicletypes.js';
+import { VEHICLE_TYPES, buildVehicleTypeModel, typeModel } from './vehicletypes.js';
+import { ensureGroundInterior } from './models/interiors.js';
+import { seatsToWarm } from './models/vehiclelook.js';
 import { wheelLook } from './wheelblur.js';
 
 export function createWarmup({ renderer, scene, camera, vehicles, cosmetics, lights }) {
@@ -23,6 +25,11 @@ export function createWarmup({ renderer, scene, camera, vehicles, cosmetics, lig
     return compile(model, scene);
   });
   tasks.push(() => compile(scene));
+  // the detailed look's interiors (none without it): their code, pictures and shaders, on models that are never shown
+  for (const [kind, type] of seatsToWarm()) tasks.push(() => {
+    const model = buildVehicleTypeModel(kind, type), seat = kind === 'jet' ? model.userData.cockpit?.build() : ensureGroundInterior(model, kind, type); if (!seat) return null;
+    return compile(seat.group, scene);
+  });
   // The campus lawn and walks: their map tile is not there yet, and the first look at them (often in full flight) was a
   // frame of 150 ms. One small stand-in, never drawn, keeps their shader ready.
   tasks.push(() => {

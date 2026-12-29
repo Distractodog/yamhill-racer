@@ -117,7 +117,7 @@ function join(a, e) {
 }
 
 export const vehicleLook = {
-  inside, seatForm, seatMerge,
+  inside, seatForm, seatMerge, warmSeats: [['car', 'hatch'], ['jet', 'prop'], ['bike', 'sport']],
   build(kind, type, make) {
     const spec = VEHICLES[`${kind}/${type}`], name = `${kind}/${type}`; if (!spec || busy === name) return make(); const k = `${kind}/${type}/${lite}`, was = making; let entry = kept.get(k);
     making = entry || spec.shell ? null : spec; let model; busy = name; try { model = make(); } finally { making = was; busy = null; }

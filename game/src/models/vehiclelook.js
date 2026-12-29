@@ -16,6 +16,8 @@ export const insideLook = (name, build) => look?.inside ? look.inside(name, buil
 // its groups are merged by the look; seatForm: a new shape for one of its parts, or null
 export const seatMerge = group => !!look?.seatMerge(group);
 export const seatForm = (what, ...args) => look?.seatForm(what, ...args) || null;
+// interiors built once and thrown away on the start map, [kind, type]: the first real look from inside finds everything ready
+export const seatsToWarm = () => look?.warmSeats || [];
 // what the view from the seat hides, by model (models/cockpit.js)
 export const seatBlockers = new WeakMap();
 // small pictures of a vehicle (picker, Garage): something for lacquer and chrome to mirror
