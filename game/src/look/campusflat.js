@@ -18,7 +18,7 @@ void lkFlats(inout vec3 c, float dist, float snow, inout vec3 bump) {
   dist *= lkNear; vec2 p = vLk.xz, dx = dFdx(p), dy = dFdy(p), wide = fwidth(vLaid); lkSpan(dx, dy); float kind = floor(vWall + 0.5), near = 1.0 - smoothstep(${plain ? '20.0, 80.0' : '45.0, 140.0'}, dist), slow = lkMark(p / 64.0, 6.0).g, spots = lkMark(p / 16.0, 4.0).b;
   ${plain ? 'vec3 t = vec3(1.0);' : 'Surf s = Surf(vec3(1.0), vec2(0.0), 0.5); lkShine = 0.35;'} float wet = lkWet * (1.0 - snow), layer = 8.0, size = 2.0, rough = 0.9, soak = 0.34; vec2 bend = vec2(0.0);
   if (kind < 1.5 && kind > 0.5) {                       // mown grass: its two greens stay, the colour is a lawn's
-    layer = 0.0; c = lkNatural(c, p) * 1.22; c *= 0.88 + 0.24 * spots; soak = 0.2;
+    layer = 0.0; c = mix(lkNatural(c, p) * 1.22, c * 0.55, 0.42); c *= 0.88 + 0.24 * spots; soak = 0.2;
   } else if (kind < 3.5 && kind > 2.5) {                // brick pavers
     layer = 10.0; float id, w = max(wide.x, wide.y) / 0.105, joint = lkFlatJoint(vLaid / 0.105, id), clear = near * (1.0 - smoothstep(0.25, 0.8, w));
     c = mix(vec3(dot(c, vec3(0.3, 0.6, 0.1))), c, 0.70) * (0.84 + 0.14 * slow); c *= mix(1.0, (0.86 + 0.28 * id) * mix(0.62, 1.0, smoothstep(0.03, 0.09 + w, joint)), clear); rough = 0.82;

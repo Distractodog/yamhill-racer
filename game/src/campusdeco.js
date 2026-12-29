@@ -85,7 +85,9 @@ export function glazing(m, F, h, d, far, { lights = 1, rail = 0.5, frameCol = FR
 export const sillOf = (m, F, h, d, far) => { if (!far) trace.on?.sill(F, h, d); if (!far) slab(m, F, h.a - 0.07, h.b + 0.07, h.y0 - 0.15, h.y0, d - 0.02, d + 0.07, STONE, { dark: 0.85 }); };       // (a darker line this thin would sparkle)
 function windowIn(m, F, h, d, deep, far, revealCol, opts) {
   reveal(m, F, h, d, deep, revealCol, { sillCol: STONE_D });
-  if (!far && revealCol === BRICK) trace.on?.lintel(F, h, d);
+  if (REAL && !far && revealCol === BRICK) {      // the head of standing bricks: its colour here, the bricks close up
+    const p = (s, y) => F.at(s, y, d + 0.006); m.quad(p(h.a - 0.1, h.y1), p(h.b + 0.1, h.y1), p(h.b + 0.1, h.y1 + 0.222), p(h.a - 0.1, h.y1 + 0.222), as([0.69, 0.45, 0.32], 3), F.out); trace.on?.lintel(F, h, d);
+  }
   glazing(m, F, h, d - deep, far, opts); sillOf(m, F, h, d, far);
 }
 export const hole = (c, w, y0, y1) => ({ a: c - w / 2, b: c + w / 2, y0, y1 });

@@ -46,14 +46,14 @@ function leaves(kit, many, spot, { size = .075, tint = LEAF, wild = .75, seed = 
 }
 const BODY = of([0.225, 0.315, 0.165], 3);
 // a clipped evergreen: a round, slightly uneven body with a flattened top; its leaves in `fine`
-export function shrub(kit, fine, c, y0, r, h, id, per = 120) {
+export function shrub(kit, fine, c, y0, r, h, id, per = 95) {
   const prof = [[.80, -.3], [.93, .10 * h], [1, .34 * h], [.97, .55 * h], [.86, .76 * h], [.66, .91 * h], [.38, .985 * h], [.001, h]].map(([a, y]) => [a * r * .965, y * .985]), wave = (w, y) => 1 + .035 * Math.sin(w * 3 + id * 2.1 + y * 1.7) + .022 * Math.sin(w * 7 + y * 4 + id);
   kit.here(c[0], c[1]); kit.turned([c[0], y0, c[1]], prof, (i, j) => tone(BODY, .82 + .16 * i / 7 + .18 * chance(i, j, id)), { seg: 26, hard: -1, bump: wave }); if (!fine) return;
   fine.here(c[0], c[1]); const spots = prof.slice(1), len = [0]; for (let i = 1; i < spots.length; i++) len.push(len[i - 1] + Math.hypot(spots[i][0] - spots[i - 1][0], spots[i][1] - spots[i - 1][1]) * (spots[i][0] + spots[i - 1][0]) / 2); const area = len.at(-1) * Math.PI * 2;
   leaves(fine, Math.round(area * per), (a, b) => { const w = a * Math.PI * 2, at = b * len.at(-1); let i = 1; while (len[i] < at) i++; const t = (at - len[i - 1]) / (len[i] - len[i - 1]), R = spots[i - 1][0] + (spots[i][0] - spots[i - 1][0]) * t, y = spots[i - 1][1] + (spots[i][1] - spots[i - 1][1]) * t, dr = spots[i][0] - spots[i - 1][0], dy = spots[i][1] - spots[i - 1][1], l = Math.hypot(dr, dy), k = wave(w, y); return [[c[0] + Math.cos(w) * R * k, y0 + y, c[1] + Math.sin(w) * R * k], [Math.cos(w) * dy / l, -dr / l, Math.sin(w) * dy / l]]; }, { seed: id + 3 });
 }
 // a clipped hedge along [x, y, z] points on the ground
-export function hedge(kit, fine, line, wide, high, per = 130) {
+export function hedge(kit, fine, line, wide, high, per = 100) {
   const h = wide / 2 - .02, bump = (i, j) => .10 * (chance(i * 1.7, j) - .5); along(kit, line, rounded(h, high - .02, .13), (i, f) => tone(BODY, .84 + .1 * (f > 1 && f < 5) + .2 * chance(i, f)), { ends: true, bump }); if (!fine) return;
   for (let i = 0; i + 1 < line.length; i++) {
     const p = line[i], q = line[i + 1], L = Math.hypot(q[0] - p[0], q[2] - p[2]), [dx, dz] = unit2(q[0] - p[0], q[2] - p[2]), o = [dz, -dx]; fine.here((p[0] + q[0]) / 2, (p[2] + q[2]) / 2); const girth = high * 2 + wide;
@@ -82,7 +82,7 @@ export function beds(kit, fine, P, plan, ground) {
     // ground cover: a low uneven carpet
     const c = k * inner, rows = 14, cols = 18, spot = (a, b) => { const t = a * Math.PI / 2, u = k * (inner + .1 + 9.35 * b * Math.sin(t)), n = 1.42 + (n1 - 1.6) * b * Math.cos(t), q = P(u, n); return [q[0], top + .05 * Math.sin(u * 2.3) * Math.sin(n * 1.9) + .03 * chance(Math.round(a * cols), Math.round(b * rows)), q[1]]; };
     for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) { const q = [spot(i / cols, j / rows), spot((i + 1) / cols, j / rows), spot((i + 1) / cols, (j + 1) / rows), spot(i / cols, (j + 1) / rows)]; kit.here(q[0][0], q[0][2]); if (j) kit.face(...q, [0, 1, 0], tone(COVER, .85 + .3 * chance(i, j, k))); else kit.face(q[0], q[2], q[3], null, [0, 1, 0], COVER); }
-    if (fine) { fine.here(mid[0], mid[1]); leaves(fine, 4200, (a, b) => [spot(a, Math.sqrt(b)), [0, 1, 0]], { seed: 700 + k, size: .085, wild: .55, tint: [0.26, 0.35, 0.18], spread: .42 }); }
+    if (fine) { fine.here(mid[0], mid[1]); leaves(fine, 3000, (a, b) => [spot(a, Math.sqrt(b)), [0, 1, 0]], { seed: 700 + k, size: .085, wild: .55, tint: [0.26, 0.35, 0.18], spread: .42 }); }
     // the brick side toward the plaza, its stone cap, the square pier
     const F = frame(P(k * (inner + B.w / 2), 0), [plan.ENTRANCE.N[0], plan.ENTRANCE.N[1]], [-plan.ENTRANCE.U[0] * k, -plan.ENTRANCE.U[1] * k], 0), G = { ...F, n: F.n.map(v => -v), at: (s, y, d) => F.at(s, y, -d) }, h = B.w / 2, cap = edge + B.h, base = Math.min(ground(...P(c, B.n0)), ground(...P(c, n1))) - .3;
     kit.here(...P(c, 6)); kit.face(F.at(B.n0, base, h), F.at(n1, base, h), F.at(n1, cap - .05, h), F.at(B.n0, cap - .05, h), way(F, 0, 0, 1), BRICKS); kit.face(F.at(B.n0, top - .1, -h), F.at(n1, top - .1, -h), F.at(n1, cap - .05, -h), F.at(B.n0, cap - .05, -h), way(F, 0, 0, -1), BRICKS); kit.face(F.at(B.n0, base, h), F.at(B.n0, cap - .05, h), F.at(B.n0, cap - .05, -h), F.at(B.n0, base, -h), way(F, -1, 0, 0), BRICKS);
@@ -125,7 +125,7 @@ export function gate(kit, terrainAt, { x, z, yaw, opening }) {
     const u = side * (opening / 2 + .6), p = at(u, 0, 0), y0 = terrainAt(p[0], p[2]); kit.here(p[0], p[2]);
     for (let q = 0; q < 4; q++) { const a = yaw + q * Math.PI / 2, F = frame([p[0], p[2]], [Math.cos(a), -Math.sin(a)], [Math.sin(a), Math.cos(a)], y0), o = way(F, 0, 0, 1), l = way(F, 1, 0, 0), up = [0, 1, 0], r = .6, slab = (R, a0, a1, e, col) => { kit.face(F.at(-R + e, a0, R), F.at(R - e, a0, R), F.at(R - e, a1 - e, R), F.at(-R + e, a1 - e, R), o, col); kit.face(F.at(R - e, a0, R), F.at(R, a0, R - e), F.at(R, a1 - e, R - e), F.at(R - e, a1 - e, R), [o, l, l, o], col); kit.face(F.at(-R + e, a1 - e, R), F.at(R - e, a1 - e, R), F.at(R - e, a1, R - e), F.at(-R + e, a1, R - e), [o, o, up, up], col); };
       slab(r - .012, -.4, 3.13, .01, tone(PIL, .72)); for (let k = 0; k < 8; k++) slab(r, k ? k * .39 + .008 : -.4, (k + 1) * .39, .022, tone(PIL, .93 + .13 * chance(k, side, q)));
-      slab(.66, 3.125, 3.20, .02, CAPS); slab(.75, 3.20, 3.36, .03, CAPS); kit.face(F.at(-.72, 3.36, .72), F.at(.72, 3.36, .72), F.at(0, 3.52, 0), null, way(F, 0, .97, .22), CAPS); kit.face(F.at(-.73, 3.202, .75), F.at(.73, 3.202, .75), F.at(.6, 3.202, .6), F.at(-.6, 3.202, .6), [0, -1, 0], tone(CAPS, .7)); }
+      slab(.66, 3.125, 3.20, .02, tone(CAPS, .8)); slab(.75, 3.20, 3.36, .03, CAPS); kit.face(F.at(-.72, 3.36, .72), F.at(.72, 3.36, .72), F.at(0, 3.52, 0), null, way(F, 0, .97, .22), CAPS); kit.face(F.at(-.73, 3.202, .75), F.at(.73, 3.202, .75), F.at(.6, 3.202, .6), F.at(-.6, 3.202, .6), [0, -1, 0], tone(CAPS, .7)); }
     // the open leaf runs uphill from the hinge: round bars between two rails, points on top; it follows the ground as before
     const P = (v, h) => { const q = at(u, v, 0); return [q[0], terrainAt(q[0], q[2]) + h, q[2]]; }, mid = at(u, 3.5, 0), my = terrainAt(mid[0], mid[2]), rail = (h, r) => { const a = at(u, .1, my + h), b = at(u, 7, my + h); kit.tube(a, b, r, IRON, { seg: 12, ends: 'ab' }); };
     kit.here(mid[0], mid[2]); for (const h of [.65, 2.2]) rail(h, .062); rail(1.95, .03);
@@ -135,10 +135,25 @@ export function gate(kit, terrainAt, { x, z, yaw, opening }) {
 }
 
 // ---- things that stand along the paths, each at its own origin (campusitemsmodel.js puts them in place)
-export function items(Kit) {
+export function items(Kit, far = false) {
   const make = fn => { const k = new Kit({ night: true }); k.lens = 0; fn(k); return k.geometry(); }, F = frame([0, 0], [1, 0], [0, 1], 0), BACK = frame([0, 0], [-1, 0], [0, -1], 0), IRON = of([0.23, 0.235, 0.25], 10), SLAT = of([0.29, 0.305, 0.32], 10), WOOD = of([0.50, 0.375, 0.235], 9), POST = of([0.40, 0.30, 0.165], 9);
   const lens = (k, fn) => { k.glow = .15; k.lens = 10; fn(); k.glow = -1; k.lens = 0; };
   const slab = (k, a, b, y0, y1, d0, d1, col, r = .01) => { const m = (d0 + d1) / 2; k.bar(F, a, b, y0, y1, m, d1, col, { r }); k.bar(BACK, -b, -a, y0, y1, -m, -d0, col, { r }); };
+  if (far) {      // the same shapes and colours with few corners, for further away
+    const M = of([0.72, 0.735, 0.76], 10), W = of([0.95, 0.94, 0.917], 10), D = of([0.165, 0.172, 0.19], 10), G = of([0.24, 0.335, 0.175], 3), box = (k, a, b, y0, y1, d0, d1, c) => slab(k, a, b, y0, y1, d0, d1, c, .004);
+    const ball = (k, y, r, c, seg = 8) => k.turned([0, y, 0], Array.from({ length: 6 }, (_, j) => { const w = -1.5 + 3 * j / 5; return [Math.max(.001, r * Math.cos(w)), r * Math.sin(w)]; }), c, { seg, hard: -1 });
+    return {
+      disc: make(k => { k.turned([0, 0, 0], [[.08, -.05], [.06, 3.1]], M, { seg: 5 }); lens(k, () => k.turned([0, 0, 0], [[.1, 3.05], [.12, 3.2]], of([1, 0.93, 0.72], 10), { seg: 5 })); k.turned([0, 0, 0], [[.10, 3.21], [.55, 3.225], [.54, 3.26], [.001, 3.33]], of([0.835, 0.845, 0.86], 10), { seg: 12 }); }),
+      globe: make(k => { k.turned([0, 0, 0], [[.07, -.05], [.05, 2.32]], D, { seg: 5 }); lens(k, () => ball(k, 2.55, .28, of([0.957, 0.945, 0.918], 10))); }),
+      lantern: make(k => { k.turned([0, 0, 0], [[.055, -.05], [.04, 3.27]], W, { seg: 5 }); lens(k, () => k.turned([0, 0, 0], [[.21, 3.29], [.21, 3.69]], of([0.965, 0.906, 0.69], 10), { seg: 4 })); k.turned([0, 0, 0], [[.27, 3.70], [.001, 3.9]], W, { seg: 4 }); }),
+      bench: make(k => { box(k, -.75, .75, .44, .475, -.20, .205, SLAT); box(k, -.75, .75, .58, .875, -.225, -.185, SLAT); for (const s of [-.62, .62]) box(k, s - .022, s + .022, 0, .44, -.2, .19, IRON); }),
+      sign: make(k => { k.turned([0, 0, -.045], [[.05, -.1], [.045, 2.1]], of([0.23, 0.235, 0.25], 10), { seg: 5 }); box(k, -.45, .45, 1.625, 2.075, -.02, .02, of([1, 1, 1], 10)); }),
+      fence: make(k => { for (const s of [-1, 1]) k.tube([s, -.15, 0], [s, .9, 0], .055, POST, { seg: 5, ends: 'b' }); for (const y of [.72, .38]) k.tube([-1.13, y, 0], [1.13, y, 0], .042, WOOD, { seg: 5 }); }),
+      hedge: make(k => hedge(k, null, [-1.1, 0, 1.1].map(x => [x, 0, 0]), .7, .87)),
+      tree: make(k => { const leaf = of([0.205, 0.32, 0.15], 3); k.tube([0, -.1, 0], [0, 1.7, 0], .1, of([0.33, 0.26, 0.20], 9), { r2: .05, seg: 5 }); for (const [x, y, z, r] of [[0, 2.15, 0, .66], [.36, 2.0, .2, .46], [-.34, 2.08, -.22, .48], [.02, 2.5, -.08, .46], [-.1, 1.98, .38, .42]]) k.turned([x, y, z], Array.from({ length: 5 }, (_, j) => { const w = -1.5 + 3 * j / 4; return [Math.max(.001, r * .95 * Math.cos(w)), r * .92 * Math.sin(w)]; }), (i, j) => tone(leaf, .8 + .1 * i + .12 * chance(i, j, r)), { seg: 7, hard: -1 }); }),
+      bollard: make(k => k.turned([0, 0, 0], [[.10, -.05], [.09, .45], [.06, .54], [.001, .56]], D, { seg: 8 })),
+    };
+  }
   return {
     disc: make(k => lampPost(k, [0, 0, 0], 18)),
     globe: make(k => { const c = [0, 0, 0], B = of([0.165, 0.172, 0.19], 10); k.turned(c, [[.13, -.05], [.13, .04], [.10, .06], [.07, .1], [.06, .3], [.045, .34], [.045, 2.2], [.07, 2.22], [.11, 2.27], [.12, 2.32], [.10, 2.34]], B, { seg: 14 }); lens(k, () => k.turned([0, 2.55, 0], Array.from({ length: 11 }, (_, i) => { const w = -1.25 + (Math.PI / 2 + 1.25) * i / 10; return [Math.max(.001, .28 * Math.cos(w)), .28 * Math.sin(w)]; }), of([0.957, 0.945, 0.918], 10), { seg: 20, hard: -1 })); }),

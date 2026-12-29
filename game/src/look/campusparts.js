@@ -82,7 +82,7 @@ function flatRoof(m, pts, y, R, wallCol, far) {
   const E = edges(pts), I = edges(inner), O = edges(o); cap(m, inner, y, col);
   E.forEach((e, k) => {
     const i = I[k], q = O[k], up = (p, h) => [p[0], h, p[1]];
-    m.quad(up(e.p, y), up(e.q, y), up(e.q, y1 - band), up(e.p, y1 - band), wallCol, [e.ox, 0, e.oz]);
+    m.quad(up(e.p, y), up(e.q, y), up(e.q, y1 - band), up(e.p, y1 - band), t, [e.ox, 0, e.oz]);
     m.quad(up(i.p, y), up(i.q, y), up(i.q, y1), up(i.p, y1), tone(wallCol, .9), [-e.ox, 0, -e.oz]);
     m.quad(up(q.p, y1 - band), up(q.q, y1 - band), up(q.q, y1), up(q.p, y1), t, [e.ox, 0, e.oz]); m.quad(up(q.p, y1), up(q.q, y1), up(i.q, y1), up(i.p, y1), tone(t, 1.03), [0, 1, 0]);
     m.quad(up(q.p, y1 - band), up(q.q, y1 - band), up(e.q, y1 - band), up(e.p, y1 - band), tone(t, .6), [0, -1, 0]);
@@ -110,11 +110,17 @@ function pitched(m, pts, part, y, wallCol, roofKind, far) {
   }
   if (!far) trace.on?.roof({ type: R.type, eave: [A, B, C, D], wall: r4, yE, yR, ridge, over, thick, col, board, metal: roofKind === METAL, open: part.openWalls });
 }
+// the pairs of posts with a rail between them: not where a door is, nor where the ground falls away
+export const railed = (posts, doors) => posts.flatMap((p, i) => {
+  const q = posts[(i + 1) % posts.length], L = Math.hypot(q.x - p.x, q.z - p.z), mx = (p.x + q.x) / 2, mz = (p.z + q.z) / 2;
+  return (p.e !== q.e && L > 6) || L < .8 || Math.abs(p.g - q.g) > .5 || doors.some(d => Math.hypot(d[0] - mx, d[1] - mz) < 4.6 + d[2] / 2) ? [] : [[p, q, L]];
+});
 function porch(m, pts, P, floor, ground, far, doors) {
   const o = grow(pts, P.depth), y0 = floor + P.y, y1 = y0 - P.drop, t = .14, col = of(P.color, 5), post = of(P.post, 10), E = edges(o), I = edges(pts);
   E.forEach((e, i) => { const q = I[i], a = [q.p[0], y0, q.p[1]], b = [q.q[0], y0, q.q[1]], c = [e.q[0], y1, e.q[1]], d = [e.p[0], y1, e.p[1]], low = p => [p[0], p[1] - t, p[2]]; m.quad(a, b, c, d, col, [0, 1, 0]); m.quad(low(a), low(b), low(c), low(d), of([0.70, 0.68, 0.62], 10), [0, -1, 0]); m.quad(c, d, low(d), low(c), post, [e.ox, 0, e.oz]); });
   const posts = []; for (const e of E) { const n = Math.max(1, Math.round(e.L / P.every)); for (let i = 0; i < n; i++) { const x = e.p[0] + e.ux * e.L * i / n - e.ox * .15, z = e.p[1] + e.uz * e.L * i / n - e.oz * .15, g = ground(x, z); posts.push({ x, z, g, e }); block(m, { c: [x, z], L: .16, W: .16, a: Math.atan2(e.uz, e.ux) / D2R, y0: g - .2, y1: y1 - t }, post, 0); } }
-  if (!far) trace.on?.porch(E, posts, y1, t, col, post, doors, ground);
+  if (far) return; trace.on?.porch(E, posts, y1, t, col, post, doors, ground);
+  for (const [p, q, L] of railed(posts, doors)) for (const [h, r] of [[.92, .03], [.16, .022]]) { const at = s => [p.x + (q.x - p.x) * s / L, p.g + (q.g - p.g) * s / L + h, p.z + (q.z - p.z) * s / L]; m.pipe([at(.09), at(L - .09)], r, post, { seg: 5 }); }
 }
 export function block(m, b, col, floor) {
   const r = b.a * D2R, ux = Math.cos(r), uz = Math.sin(r), pts = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([s, t]) => [b.c[0] + ux * s * b.L / 2 - uz * t * b.W / 2, b.c[1] + uz * s * b.L / 2 + ux * t * b.W / 2]), y0 = floor + b.y0, y1 = floor + b.y1;

@@ -4,12 +4,15 @@
 import { edges } from '../campus.js';
 import { frame } from '../campusdeco.js';
 import { chance, of, tone, way } from './campuskit.js';
+import { railed } from './campusparts.js';
 
-const STONE = of([0.90, 0.865, 0.785], 11), STEEL = of([0.62, 0.63, 0.64], 10), DARK = of([0.13, 0.13, 0.135], 10), RUBBER = of([0.09, 0.09, 0.095], 11), HEAD = of([0.735, 0.485, 0.345], 3), WHITE = of([0.90, 0.89, 0.85], 10);
+export const HEAD = of([0.735, 0.485, 0.345], 3);
+const STONE = of([0.90, 0.865, 0.785], 11), STEEL = of([0.62, 0.63, 0.64], 10), DARK = of([0.13, 0.13, 0.135], 10), RUBBER = of([0.09, 0.09, 0.095], 11), WHITE = of([0.90, 0.89, 0.85], 10);
 const put = (kit, F, s = 0) => { const p = F.at(s, 0, 0); kit.here(p[0], p[2]); };
 const EPS = .006;
 
-export const trimsFor = kit => ({
+// kit: what is only seen close up; big: what still shows further away
+export const trimsFor = (kit, big = kit) => ({
   kit,
   window(F, h, d, { lights, rail, frameCol, bar }) {
     put(kit, F, (h.a + h.b) / 2); const c = frameCol, door = bar >= .1, w = (h.b - h.a - bar) / lights;
@@ -87,7 +90,7 @@ export const trimsFor = kit => ({
   },
   roof({ type, eave, wall, yE, yR, ridge, over, thick, col, board, metal, open }) {
     const [A, B, C, D] = eave, E = edges(eave), up = (p, y) => [p[0], y, p[1]];
-    const line = (p, q, r, c, seg = 9) => { const n = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[2] - p[2]) / 12)); for (let i = 0; i < n; i++) { const at = t => p.map((v, k) => v + (q[k] - v) * t); const a = at(i / n), b = at((i + 1) / n); kit.here((a[0] + b[0]) / 2, (a[2] + b[2]) / 2); kit.pipe([a, b], r, c, { seg, ends: (i ? '' : 'a') + (i < n - 1 ? '' : 'b') }); } };
+    const line = (p, q, r, c, seg = 9) => { const n = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[2] - p[2]) / 12)); for (let i = 0; i < n; i++) { const at = t => p.map((v, k) => v + (q[k] - v) * t); const a = at(i / n), b = at((i + 1) / n); big.here((a[0] + b[0]) / 2, (a[2] + b[2]) / 2); big.pipe([a, b], r, c, { seg, ends: (i ? '' : 'a') + (i < n - 1 ? '' : 'b') }); } };
     // ridge and hips: a rounded cap that sits on both slopes
     const cap = tone(col, metal ? 1.02 : .9, 10), low = metal ? .02 : .035, sink = p => [p[0], p[1] - low, p[2]];
     if (Math.hypot(ridge[0][0] - ridge[1][0], ridge[0][2] - ridge[1][2]) > .1) { const [p, q] = ridge, l = Math.hypot(q[0] - p[0], q[2] - p[2]), o = type === 'gable' ? .035 / l : 0, far = (a, b) => sink([a[0] + (a[0] - b[0]) * o, a[1], a[2] + (a[2] - b[2]) * o]); line(far(p, q), far(q, p), .075, cap, 10); }
@@ -96,27 +99,26 @@ export const trimsFor = kit => ({
     // gutters along the level edges, a pipe down at each end; along a gable a board with a dark drip edge
     E.forEach((e, i) => {
       const F = frame(e.p, [e.ux, e.uz], [e.ox, e.oz], 0), level = type === 'hip' || i % 2 === 0, n = Math.max(1, Math.ceil(e.L / 12));
-      if (!level) { const g = i === 1 ? ridge[1] : ridge[0]; for (const [p, q] of [[up(e.p, yE), g], [g, up(e.q, yE)]]) { kit.here(p[0], p[2]); const o = [e.ox, 0, e.oz], v = (k, y, z) => { const b = k ? q : p; return [b[0] + o[0] * z, b[1] + y, b[2] + o[2] * z]; }; for (const [y0, y1, z, c] of [[-.055, .012, .028, tone(col, .8, 10)], [-thick - .012, -.055, .016, board]]) { kit.face(v(0, y0, z), v(1, y0, z), v(1, y1, z), v(0, y1, z), o, c); kit.face(v(0, y1, z), v(1, y1, z), v(1, y1, -.05), v(0, y1, -.05), [0, 1, 0], c); kit.face(v(0, y0, z), v(1, y0, z), v(1, y0, 0), v(0, y0, 0), [0, -1, 0], tone(c, .7)); } } return; }
+      if (!level) { const g = i === 1 ? ridge[1] : ridge[0]; for (const [p, q] of [[up(e.p, yE), g], [g, up(e.q, yE)]]) { big.here(p[0], p[2]); const o = [e.ox, 0, e.oz], v = (k, y, z) => { const b = k ? q : p; return [b[0] + o[0] * z, b[1] + y, b[2] + o[2] * z]; }; for (const [y0, y1, z, c] of [[-.055, .012, .028, tone(col, .8, 10)], [-thick - .012, -.055, .016, board]]) { big.face(v(0, y0, z), v(1, y0, z), v(1, y1, z), v(0, y1, z), o, c); big.face(v(0, y1, z), v(1, y1, z), v(1, y1, -.05), v(0, y1, -.05), [0, 1, 0], c); big.face(v(0, y0, z), v(1, y0, z), v(1, y0, 0), v(0, y0, 0), [0, -1, 0], tone(c, .7)); } } return; }
       const g = metal ? tone(board, .95) : WHITE, prof = [[.004, -.01], [.004, -.105], [.03, -.128], [.085, -.128], [.115, -.10], [.125, -.02], [.112, -.02], [.102, -.092], [.03, -.112]].map(([z, y]) => [z, yE + y]);
-      for (let k = 0; k < n; k++) { const a = e.L * k / n, b = e.L * (k + 1) / n; put(kit, F, (a + b) / 2);
-        for (let j = 1; j + 1 < prof.length; j++) { const [z0, y0] = prof[j], [z1, y1] = prof[j + 1], nz = y1 - y0, ny = -(z1 - z0), l = Math.hypot(nz, ny) || 1; kit.face(F.at(a, y0, z0), F.at(b, y0, z0), F.at(b, y1, z1), F.at(a, y1, z1), way(F, 0, ny / l, nz / l), j > 5 ? tone(g, .55) : g); }
-        if (!k) kit.face(F.at(0, yE - .02, .12), F.at(0, yE - .11, .11), F.at(0, yE - .125, .02), F.at(0, yE - .02, .02), way(F, -1, 0, 0), g); if (k === n - 1) kit.face(F.at(e.L, yE - .02, .12), F.at(e.L, yE - .11, .11), F.at(e.L, yE - .125, .02), F.at(e.L, yE - .02, .02), way(F, 1, 0, 0), g); }
+      for (let k = 0; k < n; k++) { const a = e.L * k / n, b = e.L * (k + 1) / n; put(big, F, (a + b) / 2);
+        for (let j = 1; j + 1 < prof.length; j++) { const [z0, y0] = prof[j], [z1, y1] = prof[j + 1], nz = y1 - y0, ny = -(z1 - z0), l = Math.hypot(nz, ny) || 1; big.face(F.at(a, y0, z0), F.at(b, y0, z0), F.at(b, y1, z1), F.at(a, y1, z1), way(F, 0, ny / l, nz / l), j > 5 ? tone(g, .55) : g); }
+        if (!k) big.face(F.at(0, yE - .02, .12), F.at(0, yE - .11, .11), F.at(0, yE - .125, .02), F.at(0, yE - .02, .02), way(F, -1, 0, 0), g); if (k === n - 1) big.face(F.at(e.L, yE - .02, .12), F.at(e.L, yE - .11, .11), F.at(e.L, yE - .125, .02), F.at(e.L, yE - .02, .02), way(F, 1, 0, 0), g); }
       this.pipes?.push({ F, L: e.L, over, yE, g });
     });
   },
   porch(E, posts, y1, t, col, post, doors, ground) {
-    for (const e of E) { const F = frame(e.p, [e.ux, e.uz], [e.ox, e.oz], 0), n = Math.max(1, Math.ceil(e.L / 12)); for (let k = 0; k < n; k++) { const a = k ? e.L * k / n : -.022, b = k < n - 1 ? e.L * (k + 1) / n : e.L - .05; put(kit, F, (a + b) / 2); kit.bar(F, a, b, y1 - t - .01, y1 + .012, -.05, .022, post, { open: (k ? 'l' : '') + (k < n - 1 ? 'r' : ''), r: .012 }); } }
+    for (const e of E) { const F = frame(e.p, [e.ux, e.uz], [e.ox, e.oz], 0), n = Math.max(1, Math.ceil(e.L / 12)); for (let k = 0; k < n; k++) { const a = k ? e.L * k / n : -.022, b = k < n - 1 ? e.L * (k + 1) / n : e.L - .05; put(big, F, (a + b) / 2); big.bar(F, a, b, y1 - t - .01, y1 + .012, -.05, .022, post, { open: (k ? 'l' : '') + (k < n - 1 ? 'r' : ''), r: .012 }); } }
     for (const q of posts) {
-      kit.here(q.x, q.z); const F = frame([q.x, q.z], [q.e.ux, q.e.uz], [q.e.ox, q.e.oz], 0), top = y1 - t;
+      big.here(q.x, q.z); const F = frame([q.x, q.z], [q.e.ux, q.e.uz], [q.e.ox, q.e.oz], 0), top = y1 - t;
       for (const [r, a, b, z] of [[.088, q.g - .05, top, .012], [.125, q.g - .05, q.g + .2, .015], [.105, top - .16, top - .05, .012], [.13, top - .05, top - .006, .012]]) { const R = [[1, 0], [0, 1], [-1, 0], [0, -1]]; for (const [c, s] of R) { const G = { u: [F.u[0] * c + F.n[0] * s, F.u[1] * c + F.n[1] * s], n: [-F.u[0] * s + F.n[0] * c, -F.u[1] * s + F.n[1] * c], out: null, at: null }; G.at = (x, y, d) => [q.x + G.u[0] * x + G.n[0] * d, y, q.z + G.u[1] * x + G.n[1] * d];
-        const o = way(G, 0, 0, 1), l = way(G, -1, 0, 0), m = way(G, 1, 0, 0), g = r - z; kit.face(G.at(-g, a, r), G.at(g, a, r), G.at(g, b - z, r), G.at(-g, b - z, r), o, post); kit.face(G.at(g, a, r), G.at(r, a, g), G.at(r, b - z, g), G.at(g, b - z, r), [o, m, m, o], post); if (r > .09) { kit.face(G.at(-g, b - z, r), G.at(g, b - z, r), G.at(g, b, g), G.at(-g, b, g), [o, o, [0, 1, 0], [0, 1, 0]], post); kit.face(G.at(-g, b, g), G.at(g, b, g), G.at(0, b, 0), null, [0, 1, 0], post); if (a > q.g + 1) kit.face(G.at(-g, a, r), G.at(g, a, r), G.at(0, a, 0), null, [0, -1, 0], post); } } }
+        const o = way(G, 0, 0, 1), l = way(G, -1, 0, 0), m = way(G, 1, 0, 0), g = r - z; big.face(G.at(-g, a, r), G.at(g, a, r), G.at(g, b - z, r), G.at(-g, b - z, r), o, post); big.face(G.at(g, a, r), G.at(r, a, g), G.at(r, b - z, g), G.at(g, b - z, r), [o, m, m, o], post); if (r > .09) { big.face(G.at(-g, b - z, r), G.at(g, b - z, r), G.at(g, b, g), G.at(-g, b, g), [o, o, [0, 1, 0], [0, 1, 0]], post); big.face(G.at(-g, b, g), G.at(g, b, g), G.at(0, b, 0), null, [0, 1, 0], post); if (a > q.g + 1) big.face(G.at(-g, a, r), G.at(g, a, r), G.at(0, a, 0), null, [0, -1, 0], post); } } }
     }
     // rails between posts, open where a door is and wherever the ground falls away
-    posts.forEach((p, i) => {
-      const q = posts[(i + 1) % posts.length]; if (p.e !== q.e && Math.hypot(p.x - q.x, p.z - q.z) > 6) return; const L = Math.hypot(q.x - p.x, q.z - p.z); if (L < .8 || Math.abs(p.g - q.g) > .5) return;
-      const mx = (p.x + q.x) / 2, mz = (p.z + q.z) / 2; if (doors.some(d => Math.hypot(d[0] - mx, d[1] - mz) < 4.6 + d[2] / 2)) return;
-      kit.here(mx, mz); const at = (s, y) => [p.x + (q.x - p.x) * s / L, p.g + (q.g - p.g) * s / L + y, p.z + (q.z - p.z) * s / L], a = .09, b = L - .09; kit.pipe([at(a, .92), at(b, .92)], .032, post, { seg: 10 }); kit.pipe([at(a, .16), at(b, .16)], .024, post, { seg: 8 });
-      const n = Math.round((b - a) / .14); for (let k = 1; k < n; k++) { const s = a + (b - a) * k / n; kit.pipe([at(s, .16), at(s, .9)], .013, post, { seg: 6 }); }
+    railed(posts, doors).forEach(([p, q, L]) => {
+      const mx = (p.x + q.x) / 2, mz = (p.z + q.z) / 2;
+      big.here(mx, mz); const at = (s, y) => [p.x + (q.x - p.x) * s / L, p.g + (q.g - p.g) * s / L + y, p.z + (q.z - p.z) * s / L], a = .09, b = L - .09; big.pipe([at(a, .92), at(b, .92)], .032, post, { seg: 10 }); big.pipe([at(a, .16), at(b, .16)], .024, post, { seg: 8 });
+      const n = Math.round((b - a) / .14); kit.here(mx, mz); for (let k = 1; k < n; k++) { const s = a + (b - a) * k / n; kit.pipe([at(s, .16), at(s, .9)], .013, post, { seg: 4 }); }
     });
   },
 });

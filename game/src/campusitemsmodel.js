@@ -27,7 +27,7 @@ const pole = (r0, r1, h, hex) => { const g = new THREE.CylinderGeometry(r0, r1, 
 const box = (w, h, d, x, y, z, hex) => { const g = new THREE.BoxGeometry(w, h, d); g.translate(x, y, z); return paint(g, hex); };
 
 export function campusItemGeometries() {
-  if (campusLook) return campusLook.items();
+  if (campusLook) { const far = campusLook.items(true), near = campusLook.items(); return { ...far, ...Object.fromEntries(Object.keys(near).map(k => [k + ':near', near[k]])) }; }      // the detailed look has two of each
   const discHead = new THREE.CylinderGeometry(0.55, 0.55, 0.06, 8); discHead.translate(0, 3.25, 0);
   const discNeck = new THREE.CylinderGeometry(0.08, 0.12, 0.16, 6); discNeck.translate(0, 3.12, 0);
   const disc = mergeGeometries([pole(0.06, 0.08, 3.2, 0xb7bcc2), paint(discHead, 0xd5d8dc), lit(discNeck, 0xf0d48a)]);
@@ -55,6 +55,12 @@ export function campusItemGeometries() {
   return { disc, globe: globeMesh, lantern: lanternMesh, bench, sign, fence, hedge, tree, bollard };
 }
 
+// the detailed look: the close-up version of a type beside its simple one
+function nearMesh(group, geometry, far) {
+  const m = new THREE.InstancedMesh(geometry, far.material, far.instanceMatrix.count); m.name = far.name; m.count = 0; m.visible = m.frustumCulled = m.castShadow = m.receiveShadow = false;
+  if (far.instanceColor) m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(far.instanceColor.array.length), 3);
+  group.add(m); return m;
+}
 function writeYaw(buf, i, x, y, z, yaw) {
   q.setFromAxisAngle(up, yaw);
   m4.compose(pos.set(x, y, z), q, scl);
@@ -88,7 +94,7 @@ export function* addCampusItems(group, lods, td, geos, mat) {
     mesh.frustumCulled = false; mesh.castShadow = false; mesh.receiveShadow = false;
     if (col) mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(items.length * 3), 3);
     group.add(mesh);
-    types.push({ mesh, src, xz, n: items.length, col });
+    types.push({ mesh, src, xz, n: items.length, col, near: campusLook ? nearMesh(group, geos[name + ':near'], mesh) : null });
   }
   if (types.length) lods.push({ x: Infinity, z: Infinity, types });
   yield 'campus-items';
@@ -97,6 +103,7 @@ export function* addCampusItems(group, lods, td, geos, mat) {
 // r: Settings → Graphics shortens it (world.js setDetail)
 export function showCampusItems(lods, cam, r = CAMPUS_ITEM_R) {
   const r2 = r * r;
+  if (campusLook) return showBoth(lods, cam, r2);
   for (const tile of lods) {
     const dx = tile.x - cam.x, dz = tile.z - cam.z;
     if (dx * dx + dz * dz < MOVE2) continue;
@@ -114,6 +121,26 @@ export function showCampusItems(lods, cam, r = CAMPUS_ITEM_R) {
       }
       t.mesh.count = n; t.mesh.visible = n > 0; t.mesh.instanceMatrix.needsUpdate = true;
       if (cd) t.mesh.instanceColor.needsUpdate = true;
+    }
+  }
+}
+
+// the detailed look's: close things in the one mesh, the others in the other
+function showBoth(lods, cam, r2) {
+  const close = campusLook.ITEM_NEAR ** 2;
+  for (const tile of lods) {
+    const dx = tile.x - cam.x, dz = tile.z - cam.z;
+    if (dx * dx + dz * dz < 100) continue;
+    tile.x = cam.x; tile.z = cam.z;
+    for (const t of tile.types) {
+      const meshes = [t.near, t.mesh], n = [0, 0];
+      for (let i = 0; i < t.n; i++) {
+        const ox = t.xz[i * 2] - cam.x, oz = t.xz[i * 2 + 1] - cam.z, d = ox * ox + oz * oz; if (d > r2) continue;
+        const k = d < close ? 0 : 1, m = meshes[k]; m.instanceMatrix.array.set(t.src.subarray(i * 16, i * 16 + 16), n[k] * 16);
+        if (t.col) m.instanceColor.array.set(t.col.subarray(i * 3, i * 3 + 3), n[k] * 3);
+        n[k]++;
+      }
+      meshes.forEach((m, k) => { const had = m.count; m.count = n[k]; m.visible = n[k] > 0; if (had || n[k]) { m.instanceMatrix.needsUpdate = true; if (t.col) m.instanceColor.needsUpdate = true; } });
     }
   }
 }
