@@ -29,8 +29,8 @@ const dotWay = (p, t) => p.way[0] * t[0] + p.way[2] * t[2];
 function deck(m, p) {
   const { rows, sides } = p, at = ([c, d], o, y) => [c[0] + (d[0] - c[0]) * o, c[1] + (d[1] - c[1]) * o + y, c[2] + (d[2] - c[2]) * o];
   for (const e of sides) {
-    const k = Math.sign(e) || 1, line = [[e, -.03], [e, -.36], [e - k * .035, -.4], [e - k * .11, -.42], [e - k * .11, -DEPTH + .06], [e - k * .16, -DEPTH], [0, -DEPTH]];      // the edge beam stands out over a web set back, and ends in a chamfer
-    for (let i = 1; i < rows.length; i++) for (let j = 1; j < line.length; j++) { const [o0, y0] = line[j - 1], [o1, y1] = line[j], [a, b] = [rows[i - 1], rows[i]], out = minus(a[1], a[0]), dy = y0 - y1, dx = (o1 - o0) * k; m.quad(at(a, o0, y0), at(b, o0, y0), at(b, o1, y1), at(a, o1, y1), j === 4 ? tone(CONCRETE, .94) : CONCRETE, [out[0] * k * dy, dx, out[2] * k * dy]); }
+    const k = Math.sign(e) || 1, line = [[0, .05], [.27, .05], [.3, .02], [.3, -.34], [.26, -.38], [.18, -.4], [.18, -1.1], [.13, .05 - DEPTH], [0, .05 - DEPTH], [0, -DEPTH]].map(([o, y]) => [e + k * o, y]).concat([[0, -DEPTH]]);      // the edge beam stands out over a web set back, and ends in a chamfer
+    for (let i = 1; i < rows.length; i++) for (let j = 1; j < line.length; j++) { const [o0, y0] = line[j - 1], [o1, y1] = line[j], [a, b] = [rows[i - 1], rows[i]], out = minus(a[1], a[0]), dy = y0 - y1, dx = (o1 - o0) * k; m.quad(at(a, o0, y0), at(b, o0, y0), at(b, o1, y1), at(a, o1, y1), j === 6 ? tone(CONCRETE, .94) : CONCRETE, [out[0] * k * dy, dx, out[2] * k * dy]); }
     for (const [i, way] of [[0, -1], [rows.length - 1, 1]]) { const c = at(rows[i], 0, -.03), w = k3(p.way, way); for (let j = 1; j < line.length; j++) m.tri(c, at(rows[i], ...line[j - 1]), at(rows[i], ...line[j]), CONCRETE, w); }
   }
 }
