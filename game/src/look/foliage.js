@@ -7,7 +7,7 @@ import { U } from './surfaces.js';
 
 const N = 512, CARDS = 14, BARKS = 5, DIR = 'assets/look/';
 export const windTime = { value: 0 };
-export const fades = { near: { value: new THREE.Vector2(36, 42) }, mid: { value: new THREE.Vector2(112, 128) } };       // m from the camera: from .. to
+export const fade = { value: new THREE.Vector2(52, 62) };      // m from the camera, from .. to: where a real tree gives way to its picture
 // 1 while leafy trees are bare: groundlook.js gives them the grey-brown of twigs in winter
 export const bare = { value: 0 };
 export const followSeason = () => { const a = lookUniforms.seasonTreeA.value, b = lookUniforms.seasonTreeB.value; return bare.value = lookUniforms.seasonOn.value > 0 && a.x > a.y && b.x < .3 ? 1 : 0; };
@@ -80,8 +80,8 @@ export const cut = at => `diffuseColor.a = smoothstep(${at.toFixed(2)}, ${at.toF
 export const stageOf = (m, depth) => { m.depthWrite = depth; m.colorWrite = !depth; m.depthFunc = depth ? THREE.LessEqualDepth : THREE.EqualDepth; return { value: depth ? 1 : 0 }; };
 export const DEPTH_ONLY = 'gl_FragColor = vec4(0.0, 0.0, 0.0, diffuseColor.a); return;';
 const PARS = `
-uniform float windTime, bare; uniform vec2 fadeIn, fadeOut; attribute vec4 leafAt;
-varying vec2 vLeaf; varying vec4 vPart; varying vec3 vSeason, vCrown; varying vec2 vFade;`;
+uniform float windTime, bare; uniform vec2 fadeOut; attribute vec4 leafAt;
+varying vec2 vLeaf; varying vec4 vPart; varying vec3 vSeason, vCrown; varying float vGone;`;
 // wind: the crown leans as in the old look (world.js), the leaves flutter on top of that near the camera
 const place = own => `
   #ifdef USE_INSTANCING
@@ -98,13 +98,13 @@ const place = own => `
   if (leafAt.w < 0.5) uvAt = vec2(uv.x * max(1.0, floor(size.y * 0.09 + 0.5)), uv.y * size.y * 0.55);
   vLeaf = uvAt; vPart = leafAt;
   float away = distance(root3 + vec3(0.0, size.y * 0.5, 0.0), cameraPosition);
-  vFade = vec2(${own ? '1.0, 0.0' : `smoothstep(fadeIn.x, fadeIn.y, away), smoothstep(fadeOut.x, fadeOut.y, away)`});`;
+  vGone = ${own ? '0.0' : 'smoothstep(fadeOut.x, fadeOut.y, away)'};${own ? '' : '\n  if (vGone >= 1.0) transformed = vec3(0.0);       // wholly gone: not one pixel of it is tried'}`;
 // How much of a card's pixel is leaf. Far off a picture's thin parts average out to nothing: what is left counts for more, so
 // a crown keeps its fullness. A card seen on edge would be a hard spike: it fades out instead. seen: the place, from the eye.
 const SHARE = seen => `vec2 span = max(abs(dFdx(vLeaf)), abs(dFdy(vLeaf))) * ${N}.0;
     share *= 1.0 + (vPart.w > 1.5 && vPart.w < 2.5 ? 0.12 : 0.30) * log2(max(max(span.x, span.y), 1.0));
     vec3 flatWay = cross(dFdx(${seen}), dFdy(${seen})); share *= smoothstep(0.05, 0.30, abs(dot(flatWay, normalize(${seen}))) * inversesqrt(max(dot(flatWay, flatWay), 1e-30)));`;
-const FADED = 'float grain = ditherAt(gl_FragCoord.xy); if (diffuseColor.a <= 0.0 || grain >= vFade.x || grain < vFade.y || grain >= opacity) discard;';
+const FADED = 'float grain = ditherAt(gl_FragCoord.xy); if (diffuseColor.a <= 0.0 || grain < vGone || grain >= opacity) discard;';
 // whole: in one pass, with cover and fading; else the depth alone first, then only the colour
 const sample = whole => `
   ${whole ? '' : `if (onlyDepth > 0.5) {
@@ -120,30 +120,29 @@ const sample = whole => `
   }
   ${whole ? `${cut(CUT)} ${FADED}` : ''}`;
 
-// detail: with the cards' and the bark's own relief (near trees). alone: one tree that is not part of a wood (a falling top)
+// alone: one tree that is not part of a wood (a falling top)
 // stage: 'whole', or for two draws 'depth' and 'light'
-export function treeMaterial({ detail = false, alone = false, level = 'mid', stage = 'whole' } = {}) {
+export function treeMaterial({ alone = false, stage = 'whole' } = {}) {
   const m = weathered(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), 'tree'), before = m.onBeforeCompile, whole = stage === 'whole';
   m.alphaToCoverage = true; const onlyDepth = whole ? null : stageOf(m, stage === 'depth');
-  const none = { value: new THREE.Vector2(-2, -1) }, never = { value: new THREE.Vector2(1e8, 2e8) };
   m.onBeforeCompile = (shader, renderer) => {
     before.call(m, shader, renderer); if (onlyDepth) shader.uniforms.onlyDepth = onlyDepth;
-    Object.assign(shader.uniforms, { windTime, bare, leafMap: maps.leaf, barkMap: maps.bark, leafBend: maps.leafBend, barkBend: maps.barkBend, seasonOnF: lookUniforms.seasonOn, fadeIn: level === 'near' ? none : fades.near, fadeOut: level === 'near' ? fades.near : level === 'mid' ? fades.mid : never });
+    Object.assign(shader.uniforms, { windTime, bare, leafMap: maps.leaf, barkMap: maps.bark, leafBend: maps.leafBend, barkBend: maps.barkBend, seasonOnF: lookUniforms.seasonOn, fadeOut: fade });
     shader.vertexShader = cutSeason(shader.vertexShader).replace('#include <common>', `#include <common>${PARS}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>${place(alone)}\n vec2 root = root3.xz;${SEASON_ROOT}
   vCrown = normalize(transformedNormal);`);
     lit(shader);
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
 precision highp sampler2DArray; uniform sampler2DArray leafMap, barkMap, leafBend, barkBend; uniform float seasonOnF, onlyDepth;
-varying vec2 vLeaf; varying vec4 vPart; varying vec3 vSeason, vCrown; varying vec2 vFade; ${DITHER}`)
+varying vec2 vLeaf; varying vec4 vPart; varying vec3 vSeason, vCrown; varying float vGone; ${DITHER}`)
       .replace('#include <map_fragment>', sample(whole))
       .replace('#include <normal_fragment_begin>', `vec3 normal = normalize(vCrown), nonPerturbedNormal = normal; float faceDirection = 1.0;
-${detail ? `{ vec3 at = vec3(vLeaf, vPart.x + 0.01); vec2 b = (vPart.w < 0.5 ? texture(barkBend, at).rg * 2.2 - 1.1 : (texture(leafBend, at).rg * 2.0 - 1.0) * 0.8);
+{ vec3 at = vec3(vLeaf, vPart.x + 0.01); vec2 b = (vPart.w < 0.5 ? texture(barkBend, at).rg * 2.2 - 1.1 : (texture(leafBend, at).rg * 2.0 - 1.0) * 0.8);
   vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition); vec2 ux = dFdx(vLeaf), uy = dFdy(vLeaf); vec3 c1 = cross(dy, normal), c0 = cross(normal, dx);
   vec3 T = c1 * ux.x + c0 * uy.x, B = -(c1 * ux.y + c0 * uy.y); float k = max(dot(T, T), dot(B, B)); k = k > 0.0 ? inversesqrt(k) : 0.0;
-  normal = normalize(normal + (T * b.x + B * b.y) * k * (1.0 - smoothstep(18.0, 40.0, length(vViewPosition)))); }` : ''}`)
+  normal = normalize(normal + (T * b.x + B * b.y) * k * (1.0 - smoothstep(18.0, 40.0, length(vViewPosition)))); }`)
       .replace('#include <normal_fragment_maps>', `vec3 clean = diffuseColor.rgb;\n#include <normal_fragment_maps>`)
       .replace('#include <emissivemap_fragment>', `${SNOWY}\n#include <emissivemap_fragment>`);
   };
-  const key = `yr-real-tree|${detail}|${alone}|${level}|${whole}`; m.customProgramCacheKey = () => key; return m;
+  const key = `yr-real-tree|${alone}|${whole}`; m.customProgramCacheKey = () => key; return m;
 }

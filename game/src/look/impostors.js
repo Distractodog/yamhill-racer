@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { lookUniforms, weathered } from '../groundlook.js';
 import { SHAPE_STEP } from '../treeshapes.js';
-import { CUT, DEPTH_ONLY, DITHER, SEASON_ROOT, SNOWY, bare, cut, cutSeason, fades, lit, maps, stageOf } from './foliage.js';
+import { CUT, DEPTH_ONLY, DITHER, SEASON_ROOT, SNOWY, bare, cut, cutSeason, fade, lit, maps, stageOf } from './foliage.js';
 import { WIDTH } from './treemodels.js';
 
 const SIDES = 8, TILTS = [0, 24, 50, 82].map(a => a * Math.PI / 180), W = 96, H = 192, SHAPES = 24, LW = W * SIDES, LH = H * TILTS.length, FINE = 2;
@@ -60,7 +60,7 @@ void main() { vec4 c = part.w < 0.5 ? vec4(texture(barkMap, vec3(at, part.x + 0.
   const quad = new THREE.BufferGeometry(); quad.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); quad.setIndex([0, 1, 2, 0, 2, 3]); quad.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, .5, 0), 1);
   // from .. to which distance a material draws its trees: the sorted ones near the camera, the blocks' beyond (realtrees.js)
   const ALL = { value: new THREE.Vector2(0, 1e9) }, HERE = { value: new THREE.Vector2(0, SORTED) }, BEYOND = { value: new THREE.Vector2(SORTED, 1e9) };
-  const T = TILTS.map(t => t.toFixed(5)), uniformsOf = (shader, span = ALL) => Object.assign(shader.uniforms, { span, shots: { value: colour.texture }, facing: { value: facing.texture }, reach: { value: reach }, fadeIn: fades.mid, seasonOnF: lookUniforms.seasonOn, bare });
+  const T = TILTS.map(t => t.toFixed(5)), uniformsOf = (shader, span = ALL) => Object.assign(shader.uniforms, { span, shots: { value: colour.texture }, facing: { value: facing.texture }, reach: { value: reach }, fadeIn: fade, seasonOnF: lookUniforms.seasonOn, bare });
   const vertex = v => v.replace('#include <common>', `#include <common>
 uniform float reach[${SHAPES}]; uniform vec2 fadeIn, span; varying vec3 vShot; varying vec4 vView; varying vec2 vTurn; varying vec3 vSeason; varying float vIn; varying float vFalls;
 vec3 treeTint; vec3 spot;

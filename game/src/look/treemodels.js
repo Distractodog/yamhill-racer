@@ -6,8 +6,14 @@ import { CROWNS, FIRS } from '../treeshapes.js';
 export const LAYER = { firA: 0, firB: 1, cedar: 2, oak: 3, maple: 4, alder: 5, poplar: 6, twigA: 7, twigB: 8, bush: 9, grass: 10, tall: 11, dry: 12, fern: 13 };
 // what a part is: bark; leaf (falls in winter); winter twig (seen only then); evergreen or dead twig (always)
 export const ROLE = { bark: 0, leaf: 1, bare: 2, ever: 3 };
+export const SEEN_FROM = 8;                              // sides a tree is seen from (tools/look/bake_sides.mjs)
 export const WIDTH = [.28, .65];                         // mean drawn width of a needle and a leafy tree as a share of its height
 const SNAG = 3, BARK = { fir: 0, oak: 1, alder: 2, maple: 3, poplar: 3, snag: 4 };
+// Where the leaves are in each picture (u, v; the base at v = 1), the first ten layers: cards are cut to it, or the chip would
+// try a third more pixels in which there is nothing.
+const OUTLINE = [[.242, 0, .654, 0, .974, .595, .524, 1, .4, 1, .026, .733], [.125, .422, .344, .005, .652, .057, .929, .565, .618, 1, .023, 1], [.325, 0, .686, 0, .96, .356, .914, 1, .324, 1, .024, .534], [.141, .076, .701, .023, .984, .23, .984, .556, .516, 1, .141, 1],
+  [.043, .154, .906, .039, .906, .688, .516, 1, .336, 1, .012, .706], [0, .113, .847, .002, .883, .584, .516, 1, .43, 1, 0, .714], [.176, .201, .741, .112, .977, .449, .78, 1, .484, 1, .043, .735], [.253, .051, .931, .096, .843, .8, .516, 1, .328, 1, .045, .717],
+  [.231, .094, .751, .012, .88, .685, .516, 1, .484, 1, .09, .622], [.102, .089, .848, .009, .968, .646, .516, 1, .06, 1, .014, .494]];
 const ease = t => t * t * (3 - 2 * t), clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const unit = a => { const l = Math.hypot(...a) || 1; return a.map(v => v / l); };
@@ -43,7 +49,24 @@ class Model {
       last = row;
     }
   }
-  finish() { return { position: new Float32Array(this.p), normal: new Float32Array(this.n), uv: new Float32Array(this.uv), leafAt: new Float32Array(this.at), index: new Uint16Array(this.f) }; }
+  // cards cut to their pictures' outlines; source: which triangle each one was before
+  trim() {
+    const { p, n, uv, at, f } = this, out = [], source = [], made = new Map(), arrays = [[p, 3], [n, 3], [uv, 2], [at, 4]];
+    const between = (i, j, t) => { const key = i < j ? `${i},${j},${t.toFixed(5)}` : `${j},${i},${(1 - t).toFixed(5)}`; let k = made.get(key); if (k === undefined) { k = p.length / 3; for (const [a, w] of arrays) for (let q = 0; q < w; q++) a.push(a[i * w + q] + (a[j * w + q] - a[i * w + q]) * t); made.set(key, k); } return k; };
+    for (let i = 0; i < f.length; i += 3) {
+      const line = at[f[i] * 4 + 3] === ROLE.bark ? null : OUTLINE[at[f[i] * 4]]; let shape = [f[i], f[i + 1], f[i + 2]];
+      if (line) for (let e = 0; e < line.length && shape.length; e += 2) {
+        const x = line[e], y = line[e + 1], dx = line[(e + 2) % line.length] - x, dy = line[(e + 3) % line.length] - y, in_ = shape.map(v => dx * (uv[v * 2 + 1] - y) - dy * (uv[v * 2] - x)), next = [];
+        shape.forEach((v, k) => { const q = (k + 1) % shape.length, a = in_[k], b = in_[q]; if (a >= -1e-6) next.push(v); if ((a > 1e-6 && b < -1e-6) || (a < -1e-6 && b > 1e-6)) next.push(between(v, shape[q], a / (a - b))); });
+        shape = next;
+      }
+      for (let k = 2; k < shape.length; k++) { out.push(shape[0], shape[k - 1], shape[k]); source.push(i / 3); }
+    }
+    // corners no triangle uses any more are left out
+    const place = new Map(), keep = []; this.f = out.map(v => { let k = place.get(v); if (k === undefined) { place.set(v, k = keep.length); keep.push(v); } return k; });
+    const [a, b, c, d] = arrays.map(([a, w]) => keep.flatMap(v => a.slice(v * w, v * w + w))); Object.assign(this, { p: a, n: b, uv: c, at: d, source }); return this;
+  }
+  finish() { const roles = this.at, leaves = []; for (let i = 0; i < this.f.length; i += 3) { const role = roles[this.f[i] * 4 + 3]; if (role === ROLE.leaf || role === ROLE.ever) leaves.push(i / 3); } this.trim(); return { source: this.source, leaves, position: new Float32Array(this.p), normal: new Float32Array(this.n), uv: new Float32Array(this.uv), leafAt: new Float32Array(this.at), index: new Uint16Array(this.f) }; }
 }
 function trunk(m, r, top, sides, layer, flare = 1.55, bend = 0, tip = .12) {
   const cuts = sides > 6 ? [-.03, .012, .05, .2, .42, .66, 1] : sides > 4 ? [-.03, .04, .4, 1] : [-.03, 1], turn = m.rnd(0, 6.28);
@@ -123,4 +146,4 @@ function leafy(set, n, near) {
   return m.finish();
 }
 // shape: its number in treeshapes.js (set * 8 + kind)
-export function treeModel(shape, near) { const set = shape >> 3, n = shape & 7; return n > 3 ? leafy(set, n, near) : n === SNAG ? snag(set, near) : fir(set, n, near); }
+export function treeModel(shape, near = true) { const set = shape >> 3, n = shape & 7; return n > 3 ? leafy(set, n, near) : n === SNAG ? snag(set, near) : fir(set, n, near); }

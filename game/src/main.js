@@ -986,6 +986,7 @@ function frame(now) {
   // Race loading always builds/renders, even if a map gesture was left active behind its overlay.
   // Paused for ground to load: build faster (not while the spawn map waits for a click: the player may zoom any moment)
   const raceLoading = challenges.blocked, mapBusy = minimap.busy && !raceLoading;
+  if (picture) world.woods.view = camMode === 2 || stage ? null : camera;
   if (home && !earth.loading && !mapBusy) {
     if (sessionSpawn.loading) world.updateLOD(car.pos, null, 8);
     else if (!sessionSpawn.blocked) world.updateLOD(camera.position, builder.open || stage ? null : car.vel, respawnHold.blocked || raceLoading ? 8 : 0);
