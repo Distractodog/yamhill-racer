@@ -18,7 +18,16 @@ const entries = { main: 'src/main.js', minimap: 'src/minimap.js', visits: 'src/v
 const sources = new Map();
 const css = new Map();
 const key = path => relative(game, path).replaceAll('/', '-');
-const url = /new\s+URL\(\s*(['"])(\.\.?\/[^'"]+\.(?:js|css))\1\s*,\s*import\.meta\.url\s*\)/g;
+// The optional ?query is not part of the file, but the worker reads it: it stays in the packed address.
+const url = /new\s+URL\(\s*(['"])(\.\.?\/[^'"?]+\.(?:js|css))(\?[^'"]*)?\1\s*,\s*import\.meta\.url\s*\)/g;
+// Anything else would be missing from the packed site, so it stops the build.
+function checkRecognised(path, text) {
+  const rest = text.replace(url, 'PACKED');
+  const missed = rest.match(/new\s+Worker\s*\((?!\s*PACKED)[^\n]*/) ||
+    rest.match(/new\s+URL\s*\((?:(?!import\.meta\.url)[^;])*\.js\b(?:(?!import\.meta\.url)[^;])*import\.meta\.url/);
+  if (missed) throw Error(relative(game, path) + ': this file address cannot be packed: ' + missed[0].trim() +
+    "\nWrite it as new URL('./file.js', import.meta.url) with a plain text address, directly inside new Worker(...).");
+}
 for (const folder of ['src', 'vendor']) {
   for (const file of (await readdir(resolve(game, folder), { recursive: true })).sort()) {
     if (!/\.(js|css)$/.test(file)) continue;
@@ -26,12 +35,13 @@ for (const folder of ['src', 'vendor']) {
     const text = await readFile(path, 'utf8');
     digest.update(key(path)).update(text);
     if (folder !== 'src' || !file.endsWith('.js')) continue;
-    sources.set(path, text.replace(url, (_, quote, ref) => {
+    checkRecognised(path, text);
+    sources.set(path, text.replace(url, (_, quote, ref, query = '') => {
       const target = resolve(dirname(path), ref);
       const name = key(target);
       if (ref.endsWith('.css')) css.set(name, target);
       else workers[name.slice(0, -3)] = target;
-      return `new URL('./${name}', import.meta.url)`;
+      return `new URL('./${name}${query}', import.meta.url)`;
     }));
   }
 }

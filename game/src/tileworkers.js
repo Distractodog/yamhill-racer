@@ -22,7 +22,9 @@ export function createTileWorkers(idleMs = 0, connect = null) {
     for (const r of [...decodes.splice(0), ...meshes.splice(0)]) r.resolve(null);
   }
   function start(lane) {
-    const worker = lane.worker = new Worker(new URL(REAL ? './tileworker.js?look=real' : './tileworker.js', import.meta.url), { type: 'module' });
+    // two plain addresses: tools/build_site.mjs finds the workers to pack by reading them
+    const worker = lane.worker = REAL ? new Worker(new URL('./tileworker.js?look=real', import.meta.url), { type: 'module' })
+      : new Worker(new URL('./tileworker.js', import.meta.url), { type: 'module' });
     worker.onmessage = ({ data: { id, value, error } }) => {
       if (error) return disable(error);
       const r = lane.request;
