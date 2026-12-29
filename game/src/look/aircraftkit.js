@@ -48,7 +48,7 @@ export class Body {
   side(z, y, s = 1, lift = 0) { const [p, n] = this.on(z, this.angleY(z, y), lift); return [[p[0] * s, p[1], p[2]], [n[0] * s, n[1], n[2]]]; }
   top(z, x, up = 1, lift = 0) { return this.on(z, this.angleX(z, x, up), lift); }
   // where to cut it along z: more often where it is short or bends
-  cuts(from, to, lite) { const out = [from], S = this.rows.map(r => r[0]).filter(z => z < from - 1e-4 && z > to + 1e-4); for (const z of [...S, to]) { const a = out.at(-1), n = lite ? 2 : clamp(Math.ceil((a - z) / .28), 2, 6), p = this.to(a), q = this.to(z); for (let i = 1; i <= n; i++) out.push(i === n ? z : this.back(mix(p, q, i / n))); } return out; }
+  cuts(from, to, lite) { const out = [from], S = this.rows.map(r => r[0]).filter(z => z < from - 1e-4 && z > to + 1e-4); for (const z of [...S, to]) { const a = out.at(-1), n = lite ? 2 : clamp(Math.ceil((a - z) / (this.z0 - this.z1 > 25 && a < 12 ? .62 : .28)), 2, 6), p = this.to(a), q = this.to(z); for (let i = 1; i <= n; i++) out.push(i === n ? z : this.back(mix(p, q, i / n))); } return out; }
   around(lite) { const R = Math.max(...this.V.map(v => Math.max(v[0], (v[2] - v[1]) / 2))), n = this.seg || (R < .1 ? 14 : R < .25 ? 24 : R < .6 ? 40 : R < 1.2 ? 56 : 72); return lite ? Math.max(8, Math.round(n / 2.6 / 2) * 2) : n; }
   skin(to, { from = this.z0, till = this.z1, arcs = this.form === 'chine' ? [[0, Math.PI], [Math.PI, TAU]] : [[0, TAU]], lite = false, front = true, back = true, move = null, lift = 0 } = {}) {
     const zs = this.cuts(from, till, lite), N = this.around(lite), end = [];

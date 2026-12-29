@@ -17,6 +17,7 @@ import { GRACE, findGround, airHeight } from './airrespawn.js';
 import { Jet } from './jet.js';
 import { LEDGE, roofLedge } from './roofs.js';
 import { buildHeliModel, HELI_SKIDS, HELI_SKID_H, HELI_BODY } from './models/heli.js';
+import { dressed } from './models/vehiclelook.js';
 
 export const HELI = {
   gravity: 14,
@@ -56,7 +57,7 @@ export class Heli extends Vehicle {
     this.grace = 0; this.graceAir = false; this.lastRespawn = null;   // respawn crash grace (airrespawn.js)
     this._acc = new THREE.Vector3();
     this.wheels = HELI_SKIDS.map(([x, z], i) => ({ x, z, front: i < 2, contact: false, surf: 0, comp: 0, contactPoint: new THREE.Vector3(), spin: 0 }));
-    this.mesh = buildHeliModel();
+    this.mesh = dressed('jet', 'heli', buildHeliModel);
     // chase camera (main.js updateCamera): behind and level, a little further back than the car's
     this.cam = { dist: 10.5, high: 3.4, distPerSpeed: 0.05, nose: [0, 0.75, 1.9] };
     this.half = { x: 1.3, front: 2.6, back: -6.6 };

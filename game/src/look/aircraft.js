@@ -7,7 +7,7 @@
 //   hull: 'flat' keeps the flat faces of a hull. whole: the old builder does not merge its parts. ink: colour and reach of the panel lines
 //   details(add, model, { bodies, wings (in the order they were made), lite })
 //     add(group, seat?) → { body, trim, wheels, fixed, mark, canopy, ink }: mark = fixed colours on top of the skin;
-//     seat = hidden while you sit inside, like the old parts there
+//     seat = hidden while you sit inside, like the old parts there; 'hull' = with the hull, which the seat's floor and nose are cut from
 import * as THREE from 'three';
 import { VehiclePaint, VehicleRubber, SURFACE, ON_TOP, finishBytes, geometryOf } from './vehiclepaint.js';
 import { Parts } from './partskit.js';
@@ -49,7 +49,7 @@ function piece(o, spec, lite) {
 const LEAVE = /^cabin-|^vehicle-|^cosmetic-|^cockpit/, glue = (list, T, k) => { const o = new T(list.reduce((s, a) => s + a.length, 0)); let i = 0; for (const a of list) { o.set(a, i); i += a.length; } return o; };
 export function dressAir(model, spec, entry, lite) {
   const ud = model.userData, first = !entry.length, nodes = []; model.traverse(o => nodes.push(o));
-  const wheels = (ud.wheels || []).filter(w => w.spin.children[0]?.isMesh), turning = new Set(wheels.flatMap(w => w.spin.children.slice(0, 2))), seat = new Set(seatBlockers.get(model) || []), surfaces = { ...COMMON, ...spec.surfaces }, mats = new Map();
+  const wheels = (ud.wheels || []).filter(w => w.spin.children[0]?.isMesh), turning = new Set(wheels.flatMap(w => w.spin.children.slice(0, 2))), seat = new Set(seatBlockers.get(model) || []), floor = [...seat][0], surfaces = { ...COMMON, ...spec.surfaces }, mats = new Map();
   let fixed = null, ink = null, see = null;
   // the old paint and the new one share their colour: whoever holds the old one (wreck, cockpit) still paints the aircraft
   const paint = old => { let m = mats.get(old); if (!m) { m = new VehiclePaint({ air: true, color: old.color.clone(), side: old.side }); m.name = old.name; m.userData.cosmeticRole = old.userData.cosmeticRole; old.color = m.color; mats.set(old, m); } return m; };
@@ -58,17 +58,17 @@ export function dressAir(model, spec, entry, lite) {
   // group → what it is painted with → its meshes
   const groups = new Map(); for (const o of nodes) {
     if (!o.isMesh || turning.has(o) || !o.material?.isMeshLambertMaterial || LEAVE.test(o.name)) continue;
-    const key = o.name === 'lamp-glass' ? 'lamps' : o.name === 'panel-lines' ? 'ink' : o === ud.canopy ? 'canopy' : (seat.has(o) ? 'seat ' : '') + (o.material.userData.cosmeticRole || 'fixed'), g = groups.get(o.parent) || groups.set(o.parent, new Map()).get(o.parent); (g.get(key) || g.set(key, []).get(key)).push(o);
+    const key = o.name === 'lamp-glass' ? 'lamps' : o.name === 'panel-lines' ? 'ink' : o === ud.canopy ? 'canopy' : (o === floor ? 'seat0 ' : seat.has(o) ? 'seat ' : '') + (o.material.userData.cosmeticRole || 'fixed'), g = groups.get(o.parent) || groups.set(o.parent, new Map()).get(o.parent); (g.get(key) || g.set(key, []).get(key)).push(o);
   }
   if (first) {
-    const wanted = new Map(), add = (group, hidden = false) => { let s = wanted.get(group); if (!s) wanted.set(group, s = {}); return new Proxy(s, { get: (t, k) => t[(hidden && k !== 'canopy' ? 'seat ' : '') + k] ||= k === 'ink' ? new Ink() : new Parts() }); };
+    const wanted = new Map(), add = (group, hidden = false) => { let s = wanted.get(group); if (!s) wanted.set(group, s = {}); return new Proxy(s, { get: (t, k) => t[(hidden && k !== 'canopy' ? hidden === 'hull' ? 'seat0 ' : 'seat ' : '') + k] ||= k === 'ink' ? new Ink() : new Parts() }); };
     spec.details?.(add, model, { bodies: bodiesOf(spec), wings, lite }); wings = [];
     for (const g of groups.values()) for (const [key, list] of g) if (key !== 'ink' && key !== 'lamps') for (const o of list) if (o.geometry.type !== 'BufferGeometry' || spec.whole || spec.hull === 'flat' && (seat.has(o) || o === ud.canopy)) piece(o, spec, lite);
     for (const group of new Set([...groups.keys(), ...wanted.keys()])) {
       const old = groups.get(group) || new Map(), extra = wanted.get(group) || {}, keys = new Set([...old.keys(), ...Object.keys(extra).map(k => k.replace('mark', 'fixed'))]);
       for (const key of keys) {
         const at = nodes.indexOf(group); if (key === 'lamps') continue; if (key === 'ink') { if (extra.ink && !extra.ink.empty) entry.push({ at, key, geometry: extra.ink.geometry() }); continue; }
-        const role = key.replace('seat ', ''), own = role === 'fixed' || role === 'canopy', P = [], N = [], C = [], F = [];
+        const role = key.replace(/^seat0? /, ''), own = role === 'fixed' || role === 'canopy', P = [], N = [], C = [], F = [];
         for (const o of old.get(key) || []) {
           o.updateMatrix(); const g = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()).applyMatrix4(o.matrix), count = g.attributes.position.count, rgba = o.material.vertexColors && g.attributes.color;
           if (rgba && extra.canopy) continue;                                           // (details() has drawn it again)
@@ -84,7 +84,7 @@ export function dressAir(model, spec, entry, lite) {
   const copy = kit => { const g = new THREE.BufferGeometry(); for (const [k, a] of Object.entries(kit.attributes)) g.setAttribute(k, a); if (kit.index) g.setIndex(kit.index); g.boundingSphere = kit.boundingSphere?.clone() || null; return g; }, done = new Set();
   for (const e of entry) {
     if (e.flame) { ud.flame.geometry.dispose(); ud.flame.geometry = copy(e.flame); ud.flame.material.vertexColors = true; ud.flame.material.side = THREE.DoubleSide; continue; }
-    const group = nodes[e.at], role = e.key.replace('seat ', ''), list = groups.get(group)?.get(e.key) || []; let o = list[0]; if (!o) { o = new THREE.Mesh(e.geometry); o.castShadow = true; group.add(o); if (role === 'ink') { o.name = 'panel-lines'; o.castShadow = false; } if (e.key !== role) seat.add(o); }
+    const group = nodes[e.at], role = e.key.replace(/^seat0? /, ''), list = groups.get(group)?.get(e.key) || []; let o = list[0]; if (!o) { o = new THREE.Mesh(e.geometry); o.castShadow = true; group.add(o); if (role === 'ink') { o.name = 'panel-lines'; o.castShadow = false; } if (e.key !== role) seat.add(o); }
     if (o.geometry !== e.geometry) o.geometry.dispose(); o.geometry = copy(e.geometry); o.position.set(0, 0, 0); o.quaternion.identity(); o.scale.set(1, 1, 1); done.add(o);
     o.material = role === 'ink' ? ink ||= inkMaterial(spec.ink) : role === 'canopy' ? (spec.see ? glass() : plain()) : role === 'fixed' ? plain() : paint(o.material.userData.cosmeticRole === role ? o.material : roles.get(role));
   }
