@@ -84,6 +84,7 @@ export function createTreeBreakFX(world, group, geometries, views, invalidateSha
         const models = new THREE.Group();
         for (const top of tops) models.add(new THREE.Mesh(top.mesh.geometry, top.mesh.material));
         const chipCopy = chips.clone(); models.add(chipCopy, ...standing); for (const m of fx?.extras || []) { const o = new THREE.InstancedMesh(m.geometry, m.material, 1); o.instanceColor = m.instanceColor; o.receiveShadow = true; models.add(o); }
+        if (fx) models.add(...fxLook().standing());
         try {
           if (renderer.compileAsync) await renderer.compileAsync(models, camera, scene);
           else renderer.compile(models, camera, scene);

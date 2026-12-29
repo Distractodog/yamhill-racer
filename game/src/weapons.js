@@ -8,6 +8,7 @@ import { createLock, createStores, createDrones, steerGuided, fuseAt, inSeeker, 
 import { isTank, updateTankGun, tankGunRay } from './tankgun.js';
 import { buildingRoofAt } from './roofs.js';
 import { keyDown, keyText, actionKeys, onKeys } from './keys.js';
+import { fxLook } from './fxlook.js';
 import { padDown, padButton, buttonName, onPad } from './gamepad.js';
 
 // Caller updates the camera matrices after its chase/cockpit pose; out is reused every frame.
@@ -22,9 +23,9 @@ export function projectWeaponAim(mesh, camera, out) {
 }
 
 // Single-player practice target: orange low-poly drone, nose along +z (two shared materials).
-function droneGeometry() {
-  const body = mergeGeometries([new THREE.CylinderGeometry(.55, .4, 6, 6).rotateX(Math.PI / 2),
-    new THREE.ConeGeometry(.55, 1.6, 6).rotateX(Math.PI / 2).translate(0, 0, 3.75)]);
+function droneGeometry(sides = 6) {
+  const body = mergeGeometries([new THREE.CylinderGeometry(.55, .4, 6, sides).rotateX(Math.PI / 2),
+    new THREE.ConeGeometry(.55, 1.6, sides).rotateX(Math.PI / 2).translate(0, 0, 3.75)]);
   const trim = mergeGeometries([new THREE.BoxGeometry(9, .14, 1.6).translate(0, 0, .4),
     new THREE.BoxGeometry(.12, 1.4, 1).translate(0, .8, -2.4), new THREE.BoxGeometry(3, .1, .8).translate(0, .2, -2.5)]);
   return [body, trim];
@@ -44,17 +45,18 @@ export function createWeapons({ scene, world, effects, audio, mp, camera, canvas
   const clouds = Array.from({ length: 48 }, () => ({ x: 0, y: 0, z: 0, life: 0, size: 0 }));
   let cloudCursor = 0;
   let flashCursor = 0, mousePrimary = false, mouseSecondary = false, shake = 0, clock = 0, wasBlocked = false;
-  const tracer = new THREE.InstancedMesh(new THREE.BoxGeometry(.065, .065, 9), new THREE.MeshBasicMaterial({ color: 0xffe9a3, toneMapped: false }), ROUND_CAP);
-  const missiles = new THREE.InstancedMesh(new THREE.ConeGeometry(.18, 1.8, 6).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xd1d5d6, flatShading: true }), MISSILE_CAP);
-  const fireballs = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false, fog: false }), flashes.length);
+  const look = fxLook(), shapes = look?.weaponShapes, blasts = look?.blasts(scene, effects, world);      // the detailed look
+  const tracer = shapes?.tracer(ROUND_CAP) || new THREE.InstancedMesh(new THREE.BoxGeometry(.065, .065, 9), new THREE.MeshBasicMaterial({ color: 0xffe9a3, toneMapped: false }), ROUND_CAP);
+  const missiles = shapes?.missile(MISSILE_CAP) || new THREE.InstancedMesh(new THREE.ConeGeometry(.18, 1.8, 6).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xd1d5d6, flatShading: true }), MISSILE_CAP);
+  const fireballs = shapes?.flash(flashes.length) || new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false, fog: false }), flashes.length);
   // Low-poly volume keeps the smoke legible at long range; shared sprites soften its edges.
   const smokeVolumes = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1),
     new THREE.MeshBasicMaterial({ color: 0x292622, transparent: true, opacity: .8, depthWrite: false }), clouds.length);
   fireballs.setColorAt(0, flame); // Allocate instance colours once.
   // Flare salvos: a white-hot core and a short additive glow per decoy.
   const SALVO_CAP = 12, FLARE_CAP = SALVO_CAP * FLARE_COUNT;
-  const flareCores = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.6, 0), new THREE.MeshBasicMaterial({ color: 0xfff6d8, toneMapped: false, fog: false }), FLARE_CAP);
-  const flareGlow = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0xffa040, transparent: true, opacity: .3,
+  const flareCores = shapes?.flare(FLARE_CAP) || new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.6, 0), new THREE.MeshBasicMaterial({ color: 0xfff6d8, toneMapped: false, fog: false }), FLARE_CAP);
+  const flareGlow = shapes?.flare(FLARE_CAP) || new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0xffa040, transparent: true, opacity: .3,
     blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false }), FLARE_CAP);
   const meshes = [tracer, missiles, fireballs, smokeVolumes, flareCores, flareGlow];
   for (const mesh of meshes) { mesh.frustumCulled = false; mesh.count = 0; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(mesh); }
@@ -97,15 +99,15 @@ export function createWeapons({ scene, world, effects, audio, mp, camera, canvas
       else { flash(p, .6, .12); smoke(p, .5); }
       return;
     }
-    flash(p, 9, .85, false, 3);
+    if (blasts) blasts.big(p); else flash(p, 9, .85, false, 3);
     flash(p, 11, .14, true, 3);
     // A rising column, with all particles written once into the shared fixed-capacity pool.
-    for (let i = 0; i < 6; i++) {
+    if (!blasts) for (let i = 0; i < 6; i++) {
       const c = clouds[cloudCursor++ % clouds.length];
       c.x = p.x + (i % 2 ? 1 : -1); c.y = p.y + 3 + i * 3; c.z = p.z; c.life = 3.2; c.size = 3.5 + i * .35;
     }
     column.x = p.x; column.z = p.z; column.ground = p.y - 1;
-    for (let wave = 0; wave < 4; wave++) for (let i = 0; i < 6; i++) {
+    if (!blasts) for (let wave = 0; wave < 4; wave++) for (let i = 0; i < 6; i++) {
       column.birth = effects.time + wave * .6; column.y = p.y + i * 3 + wave * 2; column.size = 9 + i * .5;
       effects.puffs.spawn(column, effects.time);
     }
@@ -136,8 +138,8 @@ export function createWeapons({ scene, world, effects, audio, mp, camera, canvas
   const forward = new THREE.Vector3(), screen = new THREE.Vector3();
   const myId = () => mp?.inGame ? mp.me.id : 'local';
   let practiceOn = false, sortie = null, sortieType = '', sortieMode = '', flareKey = false, flareCooldown = 0, warnTime = 0, warning = false, lockShown = false;
-  const [droneBody, droneTrim] = droneGeometry();
-  const droneMaterials = [new THREE.MeshStandardMaterial({ color: 0xff5a1f, flatShading: true }), new THREE.MeshStandardMaterial({ color: 0xf2f2ee, flatShading: true })];
+  const [droneBody, droneTrim] = droneGeometry(look ? 28 : 6);
+  const droneMaterials = [new THREE.MeshStandardMaterial({ color: 0xff5a1f, flatShading: !look }), new THREE.MeshStandardMaterial({ color: 0xf2f2ee, flatShading: true })];
   const droneGroup = new THREE.Group(); droneGroup.visible = false; scene.add(droneGroup);
   const droneMeshes = drones.list.map(() => {
     const g = new THREE.Group(); g.add(new THREE.Mesh(droneBody, droneMaterials[0]), new THREE.Mesh(droneTrim, droneMaterials[1])); g.scale.setScalar(1.6); droneGroup.add(g); return g;
@@ -297,7 +299,7 @@ export function createWeapons({ scene, world, effects, audio, mp, camera, canvas
       flareKey = flarePress;
       core.control(dt, v, keyDown('cannon', keys) || mousePrimary || padDown(pad, 'cannon'),
         keyDown('missile', keys) || mouseSecondary || padDown(pad, 'missile'), locked, fire);
-      core.step(dt); clock += dt;
+      core.step(dt); clock += dt; blasts?.update();
       let rounds = 0, rockets = 0, balls = 0, smokeCount = 0, cores = 0;
       warning = false;
       for (const p of core.pool) if (p.active) {
@@ -384,7 +386,7 @@ export function createWeapons({ scene, world, effects, audio, mp, camera, canvas
       }
     },
     dispose() {
-      off?.(); canvas.removeEventListener('pointerdown', down); canvas.removeEventListener('contextmenu', context);
+      blasts?.dispose(); off?.(); canvas.removeEventListener('pointerdown', down); canvas.removeEventListener('contextmenu', context);
       removeEventListener('pointerup', up); removeEventListener('pointercancel', clearInput); removeEventListener('blur', clearInput); removeEventListener('visibilitychange', clearInput);
       hud.remove(); help.remove(); corner.remove(); lockBox.remove(); warn.remove(); for (const m of markers) m.remove(); style.remove();
       for (const m of meshes) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); }

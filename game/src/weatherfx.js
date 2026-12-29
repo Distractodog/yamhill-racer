@@ -1,5 +1,6 @@
 // Nearby rain, one reusable line buffer and one draw call. Cosmetic only.
 import * as THREE from 'three';
+import { fxLook } from './fxlook.js';
 const WIDTH = 44, HEIGHT = 30, COUNT = 360, OPACITY = .35;
 // m round the eye that stay dry: more than 0 only in the seat of a closed cabin (main.js). Measured from where the picture is
 // really drawn from, which at speed is metres ahead of where the drops were last placed.
@@ -7,6 +8,7 @@ export const shelter = { value: 0 };
 const wrap = (n, span) => ((n % span) + span) % span - span / 2;
 export function createRain({ scene, count = COUNT } = {}) {
   const n = Number.isFinite(count) ? Math.max(1, Math.min(COUNT, Math.floor(count))) : COUNT;
+  if (fxLook()) return fxLook().rain({ scene, count: n, shelter });      // the detailed look
   const seeds = new Float32Array(n * 3), positions = new Float32Array(n * 6);
   let seed = 419, time = 0, enabled = false, disposed = false;
   const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
@@ -58,7 +60,7 @@ export function createSnowfall({ scene }) {
   for (let i = 0; i < seeds.length; i++) seeds[i] = ((seed = (seed * 16807) % 2147483647) / 2147483647) * BOX;
   geometry.setAttribute('position', new THREE.BufferAttribute(seeds, 3));
   const uniforms = { eye: { value: new THREE.Vector3() }, time: { value: 0 }, amount: { value: 0 }, light: { value: new THREE.Color(1, 1, 1) }, shelter };
-  const material = new THREE.ShaderMaterial({ uniforms, transparent: true, depthWrite: false,
+  const material = fxLook()?.flakes(uniforms, BOX) || new THREE.ShaderMaterial({ uniforms, transparent: true, depthWrite: false,
     vertexShader: `uniform vec3 eye; uniform float time, amount, shelter; varying float vAlpha;
       void main() {
         vec3 p = position + vec3(time * 1.4 + sin(time * 0.9 + position.y) * 0.7, -time * (2.6 + fract(position.x * 7.0) * 1.6), time * 0.5 + cos(time * 0.7 + position.x) * 0.7);

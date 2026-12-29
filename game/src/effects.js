@@ -408,6 +408,7 @@ export class Effects {
         return;
       }
       const amt = Math.max(scrub * (t.skidT > 0.03 ? 1 : 0), !rear && sliding ? 0.25 * slide : 0);
+      fxLook()?.wheelSpray(this, t, wh, wheelInfo(g).hw, car, side, sp, press, dt);
       const burn = rear && burnout, ground = 1 - snow;
       if (snow > 0) {                                         // powder and white clumps, instead of the ground's own
         const trail = 0.6 * Math.min(1, sp / 35) * (rear ? 1 : 0.4), k = snow * (t.snow.kind === 1 ? 0.6 : 1);

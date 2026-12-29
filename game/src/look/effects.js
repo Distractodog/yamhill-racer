@@ -3,21 +3,11 @@
 import * as THREE from '../../vendor/three/three.module.js';
 import { lookUniforms, shadeUniforms } from '../groundlook.js';
 import { MarkStrip, TrackStrip } from '../fxpool.js';
-import { U } from './surfaces.js';
-import { CELLS, markPicture, puffPicture } from './sprites.js';
+import { LIT, light, times2 } from './fxlight.js';
+export { lightUp } from './fxlight.js';
+import { CELLS, marksOf, sprites } from './sprites.js';
+export { sprites } from './sprites.js';
 
-// The light all of it stands in, worked out once a frame: sun, sky from above and from below, as the materials see them.
-export const light = { fxSun: { value: new THREE.Color() }, fxSky: { value: new THREE.Color() }, fxLand: { value: new THREE.Color() }, fxSunDir: { value: new THREE.Vector3(0, 1, 0) } };
-const SUN = 2.15, SKYLIGHT = .78, tint = new THREE.Color();                  // as in pipeline.js
-export function lightUp(effects) {
-  const { hemi, sun } = effects; light.fxSunDir.value.copy(effects.uSunDir.value);
-  if (sun) light.fxSun.value.copy(sun.color).multiplyScalar(sun.intensity / Math.PI * (1 + (SUN - 1) * (.35 + .65 * Math.min(1, sun.intensity / 2)))); else light.fxSun.value.setRGB(0, 0, 0);
-  light.fxSky.value.copy(U.lkAbove.value); light.fxLand.value.copy(U.lkBelow.value);
-  if (hemi) { const k = hemi.intensity * SKYLIGHT / Math.PI; light.fxSky.value.add(tint.copy(hemi.color).multiplyScalar(k)); light.fxLand.value.add(tint.copy(hemi.groundColor).multiplyScalar(k)); }
-}
-const pictures = {};
-export const sprites = () => pictures.puffs ||= puffPicture();
-const marksOf = () => pictures.marks ||= markPicture();
 const fogs = () => THREE.UniformsUtils.clone(THREE.UniformsLib.fog);
 
 export const FLY = 'float fly(float k, float g, float v0, float a) { k = max(k, 0.05); return (g / k) * a + (v0 - g / k) * (1.0 - exp(-k * a)) / k; }';
@@ -25,7 +15,6 @@ const OFF = 'gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return;';
 // how much sun gets to a place: the coarse shadow picture (farshadows.js), one look-up for a whole puff
 export const SHADE = `uniform float farShade; uniform highp sampler2DShadow farShadeMap; uniform mat4 farShadeMatrix;
 float fxOpen(vec3 at) { if (farShade <= 0.0) return 1.0; vec3 p = (farShadeMatrix * vec4(at, 1.0)).xyz; vec2 rim = abs(p.xy - 0.5); return mix(1.0, texture(farShadeMap, p), farShade * (1.0 - smoothstep(0.40, 0.5, max(rim.x, rim.y)))); }`;
-export const LIT = 'uniform vec3 fxSun, fxSky, fxLand, fxSunDir;';
 
 // ---------------- smoke, dust, spray, drops, ripples. Slots: fxpool.js PuffRing
 // A colour of the ring says what it is: fire (effects.js FIRE: hardly any blue), else its own colour.
@@ -41,12 +30,12 @@ void main() {
   float k = pE.y, t = age / life; vec3 c0 = pA.xyz + vec3(fly(k, 0.0, pB.x, age), fly(k, pE.z, pB.y, age), fly(k, 0.0, pB.z, age));
   float size = pC.x + pC.y * (age - age * age / (2.0 * life)), alpha, cell, eaten = 0.0; bool lying = abs(kind - 2.0) < 0.5, drop = kind > 2.5;
   if (lying) { alpha = pD.w * (1.0 - t) * min(1.0, age / 0.06); cell = 4.0; }
-  else if (drop) { alpha = c0.y < pE.x - 0.02 ? 0.0 : pD.w * min(1.0, (1.0 - t) * 4.0); cell = 5.0; size = size * 2.3 + age * 0.35; }
-  else { alpha = pD.w * mix(0.70, 1.0, smoothstep(2.0, 6.0, pC.x)) * min(1.0, age / 0.12) * pow(1.0 - t, 1.15); eaten = t; size *= mix(1.55, 1.0, smoothstep(2.0, 6.0, pC.x)); c0.y = max(c0.y, pE.x + size * 0.2); cell = pD.w < 0.0 ? (pD.r - 0.3 > pD.b * 20.0 ? 7.0 : 6.0) : floor(fract(pA.w * 37.7 + pC.z) * 4.0); alpha = abs(alpha); }
+  else if (drop) { alpha = c0.y < pE.x - 0.02 ? 0.0 : pD.w * min(1.0, (1.0 - t) * 4.0); cell = 5.0; size = size * 3.1 + age * 0.6; }
+  else { alpha = pD.w * mix(0.70, 1.0, smoothstep(2.0, 6.0, pC.x)) * min(1.0, age / 0.12) * pow(1.0 - t, 1.15); eaten = t; size *= mix(1.75, 1.0, smoothstep(2.0, 6.0, pC.x)); c0.y = max(c0.y, pE.x + size * 0.2); cell = pD.w < 0.0 ? (pD.r - 0.3 > pD.b * 20.0 ? 7.0 : 6.0) : floor(fract(pA.w * 37.7 + pC.z) * 4.0); alpha = abs(alpha); }
   vec4 mvC = viewMatrix * vec4(c0, 1.0); float dist = -mvC.z;
   if (alpha < 0.003 || (!lying && dist < 0.8)) { ${OFF} }
   float rot = pC.z + pC.w * age; vec2 tall = vec2(1.0);
-  if (drop) { vec3 v = mat3(viewMatrix) * vec3(pB.x * exp(-k * age), pE.z / k + (pB.y - pE.z / k) * exp(-k * age), pB.z * exp(-k * age)); rot = atan(-v.x, v.y + 1e-4); tall.y = 1.0 + min(length(v.xy) * 0.05, 1.3); }
+  if (drop) { vec3 v = mat3(viewMatrix) * vec3(pB.x * exp(-k * age), pE.z / k + (pB.y - pE.z / k) * exp(-k * age), pB.z * exp(-k * age)); rot = atan(-v.x, v.y + 1e-4); tall.y = 1.0 + min(length(v.xy) * 0.07, 1.4); }
   mat2 turn = mat2(cos(rot), sin(rot), -sin(rot), cos(rot)); vec2 q = turn * (position.xy * tall);
   vec4 mvPosition; vec3 wp;
   if (lying) { wp = c0 + vec3(q.x, 0.0, q.y) * size; mvPosition = viewMatrix * vec4(wp, 1.0); }
@@ -76,7 +65,7 @@ void main() {
   float lit = 0.34 + 0.66 * smoothstep(-0.9, 1.0, sun) + vLife.w * (1.0 - tx.a * 0.8) * 1.2;
   vec3 c = mix(vLand, vSky, 0.62 + 0.38 * up) * (0.80 + 0.28 * tx.b) + vSun * lit * 0.62;
   float cover = a;
-  if (vLife.z > 0.0) { float heat = clamp(tx.a * 1.15 * (0.6 + 0.8 * tx.b) - (vLife.z - 1.0) * 0.75, 0.0, 1.0); c = mix(vec3(0.9, 0.09, 0.006), vec3(4.6, 1.7, 0.22), smoothstep(0.08, 0.5, heat)) + vec3(4.0, 3.4, 1.7) * smoothstep(0.5, 0.95, heat); c *= smoothstep(0.0, 0.14, heat); }
+  if (vLife.z > 0.0) { float heat = clamp(tx.a * (0.25 + 1.35 * tx.b) - (vLife.z - 1.0) * 0.95, 0.0, 1.0); c = mix(vec3(0.42, 0.030, 0.002), vec3(1.9, 0.42, 0.022), smoothstep(0.06, 0.42, heat)) + vec3(1.7, 1.25, 0.30) * smoothstep(0.42, 0.9, heat); c = mix(vec3(0.035) * (vSky.r + vSun.r * lit), c, smoothstep(0.0, 0.16, heat)); }
   gl_FragColor = vec4(c, cover);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -84,18 +73,18 @@ void main() {
 }`;
 export const puffMaterial = (own, max = .6) => new THREE.ShaderMaterial({ uniforms: { ...fogs(), uTex: { value: sprites() }, uMaxScreen: { value: max }, ...own, ...light, ...shadeUniforms }, vertexShader: PUFF_VS, fragmentShader: PUFF_FS, fog: true, transparent: true, depthWrite: false });
 
-// ---------------- stones, clods, blades of grass; glass and bits of a car (red below 0: glass)
+// ---------------- stones, clods, blades of grass; glass and bits of a car (red below 0: glass, green below 0: a thin panel)
 const CHIP_VS = `attribute vec4 cA, cB, cC, cD, cE; uniform float uTime; uniform vec3 uLamp, uSpotPos, uSpotDir; uniform vec4 uSpot; ${LIT} varying vec3 vC;
 #include <fog_pars_vertex>
 ${FLY}
 ${SHADE}
 void main() {
   float age = uTime - cA.w, life = cB.w; if (age < 0.0 || age >= life) { ${OFF} }
-  float a = min(age, cD.z), k = cD.w, s = cC.x * min(1.0, (life - age) / 0.3), fl = cC.y; bool blade = fl < 0.24, glass = cE.r < 0.0;
+  float a = min(age, cD.z), k = cD.w, s = cC.x * min(1.0, (life - age) / 0.3), fl = cC.y; bool blade = fl < 0.24, glass = cE.r < 0.0, panel = !glass && cE.g < 0.0;
   vec3 c = cA.xyz + vec3(fly(k, 0.0, cB.x, a), fly(k, -20.0, cB.y, a), fly(k, 0.0, cB.z, a)); c.y = max(c.y, cE.w) + s * fl;
   float rx = cC.z + cD.x * a, ry = cC.w + cD.y * a; mat3 R = mat3(cos(ry), 0.0, -sin(ry), 0.0, 1.0, 0.0, sin(ry), 0.0, cos(ry)) * mat3(1.0, 0.0, 0.0, 0.0, cos(rx), sin(rx), 0.0, -sin(rx), cos(rx));
   // no two alike: each stone is pushed in and out on its own
-  float seed = cC.z * 3.1 + cC.w; vec3 shape = blade ? vec3(0.09, 0.05, 1.0) : glass ? vec3(1.0, 0.12, 0.8) : vec3(1.0, fl, 1.0 + 0.4 * sin(seed));
+  float seed = cC.z * 3.1 + cC.w; vec3 shape = blade ? vec3(0.09, 0.05, 1.0) : glass ? vec3(1.0, 0.12, 0.8) : panel ? vec3(1.0, 0.09, 0.45 + 0.4 * fract(seed * 3.7)) : vec3(1.0, fl, 1.0 + 0.4 * sin(seed));
   vec3 p = position * (blade ? 1.0 : 1.0 + 0.22 * sin(dot(position, vec3(2.3, 3.7, 1.9)) + seed) + 0.12 * sin(dot(position, vec3(-5.1, 4.3, 6.7)) + seed * 2.0)); if (blade) p.y += p.z * p.z * 2.2;
   vec3 n = normalize(R * (normal / max(shape, vec3(0.05)))); vec4 mvPosition = viewMatrix * vec4(c + R * (p * shape * s), 1.0); gl_Position = projectionMatrix * mvPosition;
   vec3 own = abs(cE.rgb) * (0.86 + 0.28 * fract(seed * 7.3)), d = c - uSpotPos; float dl = max(length(d), 0.001), lamp = uSpot.w * smoothstep(uSpot.x, uSpot.y, dot(d, uSpotDir) / dl) * pow(max(0.0, 1.0 - dl / uSpot.z), 2.0);
@@ -165,7 +154,6 @@ void main() {
   }
   gl_FragColor = vec4(f * 0.5, 1.0);
 }`;
-export const times2 = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.SrcColorFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 };
 export const markMaterial = uTime => new THREE.ShaderMaterial({ uniforms: { ...fogs(), uTime, uMarks: { value: marksOf() }, snowCover: lookUniforms.snowCover, ...light }, vertexShader: MARK_VS, fragmentShader: MARK_FS, fog: true, toneMapped: false, ...times2 });
 
 // ---------------- tracks in snow: info's first number carries the metres along (1 + m), for the tread
@@ -188,3 +176,18 @@ export function track(shader) {
   diffuseColor.a = lies`);
 }
 export { treeCrash } from './treecrash.js';
+export { bolt, flakes, rain } from './weather.js';
+export { blasts, crash, drivingPools, standing, weaponShapes } from './blasts.js';
+
+// ---------------- water off wet roads: a fine mist and drops behind the back wheels. sp: m/s, press: how much room the ring has
+const mist = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 1, size: 1, grow: 1, rot: 0, spin: 0, r: 0, g: 0, b: 0, alpha: 1, ground: 0, drag: 1.6, lift: -1.5, kind: 0 }, bead = { ...mist, grow: .3, drag: .5, lift: -16, kind: 3 }, SMOOTH = [3, 6, 7];
+export function wheelSpray(effects, tyre, wheel, half, car, side, sp, press, dt) {
+  const wet = car.world?.wetness || 0; if (wet < .25 || sp < 8 || wheel.front || !SMOOTH.includes(wheel.surf) || car.world.snowCover > .2) return;
+  const cp = wheel.contactPoint, v = car.vel, k = wet * Math.min(1, (sp - 6) / 30), r = Math.random;
+  for (tyre.mist = (tyre.mist || 0) + 30 * k * press * dt; tyre.mist >= 1; tyre.mist--) {
+    const back = r() * dt, s = .52 + r() * .12; Object.assign(mist, { x: cp.x - v.x * back + (r() - .5) * half, y: cp.y + .12 + r() * .25, z: cp.z - v.z * back + (r() - .5) * half, vx: v.x * (.45 + r() * .2) + (r() - .5) * 2.4, vy: 1 + r() * 1.6 + sp * .02, vz: v.z * (.45 + r() * .2) + (r() - .5) * 2.4, life: .45 + r() * .45, size: .3 + half, grow: 1.8 + sp * .02, rot: r() * 6.28, spin: r() - .5, r: s, g: s * 1.04, b: s * 1.07, alpha: -(.24 + .26 * k), ground: cp.y }); effects.puffs.spawn(mist, effects.time);
+  }
+  for (tyre.drops = (tyre.drops || 0) + 26 * k * press * dt; tyre.drops >= 1; tyre.drops--) {
+    const back = r() * dt, s = .55 + r() * .12; Object.assign(bead, { x: cp.x - v.x * back + (r() - .5) * half * 2, y: cp.y + .08, z: cp.z - v.z * back + (r() - .5) * half * 2, vx: v.x * (.35 + r() * .3) + (r() - .5) * 2.6, vy: (1.2 + sp * .06) * (.4 + r() * .8), vz: v.z * (.35 + r() * .3) + (r() - .5) * 2.6, life: .3 + r() * .4, size: .07 + r() * .11, rot: r() * 6.28, r: s, g: s * 1.04, b: s * 1.08, alpha: .22 + r() * .3, ground: cp.y }); effects.puffs.spawn(bead, effects.time);
+  }
+}
