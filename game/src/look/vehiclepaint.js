@@ -126,7 +126,7 @@ let tread = null;
 export const TREADS = { plain: [.005, .005], road: [.02, .32], block: [.345, .655], bike: [.68, .98] };
 function treadPicture() {
   if (tread || typeof document === 'undefined') return tread;
-  const c = document.createElement('canvas'), W = c.width = 128, H = c.height = 768, g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.fillStyle = g.strokeStyle = '#000';
+  const c = document.createElement('canvas'); if (!c.getContext) return null; const W = c.width = 128, H = c.height = 768, g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.fillStyle = g.strokeStyle = '#000';
   const band = (k, draw) => { g.save(); g.beginPath(); g.rect(0, k * 256, W, 256); g.clip(); g.translate(0, k * 256); draw(); g.restore(); };
   const cut = (a, b, slant, step, wide) => { g.lineWidth = wide; for (let x = -W * 2; x < W * 3; x += step) { g.beginPath(); g.moveTo(x, a * 256); g.lineTo(x + slant, b * 256); g.stroke(); } };
   band(2, () => { for (const y of [.27, .41, .59, .73]) g.fillRect(0, y * 256 - 4, W, 8); cut(.14, .27, 22, 32, 5); cut(.27, .41, -18, 32, 4); cut(.59, .73, 18, 32, 4); cut(.73, .86, -22, 32, 5); });

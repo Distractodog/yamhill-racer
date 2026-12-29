@@ -88,7 +88,7 @@ float seam(float d, float wide) { float w = fwidth(d); return (1.0 - smoothstep(
   if (vFinish.w > 0.5 && vFinish.w < 1.5) {          // where the panels meet: nose cone, cockpit surround, engine cover, sidepod lids
     float mid = step(abs(vRest.x), 0.34), pod = step(0.27, abs(vRest.x)) * step(abs(vRest.x), 0.70) * step(vRest.y, 0.24) * step(-0.27, vRest.y);
     gap = max(mid * max(seam(vRest.z - 1.92, 0.0022), max(seam(vRest.z - 0.78, 0.0018), seam(vRest.z + 1.34, 0.0018))), pod * max(seam(vRest.z + 0.60, 0.0018), seam(vRest.y - 0.125, 0.0015) * step(vRest.z, 0.28) * step(-0.60, vRest.z)));
-    diffuseColor.rgb *= 1.0 - 0.82 * gap;
+    float light = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); diffuseColor.rgb = max(mix(vec3(light), diffuseColor.rgb, 1.05), 0.0) * mix(0.74, 0.93, smoothstep(0.25, 0.8, light)) * (1.0 - 0.86 * gap);      // (as deep as the other cars': vehiclepaint.js)
   } else if (vFinish.w > 1.5) {                      // carbon: a 2/2 twill, two directions of thread that catch the light differently
     vec2 q = (abs(vRest.x) > 0.5 && abs(vNormal.x) > 0.7 ? vRest.zy : vRest.xz) * 90.0; float fade = 1.0 - smoothstep(0.25, 0.8, max(fwidth(q.x), fwidth(q.y)));
     float over = step(0.5, fract((floor(q.x) + floor(q.y)) * 0.25)); diffuseColor.rgb *= mix(1.0, 0.72 + 0.62 * over, fade);
@@ -96,7 +96,7 @@ float seam(float d, float wide) { float w = fwidth(d); return (1.0 - smoothstep(
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(vFinish.x, 0.9, gap);').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vFinish.y * (1.0 - gap);')
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.clearcoat *= vFinish.z * (1.0 - gap);')
       // the sky in the lacquer, held back: the paint's own colour must win
-      .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\nradiance *= mix(0.35, 0.8, vFinish.y); iblIrradiance *= 0.70; clearcoatRadiance *= vFinish.w > 1.5 ? 0.30 : 0.55;');
+      .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\nbool lacquered = vFinish.w > 0.5 && vFinish.w < 1.5; radiance *= mix(lacquered ? 0.16 : 0.35, 0.8, vFinish.y); iblIrradiance *= lacquered ? 0.46 : 0.70; clearcoatRadiance *= vFinish.w > 1.5 ? 0.30 : lacquered ? 0.40 : 0.55; if (lacquered) clearcoatRadiance *= mix(vec3(0.95), diffuseColor.rgb / max(max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)), 0.05), 0.55);');
   };
   m.customProgramCacheKey = () => 'yr-real-car'; return m;
 }
