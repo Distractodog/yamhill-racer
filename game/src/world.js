@@ -370,7 +370,7 @@ export async function loadWorld(renderer, detailIn = {}) {
   }
 
   function showNew(k, v) {
-    world.add(v.td); holdStill(v.group, v.scenery?.group);
+    world.add(v.td); holdStill(v.group, v.scenery?.group); if (REAL) v.group.userData.still = true;
     vis.set(k, v); group.add(v.group); version++; lastShadowAt = null;
   }
 
@@ -389,7 +389,7 @@ export async function loadWorld(renderer, detailIn = {}) {
         v.textures.push(...old.textures.splice(0));
         dispose(old);
       } else world.add(v.td);
-      holdStill(v.group, v.scenery?.group);
+      holdStill(v.group, v.scenery?.group); if (REAL) v.group.userData.still = true;      // (look/stillshade.js)
       vis.set(job.k, v); group.add(v.group); version++;
       if (!v.simple) { treeFX.attach(v); joinRoads(v); }
       lastShadowAt = null;
@@ -638,6 +638,8 @@ export async function loadWorld(renderer, detailIn = {}) {
     for (const v of vis.values()) for (const t of [...v.propLods, ...v.campusItemLods]) t.x = t.z = Infinity;
     if (lastShadowAt !== 'off') lastShadowAt = null;
   }
+  // the detailed look: what of the land throws a shadow that does not move, and when that has changed (look/stillshade.js)
+  if (REAL) { for (const m of casters) m.userData.still = true; if (woods.real) woods.group.userData.still = true; group.userData.landKey = () => `${version}|${casters[0].instanceMatrix.version}|${woods.pools?.shade?.instanceMatrix.version}`; }
   const plantsReach = () => detail.treeNear >= 700 ? 64 : detail.treeNear >= 420 ? 44 : detail.treeNear >= 300 ? 30 : 0;
   if (woods.real && !/[?&]grass=0\b/.test(location.search)) { plants = (await import('./look/plants.js')).createPlants(world); plants.size(plantsReach()); group.add(plants.group); }
   return Object.assign(world, { treeFX, closeTown, woods, plants, group, updateLOD, updateShadows, townRange, setDetail, forget, graphicsDetail: () => ({ ...detail }), setWetness(value) { world.wetness = Math.max(0, Math.min(1, Number(value) || 0)); stripMat.color.setScalar(1 - world.wetness * .24); }, setNight(value) { nightAmount = Math.max(0, Math.min(1, Number(value) || 0)); nightUniform.value = nightAmount; },
