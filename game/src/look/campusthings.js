@@ -46,20 +46,20 @@ function leaves(kit, many, spot, { size = .075, tint = LEAF, wild = .75, seed = 
 }
 const BODY = of([0.225, 0.315, 0.165], 3);
 // a clipped evergreen: a round, slightly uneven body with a flattened top; its leaves in `fine`
-export function shrub(kit, fine, c, y0, r, h, id, per = 95) {
+export function shrub(kit, fine, c, y0, r, h, id, per = 64) {
   const prof = [[.80, -.3], [.93, .10 * h], [1, .34 * h], [.97, .55 * h], [.86, .76 * h], [.66, .91 * h], [.38, .985 * h], [.001, h]].map(([a, y]) => [a * r * .965, y * .985]), wave = (w, y) => 1 + .035 * Math.sin(w * 3 + id * 2.1 + y * 1.7) + .022 * Math.sin(w * 7 + y * 4 + id);
   kit.here(c[0], c[1]); kit.turned([c[0], y0, c[1]], prof, (i, j) => tone(BODY, .82 + .16 * i / 7 + .18 * chance(i, j, id)), { seg: 26, hard: -1, bump: wave }); if (!fine) return;
   fine.here(c[0], c[1]); const spots = prof.slice(1), len = [0]; for (let i = 1; i < spots.length; i++) len.push(len[i - 1] + Math.hypot(spots[i][0] - spots[i - 1][0], spots[i][1] - spots[i - 1][1]) * (spots[i][0] + spots[i - 1][0]) / 2); const area = len.at(-1) * Math.PI * 2;
-  leaves(fine, Math.round(area * per), (a, b) => { const w = a * Math.PI * 2, at = b * len.at(-1); let i = 1; while (len[i] < at) i++; const t = (at - len[i - 1]) / (len[i] - len[i - 1]), R = spots[i - 1][0] + (spots[i][0] - spots[i - 1][0]) * t, y = spots[i - 1][1] + (spots[i][1] - spots[i - 1][1]) * t, dr = spots[i][0] - spots[i - 1][0], dy = spots[i][1] - spots[i - 1][1], l = Math.hypot(dr, dy), k = wave(w, y); return [[c[0] + Math.cos(w) * R * k, y0 + y, c[1] + Math.sin(w) * R * k], [Math.cos(w) * dy / l, -dr / l, Math.sin(w) * dy / l]]; }, { seed: id + 3 });
+  leaves(fine, Math.round(area * per), (a, b) => { const w = a * Math.PI * 2, at = b * len.at(-1); let i = 1; while (len[i] < at) i++; const t = (at - len[i - 1]) / (len[i] - len[i - 1]), R = spots[i - 1][0] + (spots[i][0] - spots[i - 1][0]) * t, y = spots[i - 1][1] + (spots[i][1] - spots[i - 1][1]) * t, dr = spots[i][0] - spots[i - 1][0], dy = spots[i][1] - spots[i - 1][1], l = Math.hypot(dr, dy), k = wave(w, y); return [[c[0] + Math.cos(w) * R * k, y0 + y, c[1] + Math.sin(w) * R * k], [Math.cos(w) * dy / l, -dr / l, Math.sin(w) * dy / l]]; }, { seed: id + 3, size: .09 });
 }
 // a clipped hedge along [x, y, z] points on the ground
-export function hedge(kit, fine, line, wide, high, per = 100) {
+export function hedge(kit, fine, line, wide, high, per = 72) {
   const h = wide / 2 - .02, bump = (i, j) => .10 * (chance(i * 1.7, j) - .5); along(kit, line, rounded(h, high - .02, .13), (i, f) => tone(BODY, .84 + .1 * (f > 1 && f < 5) + .2 * chance(i, f)), { ends: true, bump }); if (!fine) return;
   for (let i = 0; i + 1 < line.length; i++) {
     const p = line[i], q = line[i + 1], L = Math.hypot(q[0] - p[0], q[2] - p[2]), [dx, dz] = unit2(q[0] - p[0], q[2] - p[2]), o = [dz, -dx]; fine.here((p[0] + q[0]) / 2, (p[2] + q[2]) / 2); const girth = high * 2 + wide;
-    leaves(fine, Math.round(L * girth * per), (a, b) => { const s = b * girth, e = s < high ? [h, s, 1, 0] : s > high + wide ? [-h, s - high - wide, -1, 0] : [h - (s - high), high, 0, 1], corner = Math.max(0, Math.abs(e[0]) + e[1] - h - high + .13) * .45, d = e[0] - Math.sign(e[0]) * corner, y = e[1] - corner; return [[p[0] + dx * L * a + o[0] * d, p[1] + (q[1] - p[1]) * a + y, p[2] + dz * L * a + o[1] * d], [o[0] * e[2], e[3], o[1] * e[2]]]; }, { seed: i + 40, size: .055 });
+    leaves(fine, Math.round(L * girth * per), (a, b) => { const s = b * girth, e = s < high ? [h, s, 1, 0] : s > high + wide ? [-h, s - high - wide, -1, 0] : [h - (s - high), high, 0, 1], corner = Math.max(0, Math.abs(e[0]) + e[1] - h - high + .13) * .45, d = e[0] - Math.sign(e[0]) * corner, y = e[1] - corner; return [[p[0] + dx * L * a + o[0] * d, p[1] + (q[1] - p[1]) * a + y, p[2] + dz * L * a + o[1] * d], [o[0] * e[2], e[3], o[1] * e[2]]]; }, { seed: i + 40, size: .064 });
   }
-  for (const [i, j] of [[0, 1], [line.length - 1, line.length - 2]]) { const p = line[i], [x, z] = unit2(p[0] - line[j][0], p[2] - line[j][2]); fine.here(p[0], p[2]); leaves(fine, Math.round(wide * high * per), (a, b) => [[p[0] + z * (a - .5) * wide * .94, p[1] + b * high * .96, p[2] - x * (a - .5) * wide * .94], [x, 0, z]], { seed: i + 90, size: .055 }); }
+  for (const [i, j] of [[0, 1], [line.length - 1, line.length - 2]]) { const p = line[i], [x, z] = unit2(p[0] - line[j][0], p[2] - line[j][2]); fine.here(p[0], p[2]); leaves(fine, Math.round(wide * high * per), (a, b) => [[p[0] + z * (a - .5) * wide * .94, p[1] + b * high * .96, p[2] - x * (a - .5) * wide * .94], [x, 0, z]], { seed: i + 90, size: .064 }); }
 }
 
 // ---- a lamp post with a wide round shade: today's heights; `lens` lights at night as before
@@ -82,7 +82,7 @@ export function beds(kit, fine, P, plan, ground) {
     // ground cover: a low uneven carpet
     const c = k * inner, rows = 14, cols = 18, spot = (a, b) => { const t = a * Math.PI / 2, u = k * (inner + .1 + 9.35 * b * Math.sin(t)), n = 1.42 + (n1 - 1.6) * b * Math.cos(t), q = P(u, n); return [q[0], top + .05 * Math.sin(u * 2.3) * Math.sin(n * 1.9) + .03 * chance(Math.round(a * cols), Math.round(b * rows)), q[1]]; };
     for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) { const q = [spot(i / cols, j / rows), spot((i + 1) / cols, j / rows), spot((i + 1) / cols, (j + 1) / rows), spot(i / cols, (j + 1) / rows)]; kit.here(q[0][0], q[0][2]); if (j) kit.face(...q, [0, 1, 0], tone(COVER, .85 + .3 * chance(i, j, k))); else kit.face(q[0], q[2], q[3], null, [0, 1, 0], COVER); }
-    if (fine) { fine.here(mid[0], mid[1]); leaves(fine, 3000, (a, b) => [spot(a, Math.sqrt(b)), [0, 1, 0]], { seed: 700 + k, size: .085, wild: .55, tint: [0.26, 0.35, 0.18], spread: .42 }); }
+    if (fine) { fine.here(mid[0], mid[1]); leaves(fine, 2000, (a, b) => [spot(a, Math.sqrt(b)), [0, 1, 0]], { seed: 700 + k, size: .102, wild: .55, tint: [0.26, 0.35, 0.18], spread: .42 }); }
     // the brick side toward the plaza, its stone cap, the square pier
     const F = frame(P(k * (inner + B.w / 2), 0), [plan.ENTRANCE.N[0], plan.ENTRANCE.N[1]], [-plan.ENTRANCE.U[0] * k, -plan.ENTRANCE.U[1] * k], 0), G = { ...F, n: F.n.map(v => -v), at: (s, y, d) => F.at(s, y, -d) }, h = B.w / 2, cap = edge + B.h, base = Math.min(ground(...P(c, B.n0)), ground(...P(c, n1))) - .3;
     kit.here(...P(c, 6)); kit.face(F.at(B.n0, base, h), F.at(n1, base, h), F.at(n1, cap - .05, h), F.at(B.n0, cap - .05, h), way(F, 0, 0, 1), BRICKS); kit.face(F.at(B.n0, top - .1, -h), F.at(n1, top - .1, -h), F.at(n1, cap - .05, -h), F.at(B.n0, cap - .05, -h), way(F, 0, 0, -1), BRICKS); kit.face(F.at(B.n0, base, h), F.at(B.n0, cap - .05, h), F.at(B.n0, cap - .05, -h), F.at(B.n0, base, -h), way(F, -1, 0, 0), BRICKS);

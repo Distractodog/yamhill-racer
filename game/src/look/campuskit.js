@@ -57,7 +57,7 @@ export class Kit {
   ring(F, h, w, d0, d1, col, { r = .006, outer = false } = {}) {
     const out = way(F, 0, 0, 1), P = (g, d) => [[h.a + g, h.y0 + g], [h.b - g, h.y0 + g], [h.b - g, h.y1 - g], [h.a + g, h.y1 - g]].map(([s, y]) => F.at(s, y, d)), inn = [[0, 1], [-1, 0], [0, -1], [1, 0]].map(([s, y]) => way(F, s, y, 0));
     const O = P(outer ? r : 0, d1), A = P(w - r, d1), B = P(w, d1 - r), C = P(w, d0), X = outer && P(0, d1 - r), Y = outer && P(0, d0);
-    for (let i = 0; i < 4; i++) { const j = (i + 1) % 4, n = inn[i], m = n.map(v => -v); this.face(O[i], O[j], A[j], A[i], out, col); this.face(A[i], A[j], B[j], B[i], [out, out, n, n], col); this.face(B[i], B[j], C[j], C[i], n, col);
+    for (let i = 0; i < 4; i++) { const j = (i + 1) % 4, n = inn[i], m = n.map(v => -v); this.face(O[i], O[j], A[j], A[i], out, col); if (r) this.face(A[i], A[j], B[j], B[i], [out, out, n, n], col); this.face(B[i], B[j], C[j], C[i], n, col);
       if (outer) { this.face(O[i], O[j], X[j], X[i], [out, out, m, m], col); this.face(X[i], X[j], Y[j], Y[i], m, col); } }
   }
   // a round bar from a to b, r (to r2) thick; ends: '' none, 'a', 'b' or 'ab' closed

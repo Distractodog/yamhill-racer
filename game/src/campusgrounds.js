@@ -159,14 +159,16 @@ export function addGrounds(near, far, ground, mat, real = null) {
 
   const posts = [[-4.5, 5.0], [4.5, 5.0], [-16, 11.5], [16, 9.5]];
   if (real) {      // the same things from look/campusthings.js, in one mesh near by and the plain ones far off
-    const K = new real.Kit({ night: true }), F = new real.Kit({ night: true }), { things: T, kit } = real, low = [[HEDGE.u0, HEDGE.n], [HEDGE.u1, HEDGE.n]];
+    const K = new real.Kit({ night: true }), F = new real.Kit({ night: true }), S = new real.Kit(), { things: T, kit } = real, low = [[HEDGE.u0, HEDGE.n], [HEDGE.u1, HEDGE.n]];
     // in small steps, one after another (look/campus.js)
     real.jobs.push(() => T.beds(K, kit, P, { BED, ENTRANCE }, ground), () => T.hedge(K, kit, dense(low).map(p => { const [x, z] = P(...p); return [x, ground(x, z), z]; }), HEDGE.w, HEDGE.h), () => T.bank(K, kit, flight), () => T.courtyard(K, kit, real.court, ground),
-      () => { bedsAtDoor(F, ground); hedge(F, dense(low), HEDGE.w, HEDGE.h, ground); T.bank(F, null, flight); });
+      () => { bedsAtDoor(F, ground); hedge(F, dense(low), HEDGE.w, HEDGE.h, ground); T.bank(F, null, flight); },
+      // what casts the shadows: simple copies too, with the lamps and the courtyard
+      () => { bedsAtDoor(S, ground); hedge(S, dense(low), HEDGE.w, HEDGE.h, ground); for (const p of posts) { const [x, z] = P(...p); T.lampPost(S, [x, ground(x, z), z], 10, false); } T.courtyard(S, null, real.court, ground); });
     addLampPools(near, posts.map(p => { const [x, z] = P(...p); T.lampPost(K, [x, ground(x, z), z]); return { x, z }; }), ground);
     const along = [...walk], laid = s => real.flats(s.p, s.c, s.kind, (x, z, kind) => { const [u, n] = toPlan([x, z]); return kind === 2 ? beat(along, u, n) : [u, n]; }, ground);
     real.jobs.push(() => layer(near, lawn, 'campus-lawn', 1, far, laid), () => layer(near, paths, 'campus-walks', 2, far, laid), () => layer(near, marks, 'campus-pattern', 3, null, laid));
-    for (const [g, k] of [[near, K], [far, F]]) real.jobs.push(() => { const m = new THREE.Mesh(k.geometry(), mat); m.name = 'campus-planting'; m.castShadow = g === near; m.receiveShadow = true; g.add(m); });
+    for (const [g, k] of [[near, K], [far, F]]) real.jobs.push(() => { const m = new THREE.Mesh(k.geometry(), mat); m.name = 'campus-planting'; m.receiveShadow = true; g.add(m); if (g === near) g.add(real.caster(m, { geometry: S.geometry() })); });
     return;
   }
   near.add(lamps(ground, near, posts));

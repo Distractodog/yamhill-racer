@@ -154,7 +154,7 @@ export function parts(b, ground, far, m, simple = false) {
         reveal(m, F, h, 0, deep, own, { sillCol: STONE }); m.pane(q.lit); const lit = m.glow; m.glow = -1; glazing(m, F, h, -deep, far, { lights, rail, frameCol, bar, glow: lit }); if (!far) trace.on?.sill(F, h, 0, wk === BOARDS || wk === UPRIGHT ? frameCol : null);
       });
       points.forEach((q, i) => simple ? (m.pane(q.lit), put(holes[wins.length + i], .05, STAINED[q.i % 4]), m.glow = -1) : pointedWindow(m, F, q, deep, col, far));
-      if (e === bayed && !simple) {      // brick or render piers between the bays
+      if (e === bayed) {      // brick or render piers between the bays
         const at = [...new Set(wins.map(q => +q.s.toFixed(3)))].sort((a, b) => a - b), ww = wins[0]?.w || 1, ends = [.05, ...at.flatMap(s => [s - ww / 2, s + ww / 2]), e.L - .05];
         for (let i = 0; i < ends.length; i += 2) { const a = ends[i], c = ends[i + 1]; if (c - a < .18) continue; const p = (s, y, d) => F.at(s, y, d); m.quad(p(a, 0, .16), p(c, 0, .16), p(c, y1, .16), p(a, y1, .16), col, F.out); m.quad(p(a, 0, .16), p(a, y1, .16), p(a, y1, 0), p(a, 0, 0), tone(col, .9), [-e.ux, 0, -e.uz]); m.quad(p(c, 0, .16), p(c, y1, .16), p(c, y1, 0), p(c, 0, 0), tone(col, .9), [e.ux, 0, e.uz]); m.quad(p(a, 0, .16), p(c, 0, .16), p(c, 0, 0), p(a, 0, 0), tone(col, .6), [0, -1, 0]); }
       }
@@ -169,7 +169,7 @@ export function parts(b, ground, far, m, simple = false) {
     if (part.roof) { if (part.roof.type === 'flat') flatRoof(m, pts, top, part.roof, colUp || col, far || simple); else pitched(m, pts, part, top, colUp || col, rk, far || simple); }
     if (part.porch) porch(m, pts, part.porch, floor, ground, far || simple, doorsAt);
     if (!far || !b.satelliteDetail) for (const x of part.boxes || []) { const thin = x.L < .3 && x.W < .3 && x.y1 - x.y0 > 2; if (thin && !far && b.satelliteDetail) { m.tube([x.c[0], floor + x.y0 - .1, x.c[1]], [x.c[0], floor + x.y1, x.c[1]], .09, of(x.color, 10), { seg: 14 }); continue; }
-      block(m, x, of(x.color, x.color[2] > x.color[0] * 1.2 ? 8 : /bleachers/.test(b.name || '') ? 10 : /museum/i.test(b.name || '') ? 10 : b.name === 'Main Building' ? 11 : 10), floor); if (!far) trace.on?.box?.(x, floor, b); }
+      block(m, x, of(x.color, x.color[2] > x.color[0] * 1.2 && !/flag/i.test(b.name || '') ? 8 : /bleachers/.test(b.name || '') ? 10 : /museum/i.test(b.name || '') ? 10 : b.name === 'Main Building' ? 11 : 10), floor); if (!far) trace.on?.box?.(x, floor, b); }
   }
   return m;
 }

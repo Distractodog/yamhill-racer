@@ -24,7 +24,7 @@ export const trimsFor = (kit, big = kit) => ({
     // two sashes one behind the other: the lower one stands further out
     for (let i = 0; i < lights; i++) {
       const a = h.a + bar / 2 + w * i + bar / 2, b = a + w - bar, r = .032;
-      kit.ring(F, { a, b, y0: h.y0 + bar, y1: mid + bar * .45 }, r, d, d + .028, c, { r: .007 }); kit.ring(F, { a, b, y0: mid + bar * .5, y1: h.y1 - bar }, r, d, d + .014, c, { r: .005 });
+      kit.ring(F, { a, b, y0: h.y0 + bar, y1: mid + bar * .45 }, r, d, d + .028, c, { r: 0 }); kit.ring(F, { a, b, y0: mid + bar * .5, y1: h.y1 - bar }, r, d, d + .014, c, { r: 0 });
       kit.bar(F, a, b, mid - bar * .55, mid + bar * .55, d, d + .034, c, { open: 'lr', r: .007 });
       if (w > .8) { const s = (a + b) / 2; kit.bar(F, s - .03, s + .03, mid + bar * .55, mid + bar * .55 + .018, d + .012, d + .03, STEEL, { r: .004 }); }
     }
@@ -49,7 +49,7 @@ export const trimsFor = (kit, big = kit) => ({
   lintel(F, h, d) {
     put(kit, F, (h.a + h.b) / 2); const a = h.a - .1, n = Math.round((h.b - h.a + .2) / .082), w = (h.b - h.a + .2) / n, y0 = h.y1 + .002, y1 = h.y1 + .222, out = way(F, 0, 0, 1), P = F.at;
     for (let i = 0; i < n; i++) { const s = a + w * i, k = .84 + .26 * chance(h.a * 3 + i, h.y1), c = tone(HEAD, k), z = d + .010 + .004 * chance(i, h.y1 * 7), x0 = s + .006, x1 = s + w - .006;
-      kit.face(P(x0, y0, z), P(x1, y0, z), P(x1, y1, z), P(x0, y1, z), out, c); for (const [x, k2] of [[x0, -1], [x1, 1]]) kit.face(P(x, y0, z), P(x, y1, z), P(x, y1, d), P(x, y0, d), way(F, k2, 0, .3), tone(c, .7)); }
+      kit.face(P(x0, y0, z), P(x1, y0, z), P(x1, y1, z), P(x0, y1, z), out, c); }
     kit.face(P(a, y1, d + .012), P(h.b + .1, y1, d + .012), P(h.b + .1, y1, d), P(a, y1, d), [0, 1, 0], HEAD);
   },
   // cap stones along a parapet: lengths of a good metre with open joints, all edges rounded
@@ -59,7 +59,7 @@ export const trimsFor = (kit, big = kit) => ({
     for (const [j, e] of E.entries()) {
       const from = out(E[(j + E.length - 1) % E.length], e), to = out(e, E[(j + 1) % E.length]);
       const F = frame(e.p, [e.ux, e.uz], [e.ox, e.oz], 0), a = from ? -over - .012 : over - .12, b = to ? e.L + over - T + .012 : e.L - over - .012, n = Math.max(1, Math.round((b - a) / 1.35)), w = (b - a) / n;
-      for (let i = 0; i < n; i++) { put(kit, F, a + w * (i + .5)); kit.bar(F, a + w * i + (i ? .005 : 0), a + w * (i + 1) - (i < n - 1 ? .005 : 0), y - EPS, y + tall + EPS, over - .12, over + .012, tone(col, .97 + .07 * chance(i, e.L)), { r: Math.min(.03, tall * .2) }); }
+      for (let i = 0; i < n; i++) { put(kit, F, a + w * (i + .5)); kit.bar(F, a + w * i + (i ? .005 : 0), a + w * (i + 1) - (i < n - 1 ? .005 : 0), y - EPS, y + tall + EPS, over - .12, over + .012, tone(col, .97 + .07 * chance(i, e.L)), { r: Math.min(.03, tall * .2), open: (i ? 'l' : '') + (i < n - 1 ? 'r' : '') }); }
     }
   },
   pointed(F, c, W, y0, spring, arc, d) {
@@ -118,7 +118,7 @@ export const trimsFor = (kit, big = kit) => ({
     railed(posts, doors).forEach(([p, q, L]) => {
       const mx = (p.x + q.x) / 2, mz = (p.z + q.z) / 2;
       big.here(mx, mz); const at = (s, y) => [p.x + (q.x - p.x) * s / L, p.g + (q.g - p.g) * s / L + y, p.z + (q.z - p.z) * s / L], a = .09, b = L - .09; big.pipe([at(a, .92), at(b, .92)], .032, post, { seg: 10 }); big.pipe([at(a, .16), at(b, .16)], .024, post, { seg: 8 });
-      const n = Math.round((b - a) / .14); kit.here(mx, mz); for (let k = 1; k < n; k++) { const s = a + (b - a) * k / n; kit.pipe([at(s, .16), at(s, .9)], .013, post, { seg: 4 }); }
+      const n = Math.round((b - a) / .14); for (let k = 1; k < n; k++) { const s = a + (b - a) * k / n; big.pipe([at(s, .16), at(s, .9)], .014, post, { seg: 3 }); }
     });
   },
 });
