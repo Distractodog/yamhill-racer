@@ -8,12 +8,12 @@ import { TREADS } from './vehiclepaint.js';
 const TYRE = '#1d1e22', arc = (cr, cx, rad, a0, a1, n) => Array.from({ length: n + 1 }, (_, i) => { const a = a0 + (a1 - a0) * i / n; return [cr + rad * Math.cos(a), cx + rad * Math.sin(a)]; }), H = Math.PI / 2;
 const kept = new Map();
 // the other side's wheel is the same one turned half round the upright
-const turned = g => { const o = new g.constructor(); for (const [name, a] of Object.entries(g.attributes)) { if (name !== 'position' && name !== 'normal' && name !== 'rest') { o.setAttribute(name, a); continue; } const b = a.clone(), k = b.array, step = b.itemSize; for (let i = 0; i < k.length; i += step) { k[i] = -k[i]; k[i + 2] = -k[i + 2]; } o.setAttribute(name, b); } return own(o); };
-const own = g => { g.clone2 = () => { const c = new g.constructor(); for (const [name, a] of Object.entries(g.attributes)) c.setAttribute(name, a); return c; }; return g; };
+const turned = g => { const o = new g.constructor(); for (const [name, a] of Object.entries(g.attributes)) { if (name !== 'position' && name !== 'normal' && name !== 'rest') { o.setAttribute(name, a); continue; } const b = a.clone(), k = b.array, step = b.itemSize; for (let i = 0; i < k.length; i += step) { k[i] = -k[i]; k[i + 2] = -k[i + 2]; } o.setAttribute(name, b); } o.setIndex(g.index); return own(o); };
+const own = g => { g.clone2 = () => { const c = new g.constructor(); for (const [name, a] of Object.entries(g.attributes)) c.setAttribute(name, a); c.setIndex(g.index); return c; }; return g; };
 export function wheelGeometry({ side = 1, ...spec }) { const id = JSON.stringify(spec), k = id + side; let g = kept.get(k); if (!g) { g = kept.get(id + 1); if (!g) kept.set(id + 1, g = build(spec)); if (side < 0) kept.set(k, g = { tyre: turned(g.tyre), rim: turned(g.rim) }); } return { tyre: g.tyre.clone2(), rim: g.rim.clone2() }; }
-function build({ r, w, rim, tread = 'road', style = 'twin', spokes = 10, disc = .74, both = false, light = false, crown = 0, shoulder = .22, lugs = 0, knobs = 0, deep = .11, fat = 1, hollow = false, through = false }) {
+function build({ r, w, rim, tread = 'road', style = 'twin', spokes = 10, disc = .74, both = false, light = false, crown = 0, shoulder = .22, lugs = 0, knobs = 0, deep = .11, fat = 1, hollow = false, through = false, fine = 52 }) {
   through = through && light; if (light && hollow && !through) disc = .74;                                 // (no brake of its own stands in it)
-  const t = new Parts('#1f2025'), k = new Parts(), hw = w / 2, wall = r - rim, seg = light ? 24 : 52, S = Math.min(wall * .5, w * shoulder), n = light ? 2 : 5, [v0, v1] = TREADS[tread], flat = v0 + .004;
+  const t = new Parts('#1f2025'), k = new Parts(), hw = w / 2, wall = r - rim, seg = light ? 24 : fine, S = Math.min(wall * .5, w * shoulder), n = light ? 2 : 5, [v0, v1] = TREADS[tread], flat = v0 + .004;
   // tyre: bead, bulging wall, round shoulder, tread; bikes: round all the way across
   let prof, wallAt;
   if (tread === 'bike') { const h = r - crown, cx = 0, half = []; for (let i = 0; i <= (light ? 5 : 11); i++) { const a = i / (light ? 5 : 11) * H * .985; half.push([h - (h - rim) * 0 + (r - h) * Math.cos(a), cx + hw * Math.sin(a)]); }

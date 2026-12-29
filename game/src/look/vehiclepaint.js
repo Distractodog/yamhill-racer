@@ -61,7 +61,7 @@ else if (yrKind < 1.5) {                                                // paint
   bool clear = yrKind < 4.5; vec2 at = abs(upOwn.x) > 0.75 ? vRest.zy : vRest.xy, to = (abs(upOwn.x) > 0.75 ? eyeTo.zy : eyeTo.xy) / max(abs(dot(eyeTo, upOwn)), 0.35);
   vec2 q = at + to * -0.035; float px = max(length(fwidth(q)), 1e-5), fade = 1.0 - smoothstep(0.004, 0.012, px);
   if (clear) {      // clear: upright flutes over a dark chrome bowl, its bright middle moving with the eye
-    float flute = 0.5 + 0.5 * sin(at.x * 420.0), run = fract(q.x / 0.16) - 0.5, core = smoothstep(0.34, 0.05, abs(run)); vec3 bowl = mix(vec3(0.13, 0.14, 0.16), vec3(0.95, 0.95, 0.92), core * 0.75) * (0.72 + 0.28 * flute);
+    float flute = 0.5 + 0.5 * sin(at.x * 420.0), run = fract(q.x / 0.16) - 0.5, core = 1.0 - smoothstep(0.05, 0.34, abs(run)); vec3 bowl = mix(vec3(0.13, 0.14, 0.16), vec3(0.95, 0.95, 0.92), core * 0.75) * (0.72 + 0.28 * flute);
     diffuseColor.rgb = mix(diffuseColor.rgb * 0.55, bowl * diffuseColor.rgb, fade); }
   else { vec2 rib = abs(fract(q / vec2(0.016, 0.016)) - 0.5); float net = smoothstep(0.28, 0.5, max(rib.x, rib.y)), deep = 0.55 + 0.45 * smoothstep(-0.03, 0.03, sin(at.y * 90.0) * 0.03); diffuseColor.rgb *= mix(0.80, mix(0.62, 1.55, net) * deep, fade); }
 } else if (yrKind < 6.5) {                                              // a grille: dark holes between thin bars, honeycomb
@@ -136,9 +136,31 @@ function treadPicture() {
 }
 
 // position, light, colour (or none), finish → a geometry the materials above can draw
-export function geometryOf({ p, n, c = null, f, uv = null }) {
-  const g = new THREE.BufferGeometry(), count = p.length / 3, rest = new Int16Array(count * 4), set = (name, a, k, norm = false) => g.setAttribute(name, new THREE.BufferAttribute(a, k, norm));
+// Corners that are the same in everything are kept once (about a quarter is left: the graphics card works that much less).
+const words = new Float32Array(1), bits = new Uint32Array(words.buffer), bitsOf = v => { words[0] = v; return bits[0]; };
+function weld({ p, n, c, f, uv }) {
+  const count = p.length / 3; let size = 1; while (size < count * 2) size *= 2; const table = new Int32Array(size).fill(-1), pick = new Uint32Array(count), index = new Uint32Array(count), q = new Int16Array(count * 3); let kept = 0, used = 0;
+  // triangles without a surface go; a corner without a direction gets its face's
+  const skip = new Uint8Array(count / 3);
+  for (let i = 0; i < p.length; i += 9) {
+    const ax = p[i + 3] - p[i], ay = p[i + 4] - p[i + 1], az = p[i + 5] - p[i + 2], bx = p[i + 6] - p[i], by = p[i + 7] - p[i + 1], bz = p[i + 8] - p[i + 2], x = ay * bz - az * by, y = az * bx - ax * bz, z = ax * by - ay * bx, l = Math.sqrt(x * x + y * y + z * z);
+    if (l < 1e-9) { skip[i / 9] = 1; continue; }
+    for (let k = i; k < i + 9; k += 3) { const m = Math.sqrt(n[k] * n[k] + n[k + 1] * n[k + 1] + n[k + 2] * n[k + 2]); if (m < .1) { n[k] = x / l; n[k + 1] = y / l; n[k + 2] = z / l; } else if (Math.abs(m - 1) > .01) { n[k] /= m; n[k + 1] /= m; n[k + 2] /= m; } }
+  }
+  for (let i = 0; i < q.length; i++) q[i] = Math.round(n[i] * 600);
+  for (let i = 0; i < count; i++) {
+    if (skip[i / 3 | 0]) continue; const a = i * 3; let h = Math.imul(bitsOf(p[a] + 0), 73856093) ^ Math.imul(bitsOf(p[a + 1] + 0), 19349663) ^ Math.imul(bitsOf(p[a + 2] + 0), 83492791) ^ Math.imul(q[a] * 1201 + q[a + 1], 2654435761) ^ Math.imul(q[a + 2], 40503); h = Math.imul(h ^ (h >>> 16), 0x45d9f3b);
+    let s = (h ^ (h >>> 16)) & (size - 1), j;
+    for (; (j = table[s]) >= 0; s = (s + 1) & (size - 1)) { const k = pick[j], b = k * 3; if (p[a] === p[b] && p[a + 1] === p[b + 1] && p[a + 2] === p[b + 2] && q[a] === q[b] && q[a + 1] === q[b + 1] && q[a + 2] === q[b + 2] && (!c || c[a] === c[b] && c[a + 1] === c[b + 1] && c[a + 2] === c[b + 2]) && f[i * 4] === f[k * 4] && f[i * 4 + 1] === f[k * 4 + 1] && f[i * 4 + 2] === f[k * 4 + 2] && f[i * 4 + 3] === f[k * 4 + 3] && (!uv || uv[i * 2] === uv[k * 2] && uv[i * 2 + 1] === uv[k * 2 + 1])) break; }
+    if (j < 0) { table[s] = j = kept; pick[kept++] = i; } index[used++] = j;
+  }
+  const take = (a, w, T = a.constructor) => { const o = new T(kept * w); for (let i = 0; i < kept; i++) for (let k = 0; k < w; k++) o[i * w + k] = a[pick[i] * w + k]; return o; };
+  return { index: kept < 65536 ? Uint16Array.from(index.subarray(0, used)) : index.slice(0, used), p: take(p, 3, Float32Array), n: take(n, 3, Float32Array), c: c && take(c, 3, Float32Array), f: take(f, 4), uv: uv && take(uv, 2, Float32Array) };
+}
+export function geometryOf(soup) {
+  const { p, n, c, f, uv, index } = weld(soup);
+  const g = new THREE.BufferGeometry(), count = p.length / 3, rest = new Int16Array(count * 4); g.setIndex(new THREE.BufferAttribute(index, 1)); const set = (name, a, k, norm = false) => g.setAttribute(name, new THREE.BufferAttribute(a, k, norm));
   for (let i = 0; i < count; i++) { for (let k = 0; k < 3; k++) rest[i * 4 + k] = Math.round(p[i * 3 + k] / REST * 32767); rest[i * 4 + 3] = 32767; }
-  set('position', p instanceof Float32Array ? p : Float32Array.from(p), 3); set('normal', n instanceof Float32Array ? n : Float32Array.from(n), 3); if (c) set('color', c instanceof Float32Array ? c : Float32Array.from(c), 3);
-  set('finish', f, 4, true); set('rest', rest, 4, true); if (uv) set('uv', uv instanceof Float32Array ? uv : Float32Array.from(uv), 2); return g;
+  set('position', p, 3); set('normal', n, 3); if (c) set('color', c, 3);
+  set('finish', f, 4, true); set('rest', rest, 4, true); if (uv) set('uv', uv, 2); return g;
 }

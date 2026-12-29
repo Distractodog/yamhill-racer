@@ -60,8 +60,8 @@ function dress(model, spec, entry) {
   };
   // geometry of its own for this model over the kept numbers; colours are its own (the Garage paints them)
   const use = (mesh, kit) => {
-    const g = new THREE.BufferGeometry(); for (const [name, a] of Object.entries(kit.attributes)) g.setAttribute(name, name === 'color' ? a.clone() : a); if (kit.boundingSphere) g.boundingSphere = kit.boundingSphere.clone();
-    mesh.geometry.dispose(); mesh.geometry = g; if (ud.bodyPivot && under(mesh, ud.bodyPivot)) { const P = kit.attributes.position.array, N = kit.attributes.normal.array; g.userData.smooth = all => { kit.same ||= smoother(P, N); smoothNormals(all.attributes.position.array, all.attributes.normal.array, { p: P, n: N }, kit.same); all.attributes.normal.needsUpdate = true; }; }
+    const g = new THREE.BufferGeometry(); for (const [name, a] of Object.entries(kit.attributes)) g.setAttribute(name, name === 'color' ? a.clone() : a); g.setIndex(kit.index); if (kit.boundingSphere) g.boundingSphere = kit.boundingSphere.clone();
+    mesh.geometry.dispose(); mesh.geometry = g; if (ud.bodyPivot && under(mesh, ud.bodyPivot)) { const P = kit.attributes.position.array, N = kit.attributes.normal.array; g.userData.smooth = all => { kit.same ||= smoother(P, N); smoothNormals(all.attributes.position.array, all.attributes.normal.array, { p: P, n: N }, kit.same, kit.index.array); all.attributes.normal.needsUpdate = true; }; }
   };
   const nears = [], fars = new Set(), loose = [], turning = new Set(); for (const w of wheels) if (spec.wheels) w.spin.children.slice(0, 2).forEach(o => turning.add(o));
   model.traverse(o => { if (o.isLOD) { nears.push(o.levels[0].object); o.levels.slice(1).forEach(l => fars.add(l.object)); } });

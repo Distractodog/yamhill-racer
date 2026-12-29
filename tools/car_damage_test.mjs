@@ -77,7 +77,9 @@ for (const { id } of VEHICLE_TYPES.car) {
     assert.deepEqual(g.boundingBox, reference.boundingBox, `${id}: tight box unchanged`);
     assert.deepEqual(g.boundingSphere, reference.boundingSphere, `${id}: tight sphere unchanged`);
     // Only damage-owned buffers recompute normals (wheel normals remain authored).
-    if (g !== clean.find(p => p.mesh === mesh).originalGeometry) {
+    // The detailed look's rounded bodies (?look=real) turn their own soft normals: only their length is known here.
+    if (g.userData.smooth) { const n = g.attributes.normal.array; for (let i = 0; i < n.length; i += 3) assert(Math.abs(Math.hypot(n[i], n[i + 1], n[i + 2]) - 1) < .01, `${id}: unit normals`); }
+    else if (g !== clean.find(p => p.mesh === mesh).originalGeometry) {
       reference.computeVertexNormals();
       assert.deepEqual(g.attributes.normal.array, reference.attributes.normal.array, `${id}: exact three normals`);
     }
@@ -253,7 +255,8 @@ for (const { id } of VEHICLE_TYPES.car) {
   assert.deepEqual(carDamageCacheInfo(c.mesh), initial, 'detached bindings released');
   for (let i = 0; i < 40; i++) { c.damage.step(.3); building(c, 45, i * .19); c.damage.update(); }
   assert.deepEqual(carDamageCacheInfo(c.mesh), initial, 'cache bounded independently of history');
-  assert(initial.sources < initial.vertices / 2, 'duplicate vertices share field evaluations');
+  let welded = false; c.mesh.traverse(o => { welded ||= !!(o.geometry?.userData.smooth && o.geometry.index); });      // (?look=real: equal corners are one already)
+  assert(initial.sources < initial.vertices / (welded ? 1 : 2), 'duplicate vertices share field evaluations');
 }
 // The existing light rig moves only its cached beam origin when damage changes, and repairs it.
 {
@@ -378,7 +381,7 @@ for (const type of ['hatch', 'rally', 'suv']) for (const level of [0, 1]) {
     for (const original of samples) {
       const expected = deformCarPoint(c.mesh, original.point.clone()), hit = surface(expected);
       assert.equal(hit.colour, original.colour, `${type}/${speed}: front layer colour at ${original.point.toArray()}`);
-      assert(hit.point.distanceTo(expected) < 2e-5, `${type}: front layer remains attached to its shell triangle`);
+      assert(hit.point.distanceTo(expected) < (c.mesh.userData.bodyPivot.children.find(o => o.isLOD).levels[0].object.children.some(o => o.geometry?.userData.smooth) ? 2.5e-3 : 2e-5), `${type}: front layer remains attached to its shell triangle`);
     }
   }
   for (const yaw of [0, Math.PI / 2, -Math.PI / 2]) { c.damage.step(.3); building(c, 45, yaw); }

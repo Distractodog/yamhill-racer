@@ -130,11 +130,11 @@ export function smoother(p, n) {
   for (let i = 0; i < group.length; i++) { const o = i * 3, k = key([p[o], p[o + 1], p[o + 2]]); let q = at.get(k); if (q === undefined) at.set(k, q = at.size); const kn = q * 600000 + (code(n[o]) * 83 + code(n[o + 1])) * 83 + code(n[o + 2]); let g = ids.get(kn); if (g === undefined) ids.set(kn, g = ids.size); group[i] = g; }
   return { group, count: ids.size };
 }
-export function smoothNormals(P, N, rest, { group, count }) {
+export function smoothNormals(P, N, rest, { group, count }, index) {
   // turned by as much as the dent turned the faces around that corner: what was not dented keeps its light exactly
   const a = new Float32Array(count * 3), b = new Float32Array(count * 3);
-  const add = (S, X, i) => { const ax = X[i + 3] - X[i], ay = X[i + 4] - X[i + 1], az = X[i + 5] - X[i + 2], bx = X[i + 6] - X[i], by = X[i + 7] - X[i + 1], bz = X[i + 8] - X[i + 2], x = ay * bz - az * by, y = az * bx - ax * bz, z = ax * by - ay * bx; for (let k = i / 3; k < i / 3 + 3; k++) { const q = group[k] * 3; S[q] += x; S[q + 1] += y; S[q + 2] += z; } };
-  for (let i = 0; i < rest.p.length; i += 9) { add(a, rest.p, i); add(b, P, i); }
+  const add = (S, X, t) => { const i = index[t] * 3, j = index[t + 1] * 3, l = index[t + 2] * 3, ax = X[j] - X[i], ay = X[j + 1] - X[i + 1], az = X[j + 2] - X[i + 2], bx = X[l] - X[i], by = X[l + 1] - X[i + 1], bz = X[l + 2] - X[i + 2], x = ay * bz - az * by, y = az * bx - ax * bz, z = ax * by - ay * bx; for (let k = t; k < t + 3; k++) { const q = group[index[k]] * 3; S[q] += x; S[q + 1] += y; S[q + 2] += z; } };
+  for (let i = 0; i < index.length; i += 3) { add(a, rest.p, i); add(b, P, i); }
   for (let i = 0; i < group.length; i++) {
     const q = group[i] * 3, o = i * 3, la = 1 / (Math.hypot(a[q], a[q + 1], a[q + 2]) || 1), lb = 1 / (Math.hypot(b[q], b[q + 1], b[q + 2]) || 1);
     const x = rest.n[o] + b[q] * lb - a[q] * la, y = rest.n[o + 1] + b[q + 1] * lb - a[q + 1] * la, z = rest.n[o + 2] + b[q + 2] * lb - a[q + 2] * la, l = 1 / (Math.hypot(x, y, z) || 1); N[o] = x * l; N[o + 1] = y * l; N[o + 2] = z * l;
