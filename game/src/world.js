@@ -18,7 +18,7 @@ import { installPerf } from './perf.js';
 import { createTileScenery } from './scenery.js';
 import { terrainEdgeShader, TERRAIN_CHUNK } from './terrainmesh.js';
 import { buildCampusGateGeometry } from './campusgate.js';
-import { placeCampus } from './campusmodel.js';
+import { campusLook, placeCampus } from './campusmodel.js';
 import { plantedGeometries } from './campusgrounds.js';
 import { shareCorners } from './sharedcorners.js';
 import { holdStill, treeBounds } from './tilerest.js';
@@ -293,26 +293,29 @@ export async function loadWorld(renderer, detailIn = {}) {
     }
     yield 'campus';
     // buildings: planned town blocks, plus the hand-made campus
-    const cGeos = [], lGeos = [];
+    const cGeos = [], lGeos = [], look = campusLook?.tile(td), solidMat = look ? buildingMat : campusMat;      // look: the detailed look (look/campus.js)
     if (td.tx === 0 && td.tz === 0) cGeos.push(buildCampusGateGeometry(td.terrainAt));
     for (const b of td.buildings) {
       if (b.campusPart) {      // hand-made campus building (campus.js), drawn once from its first footprint
-        if (b.campus) { placeCampus(g, out.campusLods, cGeos, b.campus, td.terrainAt, campusMat); yield 'buildings'; }
+        if (b.campus && look) { yield* look.place(g, out.campusLods, cGeos, b.campus, solidMat); yield 'buildings'; }
+        else if (b.campus) { placeCampus(g, out.campusLods, cGeos, b.campus, td.terrainAt, campusMat); yield 'buildings'; }
         continue;
       }
       if (b.landmarkPart) {   // hand-made landmark (landmarks.js), drawn once from its first footprint
-        if (b.landmark) { placeLandmarks(lGeos, b.landmark, td.terrainAt); yield 'buildings'; }
+        if (b.landmark && look) { look.landmark(lGeos, b.landmark); yield 'buildings'; }
+        else if (b.landmark) { placeLandmarks(lGeos, b.landmark, td.terrainAt); yield 'buildings'; }
         continue;
       }
     }
+    look?.more(cGeos);
     if (cGeos.length) {
-      const cm = new THREE.Mesh(mergeGeometries(cGeos.map(g => nightAttribute(g))), campusMat); cm.name = 'campus'; cm.castShadow = cm.receiveShadow = true; g.add(cm); out.solids.push(cm);
+      const cm = new THREE.Mesh(mergeGeometries(cGeos.map(g => nightAttribute(g))), solidMat); cm.name = 'campus'; cm.castShadow = cm.receiveShadow = true; g.add(cm); out.solids.push(cm);
       cGeos.forEach(x => x.dispose());
     }
     const [tcx, tcz] = TRACK.c;      // the running track north of the gym (campustrack.js)
     if (tcx >= td.x0 && tcx < td.x0 + T && tcz >= td.z0 && tcz < td.z0 + T) { g.add(...buildTrackMeshes(td.terrainAt)); yield 'track'; }
     if (lGeos.length) {
-      const lm = new THREE.Mesh(mergeGeometries(lGeos), campusMat); lm.name = 'landmarks'; lm.castShadow = lm.receiveShadow = true; g.add(lm); out.solids.push(lm);
+      const lm = new THREE.Mesh(mergeGeometries(lGeos), solidMat); lm.name = 'landmarks'; lm.castShadow = lm.receiveShadow = true; g.add(lm); out.solids.push(lm);
       lGeos.forEach(x => x.dispose());
     }
     for (const { cx, cz, geometry } of pack.signs) {
@@ -322,7 +325,8 @@ export async function loadWorld(renderer, detailIn = {}) {
       if (paced) yield* upload(mesh);
     }
     yield* addProps(g, out.propLods, td, propGeos, roadside?.material || propMat, pack.props);
-    yield* addCampusItems(g, out.campusItemLods, td, campusItemGeos, propMat);
+    yield* addCampusItems(g, out.campusItemLods, td, campusItemGeos, look ? solidMat : propMat);
+    if (look) out.campusTrims = look.finish(g, solidMat);
     out.nightPools = g.children.filter(m => m.name === 'night-lamp-pools');
     out.scenery = createTileScenery(td, roadside?.scenery); g.add(out.scenery.group);
     out.textures.push(...out.scenery.textures); out.materials.push(...out.scenery.materials);
@@ -589,6 +593,7 @@ export async function loadWorld(renderer, detailIn = {}) {
       showSigns(v.signBlocks, cam, SIGN_R * detail.props);
       showProps(v.propLods, cam, roadside ? roadside.reach(PROP_R * detail.props) + 32 : PROP_R * detail.props);
       showCampusItems(v.campusItemLods, cam, CAMPUS_ITEM_R * detail.campusItems);
+      v.campusTrims?.(cam, detail);
       for (const c of v.campusLods) {
         const near = Math.hypot(c.cx - cam.x, c.cz - cam.z) < detail.campusNear;
         c.near.visible = near; c.far.visible = !near;

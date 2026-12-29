@@ -5,7 +5,8 @@ import * as THREE from 'three';
 import { snowed } from './groundlook.js';
 import { addDrawnLayer } from './drawnlayers.js';
 import { addSatelliteSurfaces } from './campussatmodel.js';
-import { TRACK, trackXZ } from './campustrack.js';
+import { TRACK, trackUV, trackXZ } from './campustrack.js';
+import { campusLook } from './campusmodel.js';
 
 const RED = [0.66, 0.29, 0.23], RED2 = [0.62, 0.27, 0.22];
 const WHITE = [0.94, 0.94, 0.91], KERB = [0.78, 0.78, 0.76];
@@ -15,10 +16,10 @@ const _c = new THREE.Color();
 const lin = col => { _c.setRGB(col[0], col[1], col[2], THREE.SRGBColorSpace); return [_c.r, _c.g, _c.b]; };
 
 function builder() {
-  const P = [], C = [];
+  const P = [], C = [], K = [];
   return {
-    P, C,
-    tri(a, b, c, col) { const k = lin(col); P.push(...a, ...b, ...c); for (let i = 0; i < 3; i++) C.push(...k); },
+    P, C, K,
+    tri(a, b, c, col) { const k = lin(col); P.push(...a, ...b, ...c); for (let i = 0; i < 3; i++) C.push(...k); if (campusLook) { const f = campusLook.flatKind(col); K.push(f, f, f); } },
     quad(a, b, c, d, col) { this.tri(a, b, c, col); this.tri(a, c, d, col); },
   };
 }
@@ -45,12 +46,13 @@ function ovalPt(r, s, y) {
   else { const a = (s - 3) * Math.PI; u = -S - Math.sin(a) * r; p = -Math.cos(a) * r; }
   const [x, z] = trackXZ(u, p); return [x, y, z];
 }
-const bend = s => Array.from({ length: 33 }, (_, i) => s + i / 32);
-const STEPS = [0, ...bend(1), ...bend(3)];                    // 0, 1 … 2 (south bend), 3 … 4 (north bend)
+const bend = (s, n = 32) => Array.from({ length: n + 1 }, (_, i) => s + i / n);
+const STEPS = [0, ...bend(1), ...bend(3)], FINE = [0, ...bend(1, 72), ...bend(3, 72)];     // 0, 1 … 2 (south bend), 3 … 4 (north bend)
 
 function ring(b, r0, r1, y, col) {
-  for (let i = 0; i < STEPS.length - 1; i++) {
-    const s0 = STEPS[i], s1 = STEPS[i + 1];
+  const S = campusLook ? FINE : STEPS;
+  for (let i = 0; i < S.length - 1; i++) {
+    const s0 = S[i], s1 = S[i + 1];
     b.quad(ovalPt(r0, s0, y), ovalPt(r0, s1, y), ovalPt(r1, s1, y), ovalPt(r1, s0, y), col);
   }
 }
@@ -110,7 +112,7 @@ export function buildTrackMeshes(ground) {
     base.quad(q(u, -h0), q(u, h0), q(u1, h1), q(u1, -h1), col);
   }
 
-  addSatelliteSurfaces(base, top, ground);
+  addSatelliteSurfaces(base, top, ground, !campusLook);
 
   // jumps runway + pad, draped on the ground in 2 m cells
   for (const quad of TRACK.runway) {
@@ -145,6 +147,7 @@ export function buildTrackMeshes(ground) {
     for (const sp of [-1, 1])                                          // corner arcs
       arcUP(top, g, sp * W, 1, sg > 0 ? (sp > 0 ? Math.PI : Math.PI / 2) : (sp > 0 ? -Math.PI / 2 : 0),
         sg > 0 ? (sp > 0 ? 1.5 * Math.PI : Math.PI) : (sp > 0 ? 0 : Math.PI / 2), w, Y, WHITE, 6);
+    if (campusLook) continue;                                         // its goals: look/campussport.js
     // goal: posts, crossbar, and a frame back to the ground 2 m behind
     const gy = y, t = 0.12, back = g + sg * 2;
     for (const sp of [-3.66, 3.66]) {
@@ -162,5 +165,6 @@ export function buildTrackMeshes(ground) {
   rectUP(top, -S + 0.5, -S + 0.8, R, RO, Y, WHITE);
 
   addDrawnLayer('track', base.P);
+  if (campusLook) return [campusLook.layer(base.P, base.C, base.K, 'track', 2, trackUV, ground), campusLook.layer(top.P, top.C, top.K, 'track-lines', 4, trackUV, ground)];
   return [mesh(base, 'track', -2), mesh(top, 'track-lines', -4)];
 }

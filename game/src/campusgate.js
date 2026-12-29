@@ -1,9 +1,11 @@
 // Entrance at the foot of the campus driveway, just uphill of the main-road junction.
 // Both leaves are fixed open, parallel to the driveway; the 16 m opening stays clear.
 import * as THREE from 'three';
+import { campusLook } from './campusmodel.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 export const CAMPUS_GATE = { x: 684, z: 283, yaw: -0.70, opening: 16 };
 export function buildCampusGateGeometry(terrainAt) {
+  if (campusLook) return campusLook.gate(terrainAt, CAMPUS_GATE);
   const { x, z, yaw, opening } = CAMPUS_GATE, parts = [];
   const c = Math.cos(yaw), s = Math.sin(yaw);
   function box(u, v, y, w, h, depth, hex) {
