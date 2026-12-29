@@ -5,6 +5,7 @@ import { blackbirdSeat } from './blackbirdcockpit.js';
 import * as THREE from 'three';
 import { speedBrakePanels } from '../speedbrakes.js';
 import { flapPanels } from '../flaps.js';
+import { fineForm, fineParts } from './vehiclelook.js';
 import { wing, upright, mirrored, pair, hoops, sectionAt, LAYER, ink, addLines, lampGlass } from './airparts.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -41,6 +42,7 @@ export function buildBlackbirdModel() {
     [w, 0, z], [w * .48, high, z], [-w * .48, high, z],
   ];
   const hull = (parent, material, sections) => {
+    const fine = fineForm('hull', sections); if (fine) return add(parent, fine, material);
     const rings = sections.map(ring);
     const positions = [], tri = (a, b, c) => positions.push(...a, ...b, ...c);
     for (let i = 1; i < rings.length; i++) for (let k = 0; k < 6; k++) {
@@ -130,6 +132,7 @@ export function buildBlackbirdModel() {
   const groups = []; root.traverse(o => { if (o.isGroup) groups.push(o); });
   for (const group of groups) {
     if (wheels.some(w => w.spin === group)) continue;
+    fineParts(group);
     const batches = new Map();
     for (const m of [...group.children]) if (m.isMesh && !m.material.transparent && m !== canopy && m !== flame && m !== cockpitHull && m !== cockpitRim) {
       m.updateMatrix();

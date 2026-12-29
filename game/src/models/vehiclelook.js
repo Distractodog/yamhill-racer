@@ -8,6 +8,11 @@ export const dressed = (kind, type, build) => look ? look.build(kind, type, buil
 export const lightCopy = build => look ? look.light(build) : build();
 // near parts just before they are merged (truckbikeparts.js batch)
 export const fineParts = group => { look?.fine(group); };
+// aircraft: the smooth form of a skin part while a dressed aircraft is being built, or null (look/aircraft.js)
+//   loft / tube / hull / wing / ribbon: the same numbers the old part is made from; mirror / light: directions of the light
+export const fineForm = (what, ...args) => look?.form(what, ...args) || null;
+// what the view from the seat hides, by model (models/cockpit.js)
+export const seatBlockers = new WeakMap();
 // small pictures of a vehicle (picker, Garage): something for lacquer and chrome to mirror
 export const studio = (renderer, scene) => { look?.studio(renderer, scene); };
 // merged copies of other players' vehicles: their one material, and the surface of parts that have none of their own

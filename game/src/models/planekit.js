@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LAYER } from './airparts.js';
+import { fineForm, fineParts } from './vehiclelook.js';
 
 const OCT = Math.tan(Math.PI / 8);     // a regular octagon's flat side, as a fraction of its half height
 
@@ -17,6 +18,7 @@ export function put(parent, geometry, mat, x = 0, y = 0, z = 0) {
 export function pivot(parent, x, y, z) { const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); return g; }
 // Merge a group's static meshes by material (fewer draw calls); `keep` stay separate (the canopy the wreck hides).
 export function batch(group, keep = new Set()) {
+  fineParts(group);                                                // the detailed look rounds the parts first
   const batches = new Map();
   for (const child of [...group.children]) {
     if (!child.isMesh || keep.has(child) || child.material.transparent) continue;
@@ -33,6 +35,7 @@ export function batch(group, keep = new Set()) {
 // height the flat vertical sides take (a regular octagon by default; larger = boxier). A ribbon() with the same
 // sections and k lies flush on those sides.
 export function loft(sections, k = OCT) {
+  const fine = fineForm('loft', sections, k); if (fine) return fine;
   const P = [[1, -k], [1, k], [k, 1], [-k, 1], [-1, k], [-1, -k], [-k, -1], [k, -1]], n = P.length;
   const rings = sections.map(([z, w, b, t]) => P.map(([px, py]) => [w * px, (b + t) / 2 + (t - b) / 2 * py, z]));
   const pos = [], tri = (a, b, c) => pos.push(...a, ...b, ...c);
@@ -52,6 +55,7 @@ export function loft(sections, k = OCT) {
 
 // A paint band on both flat sides of a loft(): f = -1..1 across the side face (0 = middle), h = half height (m).
 export function ribbon(sections, f, h, from = 0, to = sections.length - 1, k = OCT) {
+  const fine = fineForm('ribbon', sections, f, h, from, to, k); if (fine) return fine;
   const pos = [];
   for (const s of [1, -1]) for (let j = from + 1; j <= to; j++) {
     const p = ([z, w, b, t]) => [s * (w + 0.012), (b + t) / 2 + f * k * (t - b) / 2, z];

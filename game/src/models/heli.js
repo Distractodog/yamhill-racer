@@ -6,6 +6,7 @@ import { heliSeat } from './helicockpit.js';
 // Paint roles: body (white), trim (orange stripes, fin, blade tips). userData: wheels (skid ends, for dust and tyre
 // shadows), lights (nav left/right/tail, strobe), wreck(on), syncMesh (shared with mp/remotes.js).
 import * as THREE from 'three';
+import { fineForm } from './vehiclelook.js';
 import { wing, upright, pair, hoops, sectionAt, strip, LAYER, ink, addLines, lampGlass } from './airparts.js';
 
 export const HELI_SKID_H = 1.6;
@@ -30,6 +31,7 @@ const ring = ([z, w, b, t]) => {
   return [[w * .62, b], [w, b + h * .28], [w, t - h * .3], [w * .62, t], [-w * .62, t], [-w, t - h * .3], [-w, b + h * .28], [-w * .62, b]].map(([x, y]) => [x, y, z]);
 };
 function loft(parent, material, sections) {
+  const fine = fineForm('heli', sections); if (fine) return add(parent, fine, material);
   const rings = sections.map(ring), pts = [], tri = (a, b, c) => pts.push(...a, ...b, ...c);
   for (let j = 1; j < rings.length; j++) for (let i = 0; i < 8; i++) {
     const a = rings[j - 1][i], b = rings[j][i], c = rings[j][(i + 1) % 8], d = rings[j - 1][(i + 1) % 8];

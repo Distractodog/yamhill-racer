@@ -1,5 +1,6 @@
 // One row for each vehicle of the detailed look (see vehicles.js for what the words mean).
 import { sportsDetails, sportBikeDetails, roadDetails, dirtBikeDetails, truckDetails, tankDetails, oldSpokes } from './vehicledetails.js';
+import { fighterDetails, jumboDetails, jumboWheels } from './aircraftdetails.js';
 
 // colours that mean the same on every vehicle
 export const COMMON = {
@@ -12,6 +13,8 @@ const sizeOf = o => { o.geometry.computeBoundingBox(); const b = o.geometry.boun
 const HOUSE = (x, y, z) => (c, size) => Math.abs(Math.abs(c[0]) - x) < .01 && Math.abs(c[1] - y) < .01 && Math.abs(c[2] - z) < .01 && size[0] > .1 || Math.abs(c[0]) < .4 && size[0] > .55 && size[0] < .75 && size[1] < .04 && c[2] > .6 && c[2] < .95;      // the blocks that were a door mirror and a wiper
 const ROAD = { shell: true, rims: false, crease: 36, bevel: .008, parts: 3 }, SHAPED = { '#d6dde3': ['gloss', '#4a525b'], '#3b4149': ['gloss', '#14171b'], '#30353c': 'gloss', '#2d3137': 'grille', '#4b525b': 'chrome', '#30343a': 'plastic', '#cdd3d8': 'lamp', '#e9e9e3': 'lamp', '#7d0d15': 'red', '#1d1e22': 'rubber' };
 const wheel = (more, share) => w => ({ r: w.r, w: w.hubWidth - .01, rim: w.r * share, tread: 'road', disc: 0, hollow: true, ...more });
+// parts of aircraft that details() draws again: flaps and speed brakes on their hinges, plain gear legs
+const HINGED = o => o.parent?.name === 'flap' || o.parent?.name === 'speed-brake', LEG = o => o.geometry.type === 'CylinderGeometry' && o.geometry.parameters.height > .9 && Math.abs(o.position.y + .5) < .01;
 export const VEHICLES = {
   'car/hatch': { ...ROAD, drop: HOUSE(1.04, .57, .655), surfaces: { ...SHAPED }, wheels: wheel({ style: 'five', spokes: 5, fat: .8 }, .68), details: (add, m) => roadDetails(add, m, { share: .68, exhaust: [[-.46, -.235, .036, -1.752]], mirrors: [1.04, .57, .655, .17, .105, .13], front: [[.55, .18, .050], [.72, .18, .050]], screen: [.455, .80, .915, .08] }) },
   'car/suv': { ...ROAD, drop: HOUSE(1.285, .63, .86), surfaces: { ...SHAPED, trim: 'satin' }, wheels: wheel({ style: 'twin', spokes: 6, tread: 'block', fat: 1.1 }, .62), details: (add, m) => roadDetails(add, m, { share: .62, exhaust: [[-.62, -.43, .040, -2.240]], colour: '#5a5e63', mirrors: [1.285, .63, .86, .21, .14, .15], front: [[.82, .29, .056], [.99, .29, .056]], screen: [.535, .98, 1.05, .40, .014] }) },
@@ -44,5 +47,18 @@ export const VEHICLES = {
     surfaces: { '#20252c': 'satin', '#727e88': 'steel', '#273f50': ['glass', '#121c24'], '#39414a': 'iron', '#9ba4aa': 'steel', '#11151b': 'leather', '#bfa05b': 'gold', '#fff0d1': 'lamp', '#c52337': 'red', '#1d1e22': 'rubber' }, rider: { '#20252c': 'leather', trim: 'satin' },
     wheels: w => ({ r: .34, w: w.front ? .12 : .18, rim: .236, tread: 'bike', style: 'cast', spokes: 5, disc: 0, crown: w.front ? .052 : .062 }),
     both: true, details: sportBikeDetails,
+  },
+  // ---- aircraft (see aircraft.js)
+  'jet/fighter': {
+    air: true, see: true, ink: { color: '#14181c', opacity: .55, near: 26, far: 70 }, flame: [[0, 0, .45, 2.2]],
+    bodies: { hull: { rows: [[7.35, .035, -.05, 0], [6.7, .2, -.24, .13], [5.6, .4, -.43, .32], [4.25, .58, -.56, .5], [3, .68, -.62, .58], [1.4, .78, -.66, .66], [-1, .84, -.66, .72], [-3.2, .78, -.62, .7], [-4.85, .62, -.58, .6]] }, intake: { rows: [[2.25, .24, -.52, .3], [1.1, .29, -.56, .36], [-.8, .29, -.5, .34], [-2.4, .13, -.3, .22], [-3.3, .02, -.1, .08]], k: .72 }, canopy: { rows: [[4.05, .06, .44, .5], [3.3, .36, .42, .98], [2.6, .43, .44, 1.17], [1.9, .41, .46, 1.15], [1.5, .37, .48, 1.06]] } },
+    pieces: (o, role) => { const g = o.geometry, p = o.position; return g.type !== 'BufferGeometry' && p.z < -4.8 || Math.abs(Math.abs(p.x) - 1) < .01 && g.type === 'BufferGeometry' && !role !== (role === 'body') || role === 'trim' && g.attributes.position.count === 24 && !g.userData.form || HINGED(o) || LEG(o) ? { skip: 'always' } : null; },
+    surfaces: { body: 'military', trim: 'military', '#2a2e36': 'plastic', '#101318': 'dark', '#747b83': 'steel', '#565d66': 'satin' },
+    wheels: (w, i) => ({ r: .35, w: .25, rim: .20 }), details: fighterDetails,
+  },
+  'jet/airliner': {
+    air: true, ink: { color: '#3c454d', opacity: .6, near: 40, far: 120 },
+    bodies: { hull: { blunt: true, seg: 60, rows: [[18, .02, -.42, -.38, -.4], [17.97, .36, -.8, 0, -.4], [17.72, .8, -1.2, .42, -.37], [17, 1.2, -1.46, .9, -.28], [16.1, 1.4, -1.56, 1.24, -.16], [15.2, 1.47, -1.57, 1.5, -.09], [14.45, 1.55, -1.6, 2.12, -.03], [13.5, 1.59, -1.6, 2.42, 0], [11.5, 1.6, -1.6, 2.52, 0], [8.6, 1.6, -1.6, 2.46, 0], [6.2, 1.6, -1.6, 2.04, 0], [4, 1.6, -1.6, 1.68, 0], [1.5, 1.6, -1.6, 1.6, 0], [-9.5, 1.6, -1.6, 1.6, 0], [-13.2, 1.32, -1.05, 1.56, .2], [-16.4, .7, -.12, 1.2, .55], [-17.95, .2, .38, .86, .62]] } },
+    pieces: o => o.geometry.userData.form ? null : { skip: 'always' }, surfaces: { body: 'enamel', trim: 'enamel', wheels: 'chrome', '#202a32': 'dark' }, details: jumboDetails, after: jumboWheels,
   },
 };

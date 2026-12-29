@@ -2,6 +2,7 @@
 // +z forward, metres. Everything is built once; nothing here runs per frame.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { fineForm } from './vehiclelook.js';
 
 export const geometry = (pos, across = null) => {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -38,6 +39,7 @@ export const fan = (poly, emit) => { for (let i = 2; i < poly.length; i++) emit(
 // A closed wing half on the +x side through stations [x, leading z, trailing z, half thickness, blunt trailing edge?].
 // `symmetric` for fins and tailplanes. skin(patch) gives faces lying just above the same surface.
 export function wing(stations, { symmetric = false } = {}) {
+  const fine = fineForm('wing', stations, symmetric); if (fine) return fine;
   const low = symmetric ? TOP : CAMBER;
   const height = (shape, i, t, blunt = .06) => shape[i][1] === .06 ? blunt * t : shape[i][1] * t;
   const ring = ([x, lead, trail, t, blunt]) => [
@@ -112,12 +114,13 @@ export function mirrored(g) {
     a.setXYZ(i + 1, -a.getX(i + 2), a.getY(i + 2), a.getZ(i + 2)); a.setXYZ(i + 2, -x1, y1, z1);
     if (l) { const d = l.getX(i + 1), h = l.getY(i + 1); l.setXY(i + 1, l.getX(i + 2), l.getY(i + 2)); l.setXY(i + 2, d, h); }
   }
-  g.computeVertexNormals(); return g;
+  if (!fineForm('mirror', g)) g.computeVertexNormals(); return g;
 }
 export const pair = g => merge([g, mirrored(g)]);
 
 // A tube through rings of points (nose to tail), closed at both ends. ringAt(z) → points, for the bands below.
 export function tube(rings, { front = true, back = true } = {}) {
+  const fine = fineForm('tube', rings); if (fine) return fine;
   const n = rings[0].length, pos = [], tri = (a, b, c) => pos.push(...a, ...b, ...c);
   for (let j = 1; j < rings.length; j++) for (let i = 0; i < n; i++) {
     const a = rings[j - 1][i], b = rings[j - 1][(i + 1) % n], c = rings[j][(i + 1) % n], d = rings[j][i];

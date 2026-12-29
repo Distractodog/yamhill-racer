@@ -6,6 +6,7 @@ import { addCockpit } from './cockpit.js';
 import { airlinerSeat } from './airlinercockpit.js';
 import { speedBrakePanels } from '../speedbrakes.js';
 import { flapPanels } from '../flaps.js';
+import { fineParts } from './vehiclelook.js';
 
 export const AIRLINER_AIRFRAME = {
   gear: [[0, 11], [2.3, -2], [-2.3, -2]], gearH: 3.2, wb: 13, poseK: 2 / 13,
@@ -122,6 +123,7 @@ export function buildAirlinerModel() {
   // Merge static geometry per material/pivot; individual wheel pivots survive remote batching.
   const groups = []; root.traverse(o => { if (o.isGroup) groups.push(o); });
   for (const g of groups) {
+    fineParts(g);
     const batches = new Map();
     for (const m of [...g.children]) if (m.isMesh && !m.material.transparent) {
       m.updateMatrix();

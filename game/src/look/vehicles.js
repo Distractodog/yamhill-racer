@@ -11,19 +11,21 @@
 //   gone(model): whole old groups that are not wanted any more, in the light copy too
 //   both: details() is asked for the light copy as well, with `lite` true
 //   details(add, model, lite): add(where) → { body, trim, fixed, … }, a Parts each, for the near model at that place
-// For the next vehicles (aircraft, cockpits): add a row, and wrap the builder in dressed() (models/vehiclelook.js).
+// Aircraft (rows with `air`) are dressed by aircraft.js, which says what is different there.
+// For the next vehicles: add a row, and wrap the builder in dressed() (models/vehiclelook.js).
 import * as THREE from 'three';
 import { refine, smoother, smoothNormals, tube, roundness } from './bodykit.js';
 import { VehiclePaint, VehicleRubber, SURFACE, finishBytes, geometryOf, seams, windowGlass } from './vehiclepaint.js';
 import { Parts } from './partskit.js';
 import { wheelGeometry } from './wheelkit.js';
 import { VEHICLES, COMMON } from './vehicletable.js';
+import { dressAir, airForm, airParts } from './aircraft.js';
 
 const V3 = THREE.Vector3, kept = new Map(), code = (r, g, b) => (Math.round(r * 4000) * 4096 + Math.round(g * 4000)) * 4096 + Math.round(b * 4000);
 let making = null, busy = null, lite = false, mergedMaterial = null;
 
 // ---- parts that are put together one by one: every one rounded by what it is
-function fineGeometry(o, spec) {
+export function fineGeometry(o, spec, lite) {
   const g = o.geometry, pos = g.attributes.position, P = i => [pos.getX(i), pos.getY(i), pos.getZ(i)], q = g.parameters, k = { p: [], n: [] };
   const put = (a, b, c, na, nb, nc) => { k.p.push(...a, ...b, ...c); k.n.push(...na, ...nb, ...nc); }, mean = (from, n, step = 1) => { const s = [0, 0, 0]; for (let i = 0; i < n; i++) { const v = P(from + i * step); for (let j = 0; j < 3; j++) s[j] += v[j] / n; } return s; };
   if (g.type === 'CylinderGeometry' && q.thetaLength > 6.2 && q.radiusTop && q.radiusBottom) {
@@ -116,12 +118,13 @@ export const vehicleLook = {
   build(kind, type, make) {
     const spec = VEHICLES[`${kind}/${type}`], name = `${kind}/${type}`; if (!spec || busy === name) return make(); const k = `${kind}/${type}/${lite}`, was = making; let entry = kept.get(k);
     making = entry || spec.shell ? null : spec; let model; busy = name; try { model = make(); } finally { making = was; busy = null; }
-    if (!entry) kept.set(k, entry = []); return dress(model, spec, entry);
+    if (!entry) kept.set(k, entry = []); return (spec.air ? dressAir : dress)(model, spec, entry, lite);
   },
   light(make) { const was = lite; lite = true; try { return make(); } finally { lite = was; } },
-  fine(group) { if (making) for (const o of [...group.children]) if (o.isMesh) fineGeometry(o, making); },
+  fine(group) { if (making?.air) airParts(group, making, lite); else if (making) for (const o of [...group.children]) if (o.isMesh) fineGeometry(o, making, lite); },
+  form(what, ...args) { return making?.air ? airForm(what, making, lite, args) : null; },
   fill(g) { const n = g.attributes.position.count; if (!g.attributes.finish) { const f = new Uint8Array(n * 4), b = finishBytes(SURFACE.plastic); for (let i = 0; i < n; i++) f.set(b, i * 4); g.setAttribute('finish', new THREE.BufferAttribute(f, 4, true)); } if (!g.attributes.rest) g.setAttribute('rest', new THREE.BufferAttribute(new Int16Array(n * 4), 4, true)); },
-  merged() { return mergedMaterial ||= new VehiclePaint({ vertexColors: true }); },
+  merged() { return mergedMaterial ||= new VehiclePaint({ vertexColors: true, any: true }); },
   // a plain room with soft lamps, for the small pictures
   studio(renderer, scene) {
     const maker = new THREE.PMREMGenerator(renderer), room = new THREE.Scene(), panel = (color, k, w, h, x, y, z) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(k), side: THREE.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); room.add(m); };

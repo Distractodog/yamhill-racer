@@ -16,6 +16,7 @@ import { flapCl, flapCd, flapPitch, flapLimitKmh, FLAP_NAMES } from './flaps.js'
 //     anything else (or the wing / nose / tail in the ground, trees, buildings, water) is a crash: wreck + smoke,
 //     then back to the last safe spot (or the challenge's respawn point) after 3 s.
 // World queries only: heightAt / surfaceAt / normalAt / treesNear / buildingsNear / waterLevelAt (+ terrainAt).
+import { dressed } from './models/vehiclelook.js';
 import * as THREE from 'three';
 import { breakTreeClip } from './treebreak.js';
 import { speedBrakeDrag } from './speedbrakes.js';
@@ -601,4 +602,4 @@ export class Jet extends Vehicle {
 }
 
 // ---------------------------------------------------------------- model: models/fighter.js
-export const buildJetModel = () => buildFighterModel(FIGHTER_AIRFRAME);
+export const buildJetModel = () => dressed('jet', 'fighter', () => buildFighterModel(FIGHTER_AIRFRAME));
