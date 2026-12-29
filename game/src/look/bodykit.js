@@ -62,7 +62,7 @@ function bevelled(tris, N, V, ids, edgeOf, soft, width) {
   return { out, round };
 }
 
-export function refine(P, { crease = 40, bevel = .008, parts = 3, bulge = .85, follow = true, still = null, round = 46 } = {}) {
+export function refine(P, { crease = 40, bevel = .008, parts = 3, bulge = .85, follow = true, still = null, round = 46, drop = null, rims = true } = {}) {
   const nT = P.length / 9, soft = Math.cos(crease * Math.PI / 180), ids = new Map(), V = [], T = [], N = [], area = [], use = [];
   const id = p => { const k = key(p); let i = ids.get(k); if (i === undefined) { ids.set(k, i = V.length); V.push(p); use.push([]); } return i; };
   for (let t = 0; t < nT; t++) { const o = t * 9, c = [0, 3, 6].map(k => id([P[o + k], P[o + k + 1], P[o + k + 2]])), n = cross(sub(V[c[1]], V[c[0]]), sub(V[c[2]], V[c[0]])); T.push(c); area.push(Math.hypot(...n)); N.push(unit(n)); c.forEach(i => use[i].push(t)); }
@@ -74,6 +74,7 @@ export function refine(P, { crease = 40, bevel = .008, parts = 3, bulge = .85, f
   const list = [], outP = [], outN = [], from = [];
   const emit = (a, b, c, na, nb, nc, t) => { outP.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]); outN.push(na[0], na[1], na[2], nb[0], nb[1], nb[2], nc[0], nc[1], nc[2]); from.push(t); };
   for (const piece of pieces.values()) {
+    if (drop && piece.length <= 60) { const lo = [9, 9, 9], hi = [-9, -9, -9]; for (const t of piece) for (const i of T[t]) for (let q = 0; q < 3; q++) { lo[q] = Math.min(lo[q], V[i][q]); hi[q] = Math.max(hi[q], V[i][q]); } if (drop(lo.map((v, q) => (v + hi[q]) / 2), hi.map((v, q) => v - lo[q]))) continue; }
     if (piece.length >= 8 && piece.length < 260 && !(still && still(piece[0]))) {
       const own = [...new Set(piece.flatMap(t => T[t]))], links = new Map(own.map(i => [i, new Set()])); for (const t of piece) for (let e = 0; e < 3; e++) { links.get(T[t][e]).add(T[t][(e + 1) % 3]); links.get(T[t][(e + 1) % 3]).add(T[t][e]); }
       const c = cylinder(own, V, links); if (c) { tube((a, b, d, na, nb, nd) => emit(a, b, d, na, nb, nd, piece[0]), ...c, { bevel }); continue; }
@@ -89,7 +90,7 @@ export function refine(P, { crease = 40, bevel = .008, parts = 3, bulge = .85, f
   for (const t of list) { t.i = t.k.map(k => names.get(k)); t.s = [0, 1, 2].map(e => { const a = t.i[e], b = t.i[(e + 1) % 3], turn = a > b, k = turn ? b * nK + a : a * nK + b, na = t.m[turn ? (e + 1) % 3 : e], nb = t.m[turn ? e : (e + 1) % 3]; let s = sides.get(k); if (!s) sides.set(k, s = { n: 1, na, nb, same: true }); else { s.n++; if (!near(s.na, na, .002) || !near(s.nb, nb, .002)) s.same = false; } return s; }); }
   // an edge that goes on from corner to corner (a wheel arch, the rim of a lamp) is a curve as well, for both its faces
   const ends = new Map(), P3 = [], turnMost = Math.cos(round * Math.PI / 180); for (const t of list) t.i.forEach((i, e) => { P3[i] = t.p[e]; });
-  if (round) { for (const [k, s] of sides) if (s.n < 3 && !(s.n === 2 && s.same)) { const a = Math.floor(k / nK), b = k % nK; s.line = true; for (const [i, j] of [[a, b], [b, a]]) { const l = ends.get(i); if (l) l.push(j); else ends.set(i, [j]); } }
+  if (round) { for (const [k, s] of sides) if (s.n < 3 && (rims || s.n === 2) && !(s.n === 2 && s.same)) { const a = Math.floor(k / nK), b = k % nK; s.line = true; for (const [i, j] of [[a, b], [b, a]]) { const l = ends.get(i); if (l) l.push(j); else ends.set(i, [j]); } }
     for (const [i, l] of ends) { if (l.length !== 2) { ends.delete(i); continue; } const u = unit(sub(P3[i], P3[l[0]])), v = unit(sub(P3[l[1]], P3[i])), c = dot(u, v); if (c < turnMost || c > .99999) ends.delete(i); else ends.set(i, unit([u[0] + v[0], u[1] + v[1], u[2] + v[2]])); } }
   for (const t of list) {
     const bent = t.s.map(s => s.n === 2 && s.same), line = t.s.map((s, e) => s.line && (ends.has(t.i[e]) || ends.has(t.i[(e + 1) % 3]))); t.flat = !line.some(Boolean) && (!bent.some(Boolean) || t.m.every(m => dot(m, t.n) > .99995)); if (t.flat) continue;
@@ -99,6 +100,8 @@ export function refine(P, { crease = 40, bevel = .008, parts = 3, bulge = .85, f
   }
   const place = (t, u, v, w) => { const { p, e, mid } = t, a = u * u * u, b = v * v * v, c = w * w * w, d = 3 * u * u * v, f = 3 * u * v * v, g = 3 * v * v * w, h = 3 * v * w * w, i = 3 * w * w * u, j = 3 * w * u * u, k = 6 * u * v * w; return [0, 1, 2].map(q => p[0][q] * a + p[1][q] * b + p[2][q] * c + e[0][q] * d + e[1][q] * f + e[2][q] * g + e[3][q] * h + e[4][q] * i + e[5][q] * j + mid[q] * k); };
   const way = (t, u, v, w) => unit([0, 1, 2].map(q => t.m[0][q] * u + t.m[1][q] * v + t.m[2][q] * w));
+  // a point over a bent face moves up or down with it, never sideways (or a number plate would lose its shape)
+  const lift = (o, p) => { const [u, v, w] = o.uvw, { p: q, n } = o.t, s = place(o.t, u, v, w); let h = 0; for (let i = 0; i < 3; i++) h += (s[i] - q[0][i] * u - q[1][i] * v - q[2][i] * w) * n[i]; return off(p, n, h); };
   // the bent face a point lies closely over, and where on it
   const large = follow ? list.filter(t => !t.flat && t.area > 4e-4) : []; for (const t of large) { t.x0 = Math.min(t.p[0][0], t.p[1][0], t.p[2][0]) - .01; t.x1 = Math.max(t.p[0][0], t.p[1][0], t.p[2][0]) + .01; t.z0 = Math.min(t.p[0][2], t.p[1][2], t.p[2][2]) - .01; t.z1 = Math.max(t.p[0][2], t.p[1][2], t.p[2][2]) + .01; t.y0 = Math.min(t.p[0][1], t.p[1][1], t.p[2][1]) - .02; t.y1 = Math.max(t.p[0][1], t.p[1][1], t.p[2][1]) + .02; }
   // (only those near the face `self` at all are asked for each of its points)
@@ -113,11 +116,12 @@ export function refine(P, { crease = 40, bevel = .008, parts = 3, bulge = .85, f
     const n = parts, grid = []; for (let i = 0; i <= n; i++) for (let j = 0; j <= n - i; j++) { const u = 1 - (i + j) / n, v = i / n, w = j / n;
       if (!over) { grid.push([place(t, u, v, w), way(t, u, v, w)]); continue; }
       const p = t.flat ? [0, 1, 2].map(q => t.p[0][q] * u + t.p[1][q] * v + t.p[2][q] * w) : place(t, u, v, w), o = under(p, some); if (!o) { grid.push([off(p, t.n, Math.max(0, dot(sub(place(over.t, ...over.uvw), p), t.n) + over.d)), t.n]); continue; }
-      const m = way(o.t, ...o.uvw); grid.push([off(place(o.t, ...o.uvw), m, o.d), m]); }
+      const m = way(o.t, ...o.uvw); grid.push([lift(o, p), m]); }
     const at = (i, j) => grid[i * (n + 1) - i * (i - 1) / 2 + j];
     for (let i = 0; i < n; i++) for (let j = 0; j < n - i; j++) { const a = at(i, j), b = at(i + 1, j), c = at(i, j + 1); emit(a[0], b[0], c[0], a[1], b[1], c[1], t.from); if (i + j < n - 1) { const d = at(i + 1, j + 1); emit(b[0], d[0], c[0], b[1], d[1], c[1], t.from); } }
   }
-  return { p: Float32Array.from(outP), n: Float32Array.from(outN), from: Int32Array.from(from) };
+  const P2 = new Float32Array(outP.length); for (let i = 0; i < P2.length; i++) P2[i] = Math.round(outP[i] * 32768) / 32768;      // (so that both sides of a seam come out alike to the last digit)
+  return { p: P2, n: Float32Array.from(outN), from: Int32Array.from(from) };
 }
 
 // After a dent the same corners share their light as before (cardamage.js calls it with the geometry).

@@ -10,4 +10,6 @@ export const lightCopy = build => look ? look.light(build) : build();
 export const fineParts = group => { look?.fine(group); };
 // small pictures of a vehicle (picker, Garage): something for lacquer and chrome to mirror
 export const studio = (renderer, scene) => { look?.studio(renderer, scene); };
+// merged copies of other players' vehicles: their one material, and the surface of parts that have none of their own
+export const fillFinish = g => { look?.fill(g); };
 export const mergedPaint = () => look?.merged() || null;

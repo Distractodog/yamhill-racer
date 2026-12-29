@@ -19,6 +19,7 @@ import { comfort } from '../comfort.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LAYER } from '../models/airparts.js';
+import { mergedPaint, fillFinish } from '../models/vehiclelook.js';
 import { paintedModel, sanitizeCosmetics } from '../cosmetics.js';
 import { Glider, buildGliderModel, BIKE_GLIDER } from '../glider.js';
 import { setGliderColors } from '../glidercolors.js';
@@ -244,11 +245,13 @@ BODY_MAT.customProgramCacheKey = () => 'remote-body';
 const SHARED = new Set([BODY_MAT, SAIL_MAT]);
 const _m = new THREE.Matrix4(), _inv = new THREE.Matrix4(), _c = new THREE.Color();
 
-const plain = o => o.isMesh && o.geometry && o.material?.isMeshLambertMaterial && !o.material.transparent && !o.material.map;
+const plain = o => o.isMesh && o.geometry && (o.material?.isMeshLambertMaterial || o.material?.yrPaint) && !o.material.transparent && !o.material.map;
 // a mesh's geometry as position / normal / colour (colour = material colour, or `color`, × any vertex colour), moved by matrix
-function coloured(o, matrix, color = o.material.color) {
+// (fine: the detailed look's own attributes stay, or are filled in for a part without them)
+function coloured(o, matrix, color = o.material.color, fine = false) {
   const mat = o.material, g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
-  for (const name of Object.keys(g.attributes)) if (!['position', 'normal', 'color'].includes(name)) g.deleteAttribute(name);
+  for (const name of Object.keys(g.attributes)) if (!['position', 'normal', 'color'].includes(name) && !(fine && (name === 'finish' || name === 'rest'))) g.deleteAttribute(name);
+  if (fine) fillFinish(g);
   if (!g.attributes.normal) g.computeVertexNormals();
   const n = g.attributes.position.count, col = new Float32Array(n * 3), src = mat.vertexColors ? g.attributes.color : null;
   _c.copy(color);
@@ -300,9 +303,10 @@ export function bakeParts(model, material = BODY_MAT, { keep = new Set(), recolo
     const merged = g.children.filter(o => plain(o) && o.visible && !o.children.length && !keep.has(o));
     if (!merged.length) continue;
     merged.forEach(o => o.updateMatrix());
-    const parts = merged.map(o => coloured(o, o.matrix)), onTop = merged.map(o => o.material.polygonOffset && o.material.polygonOffsetUnits < 0 && !o.userData.inset);
+    const fine = merged.some(o => o.material.yrPaint), paint = fine ? mergedPaint() : material; if (fine) SHARED.add(paint);
+    const parts = merged.map(o => coloured(o, o.matrix, undefined, fine)), onTop = merged.map(o => o.material.polygonOffset && o.material.polygonOffsetUnits < 0 && !o.userData.inset);
     if (onTop.includes(true)) parts.forEach((g, i) => g.setAttribute('layer', new THREE.BufferAttribute(new Uint8Array(g.attributes.position.count).fill(onTop[i] ? 1 : 0), 1)));
-    const mesh = new THREE.Mesh(mergeGeometries(parts), material); mesh.castShadow = merged.some(o => o.castShadow);
+    const mesh = new THREE.Mesh(mergeGeometries(parts), paint); mesh.castShadow = merged.some(o => o.castShadow);
     if (recolor && merged.some(o => recolor.mats.has(o.material))) {
       const normal = mesh.geometry.attributes.color.array.slice(), alt = normal.slice();
       let at = 0;

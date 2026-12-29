@@ -36,19 +36,21 @@ const at = (k, x, y, z) => { const m = new THREE.Matrix4().makeTranslation(x, y,
 // pose: { hip, knee, ankle, shoulder, elbow, hand (x for the left side), foot: [x, y, z], boot: { long, high, wide },
 //   torso: sections, neck: [a, b, r], head: [x, y, z], radii, style: 'road' | 'cross', legs: 'fixed' | role, leg radii, arm radii }
 export function rider(k, p) {
-  const left = v => v, side = (v, s) => [v[0] * s, v[1], v[2]], leg = p.style === 'road' ? ['#1b1e23', 'fixed'] : [null, 'jacket'];
-  trunk(k.jacket, p.torso, null, p.style === 'road' ? 'leather' : 'cloth');
-  k.jacket.pipe(p.neck.slice(0, 2), p.neck[2], null, 'leather', { seg: 18 });
+  const side = (v, s) => [v[0] * s, v[1], v[2]], leg = p.style === 'road' ? ['#1b1e23', 'fixed'] : [null, 'jacket'];
+  if (p.torso) trunk(k.jacket, p.torso, null, p.style === 'road' ? 'leather' : 'cloth');
+  // (an upright one: sections from the hips up, [height, half width, back, front], in the frame of `upright`)
+  else { const j = p.upright.jacket; j.moved(new THREE.Matrix4().set(1, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 1), () => trunk(j, p.torsoUp, null, 'cloth', { square: 2.7, slim: 1 })); }
+  k[p.style === 'road' ? 'jacket' : 'fixed'].pipe(p.neck.slice(0, 2), p.neck[2], p.style === 'road' ? null : '#1b1c20', 'leather', { seg: 18 });
   for (const s of [1, -1]) {
     const [hip, knee, ankle, sh, el, hand] = ['hip', 'knee', 'ankle', 'shoulder', 'elbow', 'hand'].map(n => side(p[n], s));
     limb(k[leg[1]], hip, knee, ankle, p.leg, leg[0], p.style === 'road' ? 'leather' : 'cloth'); k[leg[1]].ball(hip, [p.leg[0] * 1.05, p.leg[0] * 1.05, p.leg[0] * 1.05], leg[0], p.style === 'road' ? 'leather' : 'cloth', { seg: 20 });
     limb(k.jacket, sh, el, mix(el, hand, .80), p.arm, null, p.style === 'road' ? 'leather' : 'cloth', 3, ...(p.style === 'road' ? [k.fixed, '#1b1e23'] : [])); k.jacket.ball(sh, [p.arm[0] * 1.22, p.arm[0] * 1.18, p.arm[0] * 1.2], null, p.style === 'road' ? 'leather' : 'cloth', { seg: 20 });
     glove(k.gloves, hand, s, mix(hand, el, .36), p.arm[2]); const foot = side(p.foot, s); boot(k.fixed, foot, { ...p.boot, color: p.style === 'road' ? '#15171b' : '#1d1f24' });
     // boot shaft with its buckles or zip, knee and elbow guards
-    k.fixed.pipe([[foot[0], foot[1] + p.boot.high * .2, foot[2] - p.boot.long * .28], mix(ankle, knee, .16), mix(ankle, knee, .46)], [p.leg[2] * 1.02, p.leg[2] * 1.06, p.leg[2] * 1.20], p.style === 'road' ? '#15171b' : '#1d1f24', 'leather', { smooth: 1, seg: 18 });
-    const guard = (part, [x, y, z], d, r, w) => part.ball([x + d[0] * r * .52, y + d[1] * r * .52, z + d[2] * r * .52], w, null, 'satin', { seg: 18 });
+    k.fixed.pipe([[foot[0], foot[1] + p.boot.high * .2, foot[2] - p.boot.long * .28], mix(ankle, knee, .16), mix(ankle, knee, p.style === 'road' ? .46 : .80)], [p.leg[2] * 1.02, p.leg[2] * 1.06, p.style === 'road' ? p.leg[2] * 1.20 : p.leg[1] * 1.14], p.style === 'road' ? '#15171b' : '#1d1f24', 'leather', { smooth: 1, seg: 18 });
+    const guard = (part, [x, y, z], d, r, w) => part.ball([x + d[0] * r * .52, y + d[1] * r * .52, z + d[2] * r * .52], w, '#1b1c20', 'satin', { seg: 18 });
     if (p.style === 'road') { k.trim.box(.022, .070, .092, [knee[0] + s * p.leg[1] * .96, knee[1] - .004, knee[2] + .012], null, 'satin', { bevel: .010, rz: s * .12 }); k.fixed.ball([sh[0] + s * .040, sh[1] + .026, sh[2] + .006], [.058, .060, .064], '#1b1e23', 'satin', { seg: 20 }); }
-    else { guard(k.trim, knee, [s * .15, .2, 1], p.leg[1], [.050, .070, .036]); for (const e of [.16, .30]) { const q = mix(ankle, knee, e); k.fixed.box(.016, .024, .075, [q[0] + s * p.leg[2] * 1.06, q[1], q[2]], '#8b9097', 'steel', { bevel: .004 }); } }
+    else { guard(k.fixed, knee, [s * .15, .2, 1], p.leg[1], [.050, .070, .036]); guard(k.fixed, el, [s * .8, 0, -.7], p.arm[1], [.040, .046, .044]); for (const e of [.16, .30]) { const q = mix(ankle, knee, e); k.fixed.box(.016, .024, .075, [q[0] + s * p.leg[2] * 1.06, q[1], q[2]], '#8b9097', 'steel', { bevel: .004 }); } }
   }
   helmet(k, p.head, p.style, p.anchor);
 }

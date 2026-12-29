@@ -1,5 +1,5 @@
 // One row for each vehicle of the detailed look (see vehicles.js for what the words mean).
-import { sportsDetails, sportBikeDetails } from './vehicledetails.js';
+import { sportsDetails, sportBikeDetails, roadDetails, dirtBikeDetails, truckDetails, tankDetails, oldSpokes } from './vehicledetails.js';
 
 // colours that mean the same on every vehicle
 export const COMMON = {
@@ -8,18 +8,41 @@ export const COMMON = {
   '#24394a': ['glass', '#0d151b'], '#2b4456': ['glass', '#111b22'], '#d6dde3': 'lamp', '#3b4149': 'gloss', '#f3f5f7': 'bulb', '#eef1f4': 'bulb', '#a5121c': 'red', '#5e0a10': 'red', '#eeede4': 'plate', '#b9bec4': 'chrome', '#566472': 'mirror',
 };
 const sizeOf = o => { o.geometry.computeBoundingBox(); const b = o.geometry.boundingBox; return [b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z]; };
+// the everyday cars share one skin (models/shapedbody.js) and most of what is on it
+const HOUSE = (x, y, z) => (c, size) => Math.abs(Math.abs(c[0]) - x) < .01 && Math.abs(c[1] - y) < .01 && Math.abs(c[2] - z) < .01 && size[0] > .1 || Math.abs(c[0]) < .4 && size[0] > .55 && size[0] < .75 && size[1] < .04 && c[2] > .6 && c[2] < .95;      // the blocks that were a door mirror and a wiper
+const ROAD = { shell: true, rims: false, crease: 36, bevel: .008, parts: 3 }, SHAPED = { '#d6dde3': ['gloss', '#4a525b'], '#3b4149': ['gloss', '#14171b'], '#30353c': 'gloss', '#2d3137': 'grille', '#4b525b': 'chrome', '#30343a': 'plastic', '#cdd3d8': 'lamp', '#e9e9e3': 'lamp', '#7d0d15': 'red', '#1d1e22': 'rubber' };
+const wheel = (more, share) => w => ({ r: w.r, w: w.hubWidth - .01, rim: w.r * share, tread: 'road', disc: 0, hollow: true, ...more });
 export const VEHICLES = {
+  'car/hatch': { ...ROAD, drop: HOUSE(1.04, .57, .655), surfaces: { ...SHAPED }, wheels: wheel({ style: 'five', spokes: 5, fat: .8 }, .68), details: (add, m) => roadDetails(add, m, { share: .68, exhaust: [[-.46, -.235, .036, -1.752]], mirrors: [1.04, .57, .655, .17, .105, .13], front: [[.55, .18, .050], [.72, .18, .050]], screen: [.455, .80, .915, .08] }) },
+  'car/suv': { ...ROAD, drop: HOUSE(1.285, .63, .86), surfaces: { ...SHAPED, trim: 'satin' }, wheels: wheel({ style: 'twin', spokes: 6, tread: 'block', fat: 1.1 }, .62), details: (add, m) => roadDetails(add, m, { share: .62, exhaust: [[-.62, -.43, .040, -2.240]], colour: '#5a5e63', mirrors: [1.285, .63, .86, .21, .14, .15], front: [[.82, .29, .056], [.99, .29, .056]], screen: [.535, .98, 1.05, .40] }) },
+  'car/rally': { ...ROAD, drop: HOUSE(1.04, .57, .655), surfaces: SHAPED, wheels: wheel({ style: 'multi', spokes: 10, tread: 'block' }, .66), details: (add, m) => roadDetails(add, m, { share: .66, exhaust: [[-.46, -.235, .036, -1.752]], mirrors: [1.04, .57, .655, .17, .105, .13], front: [[.55, .18, .050], [.72, .18, .050]], screen: [.455, .80, .915, .08], colour: '#c0261c', lamps: [-.435, -.145, .145, .435].map(x => [x, .39, 2.0165, .106]) }) },
   'car/sports': {
     shell: true, crease: 34, bevel: .006, parts: 3,
-    surfaces: { trim: 'carbon', '#2a2c31': 'grille', '#16222c': ['glass', '#0b1116'], '#1b2833': ['lamp', '#aab4bd'], '#eef4ff': 'bulb', '#8b9aa5': 'mirror', '#6b3a0c': ['amber', '#c4600c'], '#9aa1a8': 'lamp', '#f0202a': 'red', '#4a0a0e': 'red', '#4b4e54': 'chrome', '#6b6e73': 'steel', '#d9a300': 'gloss' },
+    surfaces: { trim: 'carbon', '#2a2c31': 'grille', '#16222c': ['glass', '#0b1116'], '#1b2833': ['gloss', '#10151a'], '#eef4ff': 'bulb', '#8b9aa5': 'mirror', '#6b3a0c': ['amber', '#c4600c'], '#9aa1a8': 'lamp', '#f0202a': 'red', '#4a0a0e': 'red', '#4b4e54': 'chrome', '#6b6e73': 'steel', '#d9a300': 'gloss' },
     seams: [{ z: .60, y: [-.12, .42], along: [.80, 1.1], lean: -.25 }, { z: -.36, y: [-.12, .44], along: [.80, 1.1], lean: .35 }, { at: -.13, along: [-.36, .62], min: .80, max: 1.1 }, { x: .60, along: [.98, 2.05], y: [0, .6], lean: 0 }, { z: 2.02, y: [.05, .4], along: [0, .60] }, { x: .50, along: [-1.98, -1.22], y: [.4, .7] }],
-    wheels: w => ({ r: w.r, w: w.front ? .27 : .36, rim: w.r * .765, tread: 'road', style: 'y', spokes: 5, disc: 0, hollow: true, fat: 1.15 }),
+    wheels: w => ({ r: w.r, w: w.front ? .27 : .36, rim: w.r * .765, tread: 'road', style: 'y', spokes: 5, disc: 0, hollow: true, through: true, fat: 1.15 }),
     details: sportsDetails,
+  },
+  'car/truck': {
+    crease: 34, bevel: .016, parts: 3, pieces: o => o.geometry.type === 'BufferGeometry' ? { crease: 40, bevel: .022, bulge: .8 } : null,
+    surfaces: { '#252b32': 'plastic', '#727e87': 'chrome', '#213744': ['glass', '#0f181e'], '#fff1cf': 'lamp', '#c52c35': 'red', '#eb9a28': 'amber', '#1d1e22': 'rubber' },
+    seams: [{ z: .72, y: [.02, .84], along: [.9, 1.2], wide: .003 }, { z: -.98, y: [.02, .85], along: [.9, 1.2], wide: .003 }],
+    wheels: w => ({ r: w.r, w: .48, rim: .37, tread: 'block', style: 'beadlock', both: true, spokes: 5, lugs: 24, disc: .8, deep: .14 }), gone: oldSpokes, details: truckDetails,
+  },
+  'car/tank': {
+    crease: 30, bevel: .014, parts: 2,
+    surfaces: { body: 'armour', trim: 'armour', wheels: 'armour', '#242623': 'rubber', '#45483e': 'worn', '#233b3b': ['glass', '#101b1b'], '#fff1cf': 'lamp', '#a3221c': 'red' },
+    wheels: w => ({ r: w.r, w: .42, rim: .36, tread: 'plain', style: 'plate', spokes: 6, disc: 0, both: true, shoulder: .06 }), details: tankDetails,
+  },
+  'bike/dirt': {
+    crease: 34, bevel: .005, parts: 3, pieces: o => o.geometry.type === 'BufferGeometry' ? { crease: 58, parts: 4 } : { bevel: .012 },
+    surfaces: { jacket: 'cloth', '#1d1f24': 'plastic', '#727e88': 'steel', '#bba16a': 'gold', '#274351': ['glass', '#121c24'], '#fff0d1': 'lamp', '#c52337': 'red' },
+    wheels: w => ({ r: .334, w: w.front ? .11 : .14, rim: .25, tread: 'bike', style: 'wire', spokes: 32, disc: 0, crown: .045, knobs: 26 }), both: true, details: dirtBikeDetails,
   },
   'bike/sport': {
     crease: 34, bevel: .005, parts: 3, pieces: o => { const [w, h, z] = sizeOf(o), hull = o.geometry.type === 'BufferGeometry'; return hull && o.material.color.getHexString() === '273f50' && w > .4 || !hull && h === .035 && z === .54 ? { skip: true } : hull ? { crease: 58, parts: 4, bulge: w > .35 || h > .3 ? .28 : .85 } : { bevel: .013 }; },
     surfaces: { '#20252c': 'satin', '#727e88': 'steel', '#273f50': ['glass', '#121c24'], '#39414a': 'iron', '#9ba4aa': 'steel', '#11151b': 'leather', '#bfa05b': 'gold', '#fff0d1': 'lamp', '#c52337': 'red', '#1d1e22': 'rubber' }, rider: { '#20252c': 'leather', trim: 'satin' },
     wheels: w => ({ r: .34, w: w.front ? .12 : .18, rim: .236, tread: 'bike', style: 'cast', spokes: 5, disc: 0, crown: w.front ? .052 : .062 }),
-    details: sportBikeDetails,
+    both: true, details: sportBikeDetails,
   },
 };

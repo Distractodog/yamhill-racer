@@ -51,7 +51,7 @@ if (yrKind > 0.5 && yrKind < 1.5) {
 #endif
 if (yrKind < 0.5) {}
 else if (yrKind < 1.5) {                                                // paint: the colour itself deep and full; light on top comes from the lacquer
-  float l = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); diffuseColor.rgb = max(mix(vec3(l), diffuseColor.rgb, 1.14), 0.0) * mix(0.80, 0.97, smoothstep(0.25, 0.8, l)) * (1.0 - 0.86 * yrGap);
+  float l = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); diffuseColor.rgb = max(mix(vec3(l), diffuseColor.rgb, 1.05), 0.0) * mix(0.74, 0.93, smoothstep(0.25, 0.8, l)) * (1.0 - 0.86 * yrGap);
 } else if (yrKind < 2.5) {                                              // carbon: a 2/2 twill
   vec2 q = (abs(upOwn.x) > 0.7 ? vRest.zy : abs(upOwn.y) > 0.6 ? vRest.xz : vRest.xy) * 110.0; float fade = 1.0 - smoothstep(0.25, 0.8, max(fwidth(q.x), fwidth(q.y)));
   diffuseColor.rgb *= mix(1.0, 0.72 + 0.62 * step(0.5, fract((floor(q.x) + floor(q.y)) * 0.25)), fade);
@@ -60,16 +60,17 @@ else if (yrKind < 1.5) {                                                // paint
 } else if (yrKind < 5.5 || yrKind > 10.5 && yrKind < 11.5) {            // lamps: a glass front with the works some way behind it
   bool clear = yrKind < 4.5; vec2 at = abs(upOwn.x) > 0.75 ? vRest.zy : vRest.xy, to = (abs(upOwn.x) > 0.75 ? eyeTo.zy : eyeTo.xy) / max(abs(dot(eyeTo, upOwn)), 0.35);
   vec2 q = at + to * -0.035; float px = max(length(fwidth(q)), 1e-5), fade = 1.0 - smoothstep(0.004, 0.012, px);
-  if (clear) { vec2 cell = vec2(fract(q.x / 0.13) - 0.5, fract(q.y / 0.13 + 0.25) - 0.5); float r = length(cell), ring = 0.5 + 0.5 * sin(r * 26.0);
-    vec3 bowl = mix(vec3(0.05, 0.055, 0.065), vec3(0.62, 0.66, 0.72), smoothstep(0.42, 0.34, r) * (0.18 + 0.55 * ring)); bowl = mix(bowl, vec3(1.0, 0.99, 0.95), smoothstep(0.16, 0.11, r)); diffuseColor.rgb = mix(diffuseColor.rgb * 0.55, bowl * diffuseColor.rgb * 1.15, fade); }
+  if (clear) {      // clear: upright flutes over a dark chrome bowl, its bright middle moving with the eye
+    float flute = 0.5 + 0.5 * sin(at.x * 420.0), run = fract(q.x / 0.16) - 0.5, core = smoothstep(0.34, 0.05, abs(run)); vec3 bowl = mix(vec3(0.13, 0.14, 0.16), vec3(0.95, 0.95, 0.92), core * 0.75) * (0.72 + 0.28 * flute);
+    diffuseColor.rgb = mix(diffuseColor.rgb * 0.55, bowl * diffuseColor.rgb, fade); }
   else { vec2 rib = abs(fract(q / vec2(0.016, 0.016)) - 0.5); float net = smoothstep(0.28, 0.5, max(rib.x, rib.y)), deep = 0.55 + 0.45 * smoothstep(-0.03, 0.03, sin(at.y * 90.0) * 0.03); diffuseColor.rgb *= mix(0.80, mix(0.62, 1.55, net) * deep, fade); }
 } else if (yrKind < 6.5) {                                              // a grille: dark holes between thin bars, honeycomb
   vec2 at = (abs(upOwn.y) > 0.75 ? vRest.xz : abs(upOwn.x) > 0.75 ? vRest.zy : vRest.xy) / 0.026; vec2 s = vec2(1.0, 1.732), g1 = mod(at, s) - s * 0.5, g2 = mod(at - s * 0.5, s) - s * 0.5, g = dot(g1, g1) < dot(g2, g2) ? g1 : g2;
   float hex = max(abs(g.x), dot(abs(g), vec2(0.5, 0.866))), fade = 1.0 - smoothstep(0.35, 0.9, max(fwidth(at.x), fwidth(at.y))), bar = smoothstep(0.36, 0.42, hex); diffuseColor.rgb *= mix(0.62, mix(0.10, 1.9, bar), fade); yrMetal = fade * (1.0 - bar);
 } else if (yrKind < 7.5) {                                              // armour: paint rubbed off at the edges and corners, stains running down
   float n1 = yrNoise(vRest * 7.0), n2 = yrNoise(vRest * 34.0), n3 = yrNoise(vec3(vRest.x * 26.0, vRest.y * 2.2, vRest.z * 26.0)), edge = clamp(length(fwidth(vUpOwn)) / max(length(fwidth(vRest)), 1e-5) / 90.0, 0.0, 1.0);
-  float wear = smoothstep(0.55, 0.85, edge * 0.9 + n2 * 0.55 + n1 * 0.18 - 0.12) * 0.85; diffuseColor.rgb *= 0.80 + 0.30 * n1 + 0.10 * n2; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.55, 0.42, 0.32), smoothstep(0.62, 0.9, n3) * 0.45 * step(abs(upOwn.y), 0.7));
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.30, 0.29, 0.27), wear); yrMetal = -wear;
+  float wear = smoothstep(0.55, 0.85, edge * 0.9 + n2 * 0.55 + n1 * 0.18 - 0.12) * 0.85; diffuseColor.rgb *= 0.56 + 0.24 * n1 + 0.08 * n2; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.55, 0.42, 0.32), smoothstep(0.62, 0.9, n3) * 0.45 * step(abs(upOwn.y), 0.7));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.21, 0.205, 0.19), wear); yrMetal = -wear;
 } else if (yrKind < 8.5) diffuseColor.rgb *= 0.55;
 else if (yrKind < 9.5) { float fade = 1.0 - smoothstep(0.3, 1.0, length(fwidth(vRest)) * 420.0); diffuseColor.rgb *= 1.0 + 0.22 * (yrNoise(vRest * 420.0) - 0.5) * fade; }
 else if (yrKind > 11.5) { float d = fract((abs(upOwn.x) > 0.5 ? vRest.z : vRest.z + vRest.y) / 0.016), fade = 1.0 - smoothstep(0.003, 0.009, length(fwidth(vRest))); diffuseColor.rgb *= mix(0.7, mix(0.25, 1.25, smoothstep(0.12, 0.3, abs(d - 0.5))), fade); }
@@ -109,7 +110,8 @@ function dress(shader, round) {
 { float under = mix(0.30, 1.0, smoothstep(-0.9, 0.35, vUpOwn.y)) * mix(0.62, 1.0, smoothstep(-0.30, 0.25, vRest.y));      // less light reaches the parts near the road
 radiance *= mix(yrKind > 0.5 && yrKind < 1.5 ? 0.16 : 0.42, 1.0, vFinish.y) * mix(0.55, 1.0, under); iblIrradiance *= (yrKind > 0.5 && yrKind < 1.5 ? 0.46 : 0.62) * under;
 #ifdef USE_CLEARCOAT
-clearcoatRadiance *= (yrKind > 7.5 && yrKind < 8.5 ? 1.0 : yrKind > 1.5 && yrKind < 2.5 ? 0.35 : 0.46) * mix(0.45, 1.0, under);
+clearcoatRadiance *= (yrKind > 7.5 && yrKind < 8.5 ? 1.0 : yrKind > 1.5 && yrKind < 2.5 ? 0.35 : 0.40) * mix(0.45, 1.0, under);
+if (yrKind > 0.5 && yrKind < 1.5) clearcoatRadiance *= mix(vec3(0.95), diffuseColor.rgb / max(max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)), 0.05), 0.55);      // (a red car stays red under a blue sky)
 #endif
 }`);
 }
@@ -121,7 +123,7 @@ export function windowGlass(old) {
 // the tyres' patterns as one height picture (white = high): v 0…1 across the tyre, four patterns side by side in u are not
 // needed: road, block and knob tyres take a third of the height each
 let tread = null;
-export const TREADS = { road: [.02, .32], block: [.345, .655], bike: [.68, .98] };
+export const TREADS = { plain: [.005, .005], road: [.02, .32], block: [.345, .655], bike: [.68, .98] };
 function treadPicture() {
   if (tread || typeof document === 'undefined') return tread;
   const c = document.createElement('canvas'), W = c.width = 128, H = c.height = 768, g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.fillStyle = g.strokeStyle = '#000';

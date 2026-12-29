@@ -6,6 +6,7 @@ import { buildCarModel } from './carmodel.js';
 import { buildBikeModel } from './bike.js';
 import { buildJetModel } from './jet.js';
 import { buildVehicleTypeModel, VEHICLE_TYPES, typeInfo } from './vehicletypes.js';
+import { lightCopy } from './models/vehiclelook.js';
 
 export const COSMETIC_KEY = 'yr-cosmetics-1';
 export const LIVERIES = [
@@ -154,7 +155,7 @@ function applyBinding(binding, config, wear) {
 // colours (no wear, no unlock check); colours they don't send take their type's factory colours.
 export function paintedModel(kind, colors, type = null) {
   kind = Object.hasOwn(BUILDERS, kind) ? kind : 'car';
-  const model = type && VEHICLE_TYPES[kind] ? buildVehicleTypeModel(kind, type) : BUILDERS[kind]();
+  const model = lightCopy(() => type && VEHICLE_TYPES[kind] ? buildVehicleTypeModel(kind, type) : BUILDERS[kind]());
   applyBinding(bindModel(model, kind), sanitizeCosmetics({ ...typeColors(kind, type), ...colors }, kind, () => true), { dirt: 0, scuff: 0, wet: 0 }); return model;
 }
 

@@ -7,7 +7,10 @@
 //   crease: degrees; a sharper corner stays an edge. bevel: m. parts: cuts along each side of a bent triangle
 //   surfaces: paint role or old colour → surface name, or [surface name, new colour]; rider: the same for the rider
 //   seams: gaps between panels (vehiclepaint.js seams). wheels: wheelkit.js, one for all or a function of the wheel
-//   details(add, model): add(where) → { body, trim, fixed, … }, a Parts each, for the near model at that place
+//   drop(middle, size) or pieces(mesh, role) → { skip }: an old piece that details() makes anew
+//   gone(model): whole old groups that are not wanted any more, in the light copy too
+//   both: details() is asked for the light copy as well, with `lite` true
+//   details(add, model, lite): add(where) → { body, trim, fixed, … }, a Parts each, for the near model at that place
 // For the next vehicles (aircraft, cockpits): add a row, and wrap the builder in dressed() (models/vehiclelook.js).
 import * as THREE from 'three';
 import { refine, smoother, smoothNormals, tube, roundness } from './bodykit.js';
@@ -66,7 +69,7 @@ function dress(model, spec, entry) {
   model.traverse(o => { if (!o.isMesh || turning.has(o) || !o.material?.isMeshLambertMaterial || LEAVE.test(o.name)) return; if (isFar(o)) loose.push(o); else groups.get(o.parent)?.push(o) || groups.set(o.parent, [o]); });
   // new parts, asked for by place: an old near group (a LOD's near side) or any group
   const wanted = new Map(), replaced = new Set(), add = (group, replace = false) => { if (group.isLOD) group = group.levels[0].object; if (replace) replaced.add(group); let s = wanted.get(group); if (!s) wanted.set(group, s = new Proxy({}, { get: (t, role) => t[role] ||= new Parts() })); return s; };
-  if (first && !lite) spec.details?.(add, model); const named = o => o.material.userData.cosmeticRole || (o.material.transparent ? 'glass' : 'fixed');
+  if (first) spec.gone?.(model).forEach(group => add(group, true)); if (first && (!lite || spec.both)) spec.details?.(add, model, lite); const named = o => o.material.userData.cosmeticRole || (o.material.transparent ? 'glass' : 'fixed');
   const places = once(() => [...wanted.keys()].map(g => { let i = 0, at = -1; model.traverse(o => { if (o === g) at = i; i++; }); return [at, Object.keys(wanted.get(g)), replaced.has(g)]; }));
   { const all = []; model.traverse(o => all.push(o)); for (const [i, roles, gone] of places) { const g = all[i]; if (!groups.has(g)) groups.set(g, []); const list = groups.get(g); g.yrRoles = roles; g.yrGone = gone; } }
   for (const [group, list] of groups) {
@@ -76,7 +79,7 @@ function dress(model, spec, entry) {
       const raw = list.map(o => { const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry; return { o, p: g.attributes.position.array, n: g.attributes.normal?.array, c: o.material.vertexColors ? g.attributes.color.array : null }; });
       if (shell) {
         const total = raw.reduce((s, r) => s + r.p.length, 0), P = new Float32Array(total), owner = new Uint8Array(total / 9), start = []; let at = 0; raw.forEach((r, i) => { P.set(r.p, at); owner.fill(i, at / 9, (at + r.p.length) / 9); start.push(at / 9); at += r.p.length; });
-        const m = refine(P, { crease: spec.crease ?? 40, bevel: spec.bevel ?? .008, parts: lite ? 1 : spec.parts ?? 3 }), count = new Uint32Array(raw.length); for (const f of m.from) count[owner[f]]++;
+        const m = refine(P, { crease: spec.crease ?? 40, bevel: spec.bevel ?? .008, parts: lite ? 1 : spec.parts ?? 3, drop: lite ? null : spec.drop, rims: spec.rims }), count = new Uint32Array(raw.length); for (const f of m.from) count[owner[f]]++;
         const to = raw.map((r, i) => ({ p: new Float32Array(count[i] * 9), n: new Float32Array(count[i] * 9), c: r.c && new Float32Array(count[i] * 9), at: 0 }));
         m.from.forEach((f, t) => { const i = owner[f], q = to[i], a = q.at; q.p.set(m.p.subarray(t * 9, t * 9 + 9), a); q.n.set(m.n.subarray(t * 9, t * 9 + 9), a); if (q.c) q.c.set(raw[i].c.subarray((f - start[i]) * 9, (f - start[i]) * 9 + 9), a); q.at += 9; });
         raw.forEach((r, i) => Object.assign(r, to[i]));
@@ -117,6 +120,7 @@ export const vehicleLook = {
   },
   light(make) { const was = lite; lite = true; try { return make(); } finally { lite = was; } },
   fine(group) { if (making) for (const o of [...group.children]) if (o.isMesh) fineGeometry(o, making); },
+  fill(g) { const n = g.attributes.position.count; if (!g.attributes.finish) { const f = new Uint8Array(n * 4), b = finishBytes(SURFACE.plastic); for (let i = 0; i < n; i++) f.set(b, i * 4); g.setAttribute('finish', new THREE.BufferAttribute(f, 4, true)); } if (!g.attributes.rest) g.setAttribute('rest', new THREE.BufferAttribute(new Int16Array(n * 4), 4, true)); },
   merged() { return mergedMaterial ||= new VehiclePaint({ vertexColors: true }); },
   // a plain room with soft lamps, for the small pictures
   studio(renderer, scene) {
