@@ -41,6 +41,12 @@ export function projection(w, gap, depth) {
 export const churchParts = plan => plan.parts.map((p, i) => ({ ...p, porch: null, win: null, windows: null, doors: [], front: i ? null : p.doors[0]?.edge ?? 0,
   roof: p.roof.type === 'flat' ? p.roof : { ...p.roof, over: 0.3, under: TRIM } }));
 
+// also alone, on the far copy of the detailed look: a steeple may not vanish at 300 m
+export function spires(m, part, floor) {
+  for (const b of part.boxes || []) { const y = floor + b.y1, [x, z] = b.c, q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => [x + i * .95, y, z + j * .95]);     // spire
+    for (let i = 0; i < 4; i++) { const c = q[i], d = q[(i + 1) % 4]; m.tri(c, d, [x, y + 4.5, z], shade(part.roof.color, 1.1), [(c[0] + d[0]) / 2 - x, .3, (c[2] + d[2]) / 2 - z]); } }
+}
+
 // Called by campusmodel.js after a part's walls and roof
 export function dressChurch(m, part, pts, floor, top, ground) {
   const walls = edges(pts).map(e => new Wall(m, e, floor, top, ground)), front = part.front === null ? null : walls[part.front % walls.length];
@@ -56,6 +62,5 @@ export function dressChurch(m, part, pts, floor, top, ground) {
     front.rect(a - .12, b + .12, f, f + 2.62, .05, TRIM); front.opening(a, b, f, f + 2.5, .08, WOOD); front.rect(s - .02, s + .02, f, f + 2.5, .1, TRIM);
     m.tri(front.at(a, f + 2.62, .06), front.at(b, f + 2.62, .06), front.at(s, f + 3.6, .06), TRIM, [front.e.ox, 0, front.e.oz]);
   }
-  for (const b of part.boxes || []) { const y = floor + b.y1, [x, z] = b.c, q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => [x + i * .95, y, z + j * .95]);     // spire
-    for (let i = 0; i < 4; i++) { const c = q[i], d = q[(i + 1) % 4]; m.tri(c, d, [x, y + 4.5, z], shade(part.roof.color, 1.1), [(c[0] + d[0]) / 2 - x, .3, (c[2] + d[2]) / 2 - z]); } }
+  spires(m, part, floor);
 }

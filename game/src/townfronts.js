@@ -7,6 +7,7 @@ import { box, shade } from './campusmodel.js';
 import { GROUND, PARAPET, readsAlong, rgb, UPPER } from './storefronts.js';
 import { textWidth } from './signs.js';
 import { as, faced, kinds } from './look/wallkinds.js';
+import { town } from './look/townhook.js';
 
 const GLASS = [.27, .33, .40], SHOPGLASS = [.30, .37, .41], DARK = [.17, .18, .19], PAVE = [.60, .59, .56], CREAM = [.93, .90, .82], WOOD = [.46, .33, .22], LEAF = [[.47, .62, .28], [.54, .65, .31], [.42, .58, .29]];
 const HEAD = 2.42;                                   // nothing over the sidewalk hangs lower
@@ -90,6 +91,7 @@ function temple(c, p, w, A, B, shop) {
   w.rect(a, b, f, y, deep, pale); m.quad(w.at(a, f, 0), w.at(b, f, 0), w.at(b, f, deep), w.at(a, f, deep), PAVE, [0, 1, 0]); m.quad(w.at(a, y, 0), w.at(b, y, 0), w.at(b, y, deep), w.at(a, y, deep), shade(wall, .6), [0, -1, 0]);
   for (const [x, k] of [[a, 1], [b, -1]]) m.quad(w.at(x, f, 0), w.at(x, f, deep), w.at(x, y, deep), w.at(x, y, 0), shade(wall, .8), [e.ux * k, 0, e.uz * k]);
   for (const x of [a + .62, b - .62]) {
+    if (town.kit) { town.kit.column(w, x, -.4, .34, f, y, wall, hood); continue; }
     const at = (j, r, h) => { const t = j * Math.PI / 4; return w.at(x + Math.cos(t) * r, h, -.4 + Math.sin(t) * r); };
     for (let j = 0; j < 8; j++) { const t = (j + .5) * Math.PI / 4, out = [e.ux * Math.cos(t) + e.ox * Math.sin(t), 0, e.uz * Math.cos(t) + e.oz * Math.sin(t)]; m.quad(at(j, .36, f), at(j + 1, .36, f), at(j + 1, .3, y - .3), at(j, .3, y - .3), wall, out); m.quad(at(j, .4, y - .3), at(j + 1, .4, y - .3), at(j + 1, .4, y), at(j, .4, y), hood, out); }
   }
@@ -198,6 +200,7 @@ function bricks(c, w, y0, y1, colour, holes = [], A = 0, B = w.L) {
 }
 // a half round window head with its hood, r wide each side
 function arch(w, x, y, r, glass, hood, off = .02) {
+  if (town.kit) return town.kit.arch(w, x, y, r, glass, hood, off);
   const at = (k, R, o) => { const a = Math.PI * (1 - k / 6); return w.at(x + Math.cos(a) * R, y + Math.sin(a) * R, o); }, out = [w.e.ox, 0, w.e.oz];
   for (let k = 0; k < 6; k++) { w.m.tri(w.at(x, y, off), at(k, r, off), at(k + 1, r, off), glass, out); w.m.quad(at(k, r, off + .04), at(k + 1, r, off + .04), at(k + 1, r + .16, off + .04), at(k, r + .16, off + .04), hood, out); }
 }
@@ -243,7 +246,7 @@ function shopFront(c, p, w, q) {
   const sideOf = () => { for (const [x, k] of [[a, 1], [s1, -1]]) { w.rect(x, x + edge, soils - .4, y2, 0, pier); w.ledge(x, x + edge, soils - .4, f + .5, .05, shade(pier, .8)); const t = k > 0 ? s0 : s1; m.quad(w.at(t, f, 0), w.at(t, f, -.35), w.at(t, y2, -.35), w.at(t, y2, 0), shade(pier, .8), [e.ux * k, 0, e.uz * k]); } };
   if (style === 'arches' || style === 'windows') {
     const n = Math.max(2, Math.round(wide / (style === 'arches' ? 1.75 : 3))), at = i => a + wide * (i + .5) / n, half = style === 'arches' ? wide / n * .34 : .6, door = Math.floor(n / 2), high = style === 'arches' ? floor + 2.35 : y1, holes = [];
-    for (let i = 0; i < n; i++) holes.push({ s0: at(i) - half, s1: at(i) + half, y0: i === door ? f : f + .7, y1: high, deep: .2, fill: (W, o) => { if (i === door) { W.rect(o.s0, o.s1, o.y0, o.y1, -.2, frame); pane(c, W, o.s0 + .14, o.s1 - .14, o.y0 + .3, o.y1 - .1, -.18, shop); } else { pane(c, W, o.s0, o.s1, o.y0, o.y1, -.2, shop); W.rect((o.s0 + o.s1) / 2 - .03, (o.s0 + o.s1) / 2 + .03, o.y0, o.y1, -.17, frame); } } });
+    for (let i = 0; i < n; i++) holes.push({ s0: at(i) - half, s1: at(i) + half, y0: i === door ? f : f + .7, y1: high, deep: .2, fill: (W, o) => { if (i === door) { W.rect(o.s0, o.s1, o.y0, o.y1, -.2, frame); pane(c, W, o.s0 + .14, o.s1 - .14, o.y0 + .3, o.y1 - .1, -.18, shop); town.kit?.shopDoor(W, o.s0 + .05, o.s1 - .05, o.y0, o.y1 - .05, -.18, frame); } else { pane(c, W, o.s0, o.s1, o.y0, o.y1, -.2, shop); W.rect((o.s0 + o.s1) / 2 - .03, (o.s0 + o.s1) / 2 + .03, o.y0, o.y1, -.17, frame); town.kit?.frame(W, o, -.2, frame, shade(pier, .9)); } } });
     w.rect(a, b, soils - .4, f, 0, pier); w.holed(a, b, f, top, pier, holes, shade(pier, .75));
     if (style === 'arches') for (const h of holes) arch(w, (h.s0 + h.s1) / 2, h.y1, half, SHOPGLASS, shade(pier, .72));
     else for (const h of holes) w.ledge(h.s0 - .12, h.s1 + .12, h.y1, h.y1 + .2, .07, trim, false);
@@ -270,6 +273,7 @@ function shopFront(c, p, w, q) {
     // the door, or a cinema's row of doors
     w.rect(d0, d1, f, y1, deep, frame); const doors = all ? Math.max(2, Math.round((d1 - d0) / 1.1)) : 1, k = (d1 - d0) / doors;
     for (let i = 0; i < doors; i++) pane(c, w, d0 + i * k + (all ? .1 : .3), d0 + (i + 1) * k - (all ? .1 : .3), f + .35, f + 2.12, deep + .02, shop, all);
+    if (town.kit) for (let i = 0; i < doors; i++) town.kit.shopDoor(w, d0 + i * k + (all ? .03 : .2), d0 + (i + 1) * k - (all ? .03 : .2), f, f + 2.2, deep + .012, shade(frame, 1.1));
     m.quad(w.at(d0, y1, back), w.at(d1, y1, back), w.at(d1, y1, deep), w.at(d0, y1, deep), shade(frame, .7), [0, -1, 0]);
     // transoms
     w.rect(s0, s1, y1 - .06, y1 + .06, back + .04, frame); if (LATE.test(shop.kind)) m.glow = .16; else m.pane(w.at(mid, y1, back)); w.rect(s0, s1, y1 + .06, y2, back, shade(SHOPGLASS, 1.12)); m.glow = -1;
@@ -285,9 +289,10 @@ const reach = (w, most) => Math.min(most, w.road + .25);
 
 function awning(c, w, s0, s1, [sort, colour, second], floor) {
   const { m, far } = c, cloth = c.paint(colour), y1 = floor + 3.24, d = reach(w, sort === 'shingle' ? 1.4 : 1.2), over = Math.max(w.soil(s0, d), w.soil(s1, d), w.soil(s0, .1), w.soil(s1, .1)) + HEAD, up = [0, 1, 0], out = [w.e.ox, 0, w.e.oz]; if (d < .4) return;
-  if (sort === 'flat') { const y = Math.max(floor + 2.82, over); w.ledge(s0, s1, y, y + .22, d, cloth); w.rect(s0, s1, y, y + .22, d, cloth, far); for (const x of w.even(s0, s1, 2.6, .2)) m.quad(w.at(x - .02, floor + 3.95, .02), w.at(x + .02, floor + 3.95, .02), w.at(x + .02, y + .22, d - .1), w.at(x - .02, y + .22, d - .1), DARK, up); return; }
+  if (sort === 'flat') { const y = Math.max(floor + 2.82, over); w.ledge(s0, s1, y, y + .22, d, cloth); w.rect(s0, s1, y, y + .22, d, cloth, far); for (const x of w.even(s0, s1, 2.6, .2)) if (town.kit) town.kit.rod(w, [x, floor + 3.95, .02], [x, y + .22, d - .1]); else m.quad(w.at(x - .02, floor + 3.95, .02), w.at(x + .02, floor + 3.95, .02), w.at(x + .02, y + .22, d - .1), w.at(x - .02, y + .22, d - .1), DARK, up); return; }
   const roof = sort === 'shingle', top = roof ? floor + 3.95 : y1, bottom = Math.min(top - .2, Math.max(floor + (roof ? 2.95 : 2.78), over + .2)), hem = Math.min(bottom - .05, Math.max(over, bottom - .28)), line = sort === 'round' ? [[.1, top], [d * .55, top - .07], [d * .88, bottom + .2], [d, bottom]] : [[.1, top], [d, bottom]];
   const n = sort === 'stripe' ? Math.max(3, Math.round((s1 - s0) / .55)) | 1 : 1, other = second ? c.paint(second) : cloth;
+  if (town.kit) return town.kit.awning(w, { s0, s1, top, bottom, hem, d, cloth, other, stripes: n, round: sort === 'round', solid: roof });
   for (let i = 0; i < n; i++) { const a = s0 + (s1 - s0) * i / n, b = s0 + (s1 - s0) * (i + 1) / n, k = i % 2 ? other : cloth;
     for (let j = 1; j < line.length; j++) { const [o0, u] = line[j - 1], [o1, v] = line[j]; m.quad(w.at(a, u, o0), w.at(b, u, o0), w.at(b, v, o1), w.at(a, v, o1), k, up); }
     w.rect(a, b, hem, bottom, d, shade(k, .92)); }
@@ -315,7 +320,7 @@ function naming(c, w, q, frame, pier) {
   if (first) {
     if (shop.sign === 'wall') {                       // letters on the wall itself, larger where the wall over the shop is bare
       const high = blank > 1.1 ? Math.min(1.15, blank * .75) : .78, y = blank > 1.1 ? floor + GROUND + .15 + blank / 2 : floor + 3.72, k = blank > 1.1 ? shop.wall ? c.paint(shop.wall) : wall : pier; board(c, w, (a + b) / 2, y, Math.min(wide - .5, textWidth(shop.name) * high * .66 + .3), high, .05, shop.name, k, true);
-    } else { const k = boardColour(shop, frame), x0 = a + .2, x1 = b - .2; w.ledge(x0, x1, floor + 3.3, floor + 4.1, .12, shade(k, .72)); w.rect(x0, x1, floor + 3.3, floor + 4.1, .22, k, c.far); board(c, w, (x0 + x1) / 2, floor + 3.7, x1 - x0 - .1, .7, .135, shop.name, k, LATE.test(shop.kind)); }
+    } else { const k = boardColour(shop, frame), x0 = a + .2, x1 = b - .2; w.ledge(x0, x1, floor + 3.3, floor + 4.1, .12, shade(k, .72)); w.rect(x0, x1, floor + 3.3, floor + 4.1, .22, k, c.far); town.kit?.signBoard(w, x0, x1, floor + 3.3, floor + 4.1, .12, shade(k, .72)); board(c, w, (x0 + x1) / 2, floor + 3.7, x1 - x0 - .1, .7, .135, shop.name, k, LATE.test(shop.kind)); }
   } else w.ledge(a + .2, b - .2, floor + 3.3, floor + 4.1, .12, shade(frame, .8));
   const d = reach(w, 1.25); if (first && shop.blade && d > .8) blade(c, w, a + .12, floor + 4.6, d, .8, shop.name, shade(frame, .8));
 }
@@ -351,7 +356,7 @@ function side(c, p, w) {
     w.ledge(0, w.L, y1 - .06, y1 + .1, .1, trim, false); if (crown) w.slab(0, w.L, p.top, crown, wall, trim); cornice(c, w, 0, w.L, crown || p.top + PARAPET - .17, s.cornice); return;
   }
   const holes = [], f = clamp(w.soil(w.L / 2, .3), floor - .7, floor + .8), frame = shop.front ? rgb(shop.front) : shade(trim, .8), wide = Math.min(3.2, w.L * .4);
-  const add = (t0, t1, y0, y2) => { const [u, v] = [on(t0), on(t1)].sort((a, b) => a - b); if (w.soil((u + v) / 2, .3) > y0 - .2) return; holes.push({ s0: u, s1: v, y0, y1: y2, deep: .22, fill: (W, o) => { pane(c, W, o.s0, o.s1, o.y0, o.y1, -.22, shop); W.rect((u + v) / 2 - .04, (u + v) / 2 + .04, o.y0, o.y1, -.18, frame); W.rect(u, v, o.y1 - .55, o.y1 - .48, -.18, frame); } }); };
+  const add = (t0, t1, y0, y2) => { const [u, v] = [on(t0), on(t1)].sort((a, b) => a - b); if (w.soil((u + v) / 2, .3) > y0 - .2) return; holes.push({ s0: u, s1: v, y0, y1: y2, deep: .22, fill: (W, o) => { pane(c, W, o.s0, o.s1, o.y0, o.y1, -.22, shop); W.rect((u + v) / 2 - .04, (u + v) / 2 + .04, o.y0, o.y1, -.18, frame); W.rect(u, v, o.y1 - .55, o.y1 - .48, -.18, frame); town.kit?.frame(W, o, -.22, frame, trim); } }); };
   if (w.corner && w.L > 1.7) add(w.L / 2 - Math.min(1.3, w.L / 2 - .3), w.L / 2 + Math.min(1.3, w.L / 2 - .3), floor + .2, floor + 3.1); else if (w.L > 4) add(.5, .5 + wide, floor + .65, floor + 3.1);
   for (let t = wide + 3; t < w.L - 2; t += 4.3) add(t - .7, t + .7, floor + 1.15, floor + 2.75);
   w.rect(0, w.L, p.low, floor + .3, 0, shade(base, .85)); w.holed(0, w.L, floor + .3, y1, base, holes, shade(base, .75));
@@ -374,6 +379,7 @@ function furnish(c, walls) {
     const put = (ds, o, L, W, y0, y1, color, a = turn) => { const p = w.at(s + ds, 0, o); box(m, { c: [p[0], p[2]], L, W, a, y0: y + y0, y1: y + y1, color }, 0); };
     const bush = (o, r, y0, y1, k) => { const p = w.at(s, 0, o), at = j => [p[0] + Math.cos(j * Math.PI / 3 + s) * r, y + y0 + (y1 - y0) * .4, p[2] + Math.sin(j * Math.PI / 3 + s) * r], tip = [p[0], y + y1, p[2]], foot = [p[0], y + y0, p[2]]; for (let j = 0; j < 6; j++) { const a = at(j), b = at(j + 1), d = [(a[0] + b[0]) / 2 - p[0], .4, (a[2] + b[2]) / 2 - p[2]]; m.tri(a, b, tip, k, d); m.tri(a, b, foot, shade(k, .75), [d[0], -.4, d[2]]); } };
     const leaf = LEAF[(i + Math.round(s)) % LEAF.length];
+    if (town.kit) { if (room > ({ planter: .75, barrel: .75, tree: 1.25 }[item] || .8)) town.kit[item === 'tree' ? 'streetTree' : 'street'](c, w, s, leaf, item); return; }
     if (item === 'planter' && room > .75) { put(0, .42, .9, .55, -.2, .5, [.63, .62, .58]); bush(.42, .42, .42, 1.05, leaf); }
     else if (item === 'barrel' && room > .75) { put(0, .4, .56, .56, -.2, .52, WOOD); put(0, .4, .6, .6, .3, .36, DARK, turn); bush(.4, .38, .45, 1.1, leaf); }
     else if (item === 'bench' && room > .8) { put(0, .42, 1.6, .42, .4, .47, WOOD); put(0, .22, 1.6, .06, .5, .88, WOOD); for (const k of [-.65, .65]) put(k, .4, .07, .4, -.2, .4, DARK); }

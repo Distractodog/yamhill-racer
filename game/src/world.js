@@ -56,7 +56,7 @@ export async function loadWorld(renderer, detailIn = {}) {
   // names, limits and routes for the road signs, and paint on the roads (signs.js); without the file there are none
   const signs = fetch(base + 'signs.json').then(r => r.ok ? r.json() : null).catch(() => null);
   W.lite = !!detail.lite;                         // phones: smaller meshes (tilemeshes.js)
-  const world = makeWorld(W), workers = createTileWorkers(W.lite ? 20000 : 0);
+  const world = makeWorld(W), closeTown = REAL && !W.lite ? (await import('./look/closetown.js')).createCloseTown() : null, workers = createTileWorkers(W.lite ? 20000 : 0, closeTown?.connect);
   const T = W.tile, HS = W.hstep;
   const group = new THREE.Group();
   const available = new Set(W.tiles.map(([tx, tz]) => world.key(tx, tz)));
@@ -83,6 +83,7 @@ export async function loadWorld(renderer, detailIn = {}) {
   let plants = null;                                // its grass and ferns, once the world is there (below)
   let sceneryTime = 0, nightAmount = 0;
   const buildingMat = weathered(nightMaterial(new THREE.MeshLambertMaterial({ vertexColors: true })), 'roof');
+  closeTown?.walls(buildingMat);
   const campusMat = weathered(nightMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })), 'roof');
   // the picture of the whole valley (farterrain.js), once it is there: high up the sharp tiles take its colours towards
   // their edge, so no square shows where they end. x, y: distances from the camera (m); z: strength
@@ -99,7 +100,7 @@ export async function loadWorld(renderer, detailIn = {}) {
     waterLook(sh);
   };
   if (REAL) waterMat.transparent = false;          // the detailed look mirrors on it and paints its depth
-  const propGeos = propGeometries();
+  const roadside = REAL && !W.lite ? (await import('./look/roadside.js')).realProps() : null, propGeos = roadside?.geos || propGeometries();
   const campusItemGeos = campusItemGeometries();
   const propMat = weathered(nightMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })), 'roof');
   const SHARED = new Set([...plantedTrees, ...Object.values(propGeos), ...Object.values(campusItemGeos), ...woods.geometries]);
@@ -201,7 +202,7 @@ export async function loadWorld(renderer, detailIn = {}) {
     if (job.previous) yield 'bridges';
     // Copy bridge metadata onto rendering strips before drawing the shallow road skirts.
     if (!job.simple) out.bridges = yield* buildBridgeSteps(td, campusMat);
-    if (out.bridges) g.add(out.bridges.near, out.bridges.far);
+    if (out.bridges) { g.add(out.bridges.near, out.bridges.far); closeTown?.bridge(out.bridges, td.bridgePlan); }
     // Keep collision bounds on the original footprints, including on the fallback path.
     if (!job.previous) for (const b of td.buildings) {
       if (b.campusPart || b.landmarkPart || !b.pts || b.pts.length < 3) continue;
@@ -283,6 +284,7 @@ export async function loadWorld(renderer, detailIn = {}) {
         near.onAfterShadow = () => near.geometry.setDrawRange(0, Infinity);
       }
       g.add(near, far); out.buildingLods.push({ near, far, cx: cell.cx, cz: cell.cz, ids: cell.ids });
+      if (cell.close) closeTown?.add(out.buildingLods.at(-1), `${tx},${tz}`, cell);
       if (paced) yield* upload(far);
       yield 'buildings';
     }
@@ -319,10 +321,10 @@ export async function loadWorld(renderer, detailIn = {}) {
       out.signBlocks.push({ mesh, cx, cz, y: geo.boundingSphere.center.y });
       if (paced) yield* upload(mesh);
     }
-    yield* addProps(g, out.propLods, td, propGeos, propMat, pack.props);
+    yield* addProps(g, out.propLods, td, propGeos, roadside?.material || propMat, pack.props);
     yield* addCampusItems(g, out.campusItemLods, td, campusItemGeos, propMat);
     out.nightPools = g.children.filter(m => m.name === 'night-lamp-pools');
-    out.scenery = createTileScenery(td); g.add(out.scenery.group);
+    out.scenery = createTileScenery(td, roadside?.scenery); g.add(out.scenery.group);
     out.textures.push(...out.scenery.textures); out.materials.push(...out.scenery.materials);
     yield 'scenery';
     return out;
@@ -347,6 +349,7 @@ export async function loadWorld(renderer, detailIn = {}) {
     }
   }
   function dispose(v) {
+    closeTown?.drop(v);
     v.joins?.forEach((mesh, other) => {
       other.joins.delete(v); mesh.removeFromParent(); mesh.geometry.dispose();
     });
@@ -542,7 +545,7 @@ export async function loadWorld(renderer, detailIn = {}) {
   }
 
   function updateLOD(cam, vel, extraMs = 0) {
-    update(cam, vel, extraMs);
+    update(cam, vel, extraMs); closeTown?.update(vis, cam, vel, detail);
     if (W.lite && !(vel && Math.hypot(vel.x, vel.z) >= JET_SPEED)) makeHouses(extraMs || 2);
     // reach: how far from the camera houses and trees are drawn. The picture takes over where the first of them ends.
     const { agl } = view, climb = (agl - CLIMB[0]) / (CLIMB[1] - CLIMB[0]);
@@ -584,7 +587,7 @@ export async function loadWorld(renderer, detailIn = {}) {
       }
       showBridges(v.bridges, cam);
       showSigns(v.signBlocks, cam, SIGN_R * detail.props);
-      showProps(v.propLods, cam, PROP_R * detail.props);
+      showProps(v.propLods, cam, roadside ? roadside.reach(PROP_R * detail.props) + 32 : PROP_R * detail.props);
       showCampusItems(v.campusItemLods, cam, CAMPUS_ITEM_R * detail.campusItems);
       for (const c of v.campusLods) {
         const near = Math.hypot(c.cx - cam.x, c.cz - cam.z) < detail.campusNear;
@@ -617,7 +620,7 @@ export async function loadWorld(renderer, detailIn = {}) {
   }
   const plantsReach = () => detail.treeNear >= 700 ? 64 : detail.treeNear >= 420 ? 44 : detail.treeNear >= 300 ? 30 : 0;
   if (woods.real && !/[?&]grass=0\b/.test(location.search)) { plants = (await import('./look/plants.js')).createPlants(world); plants.size(plantsReach()); group.add(plants.group); }
-  return Object.assign(world, { treeFX, woods, plants, group, updateLOD, updateShadows, townRange, setDetail, forget, graphicsDetail: () => ({ ...detail }), setWetness(value) { world.wetness = Math.max(0, Math.min(1, Number(value) || 0)); stripMat.color.setScalar(1 - world.wetness * .24); }, setNight(value) { nightAmount = Math.max(0, Math.min(1, Number(value) || 0)); nightUniform.value = nightAmount; },
+  return Object.assign(world, { treeFX, closeTown, woods, plants, group, updateLOD, updateShadows, townRange, setDetail, forget, graphicsDetail: () => ({ ...detail }), setWetness(value) { world.wetness = Math.max(0, Math.min(1, Number(value) || 0)); stripMat.color.setScalar(1 - world.wetness * .24); }, setNight(value) { nightAmount = Math.max(0, Math.min(1, Number(value) || 0)); nightUniform.value = nightAmount; },
     tick(t) { treeFX.update(t); waterUniforms.time.value = t; windTime.value = t; if (woods.real) woods.windTime.value = t; sceneryTime = t; },
     // Keep the departure ground resident until loading finishes or is cancelled. It is not part of race readiness.
     setRaceReturnPoint(point) {

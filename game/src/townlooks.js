@@ -10,6 +10,7 @@ import { COPING, planRoofs } from './townroofs.js';
 import { drawFronts, houseSign } from './townfronts.js';
 import { rgb } from './storefronts.js';
 import { as, faced, kinds } from './look/wallkinds.js';
+import { town } from './look/townhook.js';        // town.kit: finer parts for the blocks round the camera, in one worker of the detailed look only
 
 // colours are sRGB
 const SIDING = [[.88, .86, .80], [.80, .76, .67], [.61, .67, .57], [.50, .58, .64], [.69, .70, .69], [.64, .58, .50], [.85, .79, .64], [.37, .45, .40], [.55, .42, .32], [.68, .74, .76], [.45, .48, .51], [.60, .37, .32]];
@@ -39,6 +40,7 @@ function flatCap(m, pts, y, colour) {
 
 // One pitched roof with eaves, trim boards on its edges and walls under its gables
 function pitched(m, far, R, { colour, wall, trim }) {
+  if (town.kit) return town.kit.pitched(m, R, { colour, wall, trim });
   const { L, W, at, top, low, over, ridge } = R, cross = [R.ux, 0, R.uz], back = [-R.ux, 0, -R.uz], up = [0, 1, 0], under = shade(trim, .8);
   const slope = (a, b, c, d) => { if (d) { m.quad(a, b, c, d, colour, up); far.quad(a, b, c, d, colour, up); m.quad(a, b, c, d, under, [0, -1, 0]); } else { m.tri(a, b, c, colour, up); far.tri(a, b, c, colour, up); m.tri(a, b, c, under, [0, -1, 0]); } };
   const board = (a, b, want) => m.quad(a, b, [b[0], b[1] - .2, b[2]], [a[0], a[1] - .2, a[2]], trim, want);
@@ -57,7 +59,7 @@ function pitched(m, far, R, { colour, wall, trim }) {
 }
 
 // ---- walls with real openings
-class Front extends Wall {
+export class Front extends Wall {
   // the wall between two heights with holes left open: { s0, s1, y0, y1, deep, fill(wall, hole) }
   holed(a, b, y0, y1, colour, holes = [], reveal = null) {
     const put = (s0, s1, u, v) => { if (s1 - s0 > .005 && v - u > .005) this.rect(s0, s1, u, v, 0, colour); };
@@ -168,8 +170,10 @@ function flatRoof(c, p, wall, coping, ...skip) {
     const { e } = w, y = p.top, q = [w.at(0, y, -.02), w.at(w.L, y, -.02), w.at(w.L, y + h, -.02), w.at(0, y + h, -.02)];
     for (const m of [c.m, c.far]) m.quad(...q, shade(wall, .9), [-e.ox, 0, -e.oz]);
     w.rect(0, w.L, y, y + h, 0, wall); w.rect(0, w.L, y, y + h, 0, wall, c.far);
+    if (town.kit) continue;
     w.rect(-.06, w.L + .06, y + h - .16, y + h + .03, .07, coping); c.m.quad(w.at(0, y + h + .03, .07), w.at(w.L, y + h + .03, .07), w.at(w.L, y + h + .03, -.2), w.at(0, y + h + .03, -.2), coping, [0, 1, 0]);
   }
+  town.kit?.roofTop(c, p, wall, coping, skip);
 }
 
 // ---- houses, apartments, schools
@@ -214,8 +218,8 @@ function homes(c) {
       // foundation, broken where a door reaches the ground
       let s = -.03; for (const h of (entry?.holes || []).filter(h => h.y0 < floor + .2).sort((a, b) => a.s0 - b.s0)) { w.rect(s, h.s0, low, floor + .22, .04, STONE); s = h.s1; }
       w.rect(s, w.L + .03, low, floor + .22, .04, STONE);
-      if (!masonry && w.L > 2) for (const s of [0, w.L - .14]) w.rect(s, s + .14, floor + .22, top - .08, .03, trim);      // under the eaves, not through them
-      if (!c.bare) entry?.after();
+      if (!masonry && w.L > 2) for (const s of [0, w.L - .14]) w.rect(s - (town.kit && !s ? .03 : 0), s + .14 + (town.kit && s ? .03 : 0), floor + .22, top - .08, .03, trim);      // under the eaves, not through them
+      if (!c.bare) { entry?.after(); town.kit?.homeWall(c, p, w, { trim, entry, facing }); }
     }
     if (roofs && house && !c.bare && r[13] < .45) chimney(c, p.roofs[0]);
   }
@@ -225,6 +229,7 @@ function homes(c) {
 function garageDoor(w, s, wide, r) {
   const f = w.floor, colour = r[14] < .7 ? [.84, .83, .79] : r[14] < .85 ? TIMBER : [.52, .53, .53];
   return { s0: s - wide / 2, s1: s + wide / 2, y0: f, y1: f + 2.2, deep: .28, fill: (W, o) => {
+    if (town.kit) return town.kit.garage(W, o, colour, r);
     W.rect(o.s0, o.s1, f, o.y1, -.28, colour); W.patch(o.s0, o.s1, f, o.y1, colour);
     for (const y of [.55, 1.1, 1.65]) W.rect(o.s0, o.s1, f + y - .025, f + y + .025, -.265, shade(colour, .72));
     W.rect(o.s0 - .14, o.s1 + .14, o.y1, o.y1 + .16, .035, TRIM); for (const k of [o.s0 - .14, o.s1]) W.rect(k, k + .14, f, o.y1, .035, TRIM);
@@ -242,6 +247,7 @@ function entrance(c, p, w, wall, trim, size) {
   }
   const half = house ? .5 : .95, s = house ? clamp(a + (b - a) * [.28, .5, .72][Math.floor(r[3] * 3)], a + .9, b - .9) : L / 2, colour = pick(DOORS, r[8]), deep = house ? .16 : .5;
   holes.push({ s0: s - half, s1: s + half, y0: f, y1: f + 2.12, deep, fill: (W, o) => {
+    if (town.kit) return town.kit.door(W, o, { house, colour, trim, deep, r });
     W.rect(o.s0, o.s1, f, o.y1, -deep, house ? colour : shade(colour, .7)); W.patch(o.s0, o.s1, f, o.y1, colour);
     if (house) W.glass(s - .28, s + .28, f + 1.35, f + 1.9, .02 - deep, GLASS, false); else for (const k of [-1, 1]) W.glass(s + k * .45 - .36, s + k * .45 + .36, f + .3, f + 1.95, .02 - deep, SHOPGLASS, false);
     W.rect(o.s0 - .14, o.s1 + .14, o.y1, o.y1 + .16, .045, trim); for (const k of [o.s0 - .14, o.s1]) W.rect(k, k + .14, f, o.y1, .045, trim);
@@ -251,13 +257,15 @@ function entrance(c, p, w, wall, trim, size) {
   const after = () => {
     if (soil > f + .5) return;
     const wide = house ? 1.15 : 2.2;
-    if (depth < .9) { w.ledge(s - half - .3, s + half + .3, f + 2.4, f + 2.52, Math.max(.35, Math.min(.8, w.gap - .4)), trim); if (soil < f - .05) w.ledge(s - .8, s + .8, soil - .3, f, .8, PATH); return; }
+    const more = (s0, s1, porch, slope) => town.kit?.porch(c, w, { s, s0, s1, half, depth, trim, porch, house, slope });
+    if (depth < .9) { more(s, s, false); w.ledge(s - half - .3, s + half + .3, f + 2.4, f + 2.52, Math.max(.35, Math.min(.8, w.gap - .4)), trim); if (soil < f - .05) w.ledge(s - .8, s + .8, soil - .3, f, .8, PATH); return; }
     const s0 = Math.max(.1, s - wide), s1 = Math.min(L - .1, s + wide), porch = !house || r[10] < .7;
     if (soil < f + .1) w.ledge(porch ? s0 : s - .8, porch ? s1 : s + .8, soil - .4, f + .03, porch ? depth : .9, PATH);
+    more(s0, s1, porch, porch && (!house || r[10] < .25) && Math.min(.55, room));
     if (!porch) { w.ledge(s - .9, s + .9, f + 2.4, f + 2.52, .8, trim); return; }
     if (!house || r[10] < .25) {                                 // a roof sloping away from the wall, on posts
       const y = f + 2.35, up = Math.min(.55, room), A = w.at(s0 - .15, y + up, 0), B = w.at(s1 + .15, y + up, 0), C = w.at(s1 + .15, y, depth + .15), D = w.at(s0 - .15, y, depth + .15);
-      m.quad(A, B, C, D, roofed, [0, 1, 0]); m.quad(A, B, C, D, shade(trim, .75), [0, -1, 0]); w.rect(s0 - .15, s1 + .15, y - .16, y, depth + .15, trim); w.rect(s0, s1, y - .3, y - .1, depth - .05, trim);
+      if (town.kit) town.kit.lean(w, A, B, C, D, roofed, trim); else { m.quad(A, B, C, D, roofed, [0, 1, 0]); m.quad(A, B, C, D, shade(trim, .75), [0, -1, 0]); } w.rect(s0 - .15, s1 + .15, y - .16, y, depth + .15, trim); w.rect(s0, s1, y - .3, y - .1, depth - .05, trim);
       const n = Math.max(2, Math.round((s1 - s0) / 3.2)); w.posts(Array.from({ length: n }, (_, i) => s0 + .1 + (s1 - s0 - .2) * i / (n - 1)), depth - .1, y - .1, .14, trim);
     } else w.hood(s0, s1, f + 2.4, depth, Math.min(.65, room), roofed, r[11] < .5 ? wall : trim);
   };
@@ -265,6 +273,7 @@ function entrance(c, p, w, wall, trim, size) {
 }
 
 function chimney(c, R) {
+  if (town.kit) return town.kit.chimney(c, R, c.r[15] < .6 ? BRICK[2] : STONE);
   const s = R.L * (c.r[14] < .5 ? .22 : .78), p = R.at(s, R.W / 2 - .7, 0), b = { c: [p[0], p[2]], L: .95, W: .7, a: Math.atan2(R.uz, R.ux) * 180 / Math.PI, y0: R.top, y1: R.ridge + .75, color: c.r[15] < .6 ? BRICK[2] : STONE };
   box(c.m, b, 0); box(c.far, b, 0); box(c.m, { ...b, L: 1.1, W: .85, y0: b.y1 - .02, y1: b.y1 + .12, color: shade(b.color, .8) }, 0);
 }
@@ -331,6 +340,7 @@ function shopFront(c, w, a, b, wall, u, p) {
   const d = Math.min(projection(w, w.gap, 1.4), w.gap - .25); if (d < .6 || u[5] < .45) return y2;
   if (u[5] < .7) { w.ledge(s0, s1, y1 - .12, y1 + .06, d, u[2] < .5 ? DARK : TIMBER); return y2; }
   const A = w.at(s0, y2 - .1, .14), B = w.at(s1, y2 - .1, .14), C = w.at(s1, f + 2.4, d), D = w.at(s0, f + 2.4, d), cloth = pick(ACCENT, u[6]);
+  if (town.kit) { town.kit.awning(w, { s0, s1, top: y2 - .1, bottom: f + 2.4, hem: f + 2.18, d, cloth }); return y2; }
   m.quad(A, B, C, D, cloth, [0, 1, 0]); m.quad(A, B, C, D, shade(cloth, .6), [0, -1, 0]); w.rect(s0, s1, f + 2.18, f + 2.4, d, cloth); far.quad(A, B, C, D, cloth, [0, 1, 0]);
   return y2;
 }
