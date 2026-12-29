@@ -41,8 +41,7 @@ self.onmessage = async ({ data: { id, raw, td, W, view, port } }) => {
       td.terrainAt = meshGround(td);
       const value = drain(tileMeshes(td, W, view)), transfer = new Set();
       buffers(value, transfer);
-      close?.postMessage(tileContext(td));
-      self.postMessage({ id, value }, [...transfer]);
+      self.postMessage({ id, value }, [...transfer]); close?.postMessage(tileContext(td));        // the tile itself first
     }
   } catch (e) { self.postMessage({ id, error: String(e) }); }
 };

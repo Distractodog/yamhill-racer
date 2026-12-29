@@ -84,7 +84,7 @@ FINE.sunk = function (s, y, w, h, { deep = .15, trim = TRIM, bars = 'sash', head
   } };
 };
 FINE.flush = function (s, y, w, h, bars, trim = TRIM) {
-  const a = s - w / 2, b = s + w / 2; this.m.pane(this.at(s, y, .055)); face(this, a, b, y, y + h, .03, GLASS); this.m.glow = -1;
+  const a = s - w / 2, b = s + w / 2; this.m.pane(this.at((a + b) / 2, y, .055)); face(this, a, b, y, y + h, .03, GLASS); this.m.glow = -1;
   ring(this, a, b, y, y + h, -.085, 0, .085, trim); sash(this, a, b, y, y + h, .03, bars, trim); sillOf(this, a, b, y - .03, .05, trim, false);
 };
 FINE.coping = function (s0, s1, y, back, colour, d = .12) {
@@ -210,19 +210,20 @@ function garage(w, o, colour, r) {
   board(w, o.s0 - .14, o.s1 + .14, o.y1, o.y1 + .17, 0, .042, TRIM, 'lrb'); sweep(w, o.s0 - .18, o.s1 + .18, [[0, o.y1 + .215], [.08, o.y1 + .2], [.08, o.y1 + .18], [.045, o.y1 + .17], [0, o.y1 + .17]], TRIM);
   for (const [k, q] of [[o.s0 - .14, 'l'], [o.s1, 'r']]) board(w, k, k + .14, f, o.y1, 0, .036, TRIM, q);
 }
-function door(w, o, { house, colour, trim, deep, r }) {
+// (mid: the panes are lit by their place to the centimetre, so it is worked out exactly as in the plain look)
+function door(w, o, { mid, house, colour, trim, deep, r }) {
   const f = w.floor, D = -deep, s = (o.s0 + o.s1) / 2, t = o.y1;
   if (house) {
     const a = o.s0 + .035, b = o.s1 - .035, kind = Math.floor(r[9] * 3), at = D + .02; ring(w, o.s0, o.s1, f - .1, t, .035, D, D + .06, trim); face(w, a, b, f + .02, t - .035, at, colour);
     if (kind === 0) { for (const [y0, y1] of [[.16, .78], [.86, 1.28]]) for (const k of [-1, 1]) panel(w, s + k * .225 - .17, s + k * .225 + .17, f + y0, f + y1, at, colour); }
     else if (kind === 1) { panel(w, s - .33, s + .33, f + .16, f + .5, at, colour); panel(w, s - .33, s + .33, f + .56, f + .9, at, colour); panel(w, s - .33, s + .33, f + .96, f + 1.28, at, colour); }
     else for (const k of [-1.5, -.5, .5, 1.5]) panel(w, s + k * .19 - .075, s + k * .19 + .075, f + .16, f + 1.28, at, colour);
-    ring(w, s - .3, s + .3, f + 1.34, f + 1.92, .035, at, at + .022, colour); w.m.pane(w.at(s, f + 1.35, .02 - deep)); face(w, s - .265, s + .265, f + 1.375, f + 1.885, at + .006, GLASS); w.m.glow = -1; board(w, s - .01, s + .01, f + 1.375, f + 1.885, at, at + .018, colour, 'lr'); if (kind !== 1) board(w, s - .265, s + .265, f + 1.62, f + 1.64, at, at + .018, colour, 'tb');
+    ring(w, s - .3, s + .3, f + 1.34, f + 1.92, .035, at, at + .022, colour); w.m.pane(w.at((mid - .28 + (mid + .28)) / 2, f + 1.35, .02 - deep)); face(w, s - .265, s + .265, f + 1.375, f + 1.885, at + .006, GLASS); w.m.glow = -1; board(w, s - .01, s + .01, f + 1.375, f + 1.885, at, at + .018, colour, 'lr'); if (kind !== 1) board(w, s - .265, s + .265, f + 1.62, f + 1.64, at, at + .018, colour, 'tb');
     const h = s + (r[4] < .5 ? .39 : -.39); board(w, h - .025, h + .025, f + .92, f + 1.12, at, at + .008, BRASS); tube(w, [[h, f + 1.02, at], [h, f + 1.02, at + .055]], [.012, .012], 8, BRASS); tube(w, [[h, f + 1.02, at + .045], [h, f + 1.02, at + .055], [h, f + 1.02, at + .075], [h, f + 1.02, at + .085]], [.012, .03, .03, .012], 10, BRASS, true);
     sweep(w, o.s0, o.s1, [[D, f + .035], [.0, f + .03], [.05, f + .015], [.05, f - .02], [0, f - .02]], as([.45, .42, .37], 11), { ends: true });
   } else {
     face(w, o.s0, o.s1, f, t, D, shade(colour, .7)); ring(w, o.s0, o.s1, f - .1, t, .05, D, D + .07, shade(colour, .8));
-    for (const k of [-1, 1]) { const c = s + k * .45; ring(w, c - .4, c + .4, f + .02, f + 2.05, .07, D, D + .045, shade(colour, .9)); w.m.pane(w.at(c, f + .3, .02 - deep)); face(w, c - .33, c + .33, f + .25, f + 1.98, D + .02, as([.32, .40, .45], 8)); w.m.glow = -1; panel(w, c - .33, c + .33, f + .09, f + .25, D + .02, shade(colour, .9)); tube(w, [[c - k * .3, f + .9, D + .04], [c - k * .3, f + .9, D + .1], [c - k * .3, f + 1.35, D + .1], [c - k * .3, f + 1.35, D + .04]], .012, 6, STEEL); }
+    for (const k of [-1, 1]) { const c = s + k * .45; ring(w, c - .4, c + .4, f + .02, f + 2.05, .07, D, D + .045, shade(colour, .9)); w.m.pane(w.at((mid + k * .45 - .36 + (mid + k * .45 + .36)) / 2, f + .3, .02 - deep)); face(w, c - .33, c + .33, f + .25, f + 1.98, D + .02, as([.32, .40, .45], 8)); w.m.glow = -1; panel(w, c - .33, c + .33, f + .09, f + .25, D + .02, shade(colour, .9)); tube(w, [[c - k * .3, f + .9, D + .04], [c - k * .3, f + .9, D + .1], [c - k * .3, f + 1.35, D + .1], [c - k * .3, f + 1.35, D + .04]], .012, 6, STEEL); }
   }
   board(w, o.s0 - .14, o.s1 + .14, t, t + .16, 0, .048, trim, 'lrb'); sweep(w, o.s0 - .19, o.s1 + .19, [[0, t + .22], [.09, t + .2], [.09, t + .18], [.05, t + .16], [0, t + .16]], trim); for (const [k, q] of [[o.s0 - .14, 'l'], [o.s1, 'r']]) board(w, k, k + .14, f, t, 0, .042, trim, q);
 }
@@ -231,7 +232,7 @@ function porch(c, w, { s, s0, s1, half, depth, soil, trim, porch: on, house, slo
   const { floor: f, m } = c, g = p => w.soil(p[0], p[1]), front = on ? depth : .9, drop = f + .03 - w.soil(s, front + .3);
   if (house) { const x = s + (s - s0 > .9 ? -1 : 1) * (half + .3), y = f + 1.72; board(w, x - .05, x + .05, y - .02, y + .16, 0, .02, IRON); tube(w, [[x, y + .12, .015], [x, y + .16, .07], [x, y + .13, .11]], .009, 6, IRON); spin(w, x, .11, [[.03, y - .09], [.052, y + .06], [.075, y + .065], [.02, y + .13], [0, y + .135]], 8, IRON); spin(w, x, .11, [[.026, y - .085], [.046, y + .058]], 8, as([.75, .72, .62], 0)); }
   if (drop > .16 && drop < 1.3 && w.gap > front + .5) {
-    const n = Math.ceil(drop / .19), wide = Math.min(house ? .75 : 1.3, on ? (s1 - s0) / 2 : .8), run = Math.min(.29, (w.gap - front - .15) / n);
+    const n = Math.ceil(drop / .19), wide = Math.min(house ? .75 : 1.3, on ? (s1 - s0) / 2 : .8), run = Math.min(.29, 1.2 / Math.max(1, n - 1), (w.gap - front - .15) / n);
     for (let i = 1; i < n; i++) { const y = f + .03 - drop * i / n, o = front + run * (i - 1); board(w, s - wide, s + wide, y - drop / n - .3, y, o - .02, o + run, PATH, 'lrt'); }
   }
   if (!on || !house) return;

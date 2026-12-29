@@ -247,7 +247,7 @@ function entrance(c, p, w, wall, trim, size) {
   }
   const half = house ? .5 : .95, s = house ? clamp(a + (b - a) * [.28, .5, .72][Math.floor(r[3] * 3)], a + .9, b - .9) : L / 2, colour = pick(DOORS, r[8]), deep = house ? .16 : .5;
   holes.push({ s0: s - half, s1: s + half, y0: f, y1: f + 2.12, deep, fill: (W, o) => {
-    if (town.kit) return town.kit.door(W, o, { house, colour, trim, deep, r });
+    if (town.kit) return town.kit.door(W, o, { mid: s, house, colour, trim, deep, r });
     W.rect(o.s0, o.s1, f, o.y1, -deep, house ? colour : shade(colour, .7)); W.patch(o.s0, o.s1, f, o.y1, colour);
     if (house) W.glass(s - .28, s + .28, f + 1.35, f + 1.9, .02 - deep, GLASS, false); else for (const k of [-1, 1]) W.glass(s + k * .45 - .36, s + k * .45 + .36, f + .3, f + 1.95, .02 - deep, SHOPGLASS, false);
     W.rect(o.s0 - .14, o.s1 + .14, o.y1, o.y1 + .16, .045, trim); for (const k of [o.s0 - .14, o.s1]) W.rect(k, k + .14, f, o.y1, .045, trim);
