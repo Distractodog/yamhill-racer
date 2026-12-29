@@ -82,7 +82,7 @@ eq(loadGraphics({ getItem() { throw Error('blocked'); } }), { mode: 'auto', auto
 { const s = memory(); saveGraphics(s, { mode: 'medium', auto: null }); eq(JSON.parse(s.map.get(GRAPHICS_KEY)), { mode: 'medium', auto: null, autoResolution: true }); }
 
 // ---- applying a level: renderer, sun, camera, fog, world, effects, all in one call
-function rig(storage = memory(), env = { dpr: 2, cores: 8, mobile: false }) {
+function rig(storage = memory(), env = { dpr: 2, cores: 8, mobile: false }, look = '') {
   const renderer = { ratio: Math.min(2, 1.5), sets: 0, getPixelRatio() { return this.ratio; }, setPixelRatio(r) { this.ratio = r; this.sets++; }, shadowMap: { enabled: true } };
   const scene = new THREE.Scene(); scene.fog = new THREE.Fog(0xffffff, 250, 1500);
   const camera = new THREE.PerspectiveCamera(70, 1.6, 0.3, 2200);
@@ -91,7 +91,7 @@ function rig(storage = memory(), env = { dpr: 2, cores: 8, mobile: false }) {
   const world = { calls: [], setDetail(d) { this.calls.push(d); } };
   const effects = { caps: [], setCaps(caps) { this.caps.push(caps); } };
   const lights = { calls: [], setDetail(d) { this.calls.push(d); } };
-  const g = createGraphics({ renderer, scene, camera, sun, storage, env });
+  const g = createGraphics({ renderer, scene, camera, sun, storage, env, look });
   g.attach({ world, effects, lights });
   const atmosphere = (near = 250, far = 1500) => { scene.fog.near = near; scene.fog.far = far; };   // atmosphere.js, every frame
   return { g, renderer, scene, camera, sun, world, effects, lights, storage, atmosphere, disposed: () => disposed };
@@ -311,6 +311,15 @@ function rig(storage = memory(), env = { dpr: 2, cores: 8, mobile: false }) {
   const saved = JSON.parse(r.storage.map.get(GRAPHICS_KEY)); eq([saved.auto.level, saved.auto.rung, saved.auto.weak], ['low', 3, true]); eq(rig(r.storage, { dpr: 3, cores: 0, mobile: true }).g.ladder.rung, 3, 'remembered');
   r.g.remeasure(); eq([r.g.level, r.g.ladder.rung], ['medium', 0], 'measure again: from the top');
   for (const level of LEVELS) { const d = graphicsFor(level, { dpr: 2 }); ok(!('lite' in d) && !('paint' in d) && !('roadNear' in d), 'desktop has none of the phone numbers'); }
+}
+
+// ---- the detailed look has its own pick of Auto; level and automatic resolution are shared
+{
+  const shared = memory({ [GRAPHICS_KEY]: JSON.stringify({ mode: 'auto', auto: { level: 'high', weak: false, fps: 60 }, autoResolution: false }) }), env = { dpr: 1, cores: 8, mobile: false }, r = rig(shared, env, 'real');
+  ok(r.g.measuring, 'what the old look measured does not count here'); eq(r.g.autoResolution, false, 'shared');
+  for (let i = 0; i < 2000 && r.g.measuring; i++) r.g.frame(1 / 25, true); ok(!r.g.measuring && r.g.level !== 'high', 'judged by its own frames');
+  eq(loadGraphics(shared).auto.level, 'high', "the old look's pick stays"); eq(loadGraphics(shared, 'real').auto.level, r.g.level, 'and this one is remembered'); ok(!rig(shared, env, 'real').g.measuring && !rig(shared, env).g.measuring, 'neither measures again');
+  r.g.set('medium'); eq([loadGraphics(shared).mode, loadGraphics(shared).auto.level], ['medium', 'high'], 'a chosen level holds in both');
 }
 
 console.log(`PASS graphics_unit_test: ${checks} checks (levels, Auto pick, fps meter, storage ${GRAPHICS_KEY}, applying levels, particle cap, prop radius; ${LEVELS.join('/')})`);

@@ -21,8 +21,8 @@ function browserEnv() {
 }
 function browserStorage() { try { return globalThis.localStorage; } catch { return null; } }
 
-export function createGraphics({ renderer, scene, camera, sun, storage = browserStorage(), env = browserEnv() }) {
-  let state = loadGraphics(storage);
+export function createGraphics({ renderer, scene, camera, sun, storage = browserStorage(), env = browserEnv(), look = '' }) {
+  let state = loadGraphics(storage, look);
   let world = null, effects = null, lights = null, meter = null, current = null;
   const listeners = new Set();
   const baseFar = camera?.far ?? 2200;
@@ -87,15 +87,15 @@ export function createGraphics({ renderer, scene, camera, sun, storage = browser
     if (!MODES.includes(mode)) return false;
     state = { ...state, mode }; climb();
     meter = mode === 'auto' && !state.auto && !ladder ? createFpsMeter() : null;
-    saveGraphics(storage, state); apply(); return true;
+    saveGraphics(storage, state, look); apply(); return true;
   }
   // Auto again from the start, like a first load: the hardware guess, then ~5 s of play
   function remeasure() {
-    state = { ...state, mode: 'auto', auto: null }; saveGraphics(storage, state);
+    state = { ...state, mode: 'auto', auto: null }; saveGraphics(storage, state, look);
     climb(); meter = ladder ? null : createFpsMeter(); apply();
   }
   function setAutoResolution(on) {
-    state = { ...state, autoResolution: on === true }; saveGraphics(storage, state);
+    state = { ...state, autoResolution: on === true }; saveGraphics(storage, state, look);
     resolution.reset(); applyPixelRatio(); notify();
   }
   // the window has a new size: Ultra's pixel limit may give another ratio
@@ -118,7 +118,7 @@ export function createGraphics({ renderer, scene, camera, sun, storage = browser
       if (!ladder.add(dt * 1000)) return;
       const { rung } = ladder, { level, weak = false, half } = RUNGS[rung];
       state = { ...state, auto: { level, weak, fps: 0, ...(rung && { lowered: true, rung: half ? rung - 1 : rung }) } };      // (30 a second is tried anew next time)
-      saveGraphics(storage, state); apply(); return;
+      saveGraphics(storage, state, look); apply(); return;
     }
     if (!meter) {
       if (state.autoResolution && resolution.add(dt * 1000, playing, loading)) { applyPixelRatio(); notify(); }
@@ -130,7 +130,7 @@ export function createGraphics({ renderer, scene, camera, sun, storage = browser
     const r = meter.result(); meter = null;
     const pick = autoPick({ level: level(), fps: r.fps, cores: env.cores, mobile: env.mobile });
     state = { ...state, mode: 'auto', auto: { ...pick, fps: Math.round(r.fps) } };
-    saveGraphics(storage, state); apply();
+    saveGraphics(storage, state, look); apply();
   }
 
   function watch(ms, playing, loading, calm) {
@@ -139,7 +139,7 @@ export function createGraphics({ renderer, scene, camera, sun, storage = browser
     if (!playing) strain.pause(); else if (!loading) strain.add(ms, level(), resolution.scale);
     if (!calm || !strain.ripe) return;
     state = { ...state, auto: { level: lower, weak: false, fps: 0, lowered: true } };
-    saveGraphics(storage, state); apply();
+    saveGraphics(storage, state, look); apply();
   }
 
   apply();

@@ -83,7 +83,7 @@ export async function createRealTrees(old, renderer) {
   let calm = 1, last = 0; const was = { x: 0, z: 0 };
   function pace(cam) {
     const now = performance.now(), dt = Math.min(.25, (now - last) / 1000), v = Math.hypot(cam.x - was.x, cam.z - was.z) / Math.max(dt, .004); last = now; was.x = cam.x; was.z = cam.z;
-    if (v < 1200) calm += Math.max(-dt * 3, Math.min(dt * .7, Math.min(1, Math.max(.02, (153 - v) / 56)) - calm));      // (more is a jump, not a drive)
+    if (v < 1200) calm += Math.max(-dt * 3, Math.min(dt * .35, Math.min(1, Math.max(.02, (153 - v) / 56)) - calm));      // (more is a jump, not a drive)
   }
   // the kind of tree that stands nearest is drawn first
   const lead = (m, d, first = -20) => { m.renderOrder = first + Math.min(d, 900) / 1000; };

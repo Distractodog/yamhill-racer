@@ -181,9 +181,13 @@ export function cleanGraphics(raw) {
   const auto = a && AUTO_LEVELS.includes(a.level) ? { level: a.level, weak: a.weak === true, fps: Number.isFinite(a.fps) ? Math.round(a.fps) : 0, ...(a.lowered === true && { lowered: true }), ...(a.rung > 0 && a.rung < RUNGS.length && { rung: Math.floor(a.rung) }) } : null;
   return { mode, auto, autoResolution: raw?.autoResolution !== false };
 }
-export function loadGraphics(storage) {
-  try { return cleanGraphics(JSON.parse(storage?.getItem(GRAPHICS_KEY) || 'null')); } catch { return cleanGraphics(null); }
+// look: the detailed look (look/look.js) costs more, so what Auto measured in one look says nothing about the other. Its pick
+// has a place of its own; the chosen level and automatic resolution are shared.
+const read = (storage, key) => { try { return JSON.parse(storage?.getItem(key) || 'null'); } catch { return null; } };
+export function loadGraphics(storage, look = '') {
+  const own = cleanGraphics(read(storage, GRAPHICS_KEY)); return look ? cleanGraphics({ ...own, auto: read(storage, `${GRAPHICS_KEY}-${look}`) }) : own;
 }
-export function saveGraphics(storage, state) {
-  try { storage?.setItem(GRAPHICS_KEY, JSON.stringify(cleanGraphics(state))); } catch {}
+export function saveGraphics(storage, state, look = '') {
+  const clean = cleanGraphics(state), own = look ? { ...clean, auto: cleanGraphics(read(storage, GRAPHICS_KEY)).auto } : clean;
+  try { storage?.setItem(GRAPHICS_KEY, JSON.stringify(own)); if (look) storage?.setItem(`${GRAPHICS_KEY}-${look}`, JSON.stringify(clean.auto)); } catch {}
 }

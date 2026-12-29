@@ -137,7 +137,7 @@ sun.shadow.bias = -0.0002; sun.shadow.normalBias = 0.04;   // small bias: shadow
 scene.add(sun, sun.target);
 const SUN_DIR = new THREE.Vector3(-0.45, 0.8, 0.35).normalize();
 // Settings → Graphics (graphicsapply.js): pixel ratio, shadows, view distance, world detail; High = the settings above
-const graphics = createGraphics({ renderer, scene, camera, sun });
+const graphics = createGraphics({ renderer, scene, camera, sun, look: realLook ? 'real' : '' });
 
 // ---------------------------------------------------------------- tuning (remembered per browser)
 const tuning = { ...TUNING_DEFAULTS };
