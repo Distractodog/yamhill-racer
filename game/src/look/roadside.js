@@ -89,7 +89,7 @@ function material() {
 }
 export function realProps() {
   const paint = material();
-  return { scenery: sceneryShapes(paint), geos: { 
+  return { scenery: sceneryShapes(paint), geos: {
     light: shape(light, m => { rod(m, 0, 0, .1, .055, 7.16); m.tube([[0, 6.75, .03], [0, 7.15, .42], [0, 7.235, .98]], .032, 3, IRON); m.block([0, 7.18, 1.24], [.13, 0, 0], [0, .05, 0], [0, 0, .3], IRON); }),
     pole: shape(pole, m => { rod(m, 0, 0, .155, .1, 10.2, 6); bar(m, [.155, 9.02, 0], .1, .12, 2.3, ARM); }), line: shape(line),
     stop: shape(stop, m => { rod(m, 0, 0, .034, .034, 2.8, 4); const at = i => [Math.cos((i + .5) * Math.PI / 4) * .46, 2.4 + Math.sin((i + .5) * Math.PI / 4) * .46, .05]; for (let i = 0; i < 8; i++) for (const k of [1, -1]) m.tri([0, 2.4, .05], at(i), at(i + 1), RED, [0, 0, k]); }),
