@@ -4,7 +4,7 @@
 // aircraftdetails.js in it. Rows in vehicletable.js, besides surfaces, wheels and details (see vehicles.js):
 //   bodies: { name: { rows, n | k, form, blunt } }: whole bodies the old model lofts in pieces, so that they join smoothly
 //   pieces(mesh, role) → { skip } (details() makes it anew; 'always' = in the light copy too) or { refine: bodykit options }
-//   hull: 'flat' keeps the flat faces of a hull. ink: colour and reach of the panel lines
+//   hull: 'flat' keeps the flat faces of a hull. whole: the old builder does not merge its parts. ink: colour and reach of the panel lines
 //   details(add, model, { bodies, wings (in the order they were made), lite })
 //     add(group, seat?) → { body, trim, wheels, fixed, mark, canopy, ink }: mark = fixed colours on top of the skin;
 //     seat = hidden while you sit inside, like the old parts there
@@ -63,7 +63,7 @@ export function dressAir(model, spec, entry, lite) {
   if (first) {
     const wanted = new Map(), add = (group, hidden = false) => { let s = wanted.get(group); if (!s) wanted.set(group, s = {}); return new Proxy(s, { get: (t, k) => t[(hidden && k !== 'canopy' ? 'seat ' : '') + k] ||= k === 'ink' ? new Ink() : new Parts() }); };
     spec.details?.(add, model, { bodies: bodiesOf(spec), wings, lite }); wings = [];
-    for (const g of groups.values()) for (const [key, list] of g) if (key !== 'ink' && key !== 'lamps') for (const o of list) if (o.geometry.type !== 'BufferGeometry') piece(o, spec, lite);
+    for (const g of groups.values()) for (const [key, list] of g) if (key !== 'ink' && key !== 'lamps') for (const o of list) if (o.geometry.type !== 'BufferGeometry' || spec.whole || spec.hull === 'flat' && (seat.has(o) || o === ud.canopy)) piece(o, spec, lite);
     for (const group of new Set([...groups.keys(), ...wanted.keys()])) {
       const old = groups.get(group) || new Map(), extra = wanted.get(group) || {}, keys = new Set([...old.keys(), ...Object.keys(extra).map(k => k.replace('mark', 'fixed'))]);
       for (const key of keys) {

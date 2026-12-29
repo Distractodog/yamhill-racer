@@ -9,6 +9,7 @@ import { driftAir } from './wind.js';
 //   * touch down upright and not too fast downward → back on your wheels; anything else is a crash and a tumble
 // Physics only reads the world through heightAt / normalAt / waterLevelAt / treesNear / buildingsNear, like the car.
 import * as THREE from 'three';
+import { dressed } from './models/vehiclelook.js';
 import { breakTreeClip } from './treebreak.js';
 import { normalizeGliderColors } from './glidercolors.js';
 import { fmtKmh } from './units.js';
@@ -270,7 +271,8 @@ export class Glider {
 
 // ---------------------------------------------------------------- model: hang-glider wing on two struts over the car
 // defaults = the car's wing; the bike passes a smaller one (wing height, half-span, nose / tail / tip z, struts)
-export function buildGliderModel(o = {}) {
+export const buildGliderModel = (o = {}) => dressed('glider', o.span ? 'bike' : 'car', () => buildSail(o));
+function buildSail(o) {
   const H = o.H ?? 2.0;                            // wing height above the vehicle's centre
   const SPAN = o.span ?? 4.7, NZ = o.nose ?? 1.7, TZ = o.tail ?? -1.25, TIPZ = o.tip ?? -1.35, f = SPAN / 4.7;
   const nose = [0, H + 0.05, NZ], tail = [0, H + 0.12, TZ];

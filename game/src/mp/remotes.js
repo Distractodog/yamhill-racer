@@ -19,7 +19,7 @@ import { comfort } from '../comfort.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LAYER } from '../models/airparts.js';
-import { mergedPaint, fillFinish } from '../models/vehiclelook.js';
+import { mergedPaint, fillFinish, lightCopy } from '../models/vehiclelook.js';
 import { paintedModel, sanitizeCosmetics } from '../cosmetics.js';
 import { Glider, buildGliderModel, BIKE_GLIDER } from '../glider.js';
 import { setGliderColors } from '../glidercolors.js';
@@ -371,7 +371,7 @@ function buildBody(kind, colors, tune, type = null) {
 function disposeBody(b) { disposeCombatLook(b.model); b.lenses.dispose(); disposeTree(b.model); }
 
 function buildGlider(kind, palette) {
-  const model = buildGliderModel(kind === 'bike' ? BIKE_GLIDER.model : undefined);
+  const model = lightCopy(() => buildGliderModel(kind === 'bike' ? BIKE_GLIDER.model : undefined));
   setGliderColors(model, palette);
   const b = bake(model, { material: SAIL_MAT });
   disposeTree(model, new Set([...b.extras.values()].flatMap(e => [e.geometry, e.material])));

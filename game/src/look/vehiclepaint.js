@@ -12,7 +12,7 @@ export const SURFACE = {
   glass: [.06, 0, 1, KIND.glass], steel: [.34, 1, 0, 0], chrome: [.07, 1, 0, 0], alloy: [.30, .85, .25, 0], iron: [.55, .8, 0, 0], gold: [.28, 1, 0, 0], rubber: [.86, 0, 0, KIND.grain],
   lamp: [.05, 0, 1, KIND.lamp], red: [.08, 0, 1, KIND.red], amber: [.08, 0, 1, KIND.amber], bulb: [.1, .3, 1, 0], grille: [.5, .2, 0, KIND.grille], cloth: [.86, 0, 0, KIND.cloth], leather: [.55, 0, .12, KIND.cloth],
   armour: [.62, .12, 0, KIND.armour], worn: [.5, .7, 0, KIND.armour], plate: [.45, 0, .3, 0], mirror: [.03, 1, 0, 0], chain: [.4, .9, 0, KIND.chain],
-  military: [.60, 0, 0, KIND.skin], coated: [.50, .15, 0, KIND.skin], enamel: [.40, 0, .9, KIND.paint], burnt: [.36, 1, 0, KIND.heat], hot: [.5, .6, 0, KIND.heat], sail: [.70, 0, 0, KIND.sail], seam: [.80, 0, 1, KIND.sail],      // aircraft
+  tinted: [.12, .8, 0, 0], military: [.60, 0, 0, KIND.skin], coated: [.56, .05, 0, KIND.skin], enamel: [.40, 0, .9, KIND.paint], burnt: [.36, 1, 0, KIND.heat], hot: [.5, .6, 0, KIND.heat], sail: [.62, 0, 0, KIND.sail], seam: [.74, 0, 1, KIND.sail],      // aircraft
 };
 export const KIND_STEP = 16;                                   // the kind is stored as kind × 16 / 255
 export const ON_TOP = 4;                                       // added to that: paint a hair over the skin, drawn a step nearer (models/airparts.js LAYER)
@@ -56,7 +56,7 @@ if (yrKind < 0.5) {}
 else if (yrKind > 12.5) {
   if (yrKind < 13.5) {                                                  // a military skin: matt, a white one is grey; faint patches, stains drawn out by the wind
     float l = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)), n = yrNoise(vRest * vec3(1.3, 1.3, 0.55)), s = yrNoise(vRest * vec3(7.0, 7.0, 0.8));
-    diffuseColor.rgb *= mix(vec3(0.92), vec3(0.265, 0.285, 0.31), smoothstep(0.30, 0.85, l)) * (0.86 + 0.16 * n + 0.14 * s);
+    diffuseColor.rgb *= mix(vec3(0.80), vec3(0.265, 0.285, 0.31), smoothstep(0.30, 0.85, l)) * (0.86 + 0.16 * n + 0.14 * s);
   } else if (yrKind < 14.5) {                                           // metal that has been hot: straw, violet and blue in soft bands
     float n = yrNoise(vRest * vec3(2.2, 2.2, 5.0)) + 0.25 * yrNoise(vRest * vec3(14.0, 14.0, 2.0)); vec3 t = mix(vec3(1.0, 0.86, 0.66), vec3(0.72, 0.62, 0.78), smoothstep(0.35, 0.62, n)); t = mix(t, vec3(0.56, 0.68, 0.86), smoothstep(0.62, 0.88, n)); diffuseColor.rgb *= t * (0.85 + 0.25 * n);
   } else diffuseColor.rgb *= (1.0 - 0.45 * vFinish.z) * (0.95 + 0.10 * yrNoise(vRest * 9.0));      // sail cloth; its hems and seams are doubled

@@ -1,6 +1,6 @@
 // One row for each vehicle of the detailed look (see vehicles.js for what the words mean).
 import { sportsDetails, sportBikeDetails, roadDetails, dirtBikeDetails, truckDetails, tankDetails, oldSpokes } from './vehicledetails.js';
-import { fighterDetails, jumboDetails, jumboWheels } from './aircraftdetails.js';
+import { fighterDetails, jumboDetails, jumboWheels, propDetails, stuntDetails, stealthDetails, blackbirdDetails, heliDetails, roundDiscs } from './aircraftdetails.js';
 
 // colours that mean the same on every vehicle
 export const COMMON = {
@@ -14,7 +14,7 @@ const HOUSE = (x, y, z) => (c, size) => Math.abs(Math.abs(c[0]) - x) < .01 && Ma
 const ROAD = { shell: true, rims: false, crease: 36, bevel: .008, parts: 3 }, SHAPED = { '#d6dde3': ['gloss', '#4a525b'], '#3b4149': ['gloss', '#14171b'], '#30353c': 'gloss', '#2d3137': 'grille', '#4b525b': 'chrome', '#30343a': 'plastic', '#cdd3d8': 'lamp', '#e9e9e3': 'lamp', '#7d0d15': 'red', '#1d1e22': 'rubber' };
 const wheel = (more, share) => w => ({ r: w.r, w: w.hubWidth - .01, rim: w.r * share, tread: 'road', disc: 0, hollow: true, ...more });
 // parts of aircraft that details() draws again: flaps and speed brakes on their hinges, plain gear legs
-const HINGED = o => o.parent?.name === 'flap' || o.parent?.name === 'speed-brake', LEG = o => o.geometry.type === 'CylinderGeometry' && o.geometry.parameters.height > .9 && Math.abs(o.position.y + .5) < .01;
+const HINGED = o => o.parent?.name === 'flap' || o.parent?.name === 'speed-brake', LEG = o => o.geometry.type === 'CylinderGeometry' && o.geometry.parameters.height > .9 && Math.abs(o.position.y + .5) < .01, PANT = (r, w) => ({ k: .74, rows: [[r * 1.55, w * .10, r * .02, r * .15], [r * 1.5, w * .25, -r * .1, r * .28], [r * .6, w * .75, -r * .35, r * 1.02], [-r * .5, w * .75, -r * .3, r * 1.02], [-r * 2.1, w * .2, r * .2, r * .55], [-r * 2.14, w * .08, r * .3, r * .45]] }), SCREW = o => o.rotation.y === .35 || o.geometry.type === 'ConeGeometry';
 export const VEHICLES = {
   'car/hatch': { ...ROAD, drop: HOUSE(1.04, .57, .655), surfaces: { ...SHAPED }, wheels: wheel({ style: 'five', spokes: 5, fat: .8 }, .68), details: (add, m) => roadDetails(add, m, { share: .68, exhaust: [[-.46, -.235, .036, -1.752]], mirrors: [1.04, .57, .655, .17, .105, .13], front: [[.55, .18, .050], [.72, .18, .050]], screen: [.455, .80, .915, .08] }) },
   'car/suv': { ...ROAD, drop: HOUSE(1.285, .63, .86), surfaces: { ...SHAPED, trim: 'satin' }, wheels: wheel({ style: 'twin', spokes: 6, tread: 'block', fat: 1.1 }, .62), details: (add, m) => roadDetails(add, m, { share: .62, exhaust: [[-.62, -.43, .040, -2.240]], colour: '#5a5e63', mirrors: [1.285, .63, .86, .21, .14, .15], front: [[.82, .29, .056], [.99, .29, .056]], screen: [.535, .98, 1.05, .40, .014] }) },
@@ -61,4 +61,35 @@ export const VEHICLES = {
     bodies: { hull: { blunt: true, seg: 60, rows: [[18, .02, -.42, -.38, -.4], [17.97, .36, -.8, 0, -.4], [17.72, .8, -1.2, .42, -.37], [17, 1.2, -1.46, .9, -.28], [16.1, 1.4, -1.56, 1.24, -.16], [15.2, 1.47, -1.57, 1.5, -.09], [14.45, 1.55, -1.6, 2.12, -.03], [13.5, 1.59, -1.6, 2.42, 0], [11.5, 1.6, -1.6, 2.52, 0], [8.6, 1.6, -1.6, 2.46, 0], [6.2, 1.6, -1.6, 2.04, 0], [4, 1.6, -1.6, 1.68, 0], [1.5, 1.6, -1.6, 1.6, 0], [-9.5, 1.6, -1.6, 1.6, 0], [-13.2, 1.32, -1.05, 1.56, .2], [-16.4, .7, -.12, 1.2, .55], [-17.95, .2, .38, .86, .62]] } },
     pieces: o => o.geometry.userData.form ? null : { skip: 'always' }, surfaces: { body: 'enamel', trim: 'enamel', wheels: 'chrome', '#202a32': 'dark' }, details: jumboDetails, after: jumboWheels,
   },
+  'jet/prop': {
+    air: true, ink: { color: '#2c343b', opacity: .5, near: 18, far: 45 },
+    bodies: { hull: { k: .75, rows: [[3.82, .335, -.335, .195], [3.78, .36, -.36, .22], [3.3, .5, -.52, .36], [2.2, .57, -.6, .42], [1.35, .6, -.62, .3], [-.6, .6, -.6, .3], [-1.9, .46, -.42, .66], [-3.6, .2, -.05, .5], [-4.75, .08, .15, .4]] }, cabin: { k: .75, rows: [[2.2, .53, -.3, .4], [1.35, .58, -.3, .97], [-.6, .58, -.3, .97], [-1.95, .42, -.2, .62]] }, pant: PANT(.28, .16) },
+    pieces: o => { const g = o.geometry, q = g.parameters; return HINGED(o) || SCREW(o) || g.type === 'BoxGeometry' && (q.height === .72 || q.width === 1.1 || q.width === .08 || q.width === .62) ? { skip: 'always' } : null; },
+    surfaces: { body: 'enamel', trim: 'enamel', '#2a2e36': 'plastic', '#9aa0a8': 'gloss', '#24425a': ['glass', '#101b24'] }, wheels: () => ({ r: .28, w: .16, rim: .14 }), details: propDetails, after: roundDiscs,
+  },
+  'jet/stunt': {
+    air: true, ink: { color: '#2c343b', opacity: .45, near: 16, far: 40 },
+    bodies: { hull: { k: .55, rows: [[2.65, .275, -.275, .225], [2.62, .3, -.3, .25], [2.2, .44, -.42, .38], [1, .48, -.5, .46], [-.4, .46, -.48, .46], [-1.9, .36, -.36, .42], [-3.5, .17, -.12, .34], [-4.95, .06, .06, .28]] }, bubble: { rows: [[.3, .08, .36, .42], [-.2, .32, .3, .8], [-1.2, .34, .3, .88], [-2, .24, .3, .66], [-2.55, .06, .32, .42]] }, pant: PANT(.28, .15) },
+    pieces: o => { const q = o.geometry.parameters; return HINGED(o) || SCREW(o) || o.geometry.type === 'BoxGeometry' && (q.width === .66 || q.width === .06 || q.width === .4) ? { skip: 'always' } : null; },
+    surfaces: { body: 'enamel', trim: 'enamel', '#24272e': 'plastic', '#9aa0a8': 'gloss', '#2a4a63': ['glass', '#101b24'] }, wheels: (w, i) => i ? { r: .28, w: .15, rim: .14 } : { r: .1, w: .06, rim: .05 }, details: stuntDetails, after: roundDiscs,
+  },
+  'jet/stealth': {
+    air: true, hull: 'flat', ink: { color: '#0a0d10', opacity: .6, near: 24, far: 65 }, flame: [[.73, -.02, .42, 2, 1.2, .45], [-.73, -.02, .42, 2, 1.2, .45]],
+    pieces: (o, role) => { const g = o.geometry, q = g.parameters, p = o.position; return HINGED(o) || g.type === 'BoxGeometry' && (q.depth === .7 || q.depth === .8 || q.width === .54 || q.height === .95) || g.type === 'BufferGeometry' && role === 'trim' && Math.abs(Math.abs(o.parent.position.x) - 1.14) < 1e-6 ? { skip: 'always' } : g.type === 'BufferGeometry' && !g.userData.form && p.x === 0 ? { refine: { crease: 3, bevel: .014, parts: 1, round: 0 } } : null; },
+    surfaces: { body: 'coated', trim: 'coated', '#161c23': 'plastic', '#574d35': ['tinted', '#8a6a34'] }, wheels: () => ({ r: .35, w: .25, rim: .20 }), details: stealthDetails,
+  },
+  'jet/blackbird': {
+    air: true, ink: { color: '#7c8792', opacity: .42, near: 30, far: 75 }, flame: [[3.1, 0, .48, 2.5], [-3.1, 0, .48, 2.5]],
+    bodies: { hull: { form: 'chine', rows: [[11.5, .025, -.015, .015, 0], [9.2, .38, -.23, .24, 0], [6.3, .66, -.46, .48, 0], [2.8, .85, -.55, .52, 0], [-3.5, .9, -.5, .45, 0], [-7.4, .55, -.22, .18, 0], [-8.1, .03, -.02, .02, 0]] } },
+    pieces: o => { const g = o.geometry; return HINGED(o) || LEG(o) || g.type === 'BoxGeometry' && g.parameters.height === .95 || o.parent.position.z === -6.4 || /Cylinder|Cone/.test(g.type) && Math.abs(Math.abs(o.position.x) - 3.1) < 1e-6 ? { skip: 'always' } : null; },
+    surfaces: { body: 'coated', trim: 'coated', '#161c23': 'plastic', '#485562': ['glass', '#131a20'] }, wheels: () => ({ r: .35, w: .25, rim: .20 }), details: blackbirdDetails,
+  },
+  'jet/heli': {
+    air: true, whole: true, ink: { color: '#2c343b', opacity: .5, near: 16, far: 42 },
+    bodies: { egg: { blunt: true, n: 2.5, rows: [[2.57, .03, -.40, -.34, -.37], [2.55, .22, -.56, -.10, -.33], [2.44, .48, -.70, .13, -.20], [2.2, .74, -.86, .5, 0], [1.35, .93, -.95, .9, .05], [.35, .93, -.94, .96, .05], [-.9, .92, -.92, .96, .05], [-1.85, .6, -.6, .82, .12], [-2.45, .3, .3, .7, .5]] }, cowl: { k: .75, rows: [[.35, .34, .92, 1.14], [.15, .44, .9, 1.28], [-.4, .475, .9, 1.33], [-1.1, .46, .9, 1.33], [-1.45, .38, .85, 1.22]] }, hump: { k: .6, rows: [[-.05, .2, 1.2, 1.34], [-.3, .33, 1.2, 1.46], [-1, .34, 1.2, 1.47], [-1.25, .22, 1.2, 1.38]] } },
+    pieces: o => { const g = o.geometry, q = g.parameters; return g.userData.form === 'body' || /Box|Cone/.test(g.type) || g.type === 'CylinderGeometry' && q.radiusTop > .06 ? { skip: 'always' } : null; },
+    surfaces: { body: 'enamel', trim: 'enamel', '#2a2e36': 'plastic', '#9aa0a8': 'steel', '#30343a': 'satin' }, details: heliDetails, after: roundDiscs,
+  },
+  // the glider wing over the car and the bike (gliderlook.js)
+  'glider/car': { sail: true }, 'glider/bike': { sail: true },
 };
