@@ -5,6 +5,7 @@ import { mesh, box, rod } from './truckbikeparts.js';
 import { Display } from './dashdisplay.js';
 import { createHands } from './hands.js';
 import { limb, seatedBody } from './cabinkit.js';
+import { seatForm } from './vehiclelook.js';
 import { C, dialFace, disc, doorMirror, framedMirror, needleMesh, onPanel, palette, rimMesh, rimOf, seat, seatView, shell, slab, unitWords, upperArms } from './carcabin.js';
 
 const EYE = [.39, .795, -.24], HEAD = { yaw: 2.3, up: .8, down: .96, lean: .12, forward: .07 };
@@ -61,9 +62,11 @@ export function buildHatchInterior(ud, paint, model) {
 
   // wheel: round, three spokes and a friendly fat centre
   column.position.set(...WHEEL.at); column.rotation.x = WHEEL.tilt; column.add(controls); rimMesh(controls, m.leather, WHEEL);
+  if (!seatForm('centre', controls, { rim: rimOf(WHEEL), hub: [.062, .054], y: -.004, spokes: [-.20, Math.PI + .20, -Math.PI / 2], wide: .016, pad: m.dark, metal: m.metal, dark: m.black, keys: [[-.20, .092, [m.dark, m.metal]], [Math.PI + .20, .092, [m.dark, m.metal]]] })) {
   for (const s of [1, -1]) { const q = box(controls, m.dark, .12, .034, .016, s * .092, -.030, .006); q.rotation.z = -s * .32; const k = box(controls, m.metal, .030, .016, .006, s * .088, -.028, -.005); k.rotation.z = -s * .32; }
   box(controls, m.dark, .040, .11, .014, 0, -.090, .008); const hub = mesh(controls, new THREE.CylinderGeometry(.056, .062, .030, 10).rotateX(Math.PI / 2), m.dark, 0, 0, -.002); hub.scale.y = .86;
   mesh(controls, new THREE.CylinderGeometry(.018, .018, .006, 8).rotateX(Math.PI / 2), m.metal, 0, 0, -.020);
+  }
   const hands = createHands({ rim: rimOf(WHEEL), elbows: [[.235, -.27, -.33], [-.235, -.27, -.33]], thick: WHEEL.tube, colors: { glove: '#d9a27e', pad: '#c48c69', sleeve: '#5a6f86', cuff: '#e4e1d8' } });
 
   // dials: speed (hundreds) on the left as read, revs on the right, gear and the lamps between them

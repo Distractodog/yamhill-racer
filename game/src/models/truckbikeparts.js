@@ -1,7 +1,7 @@
 // Geometry tools for the pickup and road bike. +z forward; all dimensions in metres.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { fineParts } from './vehiclelook.js';
+import { fineParts, seatForm, seatMerge } from './vehiclelook.js';
 
 export function material(color, role) {
   const m = new THREE.MeshLambertMaterial({ color, flatShading: true });
@@ -24,6 +24,7 @@ export function rod(p, m, a, b, r, segments = 6) {
 }
 // Cross sections [z, halfWidth, bottomY, topY, topHalfWidth], front to rear.
 export function hull(p, mat, sections) {
+  const fine = seatForm('hull', sections); if (fine) return mesh(p, fine, mat);
   const rings = sections.map(([z, w, b, t, tw = w]) => [[-w,b,z],[w,b,z],[tw,t,z],[-tw,t,z]]), points = [];
   const tri = (a,b,c) => points.push(...a,...b,...c);
   for (let j = 1; j < rings.length; j++) for (let i = 0; i < 4; i++) {
@@ -48,6 +49,7 @@ export function sideShape(p, mat, outline, x, width) {
 // THREE.Color(hex) converts sRGB to linear. Role materials keep uncoloured vertices so Garage
 // recolouring cannot multiply the paint twice (or mistake white vertices for race-car trim).
 export function batch(group, far = false) {
+  if (seatMerge(group)) return;                                    // a cabin of the detailed look
   if (!far) fineParts(group);                                      // the detailed look rounds near parts first
   const batches = new Map(), fixed = material('#ffffff'); fixed.vertexColors = true;
   for (const child of [...group.children]) if (child.isMesh) {

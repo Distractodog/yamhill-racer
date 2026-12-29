@@ -7,6 +7,7 @@ import { material, mesh, box, rod, batch } from './truckbikeparts.js';
 import { Display, setNumber, createGearbox } from './dashdisplay.js';
 import { mirrorGlass } from './mirrors.js';
 import { carDamageVersion, deformCarPoint } from '../cardamage.js';
+import { seatForm } from './vehiclelook.js';
 import { limb, linings, mirror, strips, solid } from './cabinkit.js';
 import { speedValue, imperial } from '../units.js';
 
@@ -25,6 +26,7 @@ export function disc(g, mat, r, [x, y, z], tilt = 0, sides = 10, depth = .012) {
 //   zs: { cowl, top, posts: [[front, back], …], glassEnd, roofEnd, tail }, X: half width between the doors, floor, foot (z of the
 //   front wall), well: { z, x, y } (the rear wheel housing), dash: [z, y] front edge of the dash top, bands: [[y, material], …] down the doors
 export function shell(g, roof, m, spec) {
+  seatForm('room', spec);
   const { at, eye, zs, X, floor, foot, well, dash, bands } = spec, IN = { B: [.042, -.004], G: [.036, .014], R: [.030, .026], C: [0, .022] };
   const key = { B: ['xB', 'yB'], G: ['xG', 'yG'], R: ['xR', 'yR'], C: [null, 'yC'] };
   const out = (z, k, s = 1) => { const a = at(z), [x, y] = key[k]; return [x ? s * a[x] : 0, a[y], z]; };
@@ -76,6 +78,7 @@ export function shell(g, roof, m, spec) {
 
 // A seat on the floor: cushion, back, side bolsters and headrest in two cloths with piping. at: [x, y of the cushion's top, z of its back edge]
 export function seat(g, { cloth, insert, dark }, [x, y, z], { w = .46, tall = .56, lean = .24, wings = .05, head = true, base = 0 } = {}) {
+  if (seatForm('seat', g, { cloth, insert, dark }, [x, y, z], { w, tall, lean, wings, head, base })) return;
   const back = (mat, ww, h, d, xx, up, off) => { const q = box(g, mat, ww, h, d, x + xx, y + up * Math.cos(lean) - off * Math.sin(lean), z - up * Math.sin(lean) - off * Math.cos(lean)); q.rotation.x = -lean; return q; };
   if (base) box(g, dark, w * .86, base, .40, x, y - .12 - base / 2, z + .23);
   box(g, cloth, w, .13, .50, x, y - .065, z + .24, -.09); box(g, insert, w * .56, .02, .42, x, y + .008, z + .26, -.09);
@@ -87,6 +90,7 @@ export function seat(g, { cloth, insert, dark }, [x, y, z], { w = .46, tall = .5
 // A steering wheel's rim in its own plane (x to the driver's left, y up): a superellipse a × b with exponent n
 export const rimOf = ({ a, b = a, n = 2 }) => t => 1 / ((Math.abs(Math.cos(t)) / a) ** n + (Math.abs(Math.sin(t)) / b) ** n) ** (1 / n);
 export function rimMesh(parent, mat, shape, from = 0, to = 1, N = 32, M = 6) {
+  const fine = seatForm('rim', rimOf(shape), shape.tube, from, to, mat); if (fine) return mesh(parent, fine, mat);
   const rim = rimOf(shape), p = [], at = (i, j) => { const a = i / N * 2 * Math.PI, b = j / M * 2 * Math.PI, r = rim(a) + Math.cos(b) * shape.tube; return [Math.cos(a) * r, Math.sin(a) * r, Math.sin(b) * shape.tube * 1.15]; };
   for (let i = Math.round(from * N); i < Math.round(to * N); i++) for (let j = 0; j < M; j++) { const A = at(i, j), B = at(i + 1, j), C = at(i + 1, j + 1), D = at(i, j + 1); p.push(...A, ...B, ...C, ...A, ...C, ...D); }
   return mesh(parent, solid(p), mat);
@@ -135,7 +139,7 @@ const GEARS = [' ', '1', '2', '3', '4', '5', '6', '7', '8', '9'], idle = {};
 export function seatView(o) {
   const { ud, model, d, fixed, roof, soft, column, controls, hands, lock } = o, group = new THREE.Group(); group.add(fixed, column);
   batch(fixed); batch(controls); const solids = [...fixed.children, ...controls.children].filter(c => c.isMesh && !c.material.userData.cosmeticRole).map(c => c.material), skins = fixed.children.slice();
-  const warm = new THREE.Color(); let lining = null; if (roof) { batch(roof); lining = roof.children[0]; lining.material.emissive = new THREE.Color(); warm.copy(o.roofColour); fixed.add(lining); skins.push(lining); }
+  const warm = new THREE.Color(); let lining = null; if (roof) { batch(roof); lining = roof.children[0]; seatForm('roof', lining); lining.material.emissive = new THREE.Color(); warm.copy(o.roofColour); fixed.add(lining); skins.push(lining); }
   if (hands) column.add(hands.group);
   const glow = new THREE.MeshBasicMaterial({ vertexColors: true }), panel = d.build(glow); panel.position.set(...o.panel.at); panel.rotation.x = o.panel.tilt || 0; (o.panel.parent || group).add(panel);
   if (o.words) { o.words.mesh.material = glow; panel.add(o.words.mesh); } for (const n of o.needles || []) (n.parent || panel).add(n.mesh);

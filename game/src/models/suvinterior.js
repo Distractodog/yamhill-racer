@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { mesh, box, rod } from './truckbikeparts.js';
 import { Display, setNumber } from './dashdisplay.js';
+import { seatForm } from './vehiclelook.js';
 import { createHands } from './hands.js';
 import { limb, seatedBody } from './cabinkit.js';
 import { C, dialFace, disc, doorMirror, framedMirror, needleMesh, onPanel, palette, rimMesh, rimOf, seat, seatView, shell, slab, unitWords, upperArms } from './carcabin.js';
@@ -59,8 +60,10 @@ export function buildSuvInterior(ud, paint, model) {
   // wheel: thick, two-colour, four spokes and a broad pad
   column.position.set(...WHEEL.at); column.rotation.x = WHEEL.tilt; column.add(controls);
   rimMesh(controls, m.leather, WHEEL, 0, 1); rimMesh(controls, m.cloth, { ...WHEEL, tube: WHEEL.tube * 1.04 }, 7 / 32, 9 / 32 + .0001);
+  if (!seatForm('centre', controls, { rim: rimOf(WHEEL), hub: [.074, .060], y: -.004, spokes: [.08, Math.PI - .08, -Math.PI * .34, -Math.PI * .66], wide: .018, pad: m.leather, metal: m.metal, dark: m.black, keys: [[.08, .106, [m.dark, m.metal]], [Math.PI - .08, .106, [m.dark, m.metal]]] })) {
   for (const s of [1, -1]) { const u = box(controls, m.leather, .115, .036, .018, s * .108, .010, .006); u.rotation.z = s * .10; const l = box(controls, m.metal, .125, .022, .012, s * .078, -.085, .010); l.rotation.z = -s * .92 + Math.PI; box(controls, m.metal, .034, .020, .006, s * .100, .010, -.006); }
   const hub = mesh(controls, new THREE.CylinderGeometry(.070, .078, .036, 6).rotateX(Math.PI / 2).rotateZ(Math.PI / 6), m.leather, 0, -.004, -.004); hub.scale.y = .80; box(controls, m.metal, .050, .016, .006, 0, 0, -.025);
+  }
   const hands = createHands({ rim: rimOf(WHEEL), elbows: [[.245, -.29, -.34], [-.245, -.29, -.34]], thick: WHEEL.tube, colors: { glove: '#8a5f3a', pad: '#5f3f26', sleeve: '#4f6047', cuff: '#8f8a63' } });
 
   // square dials with a tall number between them

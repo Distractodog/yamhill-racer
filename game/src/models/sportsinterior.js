@@ -10,6 +10,7 @@ import { carDamageVersion, deformCarPoint } from '../cardamage.js';
 import { cabinLining, underGlass } from './sportscar.js';
 import { limb, linings, mirror, seatedBody, strips } from './cabinkit.js';
 import { speedValue, imperial } from '../units.js';
+import { seatForm } from './vehiclelook.js';
 
 const EYE = [.34, .62, -.40], PITCH = .035, LOCK = 1.72;                  // rad: the wheel at full steering
 const WHEEL = { at: [.34, .392, .13], tilt: .36, a: .168, b: .150, n: 3.2, tube: .0135 };
@@ -20,9 +21,10 @@ const rim = angle => 1 / ((Math.abs(Math.cos(angle)) / WHEEL.a) ** WHEEL.n + (Ma
 
 function steeringWheel(parent, m) {
   const N = 32, M = 6, p = [], at = (i, j) => { const a = i / N * 2 * Math.PI, b = j / M * 2 * Math.PI, r = rim(a) + Math.cos(b) * WHEEL.tube; return [Math.cos(a) * r, Math.sin(a) * r, Math.sin(b) * WHEEL.tube * 1.15]; };
-  const ring = (from, to) => { p.length = 0; for (let i = from; i < to; i++) for (let j = 0; j < M; j++) { const A = at(i, j), B = at(i + 1, j), C = at(i + 1, j + 1), D = at(i, j + 1); p.push(...A, ...B, ...C, ...A, ...C, ...D); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.computeVertexNormals(); return g; };
+  const ring = (from, to) => { const fine = seatForm('rim', rim, WHEEL.tube, from / N, to / N, from === 7 ? m.red : m.leather); if (fine) return fine; p.length = 0; for (let i = from; i < to; i++) for (let j = 0; j < M; j++) { const A = at(i, j), B = at(i + 1, j), C = at(i + 1, j + 1), D = at(i, j + 1); p.push(...A, ...B, ...C, ...A, ...C, ...D); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.computeVertexNormals(); return g; };
   // a red centre mark at the top of the rim, leather grips
   mesh(parent, ring(9, N + 7), m.leather); mesh(parent, ring(7, 9), m.red);
+  if (seatForm('centre', parent, { rim, hub: [.056, .046], y: -.004, spokes: [.02, Math.PI - .02, -Math.PI / 2], pad: m.leather, metal: m.metal, dark: m.black, keys: [[0, .084, [m.metal, m.red]], [Math.PI, .084, [m.metal, m.red]]] })) return;
   for (const s of [1, -1]) { rod(parent, m.metal, [s * .034, -.006, .012], [s * (WHEEL.a - .01), .004, .004], .0095, 5); box(parent, m.dark, .05, .024, .016, s * .068, .002, -.002); box(parent, m.red, .012, .010, .006, s * .084, .003, -.012); box(parent, m.metal, .010, .010, .006, s * .062, .003, -.012); }
   rod(parent, m.metal, [0, -.02, .012], [0, -WHEEL.b + .008, .004], .010, 5);
   const hub = mesh(parent, new THREE.CylinderGeometry(.045, .050, .030, 6).rotateX(Math.PI / 2), m.dark, 0, 0, -.004); hub.rotation.z = Math.PI / 6;
@@ -99,6 +101,7 @@ export function buildSportsInterior(ud, paint, model) {
   const m = { suit: material('#465a72'), boot: material('#1b1d20'), belt: material('#a8322c'), seat: material('#4a4e56'), insert: material('#8d929b'), roof: material('#a3a8ae'),
     pad: material('#43484f'), lower: material('#6a6f78'), leather: material('#2b2e33'), dark: material('#30343a'), black: material('#0c0e11'), metal: material('#8d949c'), red: material('#b3342a') };
   dashboard(fixed, m, paint); const roof = new THREE.Group(); finish(fixed, roof, m, ud.cabin.rings);
+  const tub = seatForm('tub', fixed, ud.cabin.shell, { x: .36, y: -.10, z: -.42 }, m);
   // the roof and pillars look down: they only get light from the ground, so they glow a little of their own
   mesh(fixed, cabinLining(), Object.assign(material('#ffffff'), { vertexColors: true, emissive: new THREE.Color('#33363a') })).name = 'lining';
   // inside mirror on a stalk from the windscreen's top: it faces halfway between straight back and the driver's eye
@@ -117,7 +120,7 @@ export function buildSportsInterior(ud, paint, model) {
     glassAt.needsUpdate = true; glass.geometry.computeBoundingSphere();
   }
   // static parts share one draw; lining keeps its own vertex colours
-  const lining = fixed.children.find(o => o.name === 'lining'); fixed.remove(lining); batch(fixed); fixed.add(lining);
+  const lining = fixed.children.find(o => o.name === 'lining'); fixed.remove(lining); seatForm('lining', lining); batch(fixed); fixed.add(lining);
   batch(roof); const trim = roof.children[0]; trim.material.dispose(); trim.material = lining.material; fixed.add(trim);
   // a dent takes the cabin's skin along (doors, pillars, roof, dash front), so the body never comes through it; not you, the seats or the gauges
   const skins = fixed.children.map(o => { const a = o.geometry.attributes.position, at = []; for (let i = 0; i < a.count; i++) if (o === lining || o === trim || Math.abs(a.getX(i)) > .765 || a.getZ(i) > .54 && a.getY(i) > .2) at.push(i); return { a, at, rest: a.array.slice(), o }; });
@@ -159,7 +162,7 @@ export function buildSportsInterior(ud, paint, model) {
   const signal = { node: null };
   return {
     group, controls, hands, needles: [needle], display: d, pitch: PITCH, mirrorAt: new THREE.Vector3(0, .70, -1.0), eye: new THREE.Vector3(...EYE),
-    hidden: ud.cabin ? [ud.cabin.occupants] : [], shell: ud.cabin ? [ud.cabin.shell] : [], glass: ud.cabin ? [ud.cabin.windows] : [], head: HEAD, fov: FOV, readout: { get speed() { return shownSpeed; }, get gear() { return gear.shown; }, get unit() { return unit ? 'mph' : 'km/h'; } },
+    hidden: ud.cabin ? tub ? [ud.cabin.occupants, ud.cabin.shell] : [ud.cabin.occupants] : [], shell: ud.cabin ? [ud.cabin.shell] : [], glass: ud.cabin ? [ud.cabin.windows] : [], head: HEAD, fov: FOV, readout: { get speed() { return shownSpeed; }, get gear() { return gear.shown; }, get unit() { return unit ? 'mph' : 'km/h'; } },
     // env: { dt, night 0..1, lights: on?, input, engine: the engine sound's state or null }
     update(v, env = idle) {
       const dt = env.dt ?? 1 / 60, wheel = (v.steer || 0) * LOCK;

@@ -2,6 +2,7 @@
 // +z forward, metres. Everything is a mesh in a plain Group; truckbikeparts.js batch() merges a group into one draw.
 import * as THREE from 'three';
 import { mesh, box } from './truckbikeparts.js';
+import { seatForm } from './vehiclelook.js';
 
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _n = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
 export const solid = pos => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); return g; };
@@ -30,6 +31,7 @@ export function limb(parent, mat, a, b, r0, r1 = r0, sides = 6, flat = 1) {
 // Your own body below the neck. at: { hip, knee, ankle, toe } for the left side as [half distance from x, y, z];
 // chest: [y, z] of the shoulders. colours: { suit, dark, boot, belt } materials.
 export function seatedBody(parent, m, { x = 0, hip, knee, ankle, toe, chest, width = .19 }) {
+  if (seatForm('body', parent, m, { x, hip, knee, ankle, toe, chest, width })) return;
   const P = (s, [d, y, z]) => [x + s * d, y, z];
   for (const s of [1, -1]) {
     limb(parent, m.suit, P(s, hip), P(s, knee), .088, .062, 7); mesh(parent, new THREE.IcosahedronGeometry(.066, 0), m.suit, ...P(s, knee));

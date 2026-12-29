@@ -1,5 +1,6 @@
 // Local-player fittings only. Lazily built per cached model; never added to Garage/thumbnail models.
 import * as THREE from 'three';
+import { insideLook } from './vehiclelook.js';
 import { buildSportsInterior } from './sportsinterior.js';
 import { buildRaceInterior } from './raceinterior.js';
 import { buildRallyInterior } from './rallyinterior.js';
@@ -18,10 +19,10 @@ const OWN = { 'car/sports': buildSportsInterior, 'car/race': buildRaceInterior, 
 // inside); only the parts it names (the driver figure) are hidden while you sit there. An open car whose driver is part of
 // its one body mesh gives `cut(point, mesh)` instead: those faces are left out while you sit there. A bike gives `level`: how much of
 // the lean your head takes back, as a rider's does.
-function ownInterior(model, build) {
+function ownInterior(model, build, name) {
   const ud = model.userData, mount = ud.bodyPivot ?? ud.bars.parent; let paint = null;
   mount.traverse(o => { if (!paint && o.material?.userData.cosmeticRole === 'body') paint = o.material; });
-  const part = build(ud, paint, model), { group, eye, hidden, update, pitch } = part, masks = part.cut ? faceMasks(mount, mount, part.cut) : [], look = new THREE.Vector3(); let active = false;
+  const part = insideLook(name, () => build(ud, paint, model)), { group, eye, hidden, update, pitch } = part, masks = part.cut ? faceMasks(mount, mount, part.cut) : [], look = new THREE.Vector3(); let active = false;
   group.name = 'ground-interior'; group.userData.damageRigid = true; group.visible = false;
   group.traverse(o => { o.castShadow = !!part.casts && !o.material?.transparent; });
   return Object.assign(part, {
@@ -66,5 +67,5 @@ function faceMasks(parent, frame, remove) {
 export function ensureGroundInterior(model, kind, type) {
   if (kind !== 'car' && kind !== 'bike') return null;
   const own = OWN[`${kind}/${type}`]; if (!own) return null;
-  return model.userData.interior ||= ownInterior(model, own);
+  return model.userData.interior ||= ownInterior(model, own, `${kind}/${type}`);
 }

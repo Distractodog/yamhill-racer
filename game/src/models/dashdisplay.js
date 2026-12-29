@@ -3,6 +3,7 @@
 // LEFT, y up, facing the driver (-z). Also the display-only gearbox.
 import * as THREE from 'three';
 import { readDrive } from './signals.js';
+import { seatForm } from './vehiclelook.js';
 import { ENGINES, engineKey, newEngineState, stepEngine } from '../audio/engines.js';
 
 //    a
@@ -26,7 +27,7 @@ export class Display {
   constructor({ weight = .13, outline = false } = {}) { this.p = []; this.c = []; this.grow = outline ? [] : null; this.weight = weight; this.uploads = 0; }
   // a bar between two points, width w; returns its handle [first vertex, count]
   bar(x0, y0, x1, y1, w, color, z = 0) {
-    const l = Math.hypot(x1 - x0, y1 - y0) || 1, nx = -(y1 - y0) / l * w / 2, ny = (x1 - x0) / l * w / 2;
+    const l = Math.hypot(x1 - x0, y1 - y0) || 1, nx = -(y1 - y0) / l * w / 2, ny = (x1 - x0) / l * w / 2, fine = seatForm('bar', x0, y0, x1, y1, w); if (fine) return this.poly(fine, color, z);
     return this.poly([[x0 + nx, y0 + ny], [x1 + nx, y1 + ny], [x1 - nx, y1 - ny], [x0 - nx, y0 - ny]], color, z);
   }
   poly(pts, color, z = 0) {
