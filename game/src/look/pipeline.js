@@ -120,6 +120,11 @@ export function createPipeline({ renderer, scene, camera, sun, atmosphere, graph
   // the lens as it is while drawing: the far land shifts it (farterrain.js)
   scene.onBeforeRender = (_, __, view) => { const p = view.projectionMatrix.elements; if (!drawing) return; lens.value.set(p[0], p[5], p[10], p[14]);
     const at = view.matrixWorld.elements, f = final.uniforms; f.turn.value.setFromMatrix4(view.matrixWorld); f.eye.value.set(at[12] - U.lkAnchor.value.x, at[13], at[14] - U.lkAnchor.value.y); };
+  // Solid things in three.js's own order, but the land after all that stands on it, the near before the far: what a house or
+  // the car hides of a road is then never worked out.
+  const LAND = ['yr-look-road', 'yr-look-ground', 'yr-look-far'], ranks = new WeakMap();
+  const rank = m => { let r = ranks.get(m); if (r === undefined) ranks.set(m, r = LAND.findIndex(k => m.customProgramCacheKey().startsWith(k)) + 1); return r; };
+  const landLast = (a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || rank(a.material) - rank(b.material) || a.material.id - b.material.id || a.z - b.z || a.id - b.id;
   let drawing = false; const tint = new THREE.Color();
 
   // ---- the sky as light for shiny things (cars, glass): scene.environment, made again when the sky has changed
@@ -161,7 +166,7 @@ void main() { vec3 to = normalize(ray), c = lkAir(vec3(to.x, abs(to.y), to.z));
     environment(dt);
   }
   const api = {
-    target, uniforms: U, tune, final,
+    landLast, target, uniforms: U, tune, final,
     render(draw) {
       levels(); if (full) fit(); const ratio = full ? tune.shade * calm : 0;
       const power = [sun.intensity, hemi.intensity], day = 1 - atmosphere.night, tone = renderer.toneMapping;
@@ -169,7 +174,8 @@ void main() { vec3 to = normalize(ray), c = lkAir(vec3(to.x, abs(to.y), to.z));
       values();
       sun.intensity *= 1 + (SUN - 1) * (.35 + .65 * day); hemi.intensity *= SKYLIGHT;
       drawing = true; if (full) renderer.setRenderTarget(target); renderer.toneMapping = THREE.CustomToneMapping;
-      try { draw(); } finally { drawing = false; [sun.intensity, hemi.intensity] = power; renderer.toneMapping = tone; renderer.setRenderTarget(null); }
+      renderer.setOpaqueSort(landLast);
+      try { draw(); } finally { drawing = false; renderer.setOpaqueSort(null); [sun.intensity, hemi.intensity] = power; renderer.toneMapping = tone; renderer.setRenderTarget(null); }
       if (!full) return;
       const auto = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false;
       final.uniforms.useShade.value = ratio > .02 ? ratio : 0; final.uniforms.marching.value = calm > .02 ? tune.march * 26 : 0; final.uniforms.mirrors.value = calm;

@@ -4,8 +4,9 @@
 // and gives the tuft its own colour. A carpet of 8 m cells moves along with the camera; each tuft shrinks into the
 // ground towards the edge, one after the other, so there is no line where they end.
 import * as THREE from 'three';
-import { SEASON_GLSL, SNOW_COLOR, lookUniforms, weathered } from '../groundlook.js';
-import { cut, DITHER, lit, maps, windTime } from './foliage.js';
+import { SEASON_GLSL, SNOW_COLOR } from '../groundlook.js';
+import { cut, maps, windTime } from './foliage.js';
+import { FRAGMENT, VERTEX as LEAF_VERTEX, leafUniforms } from './leaflight.js';
 import { NATURAL } from './materials.js';
 import { U } from './surfaces.js';
 import { LAYER } from './treemodels.js';
@@ -26,8 +27,8 @@ function blades(leaves, steps) {
 }
 
 const VERTEX = `
-uniform float windTime, snowCover, wrap, reach, clock, seasonOnV; uniform vec2 camIn, camAt, quarterAt; uniform vec4 have, pressed[${PRESSED}], pressedAt[${PRESSED}];
-uniform sampler2D land0, land1, land2, land3; attribute vec4 spot, trait, lie; varying vec2 vLeaf; varying vec4 vPart; varying vec3 vLand, vRootAt;
+uniform float windTime, snowCover, wrap, reach, clock; uniform vec2 camIn, camAt, quarterAt; uniform vec4 have, pressed[${PRESSED}], pressedAt[${PRESSED}];
+uniform sampler2D land0, land1, land2, land3; attribute vec4 spot, trait, lie; varying vec2 vLeaf; varying vec4 vPart; varying vec3 vLand;
 ${SEASON_GLSL}
 uniform sampler2D lkMarks; vec4 lkMark(vec2 uv, float size2) { return textureLod(lkMarks, uv, 0.0); }
 ${NATURAL}
@@ -41,16 +42,20 @@ vec3 landAt(vec2 world) {
 // spot: x, z inside the carpet (it wraps round), height, turn; trait: picture (+ .5: a lawn, only its low part), width,
 // height, how far off it may be seen (0..1); lie: slope x, z, when it was planted, shade of its own
 const place = shrub => `
+void main() {
   vec2 off = mod(spot.xz - camIn + wrap * 0.5, wrap) - wrap * 0.5, world = camAt + off;
   float away = length(vec3(off.x, spot.y - cameraPosition.y, off.y)), layer = floor(trait.x), lawn = step(0.25, fract(trait.x));
-  float grown = (1.0 - smoothstep(trait.w * reach * 0.72, trait.w * reach, away)) * smoothstep(0.0, 0.5, clock - lie.z) * step(0.001, trait.w);
+  gl_Position = vec4(2.0, 2.0, 2.0, 1.0); if (trait.w < 0.001 || away >= trait.w * reach) return;
+  vec4 where = projectionMatrix * (viewMatrix * vec4(world.x, spot.y, world.y, 1.0)); if (abs(where.x) > where.w + 2.0 * projectionMatrix[0][0] + 1.0) return;      // not in view
+  float grown = (1.0 - smoothstep(trait.w * reach * 0.72, trait.w * reach, away)) * smoothstep(0.0, 0.5, clock - lie.z);
   vec3 land = vec3(0.0), up = normalize(vec3(-lie.x, 1.0, -lie.y)); vPart = vec4(0.0);
   if (grown > 0.0) {
     land = landAt(world); float gr = land.g / max(land.r, 1e-4), br = land.b / max(land.r, 1e-4);
     ${shrub ? 'grown *= step(1.0, gr);' : `
     float green = smoothstep(1.10, 1.30, gr), ripe = (1.0 - green) * smoothstep(0.66, 0.74, gr) * (1.0 - smoothstep(0.40, 0.50, br));
     grown *= max(green, ripe) * step(0.004, land.g); if (ripe > green) layer = ${LAYER.dry}.0;`}
-    if (seasonOnV > 0.0) land = seasonGround(land);
+    if (seasonOn > 0.0) land = seasonGround(land);
+    if (grown <= 0.0) return;
     land = lkNatural(land, world);            // as the ground itself is coloured (materials.js)
   }
   float turn = spot.w + position.z * ${shrub ? '(layer == ' + LAYER.fern + '.0 ? 1.2 : 1.05)' : '1.0472'}, high = trait.z * grown * (1.0 - ${shrub ? '0.25' : '0.45'} * snowCover), wide = trait.y * mix(0.6, 1.0, grown);
@@ -75,32 +80,30 @@ const place = shrub => `
     vec2 d = off + local.xz - pressedAt[i].xz, f = pressed[i].xy; vec2 b = abs(vec2(dot(d, f), dot(d, vec2(-f.y, f.x)))) - pressed[i].zw;
     float room = max(b.x, b.y); if (room < 0.35 && abs(spot.y - pressedAt[i].y) < 4.0) local.y = min(local.y, mix(0.03, max(local.y, 0.03), smoothstep(-0.10, 0.35, room)));
   }
-  transformed = vec3(off.x, spot.y, off.y) + local; if (grown <= 0.0) transformed = vec3(0.0, -1e5, 0.0);
-  vLeaf = vec2(position.x + 0.5, 0.996 - t * mix(0.992, 0.40, lawn)); vPart = vec4(layer, t, lie.w, lawn); vLand = land; vRootAt = vec3(world.x, spot.y, world.y);
-  transformedNormal = normalMatrix * facing; vCrown = normalize(transformedNormal);`;
+  vLeaf = vec2(position.x + 0.5, 0.996 - t * mix(0.992, 0.40, lawn)); vPart = vec4(layer, t, lie.w, lawn); vLand = land;
+  vec3 stands = vec3(world.x, spot.y, world.y); leafAtCorner(stands + local, stands + local, facing, stands + vec3(0.0, 0.3, 0.0));
+}`;
 
-function material(shrub, own) {
-  const m = weathered(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), 'tree'), before = m.onBeforeCompile; m.alphaToCoverage = true;
-  m.onBeforeCompile = (shader, renderer) => {
-    before.call(m, shader, renderer); Object.assign(shader.uniforms, own, { windTime, lkMarks: U.lkMarks, leafMap: maps.leaf, seasonOnV: lookUniforms.seasonOn });
-    let v = shader.vertexShader; const a = v.indexOf('if (seasonOn > 0.0 && color.r'), b = v.indexOf('\n}', a); if (a > 0) v = v.slice(0, a) + v.slice(b + 2);
-    v = v.replace('uniform float seasonOn, seasonSome;', 'uniform float seasonSome;').replace('vec4 shadeAt = vec4(0.0, 1.12, 0.0, 1.0);', 'vec4 shadeAt = vec4(vRootAt.x, vRootAt.y + 0.3, vRootAt.z, 1.0);').replace('farShadeMatrix * modelMatrix * shadeAt', 'farShadeMatrix * shadeAt');
-    shader.vertexShader = v.replace('#include <common>', `#include <common>\n${VERTEX}\nvarying vec3 vCrown;`).replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);').replace('#include <begin_vertex>', `vec3 transformed;${place(shrub)}`);
-    lit(shader, shrub);
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
-precision highp sampler2DArray; uniform sampler2DArray leafMap; varying vec2 vLeaf; varying vec4 vPart; varying vec3 vLand, vCrown; ${DITHER}`)
-      .replace('#include <map_fragment>', `
-  vec4 card = texture(leafMap, vec3(vLeaf, vPart.x + 0.01)); vec2 span = max(abs(dFdx(vLeaf)), abs(dFdy(vLeaf))) * 512.0;
+const BODY = shrub => `
+precision highp sampler2DArray; uniform sampler2DArray leafMap; varying vec2 vLeaf; varying vec4 vPart; varying vec3 vLand;
+void main() {
+  vec4 card = texture(leafMap, vec3(vLeaf, vPart.x + 0.01)), diffuseColor; vec2 span = max(abs(dFdx(vLeaf)), abs(dFdy(vLeaf))) * 512.0;
   diffuseColor.a = card.a * (1.0 + 0.32 * log2(max(max(span.x, span.y), 1.0)));
-  vec3 flatWay = cross(dFdx(vViewPosition), dFdy(vViewPosition)); diffuseColor.a *= smoothstep(0.02, 0.22, abs(dot(flatWay, normalize(vViewPosition))) * inversesqrt(max(dot(flatWay, flatWay), 1e-30))); ${cut(.38)} if (diffuseColor.a <= 0.0) discard;
-  float bright = dot(card.rgb, vec3(0.2126, 0.7152, 0.0722)); leafy = ${shrub ? '0.8' : '0.25'};
-  ${shrub ? 'diffuseColor.rgb = card.rgb * (0.55 + 0.45 * vPart.y) * vPart.z * 1.15;' : `
+  vec3 flatWay = cross(dFdx(lfView), dFdy(lfView)); diffuseColor.a *= smoothstep(0.02, 0.22, abs(dot(flatWay, normalize(lfView))) * inversesqrt(max(dot(flatWay, flatWay), 1e-30))); ${cut(.38)} if (diffuseColor.a <= 0.0) discard;
+  float bright = dot(card.rgb, vec3(0.2126, 0.7152, 0.0722)), up = lfSun.w; vec3 c;
+  ${shrub ? 'c = card.rgb * (0.55 + 0.45 * vPart.y) * vPart.z * 1.15;' : `
   // the land's own colour at the foot, more of the blades' towards the tips
   float usual = vPart.x < ${LAYER.grass}.5 ? 0.163 : vPart.x < ${LAYER.tall}.5 ? 0.188 : 0.270;
   vec3 mine = vLand * clamp(bright / usual, 0.25, 1.9), scan = card.rgb * dot(vLand, vec3(0.2126, 0.7152, 0.0722)) / usual;
-  diffuseColor.rgb = mix(mine, scan, 0.45 * vPart.y) * mix(0.72, 1.12, sqrt(vPart.y)) * vPart.z;`}`)
-      .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vCrown), nonPerturbedNormal = normal; float faceDirection = 1.0;')
-      .replace('#include <emissivemap_fragment>', `if (snowCover > 0.0) diffuseColor.rgb = mix(mix(${shrub ? 'card.rgb' : 'vLand * 0.8'}, ${SNOW_COLOR}, snowCover * 0.8), diffuseColor.rgb, ${shrub ? 'smoothstep(0.02, 0.12, bright) * 0.7' : '0.35 + 0.35 * vPart.y'});\n#include <emissivemap_fragment>`);
+  c = mix(mine, scan, 0.45 * vPart.y) * mix(0.72, 1.12, sqrt(vPart.y)) * vPart.z;`}
+  if (snowCover > 0.0) c = mix(mix(${shrub ? 'card.rgb' : 'vLand * 0.8'}, ${SNOW_COLOR}, snowCover * 0.8), mix(c, ${SNOW_COLOR}, snowCover * smoothstep(0.08, 0.5, up)), ${shrub ? 'smoothstep(0.02, 0.12, bright) * 0.7' : '0.35 + 0.35 * vPart.y'});
+  ${shrub ? 'c = leafDeep(c, 0.8);' : ''} gl_FragColor = leafColour(c, ${shrub ? '0.8' : '0.25'}, lfSun.x, up, diffuseColor.a);
+}`;
+function material(shrub, own) {
+  const m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }); m.alphaToCoverage = true;
+  m.onBeforeCompile = shader => {
+    leafUniforms(shader); Object.assign(shader.uniforms, own, { windTime, lkMarks: U.lkMarks, leafMap: maps.leaf });
+    shader.vertexShader = LEAF_VERTEX + VERTEX + place(shrub); shader.fragmentShader = FRAGMENT + BODY(shrub);
   };
   m.customProgramCacheKey = () => `yr-real-plants|${shrub}`; return m;
 }
@@ -111,7 +114,7 @@ export function createPlants(world) {
   const u = { wrap: { value: 1 }, reach: { value: 40 }, clock: { value: 0 }, camIn: { value: new THREE.Vector2() }, camAt: { value: new THREE.Vector2() }, quarterAt: { value: new THREE.Vector2() }, have: { value: new THREE.Vector4() },
     land0: { value: blank }, land1: { value: blank }, land2: { value: blank }, land3: { value: blank }, pressed: { value: Array.from({ length: PRESSED }, () => new THREE.Vector4()) }, pressedAt: { value: Array.from({ length: PRESSED }, () => new THREE.Vector4()) } };
   const kinds = [{ per: TUFTS, geometry: blades(3, 1), material: material(false, u) }, { per: SHRUBS, geometry: blades(5, 3), material: material(true, u) }];
-  for (const k of kinds) { k.mesh = new THREE.Mesh(k.geometry, k.material); k.mesh.frustumCulled = false; k.mesh.receiveShadow = true; k.mesh.renderOrder = -1; group.add(k.mesh); }
+  for (const k of kinds) { k.draft = Object.fromEntries(['spot', 'trait', 'lie'].map(name => [name, new Float32Array(k.per * 4)])); k.mesh = new THREE.Mesh(k.geometry, k.material); k.mesh.frustumCulled = false; k.mesh.receiveShadow = true; k.mesh.renderOrder = -1; group.add(k.mesh); }
   let side = 0, reach = 0, keys = [], queue = [], center = '', version = -1; const stats = { cells: 0, waiting: 0, ms: 0, worst: 0, tufts: 0 };
   const zero = new THREE.InstancedBufferAttribute(new Float32Array(4), 4);
 
@@ -119,26 +122,30 @@ export function createPlants(world) {
     reach = r; u.reach.value = r; const n = r ? Math.ceil(2 * r / CELL) + 3 : 0; group.visible = !!r; if (n === side) return;
     side = n; u.wrap.value = Math.max(1, n * CELL); keys = Array(n * n).fill(''); queue = []; center = '';
     for (const k of kinds) {
-      k.geometry.dispose(); k.live = Array(n * n).fill(0);
+      k.geometry.dispose(); k.live = Array(n * n).fill(0); k.block = Array(n * n).fill(-1); k.taken = Array(n * n).fill(false);
       for (const name of ['spot', 'trait', 'lie']) { const a = n ? new THREE.InstancedBufferAttribute(new Float32Array(n * n * k.per * 4), 4) : zero; a.setUsage(THREE.DynamicDrawUsage); k.geometry.setAttribute(name, a); }
-      k.geometry.instanceCount = n * n * k.per;
+      k.geometry.instanceCount = 0; k.mesh.visible = false;
     }
   }
-  const send = (slot, all) => { for (const k of kinds) for (const name of all ? ['spot', 'trait', 'lie'] : ['trait']) { const a = k.geometry.attributes[name]; a.addUpdateRange(slot * k.per * 4, k.per * 4); a.needsUpdate = true; } };
-  const clear = slot => { for (const k of kinds) { k.geometry.attributes.trait.array.fill(0, slot * k.per * 4, (slot + 1) * k.per * 4); k.live[slot] = 0; } };
+  // Only cells where something grows take a block of the buffers, always the first free one, and what is drawn ends with the
+  // last block taken: a street with three ferns does not pay for a carpet of them.
+  const NAMES = ['spot', 'trait', 'lie'], send = (k, b, names) => { for (const name of names) { const a = k.geometry.attributes[name]; a.addUpdateRange(b * k.per * 4, k.per * 4); a.needsUpdate = true; } };
+  const fit = k => { k.geometry.instanceCount = (k.taken.lastIndexOf(true) + 1) * k.per; };
+  const clear = slot => { for (const k of kinds) { const b = k.block[slot]; k.live[slot] = 0; if (b < 0) continue; k.block[slot] = -1; k.taken[b] = false; k.geometry.attributes.trait.array.fill(0, b * k.per * 4, (b + 1) * k.per * 4); send(k, b, ['trait']); fit(k); } };
+  const settle = slot => { for (const k of kinds) { const n = k.live[slot] * 4; if (!n) continue; const b = k.block[slot] = k.taken.indexOf(false); k.taken[b] = true; for (const name of NAMES) k.geometry.attributes[name].array.set(k.draft[name].subarray(0, n), b * k.per * 4); send(k, b, NAMES); fit(k); } };
   const grows = c => c === 0 || c === 1;
 
   function plant(slot, cx, cz) {
     clear(slot); keys[slot] = `${cx},${cz}`; const x0 = cx * CELL, z0 = cz * CELL, P = u.wrap.value, bx = ((x0 % P) + P) % P, bz = ((z0 % P) + P) % P;
     // a quick look first: all one kind of open ground needs no search for edges
     let kindsHere = 0, edge = false; for (let i = 0; i <= 4; i++) for (let j = 0; j <= 4; j++) { const c = world.surfaceAt(x0 + i * 2, z0 + j * 2, 1e4); kindsHere |= 1 << Math.min(7, c); if (!grows(c)) edge = true; }
-    if (!(kindsHere & 3)) { send(slot, false); return; }
+    if (!(kindsHere & 3)) return;
     let lawn = false; for (const b of world.buildingsNear(x0 + 4, z0 + 4, 1)) { const c = b.c || (b.c = b.pts?.length ? [b.pts.reduce((s, p) => s + p[0], 0) / b.pts.length, b.pts.reduce((s, p) => s + p[1], 0) / b.pts.length] : null); if (c && Math.abs(c[0] - x0) < 34 && Math.abs(c[1] - z0) < 34) { lawn = true; break; } }
     const wet = world.waterLevelAt(x0 + 4, z0 + 4) > -1e4 || world.waterLevelAt(x0, z0) > -1e4 || world.waterLevelAt(x0 + 8, z0 + 8) > -1e4 || world.waterLevelAt(x0 + 8, z0) > -1e4 || world.waterLevelAt(x0, z0 + 8) > -1e4;
     const add = (k, x, z, layer, wide, high, seen, shade, turn) => {
-      const n = slot * k.per + k.live[slot]; if (k.live[slot] >= k.per) return;
+      const n = k.live[slot]; if (n >= k.per) return;
       const h = world.terrainAt(x, z), sx = (world.terrainAt(x + .4, z) - h) / .4, sz = (world.terrainAt(x, z + .4) - h) / .4; if (sx * sx + sz * sz > 1.7) return;
-      k.live[slot]++; k.geometry.attributes.spot.array.set([bx + x - x0, h, bz + z - z0, turn], n * 4); k.geometry.attributes.trait.array.set([layer, wide, high, seen], n * 4); k.geometry.attributes.lie.array.set([sx, sz, u.clock.value, shade], n * 4);
+      k.live[slot]++; k.draft.spot.set([bx + x - x0, h, bz + z - z0, turn], n * 4); k.draft.trait.set([layer, wide, high, seen], n * 4); k.draft.lie.set([sx, sz, u.clock.value, shade], n * 4);
     };
     const free = (x, z, room) => { const c = world.surfaceAt(x, z, 1e4); if (!grows(c)) return -1; if (wet && world.waterLevelAt(x, z) > -1e4) return -1; if (edge) for (const [a, b] of [[room, 0], [-room, 0], [0, room], [0, -room]]) if (!grows(world.surfaceAt(x + a, z + b, 1e4))) return -1; return c; };
     for (let i = 0; i < ROWS; i++) for (let j = 0; j < ROWS; j++) {
@@ -153,7 +160,7 @@ export function createPlants(world) {
       if (free(x, z, 1) !== 1) continue;
       if (fern) add(kinds[1], x, z, LAYER.fern, .8 + .35 * r(5), .5 + .4 * r(6), .55 + .45 * r(7), .8 + .4 * r(8), r(9) * 6.283); else add(kinds[1], x, z, LAYER.bush, .8 + .6 * r(5), .55 + .6 * r(6), .55 + .45 * r(7), .75 + .4 * r(8), r(9) * 6.283);
     }
-    send(slot, true);
+    settle(slot);
   }
 
   return { group, stats, kinds, size,
@@ -179,13 +186,13 @@ export function createPlants(world) {
         center = here; version = tiles; queue = [];
         for (let j = 0; j < side; j++) for (let i = 0; i < side; i++) {
           const x = cx - Math.floor(half) + i, z = cz - Math.floor(half) + j, slot = (((z % side) + side) % side) * side + (((x % side) + side) % side); if (keys[slot] === `${x},${z}`) continue;
-          if (keys[slot]) { keys[slot] = ''; clear(slot); send(slot, false); }
+          if (keys[slot]) { keys[slot] = ''; clear(slot); }
           const d = Math.hypot(x * CELL + 4 - cam.x, z * CELL + 4 - cam.z); if (d < reach + CELL && views.has(world.key(Math.floor((x * CELL + 1004) / 2000), Math.floor((z * CELL + 1004) / 2000)))) queue.push({ slot, x, z, d: d - (vel ? ((x * CELL + 4 - cam.x) * vel.x + (z * CELL + 4 - cam.z) * vel.z) / (d * (fast + 1)) * 8 : 0) });
         }
         queue.sort((a, b) => b.d - a.d);
       }
       const start = performance.now(); while (queue.length && performance.now() - start < 1.2) { const c = queue.pop(); plant(c.slot, c.x, c.z); }
-      stats.ms = performance.now() - start; stats.worst = Math.max(stats.worst, stats.ms); stats.waiting = queue.length; stats.tufts = kinds[0].live.reduce((a, b) => a + b, 0);
+      stats.ms = performance.now() - start; stats.worst = Math.max(stats.worst, stats.ms); stats.waiting = queue.length; for (const k of kinds) k.mesh.visible = k.geometry.instanceCount > 0; stats.tufts = kinds[0].live.reduce((a, b) => a + b, 0);
     },
   };
 }

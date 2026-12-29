@@ -137,7 +137,7 @@ sun.shadow.bias = -0.0002; sun.shadow.normalBias = 0.04;   // small bias: shadow
 scene.add(sun, sun.target);
 const SUN_DIR = new THREE.Vector3(-0.45, 0.8, 0.35).normalize();
 // Settings → Graphics (graphicsapply.js): pixel ratio, shadows, view distance, world detail; High = the settings above
-const graphics = createGraphics({ renderer, scene, camera, sun });
+const graphics = createGraphics({ renderer, scene, camera, sun, look: realLook ? 'real' : '' });
 
 // ---------------------------------------------------------------- tuning (remembered per browser)
 const tuning = { ...TUNING_DEFAULTS };
@@ -986,6 +986,7 @@ function frame(now) {
   // Race loading always builds/renders, even if a map gesture was left active behind its overlay.
   // Paused for ground to load: build faster (not while the spawn map waits for a click: the player may zoom any moment)
   const raceLoading = challenges.blocked, mapBusy = minimap.busy && !raceLoading;
+  if (picture) world.woods.view = camMode === 2 || stage ? null : camera;
   if (home && !earth.loading && !mapBusy) {
     if (sessionSpawn.loading) world.updateLOD(car.pos, null, 8);
     else if (!sessionSpawn.blocked) world.updateLOD(camera.position, builder.open || stage ? null : car.vel, respawnHold.blocked || raceLoading ? 8 : 0);
