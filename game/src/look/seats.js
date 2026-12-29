@@ -78,6 +78,7 @@ const FORMS = {
   },
   roof(mesh) { mesh.userData.roof = true; return true; },
   middle(x) { cab.middle = x; return true; },
+  teeth: () => .026,      // how far they reach in behind the round arch
   // half outlines [x, y, z] from the middle to the side as an even curve through the same points
   curve(ring) { const P = [[-ring[1][0], ring[1][1], ring[1][2]], ...ring].map(p => new THREE.Vector3(...p)), out = [], n = ring.length - 1; for (let i = 0; i < n; i++) for (let k = 0; k < 4; k++) { const t = k / 4, [a, b, c, d] = [P[i], P[i + 1], P[i + 2], P[Math.min(n + 1, i + 3)]]; out.push(['x', 'y', 'z'].map(q => .5 * (2 * b[q] + (c[q] - a[q]) * t + (2 * a[q] - 5 * b[q] + 4 * c[q] - d[q]) * t * t + (3 * b[q] - a[q] - 3 * c[q] + d[q]) * t * t * t))); } out.push(ring[n]); return out; },
   // t: radius of the handle with some air. The skin made for HAND.T opens or closes with it.
