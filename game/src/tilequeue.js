@@ -99,7 +99,9 @@ export function createTileQueue({ fetch, build, finish, free = () => {}, now = (
     // frame used to stop ~1/4 of its budget early (McMinnville: 3.7 of 5 ms a frame on average, tools/ground_lag_sim.mjs
     // --teleport). What a frame leaves because the next step didn't fit is carried to the next frame (up to
     // CARRY_MAX_MS), so the builder gets its whole budget on average without bigger frames.
-    update(budget, order = null) {
+    // eager(job): run its steps to the end of the budget, whatever they usually cost. One slow step of a town tile (50 ms
+    // among 120 of 3) otherwise leaves one step a frame for the next second.
+    update(budget, order = null, eager = null) {
       if (order && jobs.length > 1) jobs.sort((p, q) => order(p) - order(q));
       slowStep.ms = 0;
       for (const job of jobs) job.held = false;
@@ -107,7 +109,7 @@ export function createTileQueue({ fetch, build, finish, free = () => {}, now = (
       for (let first = true; jobs.length; first = false) {
         const t = now(), j = jobs.find(job => !job.held), label = j?.next;
         if (!j) break;
-        if (!first && t - t0 + (stepCost.get(label) || 0) > total) break;
+        if (!first && t - t0 + (eager?.(j) ? 0 : stepCost.get(label) || 0) > total) break;
         stepOnce(j);
         const d = now() - t, c = stepCost.get(label);
         stepCost.set(label, c === undefined ? d : Math.max(d, c * 0.9 + d * 0.1));   // falls slowly, jumps up at once

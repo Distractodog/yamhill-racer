@@ -4,6 +4,7 @@
 import * as THREE from '../../vendor/three/three.module.js';
 import { ANCHOR, SKY, U, quality, tierOf } from './surfaces.js';
 import { EXPOSURE, NIGHT_EXPOSURE, unfilm } from './film.js';
+import { stillShade } from './stillshade.js';
 
 const VERT = 'varying vec2 at; void main() { at = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 const DEPTH = `uniform sampler2D depthMap; uniform vec4 lens;       // lens: projection's x, y, and its two depth terms
@@ -165,8 +166,9 @@ void main() { vec3 to = normalize(ray), c = lkAir(vec3(to.x, abs(to.y), to.z));
     const up = U.lkAbove.value.setRGB(0, 0, 0); for (const [u, k] of [[U.lkHaze, .30], [U.lkSkyMid, .32], [U.lkZenith, .38]]) up.add(tint.copy(u.value).multiplyScalar(k)); U.lkBelow.value.copy(U.lkLand.value).lerp(up, .12);
     environment(dt);
   }
+  const shade = stillShade({ renderer, scene, sun });
   const api = {
-    landLast, target, uniforms: U, tune, final,
+    shade, landLast, target, uniforms: U, tune, final,
     render(draw) {
       levels(); if (full) fit(); const ratio = full ? tune.shade * calm : 0;
       const power = [sun.intensity, hemi.intensity], day = 1 - atmosphere.night, tone = renderer.toneMapping;

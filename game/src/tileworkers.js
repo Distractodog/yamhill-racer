@@ -8,7 +8,9 @@ import { waterInput } from './watermesh.js';
 import { REAL } from './look/look.js';
 // connect (the detailed look): called with every worker started, so that the worker of the nearest houses hears from it
 export function createTileWorkers(idleMs = 0, connect = null) {
-  const lanes = [{}, {}], decodes = [], meshes = [];
+  // The detailed look: on a computer with room for it a third worker, and the first keeps free of tiles flown over at jet
+  // speed: their full meshes take seconds, and the ground of the next one has to come out in between.
+  const lanes = REAL && !idleMs && (globalThis.navigator?.hardwareConcurrency || 4) >= 6 ? [{}, {}, {}] : [{}, {}], decodes = [], meshes = [];
   let disabled = typeof Worker === 'undefined', serial = 0;
   function disable(error) {
     if (disabled) return;
@@ -40,7 +42,7 @@ export function createTileWorkers(idleMs = 0, connect = null) {
   function take(list, ok = () => true) {
     for (let i = 0; i < list.length;) {
       if (list[i].job?.cancelled) { list.splice(i, 1)[0].resolve(null); continue; }
-      if (ok(list[i])) return list.splice(i, 1)[0];
+      if (!(REAL && list[i].job?.behind) && ok(list[i])) return list.splice(i, 1)[0];
       i++;
     }
     return null;
@@ -49,7 +51,7 @@ export function createTileWorkers(idleMs = 0, connect = null) {
     for (const [i, lane] of lanes.entries()) {
       if (disabled) return;
       if (lane.request) continue;
-      const r = take(decodes) || take(meshes, i ? undefined : r => !r.job?.previous || r.job.groundFirst);
+      const r = take(decodes) || take(meshes, i ? undefined : r => REAL ? !r.job?.previous : !r.job?.previous || r.job.groundFirst);
       if (!r) continue;
       lane.request = r; r.id = ++serial; clearTimeout(lane.idle);
       try {
@@ -60,6 +62,7 @@ export function createTileWorkers(idleMs = 0, connect = null) {
   }
   const request = (list, job, message) => disabled ? null : new Promise(resolve => { list.push({ job, message, resolve }); pump(); });
   return {
+    pump() { if (meshes.length) pump(); },          // (jobs marked `behind` wait; world.js says when that may have changed)
     // view: { tx, tz, simple, ground }, the tile, whether to build the simple terrain, and its ground image (a Blob)
     decode: (raw, view, W, job) => request(decodes, job, () => ({ raw, view, W })),
     meshes: (td, W, job, view) => request(meshes, job, () => {
