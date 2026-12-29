@@ -60,10 +60,25 @@ export function lit(shader, deep = true) {
     .replace('#include <lights_lambert_fragment>', deep ? '{ float l = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); diffuseColor.rgb *= mix(vec3(0.70, 0.76, 0.80) * (1.0 - 0.9 * min(l, 0.3)), vec3(1.0), max(snowCover, 1.0 - smoothstep(0.0, 0.25, leafy))); }\n#include <lights_lambert_fragment>' : '#include <lights_lambert_fragment>');
 }
 
-// First only which leaves cover what (first: their depth, no light), then each spot is lit once, where the depth is the
-// very same: a wood is ten leaves deep.
-export const SAME = 'invariant gl_Position;\n';
-export const second = m => { m.alphaToCoverage = false; m.alphaTest = 0; m.depthFunc = THREE.EqualDepth; m.depthWrite = false; return m; };
+// How trees are drawn. 'one': cover, depth and light in one go, the nearest trees first; right on every graphics chip.
+// 'two': first only which leaves cover what (their depth, no light), then each spot is lit once, where the depth is the very
+// same. If the chip's two sums for a place differ in the last bit the leaf is never lit, and the sky stays where it should be:
+// so both draws must be the same program with the same numbers, and only a uniform (onlyDepth) tells them apart.
+// A chip may still build one program anew for each kind of draw (Metal does: a pipeline per colour mask), so 'two', which is
+// faster in a wood, is for Direct3D 11 only, where both draws run the very same vertex shader; Apple's and all others: 'one'.
+// ?treepass=one|two chooses, for tests.
+export function treePass(renderer) {
+  const asked = /[?&]treepass=(one|two)\b/.exec(location.search)?.[1]; if (asked) return asked;
+  const gl = renderer.getContext(), info = gl.getExtension('WEBGL_debug_renderer_info'), chip = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+  return /Direct3D11|D3D11/.test(chip) ? 'two' : 'one';
+}
+export const CUT = .40;
+// a: how much of the pixel is covered, with a soft edge one pixel wide. (three.js's own has no width at all where the cover does
+// not change, as on bark: GLSL leaves that sum open.) Before any discard: slopes are not certain after one.
+export const cut = at => `diffuseColor.a = smoothstep(${at.toFixed(2)}, ${at.toFixed(2)} + max(fwidth(diffuseColor.a), 1e-4), diffuseColor.a);`;
+// one of the two draws of 'two'. The parts that make another program (alphaTest, alphaToCoverage, side, fog) stay the same in both.
+export const stageOf = (m, depth) => { m.depthWrite = depth; m.colorWrite = !depth; m.depthFunc = depth ? THREE.LessEqualDepth : THREE.EqualDepth; return { value: depth ? 1 : 0 }; };
+export const DEPTH_ONLY = 'gl_FragColor = vec4(0.0, 0.0, 0.0, diffuseColor.a); return;';
 const PARS = `
 uniform float windTime, bare; uniform vec2 fadeIn, fadeOut; attribute vec4 leafAt;
 varying vec2 vLeaf; varying vec4 vPart; varying vec3 vSeason, vCrown; varying vec2 vFade;`;
@@ -87,11 +102,15 @@ const place = own => `
 // How much of a card's pixel is leaf. Far off a picture's thin parts average out to nothing: what is left counts for more, so
 // a crown keeps its fullness. A card seen on edge would be a hard spike: it fades out instead. seen: the place, from the eye.
 const SHARE = seen => `vec2 span = max(abs(dFdx(vLeaf)), abs(dFdy(vLeaf))) * ${N}.0;
-    share *= 1.0 + (vPart.w > 1.5 && vPart.w < 2.5 ? 0.12 : 0.30) * max(0.0, log2(max(span.x, span.y)));
-    share *= smoothstep(0.05, 0.30, abs(dot(normalize(cross(dFdx(${seen}), dFdy(${seen}))), normalize(${seen}))));`;
-const FADED = 'float grain = ditherAt(gl_FragCoord.xy); if (grain >= vFade.x || grain < vFade.y || grain >= opacity) discard;';
-// whole: in one pass, with cover and fading; else only the colour, cover was settled by the depth
+    share *= 1.0 + (vPart.w > 1.5 && vPart.w < 2.5 ? 0.12 : 0.30) * log2(max(max(span.x, span.y), 1.0));
+    vec3 flatWay = cross(dFdx(${seen}), dFdy(${seen})); share *= smoothstep(0.05, 0.30, abs(dot(flatWay, normalize(${seen}))) * inversesqrt(max(dot(flatWay, flatWay), 1e-30)));`;
+const FADED = 'float grain = ditherAt(gl_FragCoord.xy); if (diffuseColor.a <= 0.0 || grain >= vFade.x || grain < vFade.y || grain >= opacity) discard;';
+// whole: in one pass, with cover and fading; else the depth alone first, then only the colour
 const sample = whole => `
+  ${whole ? '' : `if (onlyDepth > 0.5) {
+    if (vPart.w > 0.5) { float share = texture(leafMap, vec3(vLeaf, vPart.x + 0.01)).a; ${SHARE('vViewPosition')} diffuseColor.a = share; }
+    ${cut(CUT)} ${FADED} ${DEPTH_ONLY}
+  }`}
   if (vPart.w < 0.5) { vec3 at = vec3(vLeaf, vPart.x + 0.01); diffuseColor.rgb *= texture(barkMap, at).rgb * vPart.y; }
   else {
     vec4 card = texture(leafMap, vec3(vLeaf, vPart.x + 0.01));
@@ -99,24 +118,25 @@ const sample = whole => `
     ${whole ? `float share = card.a; ${SHARE('vViewPosition')} diffuseColor.a = share;` : ''}
     diffuseColor.rgb *= card.rgb * vPart.y; leafy = vPart.w < 1.5 || vPart.w > 2.5 ? 1.0 : 0.0;
   }
-  ${whole ? FADED : ''}`;
+  ${whole ? `${cut(CUT)} ${FADED}` : ''}`;
 
 // detail: with the cards' and the bark's own relief (near trees). alone: one tree that is not part of a wood (a falling top)
-export function treeMaterial({ detail = false, alone = false, level = 'mid' } = {}) {
-  const m = weathered(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, alphaTest: .40 }), 'tree'), before = m.onBeforeCompile;
-  m.alphaToCoverage = true;
+// stage: 'whole', or for two draws 'depth' and 'light'
+export function treeMaterial({ detail = false, alone = false, level = 'mid', stage = 'whole' } = {}) {
+  const m = weathered(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), 'tree'), before = m.onBeforeCompile, whole = stage === 'whole';
+  m.alphaToCoverage = true; const onlyDepth = whole ? null : stageOf(m, stage === 'depth');
   const none = { value: new THREE.Vector2(-2, -1) }, never = { value: new THREE.Vector2(1e8, 2e8) };
   m.onBeforeCompile = (shader, renderer) => {
-    before.call(m, shader, renderer);
+    before.call(m, shader, renderer); if (onlyDepth) shader.uniforms.onlyDepth = onlyDepth;
     Object.assign(shader.uniforms, { windTime, bare, leafMap: maps.leaf, barkMap: maps.bark, leafBend: maps.leafBend, barkBend: maps.barkBend, seasonOnF: lookUniforms.seasonOn, fadeIn: level === 'near' ? none : fades.near, fadeOut: level === 'near' ? fades.near : level === 'mid' ? fades.mid : never });
-    shader.vertexShader = cutSeason(shader.vertexShader).replace('#include <common>', `#include <common>${alone ? '' : SAME}${PARS}`)
+    shader.vertexShader = cutSeason(shader.vertexShader).replace('#include <common>', `#include <common>${PARS}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>${place(alone)}\n vec2 root = root3.xz;${SEASON_ROOT}
   vCrown = normalize(transformedNormal);`);
     lit(shader);
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
-precision highp sampler2DArray; uniform sampler2DArray leafMap, barkMap, leafBend, barkBend; uniform float seasonOnF;
+precision highp sampler2DArray; uniform sampler2DArray leafMap, barkMap, leafBend, barkBend; uniform float seasonOnF, onlyDepth;
 varying vec2 vLeaf; varying vec4 vPart; varying vec3 vSeason, vCrown; varying vec2 vFade; ${DITHER}`)
-      .replace('#include <map_fragment>', sample(alone))
+      .replace('#include <map_fragment>', sample(whole))
       .replace('#include <normal_fragment_begin>', `vec3 normal = normalize(vCrown), nonPerturbedNormal = normal; float faceDirection = 1.0;
 ${detail ? `{ vec3 at = vec3(vLeaf, vPart.x + 0.01); vec2 b = (vPart.w < 0.5 ? texture(barkBend, at).rg * 2.2 - 1.1 : (texture(leafBend, at).rg * 2.0 - 1.0) * 0.8);
   vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition); vec2 ux = dFdx(vLeaf), uy = dFdy(vLeaf); vec3 c1 = cross(dy, normal), c0 = cross(normal, dx);
@@ -125,19 +145,5 @@ ${detail ? `{ vec3 at = vec3(vLeaf, vPart.x + 0.01); vec2 b = (vPart.w < 0.5 ? t
       .replace('#include <normal_fragment_maps>', `vec3 clean = diffuseColor.rgb;\n#include <normal_fragment_maps>`)
       .replace('#include <emissivemap_fragment>', `${SNOWY}\n#include <emissivemap_fragment>`);
   };
-  const key = `yr-real-tree|${detail}|${alone}|${level}`; m.customProgramCacheKey = () => key; return alone ? m : second(m);
-}
-// the same trees, only their depth
-export function treeFirst(level) {
-  const m = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, alphaTest: .40, colorWrite: false, fog: false }), never = { value: new THREE.Vector2(1e8, 2e8) }, none = { value: new THREE.Vector2(-2, -1) }; m.alphaToCoverage = true;
-  m.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, { windTime, bare, leafMap: maps.leaf, fadeIn: level === 'near' ? none : fades.near, fadeOut: level === 'near' ? fades.near : level === 'mid' ? fades.mid : never });
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>${SAME}${PARS} varying vec3 vSeen;`).replace('#include <begin_vertex>', `#include <begin_vertex>${place(false)}`)
-      .replace('#include <project_vertex>', '#include <project_vertex>\nvSeen = -mvPosition.xyz;');
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
-precision highp sampler2DArray; uniform sampler2DArray leafMap; varying vec2 vLeaf; varying vec4 vPart; varying vec2 vFade; varying vec3 vSeen; ${DITHER}`)
-      .replace('#include <map_fragment>', `if (vPart.w > 0.5) { float share = texture(leafMap, vec3(vLeaf, vPart.x + 0.01)).a; ${SHARE('vSeen')} diffuseColor.a = share; }
-  ${FADED}`);
-  };
-  m.customProgramCacheKey = () => 'yr-real-tree-first|' + level; return m;
+  const key = `yr-real-tree|${detail}|${alone}|${level}|${whole}`; m.customProgramCacheKey = () => key; return m;
 }

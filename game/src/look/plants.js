@@ -5,7 +5,7 @@
 // ground towards the edge, one after the other, so there is no line where they end.
 import * as THREE from 'three';
 import { SEASON_GLSL, SNOW_COLOR, lookUniforms, weathered } from '../groundlook.js';
-import { DITHER, lit, maps, windTime } from './foliage.js';
+import { cut, DITHER, lit, maps, windTime } from './foliage.js';
 import { NATURAL } from './materials.js';
 import { U } from './surfaces.js';
 import { LAYER } from './treemodels.js';
@@ -80,7 +80,7 @@ const place = shrub => `
   transformedNormal = normalMatrix * facing; vCrown = normalize(transformedNormal);`;
 
 function material(shrub, own) {
-  const m = weathered(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, alphaTest: .38 }), 'tree'), before = m.onBeforeCompile; m.alphaToCoverage = true;
+  const m = weathered(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), 'tree'), before = m.onBeforeCompile; m.alphaToCoverage = true;
   m.onBeforeCompile = (shader, renderer) => {
     before.call(m, shader, renderer); Object.assign(shader.uniforms, own, { windTime, lkMarks: U.lkMarks, leafMap: maps.leaf, seasonOnV: lookUniforms.seasonOn });
     let v = shader.vertexShader; const a = v.indexOf('if (seasonOn > 0.0 && color.r'), b = v.indexOf('\n}', a); if (a > 0) v = v.slice(0, a) + v.slice(b + 2);
@@ -91,8 +91,8 @@ function material(shrub, own) {
 precision highp sampler2DArray; uniform sampler2DArray leafMap; varying vec2 vLeaf; varying vec4 vPart; varying vec3 vLand, vCrown; ${DITHER}`)
       .replace('#include <map_fragment>', `
   vec4 card = texture(leafMap, vec3(vLeaf, vPart.x + 0.01)); vec2 span = max(abs(dFdx(vLeaf)), abs(dFdy(vLeaf))) * 512.0;
-  diffuseColor.a = card.a * (1.0 + 0.32 * max(0.0, log2(max(span.x, span.y))));
-  vec3 flatWay = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))); diffuseColor.a *= smoothstep(0.02, 0.22, abs(dot(flatWay, normalize(vViewPosition))));
+  diffuseColor.a = card.a * (1.0 + 0.32 * log2(max(max(span.x, span.y), 1.0)));
+  vec3 flatWay = cross(dFdx(vViewPosition), dFdy(vViewPosition)); diffuseColor.a *= smoothstep(0.02, 0.22, abs(dot(flatWay, normalize(vViewPosition))) * inversesqrt(max(dot(flatWay, flatWay), 1e-30))); ${cut(.38)} if (diffuseColor.a <= 0.0) discard;
   float bright = dot(card.rgb, vec3(0.2126, 0.7152, 0.0722)); leafy = ${shrub ? '0.8' : '0.25'};
   ${shrub ? 'diffuseColor.rgb = card.rgb * (0.55 + 0.45 * vPart.y) * vPart.z * 1.15;' : `
   // the land's own colour at the foot, more of the blades' towards the tips
