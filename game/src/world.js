@@ -38,6 +38,7 @@ export const SURFACES = ['grass', 'forest floor', 'dirt trail', 'asphalt', 'grav
 // Tiles within LOAD_R of the camera are loaded (in the background, a few ms per frame); beyond DROP_R they're dropped.
 const LOAD_R = 1300, DROP_R = 2600, FRAME_BUDGET_MS = 5;
 const AHEAD_S = 5, AHEAD_MAX = 1200;     // look-ahead loading at speed (AHEAD_MAX + LOAD_R stays inside DROP_R)
+const AHEAD_JET = 1800;                   // the detailed look at jet speed: a second earlier (what lies ahead is then kept that far)
 // Heights above ground (m). From FIRST_AGL up a tile comes as its simple version first (terrain + aerial picture,
 // aerialpaint.js), the full one following at once. Above FULL_AGL (hysteresis) the simple one is enough: between the
 // CLIMB heights houses and trees give way to the same ones in the picture, the farthest first.
@@ -201,8 +202,12 @@ export async function loadWorld(renderer, detailIn = {}) {
     }
     if (job.previous) yield 'bridges';
     // Copy bridge metadata onto rendering strips before drawing the shallow road skirts.
-    if (!job.simple) out.bridges = yield* buildBridgeSteps(td, campusMat);
-    if (out.bridges) { g.add(out.bridges.near, out.bridges.far); closeTown?.bridge(out.bridges, td.bridgePlan); }
+    function* bridges() {
+      out.bridges = yield* buildBridgeSteps(td, campusMat);
+      if (out.bridges) { g.add(out.bridges.near, out.bridges.far); closeTown?.bridge(out.bridges, td.bridgePlan); }
+    }
+    const groundOnly = REAL && job.groundFirst;      // the detailed look: bridges take as long as all the ground's data, so ground first
+    if (!job.simple && !groundOnly) yield* bridges();
     // Keep collision bounds on the original footprints, including on the fallback path.
     if (!job.previous) for (const b of td.buildings) {
       if (b.campusPart || b.landmarkPart || !b.pts || b.pts.length < 3) continue;
@@ -224,6 +229,7 @@ export async function loadWorld(renderer, detailIn = {}) {
       showNew(job.k, first);
       job.previous = first; job.img = null;      // (the shown tile owns the bitmaps now)
       yield 'bridges';
+      if (groundOnly) yield* bridges();
     }
     if (!job.simple) {
       const known = yield signs, paint = known?.tiles[world.key(tx, tz)] ?? known?.tiles[`${tx}_${tz}`];
@@ -435,7 +441,7 @@ export async function loadWorld(renderer, detailIn = {}) {
     const at = performance.now(), gap = at - lastAt; lastAt = at;
     const vel = steady(velocity, at, !!extraMs || Math.hypot(cam.x - view.x, cam.z - view.z) > 200);   // (view: the last frame's camera)
     if (gap > 0 && gap < 250) frameMs += (gap - frameMs) * 0.1;
-    const sp = vel ? Math.hypot(vel.x, vel.z) : 0, la = Math.min(AHEAD_MAX, sp * AHEAD_S) / (sp || 1);
+    const sp = vel ? Math.hypot(vel.x, vel.z) : 0, early = REAL && !W.lite && sp >= JET_SPEED, la = Math.min(early ? AHEAD_JET : AHEAD_MAX, sp * AHEAD_S) / (sp || 1);
     const ax = cam.x + (vel ? vel.x * la : 0), az = cam.z + (vel ? vel.z * la : 0);
     // Bias town blocks toward the next second of driving, capped at half a block.
     const lead = Math.min(1, 100 / (sp || 1));
@@ -471,7 +477,7 @@ export async function loadWorld(renderer, detailIn = {}) {
     for (const [tx, tz] of [...want.values()].sort((p, q) => d2(p) - d2(q))) {
       const k = world.key(tx, tz), v = vis.get(k), pin = pinned.has(k);
       if (queue.loading.has(k) || (v && !v.simple)) continue;
-      if (!v) { if ((loads < 3 || (tx === cx && tz === cz)) && startLoad(tx, tz, simple && !pin, sp >= JET_SPEED && !respawning && !pin)) loads++; continue; }
+      if (!v) { if ((loads < (early ? 4 : 3) || (tx === cx && tz === cz)) && startLoad(tx, tz, simple && !pin, sp >= JET_SPEED && !respawning && !pin)) loads++; continue; }
       if (upgrades >= most || !(wantFull || pin)) continue;
       if (sp >= JET_SPEED && !pin && ((tx * T - cam.x) * vel.x + (tz * T - cam.z) * vel.z) / sp < -T / 2) continue;
       if (startLoad(tx, tz, false)) upgrades++;
@@ -481,13 +487,22 @@ export async function loadWorld(renderer, detailIn = {}) {
     for (const [k, v] of vis) {
       const t = world.tiles.get(k); if (!t) continue;
       const dx = Math.max(t.x0 - cam.x, 0, cam.x - (t.x0 + T)), dz = Math.max(t.z0 - cam.z, 0, cam.z - (t.z0 + T));
-      if (Math.hypot(dx, dz) > drop && !pinned.has(k)) { dispose(v); vis.delete(k); world.remove(t.tx, t.tz); version++; lastShadowAt = null; }
+      if (Math.hypot(dx, dz) > (early && tileDistance(t.tx, t.tz, ax, az) < R + 200 ? Infinity : drop) && !pinned.has(k)) { dispose(v); vis.delete(k); world.remove(t.tx, t.tz); version++; lastShadowAt = null; }
     }
     // build steps within this frame's budget, nearest tile first, by the same point the loads are ordered by (after a
     // respawn / teleport the queue can still hold tiles from where the vehicle was)
     buildStatus.budget = frameBudget(FRAME_BUDGET_MS + Math.min(4, sp / 60), frameMs) + extraMs;
     // tiles not there yet before upgrades. Stand-ins of the last frame's uploads are done with.
     uploads.clear(); uploaded = 0;
+    if (REAL) {
+      // The detailed look at jet speed: ground that is not there yet comes before the houses of ground that is, and no
+      // full meshes are begun for a tile already behind.
+      const jet = sp >= JET_SPEED && !respawning;
+      for (const j of queue.active.values()) j.behind = jet && !pinned.has(j.k) && !!j.previous && ((j.tx * T - cam.x) * vel.x + (j.tz * T - cam.z) * vel.z) / sp < -T / 2;
+      workers.pump();
+      queue.update(buildStatus.budget, j => d2([j.tx, j.tz]) + (j.previous && (jet || !j.groundFirst) ? 1e12 : 0) + (j.behind ? 1e12 : 0), jet ? j => !j.previous : null);
+      return;
+    }
     queue.update(buildStatus.budget, j => d2([j.tx, j.tz]) + (j.previous && !j.groundFirst ? 1e12 : 0));
   }
 
