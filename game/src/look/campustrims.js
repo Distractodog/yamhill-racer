@@ -118,7 +118,7 @@ export const trimsFor = (kit, big = kit) => ({
     railed(posts, doors).forEach(([p, q, L]) => {
       const mx = (p.x + q.x) / 2, mz = (p.z + q.z) / 2;
       big.here(mx, mz); const at = (s, y) => [p.x + (q.x - p.x) * s / L, p.g + (q.g - p.g) * s / L + y, p.z + (q.z - p.z) * s / L], a = .09, b = L - .09; big.pipe([at(a, .92), at(b, .92)], .032, post, { seg: 10 }); big.pipe([at(a, .16), at(b, .16)], .024, post, { seg: 8 });
-      const n = Math.round((b - a) / .14); for (let k = 1; k < n; k++) { const s = a + (b - a) * k / n; big.pipe([at(s, .16), at(s, .9)], .014, post, { seg: 3 }); }
+      const n = Math.round((b - a) / .19); for (let k = 1; k < n; k++) { const s = a + (b - a) * k / n; big.pipe([at(s, .16), at(s, .9)], .014, post, { seg: 3 }); }
     });
   },
 });

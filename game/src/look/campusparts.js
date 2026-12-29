@@ -11,7 +11,7 @@ const D2R = Math.PI / 180, WHITE = of([0.90, 0.89, 0.85], 10), STONE = of([0.84,
 const BOARDS = 1, BRICK = 2, RENDER = 3, METAL = 5, SHINGLE = 6, FELT = 7, UPRIGHT = 9, TRIM = 10, CONCRETE = 11;
 function made(b, part) {
   const n = b.name || '', c = part.wall || [1, 1, 1], tan = c[0] > c[1] * 1.18 && c[0] > c[2] * 1.3;
-  if (n === 'Main Building' || n === '') return part.name === 'chapel' ? [BRICK, BRICK, SHINGLE, WHITE, .24] : tan ? [BRICK, BRICK, FELT, WHITE, .2] : [RENDER, RENDER, FELT, WHITE, .16];
+  if (n === 'Main Building' || n === 'Entrance steps' || n === '') return part.name === 'chapel' ? [BRICK, BRICK, SHINGLE, WHITE, .24] : tan ? [BRICK, BRICK, FELT, WHITE, .2] : [RENDER, RENDER, FELT, WHITE, .16];
   if (/^Barn/.test(n)) return [UPRIGHT, UPRIGHT, METAL, WHITE, .07];
   if (/shed|utility/i.test(n)) return [METAL, METAL, METAL, WHITE, .07];
   if (/bleachers|grandstand/.test(n)) return [CONCRETE, CONCRETE, METAL, WHITE, .1];
@@ -130,7 +130,7 @@ export function block(m, b, col, floor) {
 // One building's parts into m (a Kit). simple: the Low level's models: today's flat openings, real materials only
 export function parts(b, ground, far, m, simple = false) {
   for (const part of b.parts) {
-    const pts = partPts(part), floor = b.floor + (part.dy || 0), [wk, uk, rk, frameCol, deep] = made(b, part), es = edges(pts), top = floor + part.h, col = of(part.wall, wk), colUp = part.wallTop && of(part.wallTop.color, uk);
+    const pts = partPts(part), floor = b.floor + (part.dy || 0), [wk, uk, metal, frameCol, deep] = made(b, part), red = part.roof?.color, rk = metal === METAL && red && red[0] > red[2] * 1.8 ? 0 : metal, es = edges(pts), top = floor + part.h, col = of(part.wall, wk), colUp = part.wallTop && of(part.wallTop.color, uk);
     let lo = Infinity; for (const [x, z] of pts) lo = Math.min(lo, ground(x, z)); const bottom = Math.min(lo, floor) - 1.5, w = part.win, bayed = !far && w?.bays ? facing(es, w.bays.face) : null, gone = part.openFace && facing(es, part.openFace), arch = w?.pointed ? [facing(es, w.face), w.face2 && facing(es, w.face2)] : [];
     const doorsAt = [], buried = (p, y) => b.parts.some(o => o !== part && !o.openWalls && b.floor + (o.dy || 0) + o.h > y && inPoly(partPts(o), p[0], p[2]));      // a wall inside another part
     if (!part.openWalls) es.forEach((e, k) => {
