@@ -1,5 +1,6 @@
 // Best-run ghosts: bounded local recording, interpolation, and a single non-colliding silhouette.
 import * as THREE from 'three';
+import { raceLook } from './racelook.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 export const GHOST_KEY = 'yr-ghost-1';
 import { GHOST_LIMITS, ghostCourse, validGhost, kinds, durationLimit } from './ghostformat.js';
@@ -70,13 +71,15 @@ export function createGhost({ scene, storage } = {}) {
   let recorder = null, replay = null, mesh = null, kind = null;
   const position = new THREE.Vector3(), quaternion = new THREE.Quaternion();
   return {
+    // while a race loads: the detailed ghost is made ready, if there will be one
+    soon(ch, vehicle, opponent) { const k = ch.vehicle || 'car'; if (raceLook.on && scene && (opponent || loadGhost(storage, ghostCourse(ch), k))) raceLook.on.ghostSoon(k, vehicle.type, scene); },
     start(ch, vehicle, opponent) {
       this.stop(); kind = ch.vehicle || 'car'; const course = ghostCourse(ch);
       if (!kinds.has(kind) || vehicle.kind !== kind) return;
       // Keep long races inside the same sample and storage budgets.
       recorder = createGhostRecorder(course, kind, vehicle, ch.medals?.bronze > GHOST_LIMITS.seconds ? .1 : .05);
       replay = opponent || loadGhost(storage, course, kind);
-      if (replay && scene) { mesh = silhouette(kind); scene.add(mesh); }
+      if (replay && scene) { mesh = raceLook.on?.ghost(kind, vehicle.type) || silhouette(kind); scene.add(mesh); }
     },
     update(time, vehicle) {
       if (vehicle.kind !== kind) { this.stop(); return; }

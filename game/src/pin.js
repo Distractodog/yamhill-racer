@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { PIN_COLOR } from './minimap.js';
 import { fmtDist } from './units.js';
+import { raceLook } from './racelook.js';
 
 const RIBBON_LEN = 150, RIBBON_STEP = 3, RIBBON_W = 2.2, RIBBON_START = 3, RIBBON_LIFT = 0.3;
 const BEACON_RANGE = 2500, ARRIVE = 25;
@@ -51,7 +52,7 @@ export function createPinGuide({ scene, world, car, minimap, challenges }) {
   geo.setAttribute('color', new THREE.BufferAttribute(col, 4).setUsage(THREE.DynamicDrawUsage));
   geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2).setUsage(THREE.DynamicDrawUsage));
   geo.setIndex(idx);
-  const tex = chevronTexture();
+  const tex = raceLook.on?.chevrons() || chevronTexture();
   const ribbonMat = new THREE.MeshBasicMaterial({ color: PIN_COLOR, map: tex, vertexColors: true, transparent: true,
     depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   const ribbon = new THREE.Mesh(geo, ribbonMat);
@@ -62,7 +63,7 @@ export function createPinGuide({ scene, world, car, minimap, challenges }) {
   const beacon = new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 220, 20, 1, true),
     new THREE.MeshBasicMaterial({ color: PIN_COLOR, transparent: true, opacity: 0.28, depthWrite: false, fog: false,
       side: THREE.DoubleSide }));
-  beacon.renderOrder = 4; beacon.visible = false;
+  raceLook.on?.beacon(beacon, PIN_COLOR); beacon.renderOrder = 4; beacon.visible = false;
   beacon.name = 'pin-beacon'; scene.add(beacon);
 
   let lastY = null, doneT = 0;
