@@ -19,9 +19,12 @@ function buffers(value, out) {
   else if (value && typeof value === 'object') for (const k in value) buffers(value[k], out);
 }
 
-let close = null;                          // the detailed look: the way to the worker of the nearest houses (look/closetown.js)
+// The detailed look: the way to the worker of the nearest houses (look/closetown.js), and the last tiles, sent only when
+// it asks for one: a tile flown over costs nothing.
+let close = null; const last = new Map();
+function keep(context) { const { key } = context.tile; last.delete(key); last.set(key, context); if (last.size > 14) last.delete(last.keys().next().value); }
 self.onmessage = async ({ data: { id, raw, td, W, view, port } }) => {
-  if (port) { close = port; return; }
+  if (port) { close = port; port.onmessage = ({ data: { want } }) => { const c = last.get(want); if (c) port.postMessage(c); }; return; }
   try {
     if (raw) {
       const value = drain(decodeTileSteps(raw));
@@ -41,7 +44,7 @@ self.onmessage = async ({ data: { id, raw, td, W, view, port } }) => {
       td.terrainAt = meshGround(td);
       const value = drain(tileMeshes(td, W, view)), transfer = new Set();
       buffers(value, transfer);
-      self.postMessage({ id, value }, [...transfer]); close?.postMessage(tileContext(td));        // the tile itself first
+      self.postMessage({ id, value }, [...transfer]); if (close) keep(tileContext(td));
     }
   } catch (e) { self.postMessage({ id, error: String(e) }); }
 };

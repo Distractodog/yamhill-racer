@@ -16,7 +16,7 @@ export function createCloseTown() {
       const b = asked?.id === id ? asked.b : null; if (!b) return; const c = b.close; ms = performance.now() - asked.at; asked = null;
       if (c.gone) return;
       if (error) { console.warn('close houses:', error); c.none = true; return; }
-      if (later) { c.wait = performance.now() + 700; c.at = null; return; }
+      if (later) { c.wait = performance.now() + 250; c.at = null; return; }
       if (!geometry) { if (!which) free(b); return; }                // nothing near, or nothing new
       const size = Object.values(geometry.attributes).reduce((s, a) => s + a[0].byteLength, geometry.index.byteLength);
       fresh = { b, which, size, casts: geometry.casts, geometry: restoreGeometry(geometry, true) }; made++;

@@ -1,5 +1,5 @@
 // Draws the houses round the camera as they look from close by (closekit.js), in a thread of its own: tiles never wait
-// for it. The tile workers send each tile's buildings and ground here; the page asks for blocks and says where the
+// for it. The tile workers send a tile's buildings and ground here when asked; the page asks for blocks and says where the
 // camera is (closetown.js). A block comes back whole: the houses near the camera in detail, the others as in its tile.
 import { meshGround } from '../meshground.js';
 import { buildingSeed } from '../nightwindows.js';
@@ -14,7 +14,7 @@ import { CloseMesh, join } from './closemesh.js';
 import { kit } from './closekit.js';
 import { town } from './townhook.js';
 
-const KEEP = 14, MOST = 700000, tiles = new Map(), board = new CloseMesh(40000);      // tiles heard of last; corners kept in detail
+const KEEP = 14, MOST = 700000, tiles = new Map(), ports = [], board = new CloseMesh(40000);      // tiles asked for last; corners kept in detail
 const kept = new Map(); let corners = 0;
 
 function house(tile, id, fine) {
@@ -40,12 +40,12 @@ export function closeBlock(tile, ids, cam, R, had) {
 }
 function hear({ data }) {
   const { tile, port, ask, bridge } = data;
-  if (port) { port.onmessage = hear; return; }
+  if (port) { ports.push(port); port.onmessage = hear; return; }
   if (tile) { const old = tiles.get(tile.key); if (old) forget(old); tiles.delete(tile.key); tiles.set(tile.key, tile); if (tiles.size > KEEP) { const [k, t] = tiles.entries().next().value; forget(t); tiles.delete(k); } return; }
   const { id } = ask || bridge, reply = r => self.postMessage({ id, ...r }, r.geometry ? [...Object.values(r.geometry.attributes).map(a => a[0].buffer), r.geometry.index.buffer] : []);
   try {
     if (bridge) return reply({ geometry: closeBridge(bridge.plans), which: 'all' });
-    const t = tiles.get(ask.key); reply(t ? closeBlock(t, ask.ids, ask.cam, ask.R, ask.had) : { later: true });
+    const t = tiles.get(ask.key); if (t) { tiles.delete(ask.key); tiles.set(ask.key, t); } else for (const p of ports) p.postMessage({ want: ask.key }); reply(t ? closeBlock(t, ask.ids, ask.cam, ask.R, ask.had) : { later: true });
   } catch (e) { reply({ error: String(e.stack || e) }); }
 }
 function forget(tile) { for (const [k, [l, , n]] of kept) if (l === tile.fine) { kept.delete(k); corners -= n; } }
