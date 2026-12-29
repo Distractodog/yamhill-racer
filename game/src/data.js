@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { createTreeBreaks, treeId } from './treebreak.js';
 import { sidewalkSides, planWalks, copyWalks } from './sidewalks.js';
 import { roadHalfWidth, roadEdge, triangleHeight } from './ramps.js';
+import { waterBesideRoads } from './watermesh.js';
 import { bridgeJunction } from './bridgequeries.js';
 import { createBridgeRails } from './bridgerails.js';
 import { applyCampus } from './campus.js';
@@ -108,7 +109,9 @@ export function* makeTileDataSteps(W, tx, tz, { hbuf, sbuf, tbuf, pbuf, tile }) 
     const j = Math.round((x - gx0) / HS), i = Math.round((z - gz0) / HS);
     if (i < 0 || j < 0 || i >= NN || j >= NN) return -Infinity;
     const k = pondId[i * NN + j]; if (!k) return -Infinity;
-    const lv = waterLevel[k]; return lv !== undefined && terrainAt(x, z) < lv ? lv : -Infinity;
+    const lv = waterLevel[k]; if (lv === undefined || terrainAt(x, z) >= lv) return -Infinity;
+    if (overlayAt(x, z, -Infinity) > -Infinity) return -Infinity;      // dry on a road; asked from far below, a bridge is not there
+    const y = besideRoads(x, z, lv); return y === lv || terrainAt(x, z) < y ? y : -Infinity;
   }
 
   // strips + junction pieces: physics uses the padded sets (they can reach over the tile edge), drawing the exact ones
@@ -151,6 +154,7 @@ export function* makeTileDataSteps(W, tx, tz, { hbuf, sbuf, tbuf, pbuf, tile }) 
       addBox(Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs), WALKS + walkTris.length, 0); walkTris.push(t);
     }
   }
+  const besideRoads = waterBesideRoads(W, x0, z0, nearAt, SG, roads, juncs, walkTris, WALKS, terrainAt);
   for (const p of tile.paths || []) {
     if ((work += p.pts.length) > 1500) { work = 0; yield 'tiledata'; }
     const r = prepRoad(p, renderRoads.length); if (r) renderRoads.push(r);

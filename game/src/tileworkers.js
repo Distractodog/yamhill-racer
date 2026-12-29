@@ -1,3 +1,4 @@
+import { waterInput } from './watermesh.js';
 // Two workers per world. The first only decodes tiles and paints their aerial picture, so the simple version of the
 // tile ahead never waits for full meshes, which the second one builds. The second also decodes while it is idle, and
 // the first helps with meshes only for tiles loaded straight to full (`job.previous` unset, or `groundFirst`: ground vehicles, races).
@@ -62,7 +63,7 @@ export function createTileWorkers(idleMs = 0) {
       const roads = td.roads.map(({ hw, n, x, z }) => ({ hw, n, x: Float64Array.from(x), z: Float64Array.from(z) }));
       // hand-made buildings are not planned there; a landmark's footprint still matters to the fences
       const buildings = td.buildings.filter(b => !b.campusPart).map(b => b.landmarkPart ? { pts: b.pts, landmarkPart: true } : b);
-      return { W, view, td: { tx, tz, x0, z0, gx0, gz0, hs, H, NN, trees, treeCount, plantedFrom, renderRoads, renderJunctions, roads, buildings, signs: td.signs, sourcePaths: td.sourcePaths.map(({ kind, cls, w, stop, pts, lanes, sidewalk }) => ({ kind, cls, w, stop, pts, lanes, sidewalk })) } };
+      return { W, view, td: { tx, tz, x0, z0, gx0, gz0, hs, H, NN, trees, treeCount, plantedFrom, renderRoads, renderJunctions, roads, buildings, water: waterInput(td, W), signs: td.signs, sourcePaths: td.sourcePaths.map(({ kind, cls, w, stop, pts, lanes, sidewalk }) => ({ kind, cls, w, stop, pts, lanes, sidewalk })) } };
     }),
   };
 }
