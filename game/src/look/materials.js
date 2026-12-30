@@ -55,7 +55,9 @@ vec3 lkBig(float layer, vec2 uv, vec2 dx, vec2 dy) {
 }
 void lkGround(inout vec3 c, vec3 up, float snow, float dist, inout vec3 bump) {
   dist *= lkNear;
-  vec2 p = vLk.xz, dx = dFdx(p), dy = dFdy(p); lkSpan(dx, dy); float l = dot(c, vec3(0.2126, 0.7152, 0.0722)), top = max(max(c.r, c.g), max(c.b, 1e-4)), low = min(c.r, min(c.g, c.b));
+  vec2 p = vLk.xz, dx = dFdx(p), dy = dFdy(p); lkSpan(dx, dy);
+  if (wood > 0.995) { lkShine = 0.0; return; }        // all of it is a wood's picture (woodlook.js): nothing of the ground shows
+  float l = dot(c, vec3(0.2126, 0.7152, 0.0722)), top = max(max(c.r, c.g), max(c.b, 1e-4)), low = min(c.r, min(c.g, c.b));
   float green = smoothstep(-0.02, 0.2, (c.g - max(c.r, c.b)) / top), grey = 1.0 - smoothstep(0.16, 0.34, (top - low) / top);
   float dark = 1.0 - smoothstep(0.075, 0.15, c.g), straw = smoothstep(0.24, 0.36, c.r) * (1.0 - green);
   float slow = lkMark(p / 64.0, 6.0).g, spots = lkMark(p / 32.0 + 0.7, 5.0).b, steep = smoothstep(0.86, 0.70, up.y + (spots - 0.5) * 0.14);
@@ -131,19 +133,20 @@ export function far(shader, { season, snow, snowColor }) {
 	lkSpan(dFdx(vLk.xz), dFdy(vLk.xz));
 	vec3 lkUp = dot(vFarNormal, vFarNormal) > 1e-4 ? normalize(vFarNormal) : vec3(0.0, 1.0, 0.0); normal = normalize((viewMatrix * vec4(lkUp, 0.0)).xyz);
 	if (seasonOn > 0.0) diffuseColor.rgb = seasonGround(diffuseColor.rgb);
-	diffuseColor.rgb = lkNatural(diffuseColor.rgb, vLk.xz) * (1.0 - 0.30 * lkWet);
+	if (wood < 0.995) diffuseColor.rgb = lkNatural(diffuseColor.rgb, vLk.xz) * (1.0 - 0.30 * lkWet);
 	if (snowCover > 0.0) { float up = lkUp.y; diffuseColor.rgb = mix(diffuseColor.rgb, ${snowColor} * vec3(0.84, 0.875, 0.92), ${snow}); }`);
 }
 
-// ---- a wood seen as a picture (woodlook.js): coloured and lit like the look's own trees (leaflight.js)
+// ---- a wood seen as a picture (woodlook.js): coloured and lit like the look's own trees (leaflight.js), as measured on them
+export const woodNumbers = { woodNeedle: [.555, .456, .424], woodLeafy: [.614, .526, .709], woodSun: [1.697, 1.492, .32, -1.201], woodSunLeafy: [1.438, .819, .161, -.823], woodSunFar: [.74, .437, .262, -.738], woodFarNeedle: [1.566, 1.252, 1.121], woodMore: [1.23, .78, 1, 0], woodAuto: [.39, .49, .45], woodTwig: [.1, .09, .07] };
 export const wood = `uniform vec3 lkAbove, lkBelow, woodTwig;
 vec3 woodColour() {
-  vec3 leaf = woodRaw * woodLeafy;
+  vec3 leaf = woodRawLeafy * woodLeafy;
   if (seasonOn > 0.0) leaf = seasonTreeA.x > seasonTreeA.y && seasonTreeB.x < 0.3 ? woodTwig : mix(leaf, woodSeason() * woodAuto, 0.88);      // (bare in winter)
-  return mix(mix(woodRaw * woodNeedle, leaf, woodLeaf), SNOW_COLOR, snowCover * mix(woodMore.x, woodMore.y, woodLeaf));
+  vec3 c = mix(woodRaw * woodNeedle, leaf, woodLeaf); if (woodFarOff > 0.0) c *= mix(1.0, 0.5 + lkMark(vLk.xz / 128.0 + 0.31, 7.0).b, woodFarOff);
+  return mix(c, SNOW_COLOR, snowCover * mix(woodMore.x, woodMore.y, woodLeaf));
 }
-vec3 woodSky() { return mix(lkBelow, lkAbove, 0.7); }
-vec3 woodGlow(float d) { return 0.42 * pow(saturate(d), 5.0) * vec3(1.15, 1.25, 0.55); }`;
+vec3 woodSky() { return mix(lkBelow, lkAbove, 0.7); }`;
 
 // ---- roads. lane: metres left of the middle, half the road's width (0 = unknown), kind + 8 × sidewalks, metres along
 const ROAD = `varying vec4 vLane; varying float vKind;

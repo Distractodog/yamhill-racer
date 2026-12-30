@@ -3,7 +3,7 @@
 // code is skipped and the picture is the one from before; without sun shadows (Low) the shade is not compiled in at all.
 // atmosphere.js sets the season and the snow, farshadows.js the shade. Colours are linear.
 import * as THREE from '../vendor/three/three.module.js';
-import { WOOD_PARS, woodland } from './woodlook.js';
+import { woodland } from './woodlook.js';
 
 export const SEASONS = [
   { id: 'spring', name: 'Spring' }, { id: 'summer', name: 'Summer' }, { id: 'autumn', name: 'Autumn' }, { id: 'winter', name: 'Winter' },
@@ -161,7 +161,7 @@ float farShadeAt() {
 #endif
   return 1.0;
 }
-${plants ? SEASON_GLSL + WOOD_PARS : ''}`)
+${plants ? SEASON_GLSL : ''}`)
       .replace('#include <normal_fragment_maps>', look?.[kind] ? '#include <normal_fragment_maps>' : `#include <normal_fragment_maps>
 ${plants ? 'if (seasonOn > 0.0) diffuseColor.rgb = seasonGround(diffuseColor.rgb);' : ''}
 ${SNOW[kind] ? `if (snowCover > 0.0) { float up = dot(normal, ${UP}); diffuseColor.rgb = mix(diffuseColor.rgb, ${SNOW_COLOR}, ${SNOW[kind]}); }` : ''}`)

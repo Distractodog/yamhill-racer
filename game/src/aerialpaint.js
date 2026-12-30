@@ -123,7 +123,8 @@ function* paintTrees(out, trees, x0, z0, scale) {
     if (t % 32000 === 0) yield 'aerial-trees';
     const broad = trees[t + 3] > 0, h = trees[t + 2], look = looks[treeShape(trees[t], trees[t + 1], h, broad)];
     const close = shade ? Math.max(0, Math.min(1, ((many[cell(t)] || 0) - 6) / 10)) : 0;      // 0 a tree by itself .. 1 a close wood
-    const r = h * look.radius * scale * (shade ? 1.25 + (broad ? .1 : .5) * close : 1);     // mean crown radius of the meshes
+    // mean crown radius of the meshes; under a close wood of young trees no ground shows either
+    const r = Math.max(h * look.radius * scale * (shade ? 1.25 + (broad ? .1 : .5) * close : 1), 4 * scale * close);
     const cx = (trees[t] - x0) * scale + (shade ? r * .3 * (1 - close) : 0), cz = (trees[t + 1] - z0) * scale - (shade ? r * .25 * (1 - close) : 0);
     const x1 = Math.max(0, Math.floor(cx - r)), x2 = Math.min(N - 1, Math.floor(cx + r));
     const z1 = Math.max(0, Math.floor(cz - r)), z2 = Math.min(N - 1, Math.floor(cz + r));

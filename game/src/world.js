@@ -4,6 +4,7 @@ import { nightAttribute, nightMaterial, nightUniform } from './nightlights.js';
 import * as THREE from 'three';
 import { roadJoin } from './roads.js';
 import { weathered, waterLook, GRAIN, grainPixels, lookUniforms } from './groundlook.js';
+import { FAR_LEAFY } from './woodlook.js';
 import { REAL } from './look/look.js';
 import { createTreeBreakFX } from './treebreakfx.js';
 import { treeCode } from './treeshapes.js';
@@ -87,7 +88,7 @@ export async function loadWorld(renderer, detailIn = {}) {
   const campusMat = weathered(nightMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })), 'roof');
   // the picture of the whole valley (farterrain.js), once it is there: high up the sharp tiles take its colours towards
   // their edge, so no square shows where they end. x, y: distances from the camera (m); z: strength
-  const farPicture = { map: { value: null }, rect: { value: new THREE.Vector4(0, 0, 1, 1) }, edge: { value: new THREE.Vector3(1, 2, 0) } };
+  const farPicture = { map: { value: null }, leafy: { value: FAR_LEAFY }, rect: { value: new THREE.Vector4(0, 0, 1, 1) }, edge: { value: new THREE.Vector3(1, 2, 0) } };
   const waterUniforms = { time: { value: 0 }, waveAmp: { value: detail.water ? 1 : 0 } };
   const waterMat = new THREE.MeshLambertMaterial({ color: 0x3d8fc4, transparent: true, opacity: 0.8, flatShading: true });
   waterMat.onBeforeCompile = sh => {
@@ -677,7 +678,7 @@ export function groundMaterial(tex, tileSize, chunkSize, aerial, far) {
       terrainEdgeShader(sh, tileSize, chunkSize);
       sh.uniforms.aerialStrength = aerial?.strength || { value: 0 };
       sh.uniforms.aerialEdge = aerial?.edge || { value: new THREE.Vector3(-2, -1, 1) };
-      sh.uniforms.farMap = far?.map || { value: null }; sh.uniforms.farRect = far?.rect || { value: new THREE.Vector4(0, 0, 1, 1) };
+      sh.uniforms.farMap = far?.map || { value: null }; sh.uniforms.farLeafy = far?.leafy || { value: FAR_LEAFY }; sh.uniforms.farRect = far?.rect || { value: new THREE.Vector4(0, 0, 1, 1) };
       sh.uniforms.farEdge = far?.edge || { value: new THREE.Vector3(1, 2, 0) };
       sh.uniforms.aerialMap = { value: aerial?.map || null };
       sh.uniforms.tileOrigin = { value: aerial?.origin || new THREE.Vector2() };
@@ -687,7 +688,7 @@ export function groundMaterial(tex, tileSize, chunkSize, aerial, far) {
           uniform vec3 aerialEdge;
           uniform sampler2D aerialMap;
           uniform vec2 tileOrigin;
-          uniform sampler2D farMap;
+          uniform sampler2D farMap, farLeafy;
           uniform vec4 farRect;
           uniform vec3 farEdge;`)
         .replace('#include <color_fragment>', `#include <color_fragment>
@@ -697,8 +698,8 @@ export function groundMaterial(tex, tileSize, chunkSize, aerial, far) {
             float shown = aerialStrength * smoothstep(aerialEdge.x, aerialEdge.y, distance(vWorld.xz, cameraPosition.xz));
             diffuseColor.rgb = mix(diffuseColor.rgb, aerial.rgb, painted * shown); woodPainted(aerial); wood *= shown;
             if (farEdge.z > 0.0) {
-              float share = farEdge.z * smoothstep(farEdge.x, farEdge.y, distance(vWorld.xz, cameraPosition.xz)); vec3 valley = texture2D(farMap, (vWorld.xz - farRect.xy) / farRect.zw).rgb;
-              diffuseColor.rgb = mix(diffuseColor.rgb, valley, share); if (share > 0.0) woodFar(valley, share);
+              float share = farEdge.z * smoothstep(farEdge.x, farEdge.y, distance(vWorld.xz, cameraPosition.xz)); vec2 there = (vWorld.xz - farRect.xy) / farRect.zw; vec3 valley = texture2D(farMap, there).rgb;
+              diffuseColor.rgb = mix(diffuseColor.rgb, valley, share); if (share > 0.0) woodFar(valley, share, textureLod(farLeafy, there, 0.0).r);
             }
           }`);
     }
