@@ -59,7 +59,7 @@ export function createChat({ mp, clearKeys, canOpen = () => true, doc = document
     const text = chatText(msg.text);
     if (!mp.inGame || !text || typeof msg.name !== 'string') return;
     const el = doc.createElement('div'), name = doc.createElement('span'), body = doc.createElement('span');
-    name.className = 'mp-chat-name'; name.textContent = `${msg.name}: `; body.textContent = text;
+    name.className = 'mp-chat-name'; name.textContent = `${msg.name}: `; body.textContent = text.replace(/^[✋★→⚑✓◷] /, '');
     el.append(name, body); list.append(el); rows.push({ el, at: now() });
     if (rows.length > 8) rows.shift().el.remove();
     refresh();
