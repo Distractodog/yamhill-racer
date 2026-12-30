@@ -68,7 +68,7 @@ export function startWreck(v, why) {
   v.mode = 'crashed'; v.crashReason = why; v.crashT = 0; v.grounded = false; v.contacts = 0;
   v.hit = Math.max(v.hit, 6); v.landing = 0; v.throttle = 0; v.stall = false; v.pullUp = false;
   for (const w of v.wheels) { w.contact = false; w.comp = 0; }
-  const seed = 1 + Math.floor(Math.random() * 1e6), V = v.vel;
+  const V = v.vel, seed = 1 + Math.floor(Math.abs(Math.sin(v.pos.x * 12.9898 + v.pos.z * 78.233 + V.x * 3.7 + V.y * 9.1) * 1e6));
   if (v.ang.lengthSq() > 16) v.ang.setLength(4);
   // the few numbers another player's game needs to see the same crash (mp/net.js)
   v.crashNote = { s: seed, r: why, p: v.pos.toArray(), q: v.quat.toArray(), v: V.toArray(), w: v.ang.toArray() };

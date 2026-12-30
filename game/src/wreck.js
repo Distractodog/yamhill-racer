@@ -111,6 +111,7 @@ export class Wreck {
     b.pos.addScaledVector(b.vel, dt); b.turn(dt);
     if (b === this.body) this.trunks(b);
     this.contacts(b, dt);
+    if (b.grounded) b.ang.multiplyScalar(Math.exp(-1.6 * dt));               // torn metal does not roll like a barrel
   }
 
   // air and water on every strip of the body

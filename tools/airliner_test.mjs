@@ -153,7 +153,7 @@ const puppet={mesh:model,renderPos:new THREE.Vector3(),renderQuat:new THREE.Quat
   gear:0,throttle:1,steer:.3,mode:'air',type:'airliner',input:{jet:{pitch:.5,roll:.7,yaw:.6}}};
 Jet.prototype.syncMesh.call(puppet,dt);assert.equal(ud.flame, undefined, 'civilian turbofans have no afterburner');assert(!ud.wheels[0].leg.visible);assert.equal(ud.wheels[1].spin.children[0].rotation.x,2, 'bogie wheel pivot animates after batching');
 assert(ud.elevator.rotation.x<0 && ud.aileronL.rotation.x>0);
-ud.wreck(true);assert(!ud.canopy.visible);ud.wreck(false);assert(ud.canopy.visible);
+ud.wreck(true);assert(ud.canopy.visible);ud.wreck(false);assert(ud.canopy.visible);      // (a wreck keeps its windows: what breaks is cut off, wrecklook.js)
 let triangles=0;model.traverse(o=>{if(o.isMesh)triangles+=(o.geometry.index?.count||o.geometry.attributes.position?.count||0)/3;});
 assert(triangles<5000);console.log(`PASS Garage/save/reload/paint/tuning and merged remote controls, gear, lights (${triangles} triangles)`);
 lenses.dispose();for(const m of [model,preview,j.mesh,stock.mesh,switched.mesh,jet.mesh,reloadJet.mesh])disposeCosmeticPreview(m);

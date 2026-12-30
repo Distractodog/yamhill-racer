@@ -31,9 +31,10 @@ function aim(v, kind, kmh, type) {
 const eyeOf = (v, camera) => { const e = v.mesh.userData.cockpit?.eye ?? v.cam.eye; camera.position.set(e[2] || 0, e[0], e[1]).applyQuaternion(v.renderQuat).add(v.renderPos); camera.up.set(0, 1, 0).applyQuaternion(v.renderQuat); camera.lookAt(new THREE.Vector3(0, 0, 50).applyQuaternion(v.renderQuat).add(camera.position)); };
 // one crash from the aim to a few frames after the respawn; act(v, view, state) may do what a player does
 function crash(type, kind, kmh, fps, { act = null, scale = 1, view = true } = {}) {
+  W.treeBreaks.update(Infinity);                                   // the trees the last one felled stand again
   const v = make(type), camera = new THREE.PerspectiveCamera(64, 1.6, .06, 1000), crashView = createCrashView(camera), log = []; aim(v, kind, kmh, type);
   const hold = { q: v.quat.clone(), v: v.vel.clone() }, st = { first: true, scale, crashed: false, back: 0, t: 0 }; let acc = 0, wreck = false; const paint = v.mesh.userData.wreck; v.mesh.userData.wreck = on => { wreck = on; paint(on); };
-  for (let n = 0; n < fps * 12 && st.back < 3; n++) {
+  for (let n = 0; n < fps * 16 && st.back < 3; n++) {
     if (!st.crashed) { v.quat.copy(hold.q); v.vel.copy(hold.v); if (kind === 'shot' && n === 5) v.crash('shot'); }
     for (acc += 1 / fps; acc >= 1 / 120; acc -= 1 / 120) { v.savePrev(); v.step(1 / 120, input); } v.interpolate(acc * 120); v.syncMesh(1 / fps);
     const down = v.mode === 'crashed'; if (st.crashed && !down) st.back++; st.crashed ||= down; act?.(v, crashView, st);
