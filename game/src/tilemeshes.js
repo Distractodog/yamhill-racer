@@ -7,7 +7,7 @@ import { treeCode } from './treeshapes.js';
 import { terrainGeometry, TERRAIN_CHUNK, TERRAIN_STEPS } from './terrainmesh.js';
 import { FAR_AT as ROAD_FAR_AT, roadLODSteps, roadBatches, drawnJunctions, buildJunctions } from './roads.js';
 import { mergeRoadBatches, placeRoadBlockSteps } from './meshmerge.js';
-import { yardSites } from './look/yards.js';
+import { clearGates, yardSites } from './look/yards.js';
 import { placeProps } from './props.js';
 import { riverDetail } from './riverdetail.js';
 import { flatNormals, waterInput, waterMesh } from './watermesh.js';
@@ -286,6 +286,7 @@ export function* tileMeshes(td, W, focus) {
   }
   out.props = dropProps(placeProps({ paths: td.sourcePaths, junctions: td.renderJunctions, buildings: td.buildings },
     td.terrainAt, tops.of, tops.eaves), td.signs?.paint.off);
+  if (order) out.props.fences = clearGates(out.props.fences, out.buildingLods);
   out.props.stops.push(...stopSigns(td.signs?.paint.s));
   yield 'props';
   out.signs = signBlocks(td.signs?.paint.s, td.signs?.texts, td.terrainAt, names).map(b => ({ ...b, geometry: packGeometry(b.geometry) }));

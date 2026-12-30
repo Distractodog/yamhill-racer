@@ -67,7 +67,16 @@ function paving(c, w, s, half, drive) {
 }
 
 export function frontGarden(c, w, holes, kit) {
-  if (!c.style || c.bare || !holes.length || w.gap < 1.7) return;
+  if (!c.style || c.bare || !holes.length) return;
+  // Leave the whole stoop and the garage mouth clear, even if the ground
+  // was too steep for a path to the street.
+  if (c.street.paving) for (const h of holes) {
+    const deck = h.s1 - h.s0 < 2 && w.deck;
+    const a = deck ? deck.a : h.s0, b = deck ? deck.b : h.s1;
+    const depth = deck ? deck.depth + .5 : 1.3, mid = w.at((a + b) / 2, 0, depth / 2);
+    c.street.paving.push(mid[0], mid[2], w.e.ox, w.e.oz, depth / 2, (b - a) / 2 + .15);
+  }
+  if (w.gap < 1.7) return;
   const spans = []; let a = .18;
   for (const h of [...holes].sort((a, b) => a.s0 - b.s0)) {
     const s = (h.s0 + h.s1) / 2, drive = h.s1 - h.s0 > 2;
@@ -97,4 +106,24 @@ export function frontGarden(c, w, holes, kit) {
       }
     }
   }
+}
+
+
+// Drop a panel when its rail crosses the walking or driving line. Test
+// projections on the two paving axes and on the normal to the rail.
+export function clearGates(fences, blocks) {
+  return fences.filter(({ x, z, yaw, span }) => {
+    const ex = Math.cos(yaw), ez = -Math.sin(yaw), half = span / 2;
+    for (const block of blocks) {
+      if (Math.abs(x - block.cx) > 150 || Math.abs(z - block.cz) > 150) continue;
+      const p = block.close.paving;
+      for (let i = 0; i < p.length; i += 6) {
+        const dx = x - p[i], dz = z - p[i + 1], u = p[i + 2], v = p[i + 3], l = p[i + 4] + .1, w = p[i + 5] + .1;
+        const along = Math.abs(ex * u + ez * v), across = Math.abs(ex * v - ez * u);
+        if (Math.abs(dx * u + dz * v) < l + half * along && Math.abs(dx * v - dz * u) < w + half * across
+          && Math.abs(dx * ez - dz * ex) < l * across + w * along) return false;
+      }
+    }
+    return true;
+  });
 }
