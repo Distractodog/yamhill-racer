@@ -27,13 +27,18 @@ export function fillEffect(data, rate, name) {
       gust += (n - gust) * 36 / rate;
       data[i] = n * Math.min(1, Math.max(.35, .74 + 4 * gust));
     } else if (name === 'splash') {
-      const foam = Math.min(1, t * 19) * Math.exp(-5 * t);
-      data[i] = edge * ((3 * body + .8 * low) * Math.exp(-9 * t) + (.2 * n + 1.45 * low) * foam);
+      const foam = Math.min(1, t * 12) * Math.exp(-3.7 * t);
+      data[i] = edge * ((1.8 * body + .58 * low) * Math.min(1, t * 60) * Math.exp(-8 * t) + (.25 * n + 1.22 * low) * foam);
+    } else if (name === 'landing') {
+      // Compression and the softer rebound, with a little suspension rattle.
+      const bounce = Math.max(0, t - .112);
+      data[i] = edge * ((1.9 * body + .39 * Math.sin(tau * 62 * t)) * Math.min(1, t * 125) * Math.exp(-19 * t)
+        + Math.min(1, bounce * 130) * (.68 * low + .17 * Math.sin(tau * 84 * bounce)) * Math.exp(-23 * bounce));
     } else if (name === 'metal') {
       data[i] = edge * (.42 * n * Math.exp(-42 * t) + .17 * Math.sin(2340 * t) * Math.exp(-17 * t)
         + .14 * Math.sin(3841 * t) * Math.exp(-24 * t) + .1 * Math.sin(7910 * t) * Math.exp(-30 * t));
     } else {
-      const shift = name === 'shift', f = name === 'landing' ? 56 : shift ? 128 : 78;
+      const shift = name === 'shift', f = shift ? 128 : 78;
       const tail = Math.max(0, t - .088);
       data[i] = edge * ((low * 1.15 + .57 * Math.sin(tau * f * t + 1.8 * (1 - Math.exp(-105 * t))))
         * Math.exp(-t * (shift ? 65 : 22)) + (shift ? 0 : Math.min(1, tail * 300) * Math.exp(-tail * 25)
@@ -42,11 +47,11 @@ export function fillEffect(data, rate, name) {
   }
   if (name === 'splash') {
     // Rising, short-lived bubble resonances behind the initial sheet of water.
-    for (let j = 0; j < 130; j++) {
-      const at = Math.floor(rate * (.015 + .34 * random())), f = 290 + 1450 * random();
+    for (let j = 0; j < 290; j++) {
+      const at = Math.floor(rate * (.02 + .74 * random() ** 1.4)), f = 220 + 1650 * random() ** 2;
       for (let i = at; i < Math.min(data.length, at + rate * .062); i++) {
         const t = (i - at) / rate;
-        data[i] += .14 * Math.sin(tau * t * f * (1 + t * 6)) * Math.exp(-t * 112);
+        data[i] += .16 * (1 - at / data.length) * Math.min(1, t * 700) * Math.sin(tau * t * f * (1 + t * 6)) * Math.exp(-t * 112);
       }
     }
   }

@@ -6,7 +6,7 @@ import { recordedEffect } from './recordings.js';
 import { soundModule } from './banks.js';
 // crash.webm (tools/make_crash_sound.mjs): the crash from its first impact, then the small knocks
 export const CRASH = { full: 5.055, knocks: [5.155, 5.755, 6.355, 6.955], knock: .6 };
-const TYRES = { squeal: .093, gravel: .148 };                 // output level of each, on the effect bus
+const TYRES = { squeal: .081, gravel: .119 };                 // output level of each, on the effect bus
 const clamp = (v, max = 1) => Math.min(max, Math.max(0, Number.isFinite(v) ? v : 0));
 const caches = new WeakMap();
 const DRY = Object.freeze({});
@@ -19,7 +19,7 @@ export function effectBuffer(ctx, name) {
   if (!cache) caches.set(ctx, cache = new Map());
   if (cache.has(name)) return cache.get(name);
   const bed = name === 'noise' || name === 'pebbles' || name === 'drops';
-  const seconds = name === 'shift' ? .12 : bed ? 3.7 : .45;
+  const seconds = name === 'shift' ? .12 : bed ? 3.7 : name === 'splash' ? .87 : .45;
   const rate = bed ? Math.min(24000, ctx.sampleRate) : ctx.sampleRate;
   const buffer = ctx.createBuffer(1, Math.round(rate * seconds), rate);
   fillEffect(buffer.getChannelData(0), rate, name);
@@ -38,9 +38,10 @@ export function effectLevels(v, weather = DRY, out = {}) {
   out.crunch = ground && loose ? moving * (.10 + slide * .15) : 0;
   out.pebbles = out.crunch * (v.surface === 4 ? 1 : .55);
   const snow = clamp(weather.snowCover), damp = clamp(weather.roadWetness);
-  out.grass = ground && v.surface === 0 ? moving * .067 : 0;
+  out.grass = ground && v.surface === 0 ? moving * .054 : 0;
   out.road = ground ? clamp(speed / 32) ** .8 * (hard ? .29 : loose ? .23 : .18) * (1 - .36 * snow) : 0;
-  out.track = ground && v.type === 'tank' ? moving * .34 : 0;
+  // Bits of dry grass ticking against the wheel arches.
+  out.track = ground && v.type === 'tank' ? moving * .34 : out.grass * 1.3;
   out.roadHz = 105 + 260 * clamp(speed / 60) + (loose ? 135 : 0);
   const open = v.glide?.active || (v.kind === 'jet' && v.mode === 'air');
   out.wind = clamp((speed / (open ? 110 : 170)) ** 1.48, open ? .36 : .19);
@@ -48,7 +49,7 @@ export function effectLevels(v, weather = DRY, out = {}) {
   // atmosphere.rain is the cycle scheduler; fixed presets instead set look.wetness.
   const rain = clamp(weather.wetness ?? weather.rain);
   out.rain = rain * .18; out.drops = rain * (v.kind === 'car' ? .17 : .09);
-  out.spray = wet ? clamp(speed / 18) * .3 : ground && hard ? moving * .072 * damp * (1 - snow) : 0;
+  out.spray = wet ? clamp(speed / 18) * .21 : ground && hard ? moving * .072 * damp * (1 - snow) : 0;
   // a wreck (wreck.js) on its belly: metal shrieking on hard ground, tearing through soft; fuel burning
   if (wreck) {
     const drag = wreck.body.grounded && !wet ? clamp(speed / 30) : 0, stone = v.wreck.scrapes[0] ? [3, 6, 7].includes(wreck.scrapes[0].surf) : hard;
@@ -69,7 +70,7 @@ export class EffectsAudio {
     // Prepare transients at voice startup, so the first crash/landing never synthesizes samples in update().
     for (const name of ['impact', 'metal', 'landing', 'splash', 'shift']) effectBuffer(ctx, name);
     for (const [name, type, frequency, q, buffer] of [
-      ['squeal', 'bandpass', 1500, 7], ['crunch', 'lowpass', 550, .7], ['grass', 'bandpass', 1160, .65],
+      ['squeal', 'bandpass', 1500, 7], ['crunch', 'lowpass', 550, .7], ['grass', 'bandpass', 590, .52],
       ['road', 'lowpass', 320, -.5], ['track', 'bandpass', 680, .75, 'pebbles'],
       ['wind', 'lowpass', 470, -2], ['rain', 'highpass', 1100, .5], ['drops', 'bandpass', 1030, .63, 'drops'],
       ['spray', 'lowpass', 820, -2], ['pebbles', 'highpass', 1600, .7, 'pebbles'],
@@ -102,19 +103,21 @@ export class EffectsAudio {
     const big = strength >= .24 && (t > this.crashEnd || strength > this.crashSize * 1.5 && t > this.crashAt + .5);
     const at = big ? 0 : CRASH.knocks[Math.random() * CRASH.knocks.length | 0], long = big ? Math.min(CRASH.full, .5 + 6.5 * strength * strength + strength) : CRASH.knock;
     const source = this.ctx.createBufferSource(), tone = this.ctx.createBiquadFilter(), gain = this.ctx.createGain();
-    const wood = material === 'tree', dirt = material === 'terrain', steel = material === 'barrier' || material === 'vehicle';
+    const wood = material === 'tree', dirt = material === 'terrain', rail = material === 'barrier', steel = rail || material === 'vehicle';
     source.buffer = buffer; tone.type = 'lowpass'; tone.Q.value = -3;
-    tone.frequency.value = dull ? 420 : wood ? 1650 : dirt ? 800 : (steel ? 3200 : 1200) + strength ** 2 * 11200;
-    const rate = big ? (wood ? .79 : steel ? 1.04 : .92) + .08 * Math.random() : .77 + .35 * Math.random();
+    tone.frequency.value = dull ? 420 : wood ? 1650 : dirt ? 800 : !big ? 550 + strength * 3400 : (steel ? 3200 : 1200) + strength ** 2 * 11200;
+    const rate = big ? (wood ? .79 : rail ? 1.13 : steel ? .87 : .92) + .08 * Math.random() : .77 + .35 * Math.random();
     source.playbackRate.value = rate;
     // Keep the long shower of glass and debris for the largest strikes.
     const level = big ? .14 + .69 * strength : Math.min(.39, .11 + 1.17 * strength);
     gain.gain.value = level;
     if (big) {
-      const tail = Math.min(long, .22 + (wood || dirt ? .6 : 3.7) * strength ** 2) / rate;
+      const tail = Math.min(long, .22 + (wood || dirt ? .6 : rail ? 1.2 : 3.7) * strength ** 2) / rate;
       gain.gain.setTargetAtTime(0, t + tail * .38, tail * .16);
       this.crashAt = t; this.crashEnd = t + Math.min(long * .8, tail * 1.15); this.crashSize = strength;
     }
+    // A light scrape has no second impact from the loose debris in the take.
+    if (!big) gain.gain.setTargetAtTime(0, t + .075, .036);
     source.connect(tone).connect(gain).connect(this.output); this.shots.set(source, gain);
     source.onended = () => { source.disconnect(); tone.disconnect(); gain.disconnect(); this.shots.delete(source); };
     source.start(t, at, long);
@@ -158,12 +161,12 @@ export class EffectsAudio {
       const { slide, stones, skid, loose } = levels, P = this.tyreParams; levels.squeal = levels.crunch = levels.pebbles = 0;
       follow(P[0], slide, t, .02); follow(P[1], stones, t, .02); follow(P[2], skid, t, .02); follow(P[3], loose, t, .02);
     }
-    for (const name in this.channels) follow(this.channels[name].gain.gain, levels[name], t, name === 'wind' ? .15 : .05);
+    for (const name in this.channels) follow(this.channels[name].gain.gain, levels[name], t, name === 'wind' || name === 'spray' || name === 'grass' ? .15 : .05);
     const c = this.channels;
     follow(c.road.filter.frequency, levels.roadHz, t, .09);
     follow(c.wind.filter.frequency, 250 + 520 * clamp(levels.speed / 140), t, .16);
-    follow(c.spray.filter.frequency, levels.wet ? 790 + levels.speed * 23 : 3080, t, .05);
-    follow(c.track.source.playbackRate, .45 + clamp(levels.speed / 17, 1.65), t, .08);
+    follow(c.spray.filter.frequency, levels.wet ? 810 + levels.speed * 44 : 2160, t, .05);
+    follow(c.track.source.playbackRate, v.type === 'tank' ? .45 + clamp(levels.speed / 17, 1.65) : .32 + clamp(levels.speed / 42), t, .08);
     follow(c.spray.source.playbackRate, .58 + clamp(levels.speed / 53, 1), t, .15);
     follow(c.grass.source.playbackRate, .55 + clamp(levels.speed / 45, 1), t, .08);
     follow(this.channels.squeal.filter.frequency, levels.pitch, t, .05);
@@ -181,12 +184,13 @@ export class EffectsAudio {
       if (v.wreck && levels.wet) { this.shot('splash', .4 + strength * .6, .75 - strength * .4); this.crash(strength * .8, true); }
       else if (!this.crash(strength, levels.wet, material)) { this.shot('impact', strength * .7); this.shot('metal', strength * (v.kind === 'jet' ? .65 : .35)); }
       else if (material === 'tree' || material === 'terrain') this.shot('impact', .36 * strength, material === 'tree' ? 1.62 : .71);
-      else if (material === 'barrier' || material === 'vehicle') this.shot('metal', .26 * strength, .8 + .4 * Math.random());
+      else if (material === 'barrier') this.shot('metal', .47 * strength, 1.08 + .2 * Math.random());
+      else if (material === 'vehicle') this.shot('impact', .42 * strength, .8 + .16 * Math.random());
       this.lastImpact = t;
     } else if (landing > .12 && landing > this.landing + .08 && t - this.lastImpact > .10) {
-      this.shot('landing', landing * .61, (v.kind === 'bike' ? 1.31 : v.type === 'tank' ? .69 : .94) + .12 * Math.random()); this.lastImpact = t;
+      this.shot('landing', landing * .42, (v.kind === 'bike' ? 1.31 : v.type === 'tank' ? .69 : .94) + .12 * Math.random()); this.lastImpact = t;
     }
-    if (levels.wet && !this.wet) this.shot('splash', .15 + clamp(levels.speed / 35) * (v.wreck ? .85 : .65), v.wreck ? .45 : 1);
+    if (levels.wet && !this.wet) this.shot('splash', .15 + clamp(levels.speed / 35) * (v.wreck ? .85 : .65), v.wreck ? .45 : .88);
     this.hit = hit; this.landing = landing; this.wet = levels.wet; this.mode = v.mode;
   }
   stop() {

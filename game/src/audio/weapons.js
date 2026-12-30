@@ -24,9 +24,13 @@ export function weaponBuffer(ctx, kind) {
       y = (.41 * mid + .28 * Math.sin(760 * t + 1.8 * (1 - Math.exp(-110 * t)))) * Math.exp(-36 * t)
         + noise * .28 * Math.exp(-120 * t);
     } else {
-      const body = Math.sin((shell ? 348 : 254) * t + 5 * (1 - Math.exp(-35 * t)));
-      y = .62 * mid * Math.exp(-(shell ? 39 : 18) * t) + .47 * body * Math.exp(-15 * t)
-        + 2.95 * low * (1 + 7 * flutter) * Math.exp(-(shell ? 6.5 : 3.6) * t);
+      // A shell cracks immediately. The pressure and debris of a blast
+      // arrive in a succession of lower, more widely spaced impacts.
+      const body = shell ? Math.sin(398 * t + 5 * (1 - Math.exp(-35 * t))) : 0;
+      y = (shell ? .95 * noise * Math.exp(-180 * t) : .78 * mid * Math.exp(-12 * t))
+        + .39 * body * Math.exp(-19 * t)
+        + (shell ? 2.1 : 3.7) * low * (1 + 7 * flutter) * Math.exp(-(shell ? 7 : 3.3) * t);
+      if (blast) y += 1.1 * mid * (Math.exp(-54 * Math.abs(t - .081)) + .62 * Math.exp(-48 * Math.abs(t - .21)));
     }
     data[i] = Math.tanh(y) * Math.min(1, t * 1150, (life - t) * 90);
   }
