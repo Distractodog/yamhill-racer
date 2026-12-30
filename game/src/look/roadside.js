@@ -63,9 +63,12 @@ function mail(m) {
   for (const [z, k, r] of [[-.24, -1, 1], [.258, 1, 1.05]]) { const e = side.map(([x, y]) => [x * r, 1.09 + (y - 1.09) * r]); e.forEach((p, i) => { const q = e[(i + 1) % e.length]; m.tri([0, 1.1, z], [...p, z], [...q, z], BLUE, [0, 0, k]); if (k > 0) m.quad([...p, z - .02], [...q, z - .02], [...q, z], [...p, z], BLUE, [p[0] + q[0], p[1] + q[1] - 2.2, 0]); }); }
   bar(m, [0, 1.235, .268], .05, .02, .02, STEEL, .004); bar(m, [half + .008, 1.2, .02], .008, .2, .022, RED); bar(m, [half + .008, 1.275, .06], .008, .05, .1, RED);
 }
-function fence(m) {
-  for (const x of [-1.05, 1.05]) { bar(m, [x, .44, 0], .09, .94, .09, POSTWOOD, .01, 'y-y+'); m.lathe(x, 0, [[.078, .91], [.078, .925], [0, .975]], 4, POSTWOOD, { from: Math.PI / 4, to: Math.PI * 2.25 }); }
-  for (const y of [.38, .72]) bar(m, [0, y, .052], 2.18, .1, .03, RAIL, .008);
+function fence(m, shadow = false) {
+  for (const k of [-1, 1]) {
+    bar(m, [k * 1.025, .415, 0], .05, 1.01, .10, POSTWOOD, 0, 'y-');
+    if (!shadow) bar(m, [k * 1.02, .94, 0], .06, .04, .12, RAIL);
+  }
+  for (const y of [.38, .72]) bar(m, [0, y, .064], 2.1, .1, .035, RAIL);
 }
 
 // Thin things at the end of their range get thinner until nothing is left: they never appear at once.
@@ -94,6 +97,6 @@ export function realProps() {
     pole: shape(pole, m => { rod(m, 0, 0, .155, .1, 10.2, 6); bar(m, [.155, 9.02, 0], .1, .12, 2.3, ARM); }), line: shape(line),
     stop: shape(stop, m => { rod(m, 0, 0, .034, .034, 2.8, 4); const at = i => [Math.cos((i + .5) * Math.PI / 4) * .46, 2.4 + Math.sin((i + .5) * Math.PI / 4) * .46, .05]; for (let i = 0; i < 8; i++) for (const k of [1, -1]) m.tri([0, 2.4, .05], at(i), at(i + 1), RED, [0, 0, k]); }),
     mail: shape(mail, m => { bar(m, [0, .5, 0], .09, 1.02, .09, POSTWOOD); bar(m, [0, 1.14, 0], .2, .25, .48, BLUE); }),
-    fence: shape(fence, m => { for (const x of [-1.05, 1.05]) bar(m, [x, .47, 0], .09, 1, .09, POSTWOOD); for (const y of [.38, .72]) bar(m, [0, y, .052], 2.18, .1, .03, RAIL); }),
+    fence: shape(fence, m => fence(m, true)),
    }, material: paint, reach: r => range.value = r };
 }

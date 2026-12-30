@@ -68,10 +68,10 @@ export function propGeometries() {
     box(0.56, 0.32, 0.28, 1.16, 0, 0x2c4a7a),
     box(0.4, 0.2, 0.03, 1.16, 0.15, 0xd5d7da),
   ]);
-  const postL = new THREE.BoxGeometry(0.08, 0.95, 0.08); postL.translate(-1.05, 0.48, 0);
-  const postR = new THREE.BoxGeometry(0.08, 0.95, 0.08); postR.translate(1.05, 0.48, 0);
-  const railHi = new THREE.BoxGeometry(2.18, 0.07, 0.05); railHi.translate(0, 0.72, 0);
-  const railLo = new THREE.BoxGeometry(2.18, 0.07, 0.05); railLo.translate(0, 0.38, 0);
+  const postL = new THREE.BoxGeometry(0.05, 1.02, 0.09); postL.translate(-1.025, 0.44, 0);
+  const postR = new THREE.BoxGeometry(0.05, 1.02, 0.09); postR.translate(1.025, 0.44, 0);
+  const railHi = new THREE.BoxGeometry(2.1, 0.07, 0.05); railHi.translate(0, 0.72, 0);
+  const railLo = new THREE.BoxGeometry(2.1, 0.07, 0.05); railLo.translate(0, 0.38, 0);
   const fence = mergeGeometries([paint(postL, 0x6d5128), paint(postR, 0x6d5128), paint(railHi, 0x8a6840), paint(railLo, 0x8a6840)]);
   return { light, pole: power, line, stop, mail, fence };
 }
@@ -79,6 +79,15 @@ export function propGeometries() {
 function writeYaw(buf, i, x, y, z, yaw) {
   q.setFromAxisAngle(up, yaw);
   m4.compose(pos.set(x, y, z), q, scl.set(1, 1, 1));
+  m4.toArray(buf, i * 16);
+}
+
+// A panel is 2.10 m wide in local coordinates, with half a post at either
+// end. Join adjacent halves exactly, including on slopes. Keep posts vertical.
+function writeFence(buf, i, { x, z, yaw, span }, yAt) {
+  const c = Math.cos(yaw), s = -Math.sin(yaw), u = span * .5;
+  const a = yAt(x - c * u, z - s * u), b = yAt(x + c * u, z + s * u);
+  m4.set(c * span / 2.1, 0, -s, x, (b - a) / 2.1, 1, 0, (a + b) / 2, s * span / 2.1, 0, c, z, 0, 0, 0, 1);
   m4.toArray(buf, i * 16);
 }
 
@@ -99,6 +108,7 @@ function pack(group, mat, geo, name, items, yAt) {
     xz[i * 2] = it.x2 !== undefined ? (it.x + it.x2) / 2 : it.x;
     xz[i * 2 + 1] = it.x2 !== undefined ? (it.z + it.z2) / 2 : it.z;
     if (it.x2 !== undefined) writeLine(src, i, it.x, yAt(it.x, it.z) + WIRE, it.z, it.x2, yAt(it.x2, it.z2) + WIRE, it.z2);
+    else if (name === 'fence' && it.span) writeFence(src, i, it, yAt);
     else writeYaw(src, i, it.x, yAt(it.x, it.z), it.z, it.yaw);
   });
   const mesh = new THREE.InstancedMesh(geo, mat, items.length);
