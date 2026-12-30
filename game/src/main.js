@@ -557,7 +557,8 @@ const loadMultiplayer = lazy(async () => {
 });
 function openMultiplayer() {
   mpButton.disabled = true;
-  loadMultiplayer().then(() => mpMenu.open()).catch(ignoreLoadError).finally(() => { mpButton.disabled = false; });
+  // open() clicks this same button, including on a second visit from the start screen.
+  loadMultiplayer().finally(() => { mpButton.disabled = false; }).then(() => mpMenu.open()).catch(ignoreLoadError);
 }
 mpButton.disabled = false;
 mpButton.addEventListener('click', openMultiplayer);
