@@ -2,9 +2,9 @@
 
 | Files | Used for | Source | Licence |
 |---|---|---|---|
-| `banks/race.webm`, `banks/race.json` | Formula and prototype | Chris Weaver: [F1 Cars at corner, Silverstone](https://archive.org/details/aporee_33732_38802), `F1CarsatcornerSilverstoneJuly2012.wav`, stretches between 10 and 95 s. Edited. | Public domain mark |
-| `banks/race.webm` (idle) | Formula and prototype idling | Homonihilis: [Alonsos car tested in garage](https://commons.wikimedia.org/wiki/File:Alonsos_car_tested_in_garage.ogv) (Renault R29, 2009), 11.2–29 s. Edited. | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
-| `banks/sports.webm`, `banks/sports.json` | Sports car (Lamborghini V10) | Auto-chippen.nl (chiptuning): [Lamborghini Huracan Performante LOUD Straight pipes exhaust powered by DTMobility](https://www.youtube.com/watch?v=2kZ3XTsrgbA), copy on [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Lamborghini_Huracan_Performante_with_modified_exhaust_-_engine_and_exhaust_sound_(YouTube_2kZ3XTsrgbA).opus), stretches between 0.2 and 39.4 s. Edited. | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
+| `banks/formula.webm`, `banks/formula.json` | Formula | Chris Weaver: [F1 Cars at corner, Silverstone](https://archive.org/details/aporee_33732_38802), `F1CarsatcornerSilverstoneJuly2012.wav`, stretches between 10 and 95 s. Edited. | Public domain mark |
+| `banks/formula.webm` (idle) | Formula idling | Homonihilis: [Alonsos car tested in garage](https://commons.wikimedia.org/wiki/File:Alonsos_car_tested_in_garage.ogv) (Renault R29, 2009), 11.2–29 s. Edited. | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
+| `banks/sports.*`, `banks/race.*` | Sports car and prototype (Lamborghini V10) | Auto-chippen.nl (chiptuning): [Lamborghini Huracan Performante LOUD Straight pipes exhaust powered by DTMobility](https://www.youtube.com/watch?v=2kZ3XTsrgbA), copy on [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Lamborghini_Huracan_Performante_with_modified_exhaust_-_engine_and_exhaust_sound_(YouTube_2kZ3XTsrgbA).opus), stretches between 0.2 and 39.4 s. Edited. | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
 | `banks/sport.webm`, `banks/sport.json` | Sport bike (Kawasaki ZX-6R) | Lextek Products: [Lextek XP13C Exhaust Sound: Kawasaki ZX-6R 2014](https://www.youtube.com/watch?v=ZRK0qvR8_pw), copy on [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Lextek_XP13C_Exhaust_Sound-_Kawasaki_ZX-6R_2014.ogg), stretches between 15.3 and 35.6 s. Edited (cut and levelled, rumble under 40 Hz removed). | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
 | `banks/jet.webm`, `banks/jet.json` | Fighter (F-16 engine) | Andrew Moseley, U.S. Air Force: [General Electric F110-GE-100, 177th Fighter Wing gas turbine engine testing](https://commons.wikimedia.org/wiki/File:General_Electric_F110-GE-100_-_177th_Fighter_Wing_gas_turbine_engine_testing.ogv), stretches between 242 and 326 s. Edited. | Public domain |
 | `banks/truck.webm`, `banks/truck.json` | Big truck (large diesel) | kyles: [Truck, large diesel, Saravena 2016](https://freesound.org/people/kyles/sounds/405086/), stretches between 0.3 and 63 s. Edited. | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
@@ -30,15 +30,17 @@
 
 Menu and race cues, weapons and thunder use original synthesis in `cues.js`, `weapons.js` and `thunder.js`.
 The game layers these recordings with original procedural sound from `game/src/audio/motors.js`.
-The two racing cars use different sections of the pitch range and firing patterns. The sports car
+The prototype uses a close V10 recording across the rev range. The sports car
 pairs the lower revs of the recorded engine with a six-cylinder exhaust model. Each V8 has its own
 firing accents and resonances. Aircraft add blade pressure or jet wash.
 
 The `banks/` hold stretches of real engines, not loops: mono Opus in WebM at 48 kHz, with the measured pitch beside them.
-The game reads them at the speed that gives the wanted revs and joins them on the fly. They are made with
+The game reads them at the speed that gives the wanted revs and joins them on the fly. The original cuts were made with
 `python tools/make_engine_banks.py <folder with the recordings>` (cut, high-pass filtered, levelled; the race and the sports car also evened
 out in tone by at most 8 dB; stretches from outside the seconds that were picked by ear are brought to their tone, the Cessna has
-its treble raised by up to 12 dB). The freesound files are the site's public previews. `crash.webm` with `node tools/make_crash_sound.mjs <folder>`. The recordings themselves are not shipped.
+its treble raised by up to 12 dB). A second edit of the prototype, Formula, truck, rally, both bikes and stunt plane uses six-band level matching.
+The Formula cut attenuates background cars between the firing harmonics. Short sections of the Formula, rally, sport bike and stunt plane recordings are resampled to fill gaps in the rev range.
+The freesound files are the site's public previews. `crash.webm` with `node tools/make_crash_sound.mjs <folder>`. The recordings themselves are not shipped.
 
 The fallback loops are mono 16-bit 44.1 kHz WAV, below 150,000 bytes. A type's recording or loops are loaded only when that
 vehicle type is first heard, and decoded once per audio context. The rain is rebuilt with

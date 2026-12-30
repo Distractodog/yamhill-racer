@@ -4,19 +4,19 @@
 // Hz at idle and redline, exhaust and intake resonances, level, firing pattern.
 const even = [1, .83, .94, .78];
 const motors = {
-  formula: [230, 635, 410, 1570, .20, [1, .65, .85, .62, .92, .6]],
-  race: [155, 486, 245, 880, .43, [1, .48, .86, .43, .98, .59, .84, .53]],
-  sports: [66, 430, 190, 980, .27, [1, .59, .88, .67, .94, .57]],
-  muscle: [46, 370, 154, 640, .31, [1, .42, .82, .9, .38, .87, .4, .44]],
-  classic: [43, 320, 108, 580, .46, [1, .22, .72, .91, .3, .87, .26, .19]],
-  rally: [46, 270, 195, 800, .27, [1, .74, .89, .6]],
-  truck: [38, 100, 114, 455, .31, [1, .55, .98, .61, .92, .65]],
-  tank: [62, 130, 96, 360, .25, [1, .44, .89, .76, .48, .69]],
-  dirt: [21, 145, 210, 740, .33, [1]],
-  sport: [43, 460, 280, 1140, .25, even],
+  formula: [232, 635, 318, 1360, .46, [1, .65, .85, .62, .92, .6]],
+  race: [66, 625, 310, 1110, .31, [1, .48, .86, .43, .98, .59, .84, .53]],
+  sports: [66, 413, 205, 845, .41, [1, .59, .88, .67, .94, .57]],
+  muscle: [46, 370, 151, 610, .37, [1, .42, .82, .9, .38, .87, .4, .44]],
+  classic: [46, 315, 106, 480, .41, [1, .22, .72, .91, .3, .87, .26, .19]],
+  rally: [46, 270, 183, 770, .33, [1, .74, .89, .6]],
+  truck: [38, 98, 105, 412, .48, [1, .55, .98, .61, .92, .65]],
+  tank: [62, 130, 96, 360, .39, [1, .44, .89, .76, .48, .69]],
+  dirt: [20, 145, 209, 680, .41, [1]],
+  sport: [129, 480, 315, 1200, .42, even],
   prop: [38, 79, 105, 315, .28, [1, .86]],
-  stunt: [44, 135, 160, 395, .32, [1, .84, .74]],
-  heli: [18.9, 26.3, 62, 184, .58, [1, .71, .85, .66]],
+  stunt: [95, 156, 146, 410, .4, [1, .84, .74]],
+  heli: [18.9, 26.3, 78, 202, .91, [1, .28, .91, .23]],
 };
 
 // Damped bandpass. A stroke has a short attack followed by a longer tail.
@@ -45,11 +45,15 @@ export class Motor {
       this.body = new Pipe(id === 'blackbird' ? 56 : id === 'airliner' ? 110 : 80, .77, rate);
       this.edge = new Pipe(id === 'ship' ? 316 : 260, 1.2, rate);
     }
-    this.wash = id === 'airliner' ? .66 : id === 'blackbird' ? .45 : id === 'ship' ? .6 : id === 'stealth' ? .68 : 1.12;
-    this.bark = id === 'classic' || id === 'muscle' || id === 'tank';
+    this.wash = id === 'airliner' ? .84 : id === 'blackbird' ? .45 : id === 'ship' ? .6 : id === 'stealth' ? .68 : 1.12;
+    this.bark = id === 'truck' || id === 'classic' || id === 'muscle' || id === 'tank';
     this.fan = id === 'heli'; this.turbo = id === 'rally';
     if (this.turbo) this.compressor = new Pipe(2160, 4, rate);
     this.fuel = 0;
+    this.overrun = id === 'sports' || id === 'race' || id === 'formula' || id === 'muscle' || id === 'classic';
+    // Twin electric drives share a soft, rising whine with a small speed offset.
+    this.electric = id === 'ship';
+    this.spool = 0;
     this.fast = 1 - Math.exp(-90 / rate); this.slow = 1 - Math.exp(-6 / rate);
     this.popFall = Math.exp(-58 / rate);
     this.phase = this.index = this.pressure = this.gas = this.load = this.boost = this.vent = this.pop = this.left = this.delay = 0;
@@ -62,6 +66,12 @@ export class Motor {
       // The turbine recordings carry the compressor whine. Mix in the lower
       // broadband jet wash, opening the nozzle as the burner lights.
       const roar = this.body.ring(w) * 1.4 + this.edge.ring(w) * .44;
+      if (this.electric) {
+        this.spool += (122 + n * 308) / this.rate;
+        if (this.spool >= 100) this.spool -= 100;
+        const p = this.spool * 2 * Math.PI;
+        return roar * this.wash + (.017 + .04 * n) * (Math.sin(p) + .57 * Math.sin(p * 1.02) + .32 * Math.sin(p * 3));
+      }
       return roar * this.wash * (1 + .1 * burner);
     }
     const hz = this.hz + this.range * n;
@@ -75,8 +85,25 @@ export class Motor {
     }
     this.pressure *= this.decay;
     this.gas += (this.pressure - this.gas) * (1 - this.decay) * 4;
-    const gas = this.gas * (1 + w * (this.fan ? 1.6 : this.bark ? .95 : .45));
+    const gas = this.gas * (1 + w * (this.fan ? 2.1 : this.bark ? .81 : .58));
     let extra = 0;
+    // Unburnt fuel on a fast lift. Spend the small charge only once,
+    // with a much shorter report when ignition is cut between gears.
+    if (this.overrun) {
+      if (th > .65) this.fuel += (n - this.fuel) * this.slow;
+      else if (th < .22 && this.fuel > .48) {
+        this.left = cut < .96 ? 1 : 3;
+        this.delay = .009 * this.rate;
+        this.boost = this.fuel * (this.left === 1 ? .16 : .28);
+        this.fuel = 0;
+      }
+      if (this.left && --this.delay <= 0) {
+        this.left--; this.pop = this.boost; this.boost *= .65;
+        this.delay = (.035 + r() * .075) * this.rate;
+      }
+      this.pop *= this.popFall;
+      extra = this.pop * (.54 * w + .4 * this.gas);
+    }
     if (this.turbo) {
       // Release the stored pressure once per lift. A shift vents less than
       // closing the throttle completely. Spaced impulses ring in the pipe.
@@ -93,7 +120,7 @@ export class Motor {
       this.pop *= this.popFall;
       extra = this.pop * (w * 1.55 + this.gas) + this.compressor.ring(w) * (this.vent * 1.25 + this.boost * .085);
     }
-    const drive = this.fan ? .65 + .55 * burner : .64 + .36 * this.load;
+    const drive = this.fan ? .94 + .14 * burner : .64 + .36 * this.load;
     return this.level * drive * (this.body.ring(gas + 4 * extra) + (.35 + .48 * this.load) * this.edge.ring((this.bark ? 1.9 * gas : gas) + 2 * extra)) + extra;
   }
 }

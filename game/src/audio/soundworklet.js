@@ -127,6 +127,9 @@ export class EngineSound {
     } else this.dry = new GrainEngine(bank, rate, { seed, ...voice.grains });
     this.motor = voice.motor && new Motor(voice.motor, rate, noise(seed + 91));
     this.tone = this.open = 0;
+    // Let the exhaust ring through a short ignition cut. Jumping to a
+    // coasting take and back twice in 60 ms gives every upshift a rattle.
+    this.shiftHold = 0;
     this.g1 = 1 - Math.exp(-1 / (rate * (voice.jet ? .052 : .0174))); this.g2 = 1 - Math.exp(-1 / (rate * .009)); this.g3 = 1 - Math.exp(-1 / (rate * .2)); this.lagK = 1 - Math.exp(-1 / (rate * .06));
   }
   render(out, revs, th, cut, burner, on) {
@@ -134,6 +137,11 @@ export class EngineSound {
     // light throttle: the recorded cruise where there is one. A little stickiness keeps a half-held trigger from flapping
     const edge = this.load === 1 ? .45 : .5, light = this.load === (v.shut ?? 0) ? .22 : .18;
     this.load = revs < .012 && !(th > .5) ? .3 : th > edge ? 1 : th > light ? v.cruise ?? .3 : v.shut ?? 0;
+    if (cut < .97) this.shiftHold = .09 * this.rate;
+    if (this.shiftHold > 0) {
+      this.shiftHold -= N;
+      this.load = 1;
+    }
     const idle = Math.max(0, 1 - revs * 8) * (1 - th);
     const running = L[1] + L[2] * revs - L[3] * (1 - Math.min(1, th * 1.3));
     const db = v.jet ? L[1] + L[2] * revs + L[3] * burner : running + idle * (L[0] - running);
@@ -141,9 +149,10 @@ export class EngineSound {
     const bandwidth = (v.hz || 6000) * (v.jet ? .8 + .2 * revs : .28 + .47 * th + .25 * revs);
     const open = 1 - Math.exp(-TAU * bandwidth / this.rate);
     const w0 = this.sw || 1, w1 = this.sw = 1 + (.001 + .003 * idle) * Math.max(-1.5, Math.min(1.5, this.sway.run()));
+    const release = goal < this.gain && !v.jet && v.motor !== 'prop' ? this.g1 * .42 : this.g1;
     for (let i = 0; i < N; i++) {
       const n = n0 + dn * i, f = (b.f0 + (b.f1 - b.f0) * n * (v.range ?? 1)) * (w0 + (w1 - w0) * i / N), l = Math.log(f); this.lag += (l - this.lag) * this.lagK;
-      const slope = (l - this.lag) / .06; this.gain += (goal - this.gain) * this.g1; this.dip += (cut - this.dip) * this.g2;
+      const slope = (l - this.lag) / .06; this.gain += (goal - this.gain) * release; this.dip += (cut - this.dip) * this.g2;
       let y;
       if (v.jet) {
         this.burn += (burn - this.burn) * this.g3; y = 0;

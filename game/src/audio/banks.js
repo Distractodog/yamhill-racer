@@ -11,24 +11,24 @@
 // may be bent; tone: how much it holds on to a near or a far-off sound (soundworklet.js). For jets and the helicopter: double: a recording of few seconds plays as two different pieces at once (2: at
 // low power too); beat: Hz of the rotor blades, kept even across joins; power: no afterburner, the second set is full power.
 export const BANKED = {
-  formula: { bank: 'race', trim: 1.47, voice: { level: [-10, -7, 7, 5], mix: .85, hz: 6800 } },
-  race: { bank: 'race', trim: 1.79, voice: { level: [-10, -7, 7, 5], range: .68, mix: .55, hz: 3200 } },
+  formula: { bank: 'formula', trim: 1.52, voice: { level: [-10, -6, 6, 4], mix: .59, hz: 4600, grains: { tone: .03, slopeWeight: .06 } } },
+  race: { bank: 'race', trim: 1.64, voice: { level: [-10, -6, 6, 4], mix: .76, hz: 5600, cruise: 1, grains: { tone: .025 } } },
   ship: { bank: 'blackbird', trim: 1.26, power: true, voice: { jet: true, level: [0, -9, 6, 3], double: 2, hz: 600 } },
-  sports: { bank: 'sports', trim: 1.81, voice: { range: .65, mix: .68, hz: 5200, level: [-11, -8, 8, 7], cruise: 1 } },
-  sport: { bank: 'sport', trim: 1.54, voice: { mix: .76, hz: 5800, level: [-9, -6, 6, 5], cruise: .7, shut: .4, grains: { maxRatio: 1.16, slopeWeight: .12 } } },
+  sports: { bank: 'sports', trim: 1.81, voice: { range: .62, mix: .58, hz: 4200, level: [-11, -8, 8, 7], cruise: 1 } },
+  sport: { bank: 'sport', trim: 1.54, voice: { mix: .64, hz: 4800, level: [-10, -6, 6, 5], cruise: 1, grains: { maxRatio: 1.16, slopeWeight: .12 } } },
   fighter: { bank: 'jet', trim: .99, voice: { mix: .59, hz: 1900, jet: true, level: [0, -10, 8, 4] } },
   stealth: { bank: 'stealth', trim: 1.16, power: true, voice: { mix: .72, hz: 2400, jet: true, level: [0, -11, 9, 4], double: 1 } },
   blackbird: { bank: 'blackbird', trim: 1.7, voice: { mix: .87, hz: 4600, jet: true, level: [0, -10, 7, 3], double: 2 } },
-  airliner: { bank: 'airliner', trim: 1.48, voice: { mix: .76, hz: 2800, jet: true, level: [0, -13, 12, 0] } },
-  heli: { bank: 'heli', trim: 1.26, voice: { mix: .83, hz: 3000, jet: true, level: [0, -9, 6, 3], beat: 26.3 } },
+  airliner: { bank: 'airliner', trim: 1.48, voice: { mix: .65, hz: 2350, jet: true, level: [0, -13, 12, 0] } },
+  heli: { bank: 'heli', trim: 1.32, voice: { mix: .67, hz: 1800, jet: true, level: [0, -9, 6, 3], beat: 26.3 } },
   prop: { bank: 'prop', trim: 1.45, voice: { mix: .77, hz: 3800, level: [-9, -8, 8, 5] } },
-  stunt: { bank: 'stunt', trim: 1.38, voice: { mix: .79, hz: 4300, level: [-6, -4.5, 3.5, 2.5] } },
-  truck: { bank: 'truck', trim: 1.62, voice: { mix: .72, hz: 3000, level: [-9, -4.5, 4.5, 7], cruise: 1 } },
-  tank: { bank: 'tank', trim: 1.55, voice: { mix: .86, hz: 3000, level: [-9, -5, 4, 2.5], cruise: 1, grains: { tone: .025 } } },
-  dirt: { bank: 'dirt', trim: 1.56, voice: { mix: .76, hz: 3400, level: [-13, -8, 8, 6] } },
-  muscle: { bank: 'suv', trim: 1.75, voice: { mix: .72, hz: 5000, level: [-9, -7, 7, 5], cruise: 1, grains: { tone: .025 } } },
-  classic: { bank: 'suv', trim: 1.86, voice: { range: .83, mix: .46, hz: 3400, level: [-9, -7, 7, 5], cruise: 1, grains: { tone: .025 } } },
-  rally: { bank: 'rally', trim: 1.58, voice: { mix: .74, hz: 5100, level: [-10, -6, 5, 8], cruise: 1, grains: { tone: .025 } } },
+  stunt: { bank: 'stunt', trim: 1.38, voice: { mix: .68, hz: 2900, level: [-8, -5, 4, 3], grains: { tone: .025 } } },
+  truck: { bank: 'truck', trim: 1.62, voice: { mix: .65, hz: 2500, level: [-9, -5, 5, 4], cruise: 1 } },
+  tank: { bank: 'tank', trim: 1.55, voice: { mix: .76, hz: 2400, level: [-9, -5, 5, 1.5], cruise: 1, grains: { tone: .025 } } },
+  dirt: { bank: 'dirt', trim: 1.56, voice: { mix: .65, hz: 3400, level: [-11, -7, 7, 5], grains: { tone: .03 } } },
+  muscle: { bank: 'suv', trim: 1.75, voice: { mix: .64, hz: 4600, level: [-9, -7, 7, 5], cruise: 1, grains: { tone: .025 } } },
+  classic: { bank: 'suv', trim: 1.86, voice: { range: .83, mix: .55, hz: 3400, level: [-9, -7, 7, 5], cruise: 1, grains: { tone: .025 } } },
+  rally: { bank: 'rally', trim: 1.58, voice: { mix: .68, hz: 4100, level: [-10, -6, 5, 8], cruise: 1, grains: { tone: .025 } } },
 };
 export const bankLog = [];                               // every bank fetched: { bank, bytes, seconds, ms } or { bank, error }
 const contexts = new WeakMap();                          // ctx -> { module, banks: Map(name -> Promise), carrier }
