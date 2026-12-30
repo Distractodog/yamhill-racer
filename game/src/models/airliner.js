@@ -113,13 +113,7 @@ export function buildAirlinerModel() {
     for (const w of wheels) { w.leg.scale.y = Math.max(.05,k); w.leg.visible = k > .06; }
   };
   const wreckMats = [body,trim], wreckColor = 0x34363a;
-  let wrecked = false, paint = [];
-  const wreck = on => {
-    if (on && !wrecked) paint = wreckMats.map(m => m.color.getHex());
-    if (on || wrecked) wreckMats.forEach((m,i) => m.color.setHex(on ? wreckColor : paint[i]));
-    wrecked = on; canopy.visible = !on;
-    root.scale.set(1, on ? .65 : 1, on ? .85 : 1);
-  };
+  const wreck = () => {};                  // what breaks and burns: ../wrecklook.js
   // Merge static geometry per material/pivot; individual wheel pivots survive remote batching.
   const groups = []; root.traverse(o => { if (o.isGroup) groups.push(o); });
   for (const g of groups) {

@@ -106,15 +106,7 @@ export function buildStealthModel() {
   }
   const setGear = k => { for (const w of wheels) { w.leg.scale.y = Math.max(.05,k); w.leg.visible = k > .06; } };
   const wreckMats = [body,trim], wreckColor = 0x292b2f;
-  let wrecked = false, paint = [];
-  const wreck = on => {
-    if (on && !wrecked) paint = wreckMats.map(m => m.color.getHex());
-    if (on || wrecked) wreckMats.forEach((m,i) => m.color.setHex(on ? wreckColor : paint[i]));
-    wrecked = on; canopy.visible = !on; flame.visible = !on;
-    root.scale.set(on ? 1.15 : 1, on ? .65 : 1, on ? .78 : 1);
-    elevator.rotation.z = on ? .65 : 0;
-    aileronL.rotation.z = on ? .8 : 0; aileronR.rotation.z = on ? -.7 : 0;
-  };
+  const wreck = () => {};                  // what breaks and burns: ../wrecklook.js
   // Batch static meshes within each pivot; keep canopy/flame and wheel mesh order for cosmetics.
   const groups = []; root.traverse(o => { if (o.isGroup) groups.push(o); });
   for (const group of groups) {

@@ -69,9 +69,9 @@ export function createReplay({ camera, buffer, vehicle, ready, groundAt, trees, 
   const around = v => ready(v.x, v.z) && [[250, 0], [-250, 0], [0, 250], [0, -250]].every(([x, z]) => ready(v.x + x, v.z + z));
   const say = text => { if (text !== shown) { shown = text; status.textContent = text; } };
   // the burnt look of a crashed aircraft only from the crash on
-  let burnt = false;
+  let burnt = false, was = 0;
   const burn = on => { if (on !== burnt) { burnt = on; vehicle().mesh.userData.wreck?.(on); } };
-  function restore() { if (kept) { burn(vehicle().mode === 'crashed'); kept.restore(); kept = null; } }
+  function restore() { if (kept) { burn(vehicle().mode === 'crashed'); kept.restore(); const cut = vehicle().mesh.userData.breakup; cut?.sync(was); kept = null; } }
   return {
     kind: 'replay', root, get focus() { return leaving ? vehicle().renderPos : at; }, get time() { return t - from; }, get length() { return to - from; }, get angle() { return ANGLES[angle][0]; },
     // the vehicle as shown, for its shadow on the ground
@@ -82,7 +82,7 @@ export function createReplay({ camera, buffer, vehicle, ready, groundAt, trees, 
       [from, to] = span; t = from; angle = 0; playing = true; leaving = false; waited = 0; slow.on = false; spot.k = null; shown = ''; status.textContent = '';
       size = v.cam?.jet ? 15 * (v.cam.chaseDistance ?? 1) : (v.cam?.dist ?? 5.4) * 1.1;
       home.p.copy(camera.position); home.q.copy(camera.quaternion); home.fov = camera.fov;
-      burnt = v.mode === 'crashed'; kept = keepPose(buffer.nodes);
+      burnt = v.mode === 'crashed'; was = v.mesh.userData.breakup?.burnt || 0; kept = keepPose(buffer.nodes);
       actor.it = Object.create(v, { renderPos: { value: at }, renderQuat: { value: new THREE.Quaternion() } });
       slider.max = (to - from).toFixed(2); root.hidden = false; paint(); buffer.place(t, at);
       return true;
@@ -107,7 +107,7 @@ export function createReplay({ camera, buffer, vehicle, ready, groundAt, trees, 
         say(''); if (playing) t = Math.min(to, t + dt * (slow.on ? .25 : 1));
       }
       if (t >= to) playing = false;
-      burn(buffer.wrecked(t)); buffer.pose(t, i => kept.shown(i)); buffer.place(t, at); buffer.turn(t, actor.it.renderQuat);
+      burn(buffer.wrecked(t)); buffer.pose(t, i => kept.shown(i)); vehicle().mesh.userData.breakup?.sync(buffer.burnt(t)); buffer.place(t, at); buffer.turn(t, actor.it.renderQuat);
       const label = playing ? 'Pause' : t >= to ? 'Play again' : 'Play'; if (play.textContent !== label) play.textContent = label;
       const s = (t - from).toFixed(1); if (slider.nextElementSibling.textContent !== s + ' s') { slider.nextElementSibling.textContent = s + ' s'; slider.value = t - from; }
     },

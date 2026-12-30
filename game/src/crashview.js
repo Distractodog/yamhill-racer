@@ -146,7 +146,7 @@ export function createCrashView(camera) {
         const b = held ? 0 : ease((v.crashT - out) / BLEND);
         if (b < 1) {
           if (outside) want.addVectors(anchor, from); else want.copy(eye);
-          mesh.position.lerpVectors(want.sub(seat), p, b); mesh.quaternion.slerpQuaternions(lastQuat, v.renderQuat, b); mesh.updateMatrixWorld(true);
+          mesh.position.lerpVectors(want.sub(seat), p, b); mesh.quaternion.slerpQuaternions(lastQuat, v.renderQuat, b); if (v.wreck) mesh.userData.breakup?.place(v.wreck); mesh.updateMatrixWorld(true);
         }
       }
     },

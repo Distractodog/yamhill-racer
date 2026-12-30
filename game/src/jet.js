@@ -13,8 +13,9 @@ import { flapCl, flapCd, flapPitch, flapLimitKmh, FLAP_NAMES } from './flaps.js'
 //     and coast down; the nose leads the velocity, then lift bends the path (and induced drag bleeds speed).
 //     ←/→ roll, A/D rudder; too slow → it can't make the lift it's asked for → STALL, the nose drops.
 //     Touch down on the wheels gently (sink < 8 m/s, wings near level, nose not down, < 500 km/h) → ground mode;
-//     anything else (or the wing / nose / tail in the ground, trees, buildings, water) is a crash: wreck + smoke,
-//     then back to the last safe spot (or the challenge's respawn point) after 3 s.
+//     anything else (or the wing / nose / tail in the ground, trees, buildings, water) is a crash: from there on it is a
+//     rigid body that breaks up, slides, floats or sinks (wreck.js), then back to the last safe spot (or the
+//     challenge's respawn point) after 7 s, or at once with R.
 // World queries only: heightAt / surfaceAt / normalAt / treesNear / buildingsNear / waterLevelAt (+ terrainAt).
 import { dressed } from './models/vehiclelook.js';
 import * as THREE from 'three';
@@ -24,6 +25,8 @@ import { Vehicle } from './vehicle.js';
 import { wetBraking } from './wetgrip.js';
 import { LEDGE, onRoofAt, roofLedge } from './roofs.js';
 import { GRACE, findGround, airHeight } from './airrespawn.js';
+import { Wreck, WRECK_TIME } from './wreck.js';
+import { breakupOf } from './wrecklook.js';
 
 export const JET = {
   gravity: 12,
@@ -60,6 +63,28 @@ const _up = new THREE.Vector3(), _fw = new THREE.Vector3(), _lt = new THREE.Vect
   _a = new THREE.Vector3(), _w = new THREE.Vector3(), _t = new THREE.Vector3(), _q = new THREE.Quaternion(),
   _m = new THREE.Matrix4(), _p = new THREE.Vector3(), _X = new THREE.Vector3(1, 0, 0);
 
+// The crash of an aircraft (also heli.js): exactly as it flew, from here on moved by wreck.js.
+export function startWreck(v, why) {
+  v.mode = 'crashed'; v.crashReason = why; v.crashT = 0; v.grounded = false; v.contacts = 0;
+  v.hit = Math.max(v.hit, 6); v.landing = 0; v.throttle = 0; v.stall = false; v.pullUp = false;
+  for (const w of v.wheels) { w.contact = false; w.comp = 0; }
+  const seed = 1 + Math.floor(Math.random() * 1e6), V = v.vel;
+  if (v.ang.lengthSq() > 16) v.ang.setLength(4);
+  // the few numbers another player's game needs to see the same crash (mp/net.js)
+  v.crashNote = { s: seed, r: why, p: v.pos.toArray(), q: v.quat.toArray(), v: V.toArray(), w: v.ang.toArray() };
+  v.wreck = new Wreck({ type: v.type, world: v.world, from: v, gravity: v.t.gravity, seed, reason: why });
+  v.burning = v.wreck.body.burning;
+  v.mesh.userData.wreck(true);
+}
+export function stepWreck(v, dt) {
+  v.crashT += dt; v.throttle = 0;
+  const w = v.wreck; w.step(dt);
+  v.gear = Math.max(0, v.gear - dt * 7);                                     // the legs give way
+  v.grounded = w.body.grounded; v.hit = Math.min(40, w.hit); v.burning = w.body.burning; v.waterDepth = 0;
+  Jet.prototype.edgeTurn.call(v);
+  v.agl = Math.max(0, v.pos.y - v.world.heightAt(v.pos.x, v.pos.z, v.pos.y));
+}
+
 export class Jet extends Vehicle {
   constructor(world, tuning = JET) {
     super(world, 'jet');
@@ -73,6 +98,7 @@ export class Jet extends Vehicle {
     this._acc = new THREE.Vector3();
     this.mesh = buildJetModel();
     this.cam = { jet: true };
+    this.wreck = null; this.plainWreck = false;                      // plainWreck: the simple tumble in one piece
     this.setAirframe(null);
   }
 
@@ -119,7 +145,7 @@ export class Jet extends Vehicle {
     this.speedBrake = 0; this.braking = false; this.flaps = 0; this.flapPos = 0;
     this.mesh.userData.setSpeedBrake?.(0); this.mesh.userData.setFlaps?.(0);
     this.mode = 'ground'; this.yaw = yaw; this.v = 0; this.rot = 0; this.vy = 0; this.throttle = 0;
-    this.crashT = 0; this.crashReason = null; this.stall = false; this.gear = 1; this.mesh.userData.wreck(false);
+    this.crashT = 0; this.crashReason = null; this.stall = false; this.gear = 1; this.wreck = null; this.mesh.userData.wreck(false); this.mesh.userData.breakup?.clear();
     // the ground queries (roofs) go by where the aircraft is: reset where it stands (a vehicle switch, F, a type change)
     // poses it from its height, so a roof under it holds; a new spot is posed from ground level there (airrespawn.js)
     if (this.pos.x !== x || this.pos.z !== z) this.pos.set(x, this.world.terrainAt?.(x, z) ?? 0, z);
@@ -196,8 +222,8 @@ export class Jet extends Vehicle {
     this.flapPos += clamp(this.flaps - this.flapPos, -dt * 2, dt * 2);       // 0 → 2 in about a second
     if (this.grace > 0 && this.mode !== 'crashed') this.grace -= dt;
     if (this.mode === 'crashed') {
-      this.stepWreck(dt);
-      if (this.crashT > 4.5) this.resetToSafe();
+      if (this.wreck) stepWreck(this, dt); else this.stepWreck(dt);
+      if (this.crashT > (this.wreck ? WRECK_TIME : 4.5)) this.resetToSafe();
       return;
     }
     if (this.mode === 'ground') this.stepGround(dt, J, input); else this.stepAir(dt, J, input);
@@ -500,7 +526,7 @@ export class Jet extends Vehicle {
     this.landing = Math.min(1, sink / 9); this.stall = false; this.pullUp = false;
   }
 
-  // A wreck retains its impact momentum; the rotating body contacts the terrain and rebounds.
+  // plainWreck: retains its impact momentum; the rotating body contacts the terrain and rebounds.
   stepWreck(dt) {
     this.crashT += dt; this.throttle = 0;
     this.vel.y -= this.t.gravity * dt;
@@ -530,10 +556,14 @@ export class Jet extends Vehicle {
     this.agl = Math.max(0, this.pos.y - this.world.heightAt(this.pos.x, this.pos.z, this.pos.y));
   }
 
+  interpolate(alpha) { super.interpolate(alpha); this.wreck?.interpolate(alpha); }
+  savePrev() { super.savePrev(); this.wreck?.save(); }
+
   crash(why) {
     if (this.mode === 'crashed') return;
     if (this.grace > 0) { this.recover(); return; }      // just respawned: never a wreck (no respawn loop)
     this.speedBrake = 0; this.braking = false;
+    if (!this.plainWreck) { startWreck(this, why); return; }
     this.mode = 'crashed'; this.crashReason = why; this.crashT = 0; this.burning = true; this.grounded = false;
     this.hit = Math.max(this.hit, 40); this.landing = 1;
     // Keep position and attitude at impact rather than teleporting to a flat wreck on the ground.
@@ -582,8 +612,8 @@ export class Jet extends Vehicle {
   }
 
   syncMesh(dt) {
-    const m = this.mesh, ud = m.userData;
-    m.position.copy(this.renderPos); m.quaternion.copy(this.renderQuat);
+    const m = this.mesh, ud = m.userData; m.position.copy(this.renderPos); m.quaternion.copy(this.renderQuat);
+    if (this.wreck) breakupOf(this)?.update(this.wreck, dt);
     ud.setGear(this.gear);
     ud.setSpeedBrake?.(this.speedBrake || 0);
     ud.setFlaps?.(this.flapPos || 0);

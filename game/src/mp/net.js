@@ -27,7 +27,8 @@ export function defaultRelay(win = globalThis.window) {
 //   forward acceleration (body roll / pitch) · sf surface · w per-wheel spring compression in cm (-1 = in the air) ·
 //   hi impact speed / ld landing strength (sound effects) · ws per-wheel surface (only when one differs from sf) · ow skimming water · wd water depth ·
 //   tank: ty turret yaw · tp barrel elevation (optional radians)
-//   bike: ln lean · pr pitch rate · wl wheelie · jet: md mode g|a|c · gr gear out 0..1 · ab air-brake flag · jc [pitch, roll, yaw] stick
+//   bike: ln lean · pr pitch rate · wl wheelie · jet: md mode g|a|c · gr gear out 0..1 · ab air-brake flag · jc [pitch, roll, yaw] stick ·
+//   wk how a crash began [seed, reason, place 3, attitude 4, speed 3, turning 3]
 const r1 = x => Math.round(x * 10) / 10, r2 = x => Math.round(x * 100) / 100;
 export function animState(v) {
   const a = {}; if (!v) return a;
@@ -55,6 +56,9 @@ export function animState(v) {
   if (kind === 'bike') { put('ln', v.lean); put('pr', v.pitchRate, r1); if (v.wheelie) a.wl = 1; }
   if (kind === 'jet') {
     a.md = v.mode === 'air' ? 'a' : v.mode === 'crashed' ? 'c' : 'g';
+    // the first half second of a crash: the few numbers it began with, so others see the same parts come off (mp/remotes.js)
+    const c = v.mode === 'crashed' && v.wreck && v.crashT < .5 && v.crashNote;
+    if (c) a.wk = [c.s, c.r, ...c.p.map(r2), ...c.q.map(x => Math.round(x * 1e4) / 1e4), ...c.v.map(r2), ...c.w.map(r2)];
     put('gr', v.gear);
     if (v.braking) a.ab = 1;
     const J = inp.jet; if (J && (J.pitch || J.roll || J.yaw)) a.jc = [r2(J.pitch || 0), r2(J.roll || 0), r2(J.yaw || 0)];

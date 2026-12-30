@@ -262,14 +262,14 @@ function buildOwn(root, { fit, blockers }, crashed, first) {
     update(v, env) { if (group.visible) cabin.update(v, env); }, get night() { return night; }, setNight(n) { night = n; cabin.setNight(n); }, setVisible: seatVisibility(root, group, blockers, cabin, crashed),
     again() { group.visible = false; root.remove(group); root.userData.cockpit = first; } };      // the body has got another shape (look/realmodels.js): built anew on the next look
 }
-// setVisible(on): shows the inside and hides what it replaces outside; a wreck shows neither
+// setVisible(on): shows the inside and hides what it replaces outside; a wreck shows the outside
 function seatVisibility(root, group, blockers, cabin = null, crashed = false) {
   const hidden = [...new Set([root.userData.canopy, ...blockers].filter(Boolean))];
   let active = false, wrecked = crashed;
   const apply = () => {
     group.visible = active && !wrecked;
     if (group.visible) cabin?.show();
-    for (const mesh of hidden) mesh.visible = !group.visible && (mesh !== root.userData.canopy || !wrecked);
+    for (const mesh of hidden) mesh.visible = !group.visible;
   };
   const wreck = root.userData.wreck;
   root.userData.wreck = on => { wreck(on); wrecked = on; apply(); };

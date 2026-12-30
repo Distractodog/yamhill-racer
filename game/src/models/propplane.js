@@ -90,17 +90,7 @@ export function buildPropPlaneModel() {
   }, halo: .9 };
   // wreck: blackened, crumpled, canopy gone, controls and propeller bent (kept attached)
   const mats = [white, stripe];
-  let wrecked = false, base = [];          // paint is snapshotted on entering the wreck (Garage colours), restored on leaving
-  const wreck = on => {
-    if (on && !wrecked) base = mats.map(m => m.color.getHex());
-    if (on || wrecked) mats.forEach((m, i) => m.color.setHex(on ? WRECK : base[i]));
-    wrecked = on;
-    root.scale.set(on ? 1.12 : 1, on ? 0.65 : 1, on ? 0.8 : 1);
-    canopy.visible = !on;
-    elevator.rotation.z = on ? 0.6 : 0; rudder.rotation.z = on ? -0.7 : 0;
-    aileronL.rotation.y = on ? 0.5 : 0; aileronR.rotation.y = on ? -0.3 : 0;
-    prop.blades.rotation.x = on ? 0.6 : 0;
-  };
+  const wreck = () => {};                  // what breaks and burns: ../wrecklook.js
   const deck = WY + 0.13;      // wing top
   batch(root, new Set([canopy, cockpitHull]));
   lampGlass(root, lights.nav, .055);

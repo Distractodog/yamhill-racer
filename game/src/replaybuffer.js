@@ -7,12 +7,13 @@ const qa = new THREE.Quaternion(), qb = new THREE.Quaternion();
 
 export function createReplayBuffer({ seconds = SECONDS, rate = RATE, parts = PARTS } = {}) {
   const N = Math.ceil(seconds * rate) + 1;
-  const data = new Float32Array(N * parts * F), seen = new Uint8Array(N * parts), root = new Float64Array(N * 3), at = new Float64Array(N), cut = new Uint8Array(N), wreck = new Uint8Array(N);
+  const data = new Float32Array(N * parts * F), seen = new Uint8Array(N * parts), root = new Float64Array(N * 3), at = new Float64Array(N), cut = new Uint8Array(N), wreck = new Uint16Array(N);
   const nodes = [], slot = new Map();
   let mesh = null, first = 0, count = 0, clock = 0, row = 0, unsure = false, full = false, event = null;
   const index = k => (first + k) % N;
   function clear() { nodes.length = 0; slot.clear(); first = count = 0; event = null; full = false; seen.fill(0); }
-  const visit = o => {
+  const visit = o => { note(o); if (!o.userData.whole) for (const c of o.children) visit(c); };      // (whole: what hangs under it never moves by itself)
+  const note = o => {
     let i = slot.get(o);
     if (i === undefined) { if (nodes.length >= parts) { full = true; return; } slot.set(o, i = nodes.length); nodes.push(o); }
     const k = (row * parts + i) * F, p = o.position, q = o.quaternion, s = o.scale;
@@ -40,9 +41,10 @@ export function createReplayBuffer({ seconds = SECONDS, rate = RATE, parts = PAR
       const p = mesh.position, before = count ? index(count - 1) : -1;
       if (count === N) { first = (first + 1) % N; count--; }
       row = index(count++); unsure = inside; seen.fill(ABSENT, row * parts, (row + 1) * parts);
-      at[row] = clock; wreck[row] = v.mode === 'crashed' ? 1 : 0; root[row * 3] = p.x; root[row * 3 + 1] = p.y; root[row * 3 + 2] = p.z;
+      at[row] = clock; wreck[row] = v.mode === 'crashed' ? 1 | (mesh.userData.breakup?.burnt || 0) << 1 : 0;      // and which of its parts are burnt (wrecklook.js)
+      root[row * 3] = p.x; root[row * 3 + 1] = p.y; root[row * 3 + 2] = p.z;
       cut[row] = before < 0 || Math.hypot(p.x - root[before * 3], p.y - root[before * 3 + 1], p.z - root[before * 3 + 2]) > 8 + 2 * v.vel.length() * (clock - at[before]) ? 1 : 0;
-      mesh.traverse(visit);
+      visit(mesh);
       while (count > 1 && clock - at[first] > seconds + 1 / rate) { first = (first + 1) % N; count--; }
     },
     // the part to show, [from, to]: driven without a jump to another place, with the last crash or jump in it if there was one
@@ -58,7 +60,7 @@ export function createReplayBuffer({ seconds = SECONDS, rate = RATE, parts = PAR
       return out.set(root[a * 3] + (root[b * 3] - root[a * 3]) * f, root[a * 3 + 1] + (root[b * 3 + 1] - root[a * 3 + 1]) * f, root[a * 3 + 2] + (root[b * 3 + 2] - root[a * 3 + 2]) * f);
     },
     turn(t, out) { const { a, b, f } = between(t); out.fromArray(data, a * parts * F + 3); return out.slerp(qb.fromArray(data, b * parts * F + 3), f); },
-    wrecked(t) { return wreck[between(t).a] === 1; },
+    wrecked(t) { return wreck[between(t).a] > 0; }, burnt(t) { return wreck[between(t).a] >> 1; },
     // puts the model as it was at t. usual(i): is part i shown normally, for what was not known
     pose(t, usual) {
       const { a, b, f } = between(t);
