@@ -4,9 +4,9 @@ import { GAME_URL, startGame, holdCar, watchErrors } from './lib/startgame.mjs';
 const [, , dir, variants = 'now,a,b,c', looks = 'real,plain'] = process.argv;
 const views = {
   bank: [-5424.1, 91.85, -768, -5429, 90.9, -784, 42],
-  pipe: [-5417.6, 93.7, -716.85, -5413.9, 91.5, -712.9, 49],
+  pipe: [-5419.6, 93.45, -715.55, -5414.0, 91.42, -711.65, 39],
   air: [-5480, 185, -669, -5416, 91, -731, 50],
-  street: [-5409.5, 94.3, -712, -5424, 90, -722, 65],
+  street: [-5409.5, 94.3, -712, -5424, 92, -722, 62],
 };
 const errors = [], wait = ms => new Promise(r => setTimeout(r, ms));
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
@@ -46,7 +46,7 @@ try {
     });
     for (const [name, eye] of Object.entries(views)) {
       await page.evaluate(() => { game.eyeAt = null; game.vehicles.current.mesh.visible = true; });
-      await holdCar(page, { x: eye[0], z: eye[2], yaw: name === "street" ? 3.0 : Math.atan2(eye[3]-eye[0], eye[5]-eye[2]) });
+      await holdCar(page, { x: eye[0], z: eye[2], yaw: name === "street" ? 2.48 : Math.atan2(eye[3]-eye[0], eye[5]-eye[2]) });
       await page.evaluate((q, seat) => { game.eyeAt = q; game.seat = seat; game.setCam(seat ? 2 : 0); }, eye, name === 'street');
       await wait(850);
       await page.waitForFunction(() => !game.world.pendingTiles(), { timeout: 45000 });

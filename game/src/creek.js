@@ -65,12 +65,13 @@ function surface() {
 }
 
 function batch(hit) {
-  const pos=[], rgb=[], color = new THREE.Color();
+  const pos=[], rgb=[], fade=[], color = new THREE.Color();
   function tri(a,b,c,hex) {
     pos.push(...a,...b,...c);
     if (hex !== undefined) for (const h of (Array.isArray(hex) ? hex : [hex,hex,hex])) {
       color.setHex(h); rgb.push(color.r,color.g,color.b);
     }
+    fade.push(a.tint??1,b.tint??1,c.tint??1);
     hit?.add(a,b,c);
   }
   function quad(a,b,c,d,h) { tri(a,b,c,h); tri(a,c,d,h); }
@@ -78,6 +79,7 @@ function batch(hit) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos,3));
     if (rgb.length) g.setAttribute('color', new THREE.Float32BufferAttribute(rgb,3));
+    g.setAttribute('bankWeight',new THREE.Float32BufferAttribute(fade,1));
     g.computeVertexNormals(); const m = new THREE.Mesh(g,mat); m.receiveShadow = true;
     return m;
   }
@@ -105,7 +107,7 @@ function reeds(batch, [x,y,z], r, random) {
 const mouth = 8;
 // A continuous open barrel with a submerged invert. Darken the inside by
 // distance from daylight, independently of the direction of the sun.
-function crossing(land, detail, random) {
+function crossing(detail, random) {
   for (const sign of [-1,1]) {
     const q=section(sign*mouth), pt=(d,h,a=0) => {
       const p=q.point(d,h); p[0]+=.989*a*sign; p[2]+=.148*a*sign; return p;
@@ -151,15 +153,15 @@ export function prepare(td, style) {
   const random=()=> (seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296;
   let prev, lastWater, lastTop;
   for (let s=-166; s<=166; s++) {
-    const q=section(s), a=Math.abs(s), open=smooth((a-8)/8), end=smooth((a-154)/12);
+    const q=section(s), a=Math.abs(s), open=smooth((a-8)/7), end=smooth((a-157)/9);
     // Only replace pool ids within this stream. The original ground stays
     // available to the tree/road worker until it finishes building the tile.
     const i=Math.round((q.z-td.gz0)/4), j=Math.round((q.x-td.gx0)/4);
     for (let dz=-2; dz<=2; dz++) for (let dx=-2; dx<=2; dx++) {
       const k=(i+dz)*td.NN+j+dx;
       const r=Math.hypot(td.gx0+(j+dx)*4-q.x,td.gz0+(i+dz)*4-q.z);
-      if (r<8 && a<=155) td.pondId[k]=0;
-      if (r<6.6 && a<=151) cut.set(k,q.y-1.1);
+      if (r<8 && a<=153) td.pondId[k]=0;
+      if (r<6.6 && a<=154 || r<3 && a<=160) cut.set(k,q.y-1.1);
     }
     const w=mix(.94,2.05+.19*Math.sin(.19*s)+.11*Math.sin(.073*s),open);
     const row=[];
@@ -171,12 +173,19 @@ export function prepare(td, style) {
       const edge=q.point(8*side,0), rise=Math.max(.48,old(edge[0],edge[2])-q.y);
       const h=mix(lip, Math.max(lip,rise*(d-w)/(8-w)), smooth((d-2)/4));
       const top=mix(2.21,orig,smooth((d-2.55)/5));
-      const face=mix(lip,top,smooth((d-1.1)/1.45));
+      const face=mix(lip,top,smooth((d-1.45)/3.35));
       let y=mix(face,h,open);
-      if (a<=mouth && d>1.15) y=top;
+      if (a<=mouth) {
+        // Ground outside the headwall rises to the top of the road fill.
+        // Keep the two central lanes of triangles below the open barrel.
+        if (k===4) { const rim=q.point(2.55*side,0); p[0]=rim[0]; p[2]=rim[2]; }
+        if (k>=4) y=top-.025;
+        else y=k>=2 ? -.07:lip;
+      }
       y=mix(y,orig+(k===8?-.23:.12),smooth((d-5)/5));
       p[1]+=mix(y,orig-.18,end);
-      const colors=[0x51483a,0x655442,0x70563c,0x937350,0x94824f,0x8b9149,0x92a052,0x94a654,0x9eac59];
+      p.tint=(1-smooth((d-3.2)/3.7))*(1-end);
+      const colors=[0x51483a,0x655442,0x634932,0x7b6244,0x807447,0x75803c,0x838f43,0x84934d,0x899956];
       row.push({p,c:colors[k]});
     }
     if (prev) for (let b=0;b<16;b++) {
@@ -193,14 +202,14 @@ export function prepare(td, style) {
       if (lastTop) for (let k=0;k<2;k++) land.quad(lastTop[k],lastTop[k+1],top[k+1],top[k],0x8b9846);
       lastTop=top;
     }
-    const span=w+.09, level=-.11*end;
+    const span=w+.09, level= s<0 ? Math.min(0,90.76-q.y) : Math.max(0,89.282-q.y);
     const sheet=[q.point(-span,level),q.point(span,level)];
     if (lastWater) water.quad(lastWater[0],lastWater[1],sheet[1],sheet[0]);
     lastWater=sheet;
     if (a>10 && a<153) for (const side of [-1,1]) {
-      const count=random()<.23 ? 7:1;
+      const count=random()<.33 ? 7:1;
       for (let k=0;k<count;k++) {
-        const p=q.point(side*(w-.16+random()*.93),0);
+        const p=section(s-random()*.8).point(side*(w-.16+random()*.93),0);
         p[1]=ground.at(p[0],p[2]);
         if (!Number.isFinite(p[1])) continue;
         if (k===0 && random()<.62) reeds(detail,p,.35+random()*.6,random);
@@ -208,7 +217,7 @@ export function prepare(td, style) {
       }
     }
   }
-  crossing(land,detail,random);
+  crossing(detail,random);
   function install() {
     for (const [k,h] of cut) td.H[k]=h;
     td.terrainAt=(x,z)=>Math.max(old(x,z),ground.at(x,z));
@@ -231,14 +240,30 @@ export function prepare(td, style) {
     const index=pack.chunks.findIndex(c=>c.cx===-5250 && c.cz===-750);
     const [chunk]=pack.chunks.splice(index,1), g=restore(chunk.levels[0]), p=g.attributes.position;
     for (let i=0;i<p.count;i++) p.setY(i,old(p.getX(i),p.getZ(i)));
-    out.group.add(new THREE.Mesh(g,mats[chunk.quarter]));
+    const base=mats[chunk.quarter], patch=new THREE.Mesh(g,base); patch.receiveShadow=true;
+    out.group.add(patch);
+    const soil=base.clone();
+    soil.onBeforeCompile=(sh,renderer)=>{
+      base.onBeforeCompile(sh,renderer);
+      sh.vertexShader='attribute vec3 color; attribute float bankWeight; varying vec4 vBank;\n'+sh.vertexShader
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBank=vec4(color,bankWeight);');
+      sh.fragmentShader='varying vec4 vBank;\n'+sh.fragmentShader
+        .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb=mix(diffuseColor.rgb,vBank.rgb,vBank.a);');
+    };
+    const banks=land.mesh(soil), geo=banks.geometry, positions=geo.attributes.position;
+    const uv=new Float32Array(positions.count*2);
+    for (let i=0;i<positions.count;i++) {
+      uv[i*2]=(positions.getX(i)+6000)/1000; uv[i*2+1]=(positions.getZ(i)+1000)/1000;
+    }
+    geo.setAttribute('uv',new THREE.BufferAttribute(uv,2));
+    geo.setAttribute('edgeNormal',geo.attributes.normal);
     const mat=weathered(new THREE.MeshLambertMaterial({ vertexColors:true,side:THREE.DoubleSide,flatShading:true }), 'roof');
     const liquid=waterMat.clone();
     liquid.onBeforeCompile=shader=>waterLook(shader);
     const surface=water.mesh(liquid); surface.renderOrder=1;
     const objects=detail.mesh(mat); objects.castShadow=true;
-    out.materials.push(mat,liquid);
-    out.group.add(land.mesh(mat),objects,surface);
+    out.materials.push(mat,liquid,soil);
+    out.group.add(banks,objects,surface);
   }
   return { attach,install };
 }
