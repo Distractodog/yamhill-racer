@@ -4,7 +4,7 @@
 // Clip before assigning bones so even a single large triangle can carry a straight hinge.
 import { writeFileSync } from 'node:fs';
 import { readGlb } from './glb.mjs';
-import { simplify } from './simplify.mjs';
+import { simplify, weld, pieces } from './simplify.mjs';
 import { pack } from './pack.mjs';
 import { Matrix4, Matrix3, Vector3 } from 'three';
 
@@ -66,7 +66,15 @@ for (const [id,q] of source.parts.entries()) {
     V.fromArray(q.n,j*3).applyNormalMatrix(normal).toArray(n,i*3);
   });
   const count = p.length/9;
-  let soup = {p, n, tag: new Uint8Array(count)};
+  const tag = new Uint8Array(count);
+  if (S.separate?.includes(id)) {
+    // Split the tyre from a fairing sharing the same material.
+    const w = weld(p), groups = pieces(w.id,w.pos.length/3);
+    const bottom = new Map();
+    groups.forEach((g,t) => bottom.set(g,Math.min(bottom.get(g) ?? Infinity,p[9*t+1],p[9*t+4],p[9*t+7])));
+    groups.forEach((g,t) => { if (bottom.get(g)<S.road+.03) tag[t]=1; });
+  }
+  let soup = {p, n, tag};
   for (const [level,by] of levels.entries()) {
     const fraction = (S.share?.(id) || S.levels)[level];
     if (!fraction) break;
@@ -90,12 +98,16 @@ for (const [id,q] of source.parts.entries()) {
           part.tag.push(tag+256*bone); if (!level) hist[bone]++;
         }
       };
-      const bone = S.bone?.(id, ...poly[0]);
+      const bone = soup.tag[t/9] ? 'wheel'+(id-S.separate[0]) : S.bone?.(id, ...poly[0]);
       if (bone) {
         const k = bones.findIndex(b => b.name === bone);
         if (k < 0) throw Error(bone);
         emit(poly,k+1);
-      } else divide(poly,0,emit);
+      } else {
+        let patches = [poly];
+        for (const line of S.lines?.(id) || []) patches = patches.flatMap(p => split(p,line).filter(part => part.length>2));
+        for (const part of patches) divide(part,0,emit);
+      }
     }
   }
 }

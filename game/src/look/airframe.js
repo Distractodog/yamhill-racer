@@ -31,7 +31,7 @@ export async function preparePlane(kit) {
   return kit;
 }
 
-function fitSeat(ud,eye) {
+function fitSeat(ud,{eye,shorten}) {
   ud.cockpit.again?.();
   const first = ud.cockpit;
   // Keep the original cutaway in its own coordinates. Translate the entire cabin,
@@ -39,6 +39,12 @@ function fitSeat(ud,eye) {
   ud.cockpit = { ...first, eye, build() {
     const cockpit = first.build();
     cockpit.eye = eye; cockpit.group.position.set(eye[2] || 0,eye[0],eye[1]);
+    if (shorten) {
+      // The trainer has a short cowling. Leave the dashboard and windscreen in place.
+      const p = cockpit.cabin.shell.geometry.attributes.position;
+      for (let i=0;i<p.count;i++) if (p.getZ(i)>1.25) p.setZ(i,1.25+(p.getZ(i)-1.25)*shorten);
+      p.needsUpdate = true;
+    }
     return cockpit;
   } };
 }
@@ -53,16 +59,23 @@ function controls(ud,kit,bones) {
     if (name.startsWith('gear')) gear.push(o);
     if (!wheel) return;
     const [parent,index] = wheel, leg = bones[1+kit.bones.findIndex(b => b.name === parent)];
-    o.position.sub(leg.position); leg.add(o);
+    if (parent) { o.position.sub(leg.position); leg.add(o); }
     wheels.push({o,index});
   });
   if (gear.length) ud.setGear = amount => {
     for (const leg of gear) leg.scale.set(1,Math.max(.001,amount),1);
   };
+  const prop = ud.propeller;
+  if (prop) {
+    const {at} = kit.bones.find(b => b.name==='prop');
+    prop.disc.position.fromArray(at);
+    prop.disc.scale.setScalar(kit.fittings.propScale);
+  }
   let brake = 0, flap = 0, fan = 0;
   ud.setSpeedBrake = a => { brake = a; };
   ud.setFlaps = p => { flap = flapAngle(p); };
   ud.animate = (v,dt) => {
+    prop?.spin(v,dt || 0);
     fan = (fan + (v.mode === 'crashed' ? 0 : 6+v.throttle*72)*(dt || 0)) % (2*Math.PI);
     for (const {name,dir,o} of turns) {
       let angle;
@@ -72,6 +85,10 @@ function controls(ud,kit,bones) {
         case 'roll-1': angle = ud.aileronR.rotation.x + brake*.45; break;
         case 'tail1': case 'tail-1': angle = ud.elevator.rotation.x - (kit.fittings.elevons ? flap*.6 : 0); break;
         case 'rudder1': case 'rudder-1': angle = ud.rudder.rotation.y; break;
+        case 'prop':
+          angle = prop.hub.rotation.z;
+          o.scale.setScalar(prop.blades.visible ? 1 : .001);
+          break;
         case 'fan0': case 'fan1': case 'fan2': case 'fan3': angle = fan; break;
         default: continue;
       }
@@ -88,8 +105,8 @@ function controls(ud,kit,bones) {
 export function fitPlane(model,kit,lite) {
   const ud = model.userData, f = kit.fittings, hidden = seatBlockers.get(model);
   ud.breakup?.drop();
-  fitSeat(ud,f.eye);
-  const keep = new Set([ud.flame]), roles = new Map(), gone = [];
+  fitSeat(ud,f);
+  const keep = new Set([ud.flame,ud.propeller?.disc]), roles = new Map(), gone = [];
   if (f.gear) ud.wheels.forEach((w,i) => {
     keep.add(w.leg);
     const [x,z] = f.gear[i]; w.leg.position.x = x; w.leg.position.z = z;
