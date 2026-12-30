@@ -9,6 +9,7 @@ const wrap = (n, span) => ((n % span) + span) % span - span / 2;
 export function createRain({ scene, count = COUNT } = {}) {
   const n = Number.isFinite(count) ? Math.max(1, Math.min(COUNT, Math.floor(count))) : COUNT;
   if (fxLook()) return fxLook().rain({ scene, count: n, shelter });      // the detailed look
+  const previous = new THREE.Vector3(), motion = new THREE.Vector3();
   const seeds = new Float32Array(n * 3), positions = new Float32Array(n * 6);
   let seed = 419, time = 0, enabled = false, disposed = false;
   const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
@@ -38,14 +39,19 @@ export function createRain({ scene, count = COUNT } = {}) {
       if (!enabled || disposed || !camera) return;
       const at = camera.position || camera;
       if (!Number.isFinite(at.x) || !Number.isFinite(at.y) || !Number.isFinite(at.z)) return;
-      time = (time + (Number.isFinite(dt) ? Math.max(0, Math.min(.1, dt)) : 0)) % 3600;
+      const step = Number.isFinite(dt) ? Math.max(0, Math.min(.1, dt)) : 0;
+      time = (time + step) % 3600;
+      motion.subVectors(at, previous); previous.copy(at);
+      if (step > 0 && motion.lengthSq() < 160000 * step * step) motion.divideScalar(step).clampLength(0, 65);
+      else motion.set(0, 0, 0);
+      motion.multiplyScalar(.035);
       mesh.position.copy(at);
       for (let i = 0; i < n; i++) {
         const j = i * 3, k = i * 6;
         // Subtract camera position before wrapping: drops stay in world space as the car moves.
         const x = wrap(seeds[j] + time * 1.8 - at.x, WIDTH), y = wrap(seeds[j + 1] - time * 19 - at.y, HEIGHT) + 5, z = wrap(seeds[j + 2] + time * .6 - at.z, WIDTH);
         positions[k] = x; positions[k + 1] = y; positions[k + 2] = z;
-        positions[k + 3] = x - .12; positions[k + 4] = y + 1.25; positions[k + 5] = z - .04;
+        positions[k + 3] = x - .063 + motion.x; positions[k + 4] = y + .665 + motion.y; positions[k + 5] = z - .021 + motion.z;
       }
       position.needsUpdate = true;
     },
