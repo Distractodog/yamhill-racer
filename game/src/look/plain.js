@@ -10,7 +10,7 @@ vec3 lkGrain(float layer, vec2 uv, float size2, float near) { return mix(vec3(1.
 export const PLAIN_FINISH = 'vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + totalEmissiveRadiance;';
 export const GROUND_PLAIN = `
 void lkGround(inout vec3 c, vec3 up, float snow, float dist, inout vec3 bump) {
-  vec2 p = vLk.xz; lkSpan(dFdx(p), dFdy(p)); float top = max(max(c.r, c.g), max(c.b, 1e-4)), low = min(c.r, min(c.g, c.b)), near = (1.0 - smoothstep(20.0, 80.0, dist * lkNear)) * (1.0 - snow);
+  vec2 p = vLk.xz; lkSpan(dFdx(p), dFdy(p)); if (wood > 0.995) return; float top = max(max(c.r, c.g), max(c.b, 1e-4)), low = min(c.r, min(c.g, c.b)), near = (1.0 - smoothstep(20.0, 80.0, dist * lkNear)) * (1.0 - snow);
   float green = smoothstep(-0.02, 0.2, (c.g - max(c.r, c.b)) / top), grey = 1.0 - smoothstep(0.16, 0.34, (top - low) / top), steep = smoothstep(0.86, 0.70, up.y);
   float layer = steep > 0.5 ? 5.0 : grey > 0.5 ? 4.0 : green > 0.5 ? (c.g < 0.11 ? 3.0 : 0.0) : c.r > 0.30 ? 1.0 : 2.0;
   vec3 tint = lkGrain(layer, p / 2.0, 1.0, near); tint = mix(vec3(dot(tint, vec3(0.2126, 0.7152, 0.0722))), tint, 0.62);

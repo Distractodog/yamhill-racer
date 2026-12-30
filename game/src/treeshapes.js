@@ -254,13 +254,21 @@ function onto(p, shape, n) {
 }
 const packed = c => { const [r, g, b] = c.map(v => Math.round(Math.sqrt(Math.max(0, Math.min(1, v))) * 255)); return r + g * 256 + b * 65536; };
 
+// Seen from outside a simpler shape shows more of its shaded sides, and a wood of them was up to a fifth darker than the same
+// wood near by. Its colours make up for that: [needle, leafy] tip, sides, foot; measured on whole woods in all lights.
+const LIFT = { middle: [[1.11, 1.11, 1.11], [1.15, 1.15, 1.15]], far: [[1.22, 1.24, 1.5], [1.12, 1.30, 1.6]] };
+function lifted(level, n) {
+  const s = build(level, n), up = LIFT[level]?.[isLeafy(n) ? 1 : 0]; if (!up || (n & 7) === SNAG) return s;
+  s.points.forEach((p, k) => { const f = up[level !== 'far' || k === 0 ? 0 : k < 5 ? 1 : 2]; for (let i = 3; i < 6; i++) p[i] = Math.min(1, p[i] * f); }); return s;
+}
+
 // One level: the faces of a needle tree and of a leafy one (the same for all shapes of the kind), and a
 // table of points for the graphics card, `width` points a row. Rows 2n: shape n; rows 2n + 1: the same turned into `next`.
 export function treeTable(level, next = null) {
-  const shapes = TREE_SHAPES.map((_, n) => build(level, n)), width = Math.max(...shapes.map(s => s.points.length));
+  const shapes = TREE_SHAPES.map((_, n) => lifted(level, n)), width = Math.max(...shapes.map(s => s.points.length));
   const data = new Float32Array(width * TREE_SHAPES.length * 2 * 4);
   shapes.forEach((s, n) => {
-    const other = next && build(next, n);
+    const other = next && lifted(next, n);
     s.points.forEach((p, k) => {
       const q = other && onto(p, other, n) || p;
       data.set([p[0], p[1], p[2], packed(p.slice(3))], (n * 2 * width + k) * 4);

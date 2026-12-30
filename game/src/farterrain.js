@@ -2,6 +2,7 @@
 // lighting and depth test. Only the index and the narrow join strips change.
 import * as THREE from 'three';
 import { weathered } from './groundlook.js';
+import { FAR_LEAFY } from './woodlook.js';
 import { REAL } from './look/look.js';
 import { BLEND, GLOW, MELT, airClear, hazeTop } from './skyglow.js';
 
@@ -64,7 +65,7 @@ function setGrid(n) {
 }
 setGrid(GRID);
 
-function landscape(tiles, world, positions, texture, skyColor, melt, haze, glow, normals) {
+function landscape(tiles, world, positions, texture, leafy, skyColor, melt, haze, glow, normals) {
   const lite = world.W.lite, blocks = [];          // phones: squares of 16 km, drawn only when in view
   const byKey = new Map();
   for (const tile of tiles) {
@@ -103,6 +104,7 @@ function landscape(tiles, world, positions, texture, skyColor, melt, haze, glow,
     shader.vertexShader = 'uniform vec4 farRect;\n' + shader.vertexShader.replace('#include <uv_vertex>',
       '#include <uv_vertex>\n vMapUv = (position.xz - farRect.xy) / farRect.zw;');
     shader.uniforms.sky = { value: skyColor }; shader.uniforms.melt = melt; shader.uniforms.haze = { value: haze }; Object.assign(shader.uniforms, glow);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n woodFar(diffuseColor.rgb, 1.0, texture2D(farLeafy, vMapUv).r);').replace('void main() {', 'uniform sampler2D farLeafy;\nvoid main() {'); shader.uniforms.farLeafy = { value: leafy };;
     // after the fog, in screen colours, the same as the backdrop below: hazed land keeps matching it all the way
     shader.fragmentShader = `uniform vec3 sky, haze; uniform float melt;\n${GLOW}\n` + shader.fragmentShader.replace('#include <fog_fragment>',
       'vec3 ray = normalize((vec4(-vViewPosition, 0.0) * viewMatrix).xyz);\n gl_FragColor.rgb = mix(gl_FragColor.rgb, linearToOutputTexel(vec4(withGlow(haze, ray), 1.0)).rgb, smoothstep(fogNear, fogFar, vFogDepth));\n gl_FragColor.rgb = mix(gl_FragColor.rgb, linearToOutputTexel(vec4(sky, 1.0)).rgb, melt);');
@@ -281,11 +283,15 @@ export function highest(peaks) {
 
 export async function createHorizon(world, scene) {
   setGrid(world.W.lite ? 16 : 32);
-  const [buffer, bitmap] = await Promise.all([
+  const [buffer, bitmap, woods] = await Promise.all([
     fetch('./assets/far.bin.gz').then(r => new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()),
     // phones: half as wide, a quarter of its 90 MB
     fetch('./assets/far.webp').then(r => r.blob()).then(b => world.W.lite ? createImageBitmap(b, { resizeWidth: 2048, resizeHeight: 2048, resizeQuality: 'high' }) : createImageBitmap(b)),
+    // how leafy the woods are, a byte each 250 m (tools/build_far_woods.mjs); without it all are the same mixture
+    fetch('./assets/far-woods.bin.gz').then(r => new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()).catch(() => null),
   ]);
+  const [w, h] = [2, 3].map(i => (world.extent[i] - world.extent[i - 2]) / 250); let leafy = FAR_LEAFY;
+  if (woods?.byteLength === w * h) { leafy = new THREE.DataTexture(new Uint8Array(woods), w, h, THREE.RedFormat); leafy.magFilter = leafy.minFilter = THREE.LinearFilter; leafy.unpackAlignment = 1; leafy.needsUpdate = true; if (world.farPicture.leafy) world.farPicture.leafy.value = leafy; }
   const texture = new THREE.Texture(bitmap);
   texture.anisotropy = 4; texture.flipY = false; texture.colorSpace = THREE.SRGBColorSpace; texture.needsUpdate = true;
   world.farPicture.map.value = texture; { const [l, t, r, b] = world.extent; world.farPicture.rect.value.set(l, t, r - l, b - t); }
@@ -297,7 +303,7 @@ export async function createHorizon(world, scene) {
   }
   const melt = { value: 0 }, zenith = { value: new THREE.Color() };
   const glow = { glowColor: { value: new THREE.Color() }, glowDir: { value: new THREE.Vector3(0, 1, 0) }, glowPower: { value: 0 } };
-  const land = landscape(tiles, world, positions, texture, scene.background, melt, scene.fog.color, glow, normals);
+  const land = landscape(tiles, world, positions, texture, leafy, scene.background, melt, scene.fog.color, glow, normals);
   land.mesh.visible = false;
   scene.add(land.mesh);
   const sky = backdrop(scene, melt, zenith, glow);
