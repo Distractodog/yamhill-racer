@@ -32,9 +32,14 @@ void main() {
   if (lying) { alpha = pD.w * (1.0 - t) * min(1.0, age / 0.06); cell = 4.0; }
   else if (drop) { alpha = c0.y < pE.x - 0.02 ? 0.0 : pD.w * min(1.0, (1.0 - t) * 4.0); cell = 5.0; size = size * 3.1 + age * 0.6; }
   else { alpha = pD.w * mix(0.70, 1.0, smoothstep(2.0, 6.0, pC.x)) * min(1.0, age / 0.12) * pow(1.0 - t, 1.15); eaten = t; size *= mix(1.75, 1.0, smoothstep(2.0, 6.0, pC.x)); c0.y = max(c0.y, pE.x + size * 0.2); cell = pD.w < 0.0 ? (pD.r - 0.3 > pD.b * 20.0 ? 7.0 : 6.0) : floor(fract(pA.w * 37.7 + pC.z) * 4.0); alpha = abs(alpha); }
+  // Wheel spray hugs the road. A broad soft footprint overlaps its
+  // neighbours even when the vehicle crosses several metres in one frame.
+  bool spray = kind < -0.5;
+  if (spray) c0.y = pE.x + 0.085 + size * 0.075;
   vec4 mvC = viewMatrix * vec4(c0, 1.0); float dist = -mvC.z;
   if (alpha < 0.003 || (!lying && dist < 0.8)) { ${OFF} }
   float rot = pC.z + pC.w * age; vec2 tall = vec2(1.0);
+  if (spray) { rot = 0.0; tall = vec2(1.48, 0.53); }
   if (drop) { vec3 v = mat3(viewMatrix) * vec3(pB.x * exp(-k * age), pE.z / k + (pB.y - pE.z / k) * exp(-k * age), pB.z * exp(-k * age)); rot = atan(-v.x, v.y + 1e-4); tall.y = 1.0 + min(length(v.xy) * 0.07, 1.4); }
   mat2 turn = mat2(cos(rot), sin(rot), -sin(rot), cos(rot)); vec2 q = turn * (position.xy * tall);
   vec4 mvPosition; vec3 wp;
@@ -50,6 +55,7 @@ void main() {
   vSun = own * fxSun * open; vSky = own * (fxSky + uLamp * min(lamp, 1.5) * 0.9); vLand = own * (fxLand + uLamp * min(lamp, 1.5) * 0.7);
   vWay = lying ? vec4(0.0) : vec4(vec2(0.0, 1.0) * turn, sunSeen.xy * turn); vLife = vec4(alpha, eaten, fire > 0.5 ? 1.0 + t : 0.0, pow(max(dot(eye, fxSunDir), 0.0), 5.0));
   vSoft = vec4(wp.y - pE.x, lying ? 0.0 : 0.42 * size + 0.06, lying ? 1.0 : smoothstep(0.8, 4.0, dist), thick * sunSeen.z);
+  if (spray) { vSoft.y = 0.12 * size; vLife.y = -1.0; vWay.xy = position.xy; }
   #include <fog_vertex>
 }`;
 const PUFF_FS = `uniform sampler2D uTex; varying vec2 vUv; varying vec4 vSoft; varying vec3 vSun, vSky, vLand; varying vec4 vWay, vLife;
@@ -58,6 +64,7 @@ void main() {
   vec4 tx = texture2D(uTex, vUv);
   // thinning smoke is eaten away between its lumps, it does not just grow paler
   float a = tx.a * smoothstep(vLife.y * 0.62 - 0.12, vLife.y * 0.62 + 0.34, tx.b * 0.75 + tx.a * 0.35) * vLife.x * vSoft.z;
+  if (vLife.y < 0.0) a = vLife.x * vSoft.z * exp(-13.0 * dot(vWay.xy, vWay.xy)) * (0.72 + 0.38 * tx.b);
   if (vSoft.y > 0.0) { float s = clamp(vSoft.x / vSoft.y, 0.0, 1.0); a *= s * s * (3.0 - 2.0 * s); }
   if (a < 0.004) discard;
   vec2 n = tx.rg * 2.0 - 1.0; float z = sqrt(max(0.0, 1.0 - dot(n, n))), up = dot(n, vWay.xy), sun = dot(n, vWay.zw) + z * vSoft.w;
@@ -180,25 +187,25 @@ export { bolt, flakes, rain } from './weather.js';
 export { blasts, crash, drivingPools, standing, weaponShapes } from './blasts.js';
 
 // ---------------- water off wet roads: a fine mist and drops behind the back wheels. sp: m/s, press: how much room the ring has
-const mist = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 1, size: 1, grow: 1, rot: 0, spin: 0, r: 0, g: 0, b: 0, alpha: 1, ground: 0, drag: 1.6, lift: -1.5, kind: 0 }, bead = { ...mist, grow: .3, drag: .5, lift: -16, kind: 3 }, SMOOTH = [3, 6, 7];
+const mist = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 1, size: 1, grow: 1, rot: 0, spin: 0, r: 0, g: 0, b: 0, alpha: 1, ground: 0, drag: 1.6, lift: -1.5, kind: -1 }, bead = { ...mist, grow: .3, drag: .5, lift: -16, kind: 3 }, SMOOTH = [3, 6, 7];
 export function wheelSpray(effects, tyre, wheel, half, car, side, sp, press, dt) {
   const wet = car.world?.wetness || 0; if (wet < .25 || sp < 8 || wheel.front || !SMOOTH.includes(wheel.surf) || car.world.snowCover > .2) return;
   const cp = wheel.contactPoint, v = car.vel, k = wet * Math.min(1, (sp - 6) / 30), r = Math.random;
   const speed = Math.min(55, sp), out = Math.sign(wheel.mount?.x || 0);
-  for (tyre.mist = (tyre.mist || 0) + 41 * k * press * dt; tyre.mist >= 1; tyre.mist--) {
-    const back = r() * dt, s = .52 + r() * .12, carry = .4 + r() * .28, spread = out * (1 + speed * .032) + (r() - .5) * 1.8;
+  for (tyre.mist = (tyre.mist || 0) + 66 * k * press * dt; tyre.mist >= 1; tyre.mist--) {
+    const back = (tyre.mist - 1) / (66 * k * press), s = .6 + r() * .09, carry = .62 + r() * .18, spread = out * (1.15 + speed * .046) + (r() - .5) * 1.8;
     mist.x = cp.x - v.x * back + (r() - .5) * half; mist.y = cp.y + .09 + r() * .15; mist.z = cp.z - v.z * back + (r() - .5) * half;
     mist.vx = v.x * carry + side.x * spread; mist.vy = .8 + r() * 1.1 + speed * .018; mist.vz = v.z * carry + side.z * spread;
-    mist.life = .39 + r() * .37; mist.size = .25 + half; mist.grow = 1.85 + speed * .028; mist.rot = r() * 6.28; mist.spin = r() - .5;
-    mist.r = s; mist.g = s * 1.04; mist.b = s * 1.07; mist.alpha = -(.25 + .24 * k); mist.ground = cp.y;
+    mist.life = .36 + r() * .22; mist.size = .49 + half; mist.grow = 2.8 + speed * .058; mist.rot = r() * 6.28; mist.spin = r() - .5;
+    mist.r = s; mist.g = s * 1.04; mist.b = s * 1.07; mist.alpha = -(.11 + .14 * k); mist.ground = cp.y;
     effects.puffs.spawn(mist, effects.time);
   }
-  for (tyre.drops = (tyre.drops || 0) + 32 * k * press * dt; tyre.drops >= 1; tyre.drops--) {
+  for (tyre.drops = (tyre.drops || 0) + 10 * k * press * dt; tyre.drops >= 1; tyre.drops--) {
     const back = r() * dt, s = .55 + r() * .12, carry = .4 + r() * .36, spread = out * r() * 2 + (r() - .5) * 2.6;
     bead.x = cp.x - v.x * back + (r() - .5) * half * 2; bead.y = cp.y + .08; bead.z = cp.z - v.z * back + (r() - .5) * half * 2;
     bead.vx = v.x * carry + side.x * spread; bead.vy = (1.2 + speed * .048) * (.4 + r() * .8); bead.vz = v.z * carry + side.z * spread;
-    bead.life = .3 + r() * .4; bead.size = .045 + r() * .09; bead.rot = r() * 6.28;
-    bead.r = s; bead.g = s * 1.04; bead.b = s * 1.08; bead.alpha = .22 + r() * .3; bead.ground = cp.y;
+    bead.life = .3 + r() * .4; bead.size = .018 + r() * .025; bead.rot = r() * 6.28;
+    bead.r = s; bead.g = s * 1.04; bead.b = s * 1.08; bead.alpha = .10 + r() * .11; bead.ground = cp.y;
     effects.puffs.spawn(bead, effects.time);
   }
 }
