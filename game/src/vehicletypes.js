@@ -18,7 +18,7 @@ import { buildHatchModel } from './models/hatch.js';
 import { buildRallyModel } from './models/rally.js';
 import { buildTankModel } from './models/tank.js';
 import { buildSuvModel } from './models/suv.js';
-import { dressed } from './models/vehiclelook.js';
+import { dressed, wantModel } from './models/vehiclelook.js';
 
 export const VEHICLE_TYPE_KEY = 'yr-vtype-1';
 const TYPE_CATALOG = {
@@ -136,7 +136,7 @@ export function applyVehicleType(vehicle, id, storage = browserStorage()) {
   const defaults = vehicle.kind === 'car' ? TUNING_DEFAULTS : vehicle.kind === 'jet' ? JET : BIKE;
   const base = vehicle._typeBaseTuning;
   if (vehicle.type !== spec.id) vehicle.damage?.repair();
-  vehicle.type = spec.id;
+  vehicle.type = spec.id; wantModel(vehicle.kind, spec.id);
   vehicle.name = spec.name;
   vehicle.typePhysics = spec.physics || null;
   vehicle.t = Object.keys(spec.tuning).length ? Object.create(base) : base;

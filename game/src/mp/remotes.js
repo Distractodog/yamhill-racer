@@ -20,7 +20,7 @@ import { comfort } from '../comfort.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LAYER } from '../models/airparts.js';
-import { mergedPaint, fillFinish, lightCopy } from '../models/vehiclelook.js';
+import { mergedPaint, fillFinish, lightCopy, onModel } from '../models/vehiclelook.js';
 import { paintedModel, sanitizeCosmetics } from '../cosmetics.js';
 import { Glider, buildGliderModel, BIKE_GLIDER } from '../glider.js';
 import { setGliderColors } from '../glidercolors.js';
@@ -250,8 +250,8 @@ export const plain = o => o.isMesh && o.geometry && (o.material?.isMeshLambertMa
 // a mesh's geometry as position / normal / colour (colour = material colour, or `color`, × any vertex colour), moved by matrix
 // (fine: the detailed look's own attributes stay, or are filled in for a part without them)
 export function coloured(o, matrix, color = o.material.color, fine = false) {
-  const mat = o.material, g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
-  for (const name of Object.keys(g.attributes)) if (!['position', 'normal', 'color'].includes(name) && !(fine && (name === 'finish' || name === 'rest'))) g.deleteAttribute(name);
+  const mat = o.material, whole = o.geometry, n0 = whole.userData.n, from = n0 ? whole.clone().setIndex(new THREE.BufferAttribute(whole.index.array.slice(0, n0), 1)) : whole, g = from.index ? from.toNonIndexed() : from.clone();      // (n: the shape's own part, before the one for its shadow)
+  for (const name of Object.keys(g.attributes)) if (!['position', 'normal', 'color'].includes(name) && !(fine && (name === 'finish' || name === 'rest' || name === 'skinIndex' || name === 'skinWeight'))) g.deleteAttribute(name);
   if (fine) fillFinish(g);
   if (!g.attributes.normal) g.computeVertexNormals();
   const n = g.attributes.position.count, col = new Float32Array(n * 3), src = mat.vertexColors ? g.attributes.color : null;
@@ -295,6 +295,12 @@ export function bake(root, { start = root, skip = new Set(), material = BODY_MAT
 // Merge, in place, each group's plain painted meshes into one vertex-coloured mesh in that group's frame. Every group
 // stays (wheel holders and spinners, body pivot, lean, bars, rider, control surfaces, gear legs), so the vehicle's own
 // syncMesh moves the model exactly as it moves yours; decals and the jet flame stay as they are.
+// parts that move by bones (look/realjet.js) stay on them when they are merged; the others go with the first bone, which stands still
+function fillBones(g, on) {
+  if (!on) { g.deleteAttribute('skinIndex'); g.deleteAttribute('skinWeight'); return; } if (g.attributes.skinIndex) return;
+  const n = g.attributes.position.count, full = new Uint8Array(n * 4); for (let i = 0; i < n; i++) full[i * 4] = 255;
+  g.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint8Array(n * 4), 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(full, 4, true));
+}
 // keep: meshes left as they are (the jet's canopy, which its wreck look hides). recolor { mats, color }: a second set
 // of vertex colours where the parts painted with those materials take that colour (the jet's blackened wreck), kept
 // on the merged mesh as userData.colors { normal, alt } for setColors.
@@ -307,7 +313,8 @@ export function bakeParts(model, material = BODY_MAT, { keep = new Set(), recolo
     const fine = merged.some(o => o.material.yrPaint), paint = fine ? mergedPaint(merged.find(o => o.material.uSeams)?.material.uSeams) : material; if (fine) SHARED.add(paint);
     const parts = merged.map(o => coloured(o, o.matrix, undefined, fine)), onTop = merged.map(o => o.material.polygonOffset && o.material.polygonOffsetUnits < 0 && !o.userData.inset);
     if (onTop.includes(true)) parts.forEach((g, i) => g.setAttribute('layer', new THREE.BufferAttribute(new Uint8Array(g.attributes.position.count).fill(onTop[i] ? 1 : 0), 1)));
-    const mesh = new THREE.Mesh(mergeGeometries(parts), paint); mesh.castShadow = merged.some(o => o.castShadow);
+    const boned = merged.find(o => o.isSkinnedMesh); parts.forEach(g => fillBones(g, !!boned));
+    const mesh = boned ? new THREE.SkinnedMesh(mergeGeometries(parts), paint) : new THREE.Mesh(mergeGeometries(parts), paint); if (boned) { mesh.bind(boned.skeleton, boned.bindMatrix); mesh.boundingSphere = boned.boundingSphere; } mesh.castShadow = merged.some(o => o.castShadow);
     if (recolor && merged.some(o => recolor.mats.has(o.material))) {
       const normal = mesh.geometry.attributes.color.array.slice(), alt = normal.slice();
       let at = 0;
@@ -338,6 +345,7 @@ function wreckLook(model, on) { model.userData.wreck(on); setColors(model, on); 
 function disposeTree(root, keep = new Set()) {
   root.removeFromParent();
   root.traverse(o => {
+    o.skeleton?.dispose();
     if (o.geometry && !keep.has(o.geometry)) o.geometry.dispose();
     if (o.material && !SHARED.has(o.material) && !keep.has(o.material)) { o.material.map?.dispose(); o.material.dispose(); }
   });
@@ -479,6 +487,8 @@ export function makeRemotes({ scene, camera, minimap, mp = null, world = null, a
   const slots = [];
 
   function colorsFor(r, kind) { return r.colors[kind] || null; }
+  // a vehicle's shape has come from its file: those who drive it get a new body
+  onModel((name, model) => { const [kind, type] = name.split('/'); if (!model) for (const r of players.values()) if (r.type[kind] === type && r.bodies[kind]) { disposeBody(r.bodies[kind]); r.bodies[kind] = null; } });
   function bodyColor(r, kind) { return sanitizeCosmetics(colorsFor(r, kind), kind).body; }
   function applySkin(r, skin) {
     if (!skin || typeof skin !== 'object') return;

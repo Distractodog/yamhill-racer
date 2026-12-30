@@ -30,7 +30,7 @@ export function seams(list = []) {
   return { value };
 }
 
-const REST = 8;                                                // `rest` holds ±8 m in two bytes; all zero = the place itself is asked (aircraft: larger, and never dented)
+export const REST = 8;                                                // `rest` holds ±8 m in two bytes; all zero = the place itself is asked (aircraft: larger, and never dented)
 const HEAD = `
 varying vec4 vFinish; varying vec3 vRest, vEyeTo, vUpOwn; uniform vec4 uSeams[${SEAMS * 2}];
 float yrGap = 0.0, yrDull = 0.0, yrMetal = 0.0, yrKind = 0.0;

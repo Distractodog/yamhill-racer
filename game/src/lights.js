@@ -48,6 +48,9 @@ const LENS_LIFT = .004;                       // lens in front of the drawn lamp
 const HEAD_LENS = '#fff8ee', TAIL_LENS = '#ff1828', GLOW = '#fff1e2';
 // Lens plate for a lamp: its outline lifted along the face normal, as a fan around the anchor (the mesh's position).
 function lensGeometry(anchor, outline, role) {
+  if (outline?.tris) {                                       // (a shape from a file: its own triangles, already lifted)
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(outline.tris.flatMap(p => [p[0] - anchor.x, p[1] - anchor.y, p[2] - anchor.z]), 3)); g.computeVertexNormals(); return g;
+  }
   const pts = outline ? outline.map(p => new THREE.Vector3(...p))
     : Array.from({ length: 8 }, (_, i) => {                    // fallback: a rounded plate facing ±z
       const a = (i + .5) * Math.PI / 4;
@@ -304,6 +307,8 @@ export function createVehicleLights(scene = null) {
     get shape() { return shape; },              // the current mesh's beam: from / to (mount space), intensity, cone
     // lenses for a model before it is first driven (warmup.js compiles them with it)
     prepare(mesh, kind) { return rigFor(mesh, kind).lenses; },
+    // a model whose lamps have changed (look/realmodels.js): new lenses for it, if it had some
+    renew(mesh, kind) { const old = rigs.get(mesh); if (!old) return; rigs.delete(mesh); rigFor(mesh, kind); old.lenses.dispose(); if (currentMesh === mesh) currentMesh = null; },
     toggle(night = lastNight || 0) {
       if (nightChanged(lastNight, night)) override = null;
       lastNight = night;

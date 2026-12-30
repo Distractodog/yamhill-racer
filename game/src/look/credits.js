@@ -1,0 +1,11 @@
+// "Credits" in How to play, under the map's credits: models made by others that the detailed look shows
+const MODELS = [{ title: 'F22 Raptor FREE', by: 'NLM', link: 'https://sketchfab.com/3d-models/f22-raptor-free-2a64abf0866a405c865466c7642ca689', as: 'Stealth fighter', changed: 'simplified, new colours, longer gear legs, no pictures, missiles or ladder' }];
+const LICENCE = 'https://creativecommons.org/licenses/by/4.0/';
+
+export function showCredits() {
+  const line = document.getElementById('credits'); if (!line || line.querySelector('details')) return;
+  const box = document.createElement('details'), head = document.createElement('summary'), list = document.createElement('ul'), link = (text, href) => Object.assign(document.createElement('a'), { textContent: text, href, target: '_blank', rel: 'noopener' });
+  box.style.marginTop = '8px'; head.textContent = 'Credits'; head.style.cursor = 'pointer'; list.style.cssText = 'margin:6px 0 0;padding-left:18px';
+  for (const m of MODELS) { const li = document.createElement('li'); li.append(`${m.as}: `, link(m.title, m.link), ` by ${m.by}, `, link('CC BY 4.0', LICENCE), ` (changed: ${m.changed})`); list.append(li); }
+  box.append(head, list); line.append(box);
+}
