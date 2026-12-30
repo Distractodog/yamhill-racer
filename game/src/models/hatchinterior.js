@@ -6,7 +6,7 @@ import { Display } from './dashdisplay.js';
 import { createHands } from './hands.js';
 import { limb, seatedBody } from './cabinkit.js';
 import { seatForm } from './vehiclelook.js';
-import { C, dialFace, disc, doorMirror, framedMirror, needleMesh, onPanel, palette, rimMesh, rimOf, seat, seatView, shell, slab, unitWords, upperArms } from './carcabin.js';
+import { C, dialFace, disc, mirrorOf, framedMirror, needleMesh, onPanel, palette, rimMesh, rimOf, seat, seatView, shell, slab, unitWords, upperArms } from './carcabin.js';
 
 const EYE = [.39, .795, -.24], HEAD = { yaw: 2.3, up: .8, down: .96, lean: .12, forward: .07 };
 const WHEEL = { at: [.39, .520, .285], tilt: .36, a: .160, b: .152, n: 2.2, tube: .0125 }, PANEL = { at: [.39, .555, .475], tilt: .30 };
@@ -84,7 +84,7 @@ export function buildHatchInterior(ud, paint, model) {
   const mark = new Display(); mark.poly([[0, .021], [.013, -.013], [0, -.006], [-.013, -.013]], C('#ff6a3a')); const arrow3 = mark.build(new THREE.MeshBasicMaterial({ vertexColors: true })); arrow3.name = 'map-arrow'; arrow3.position.set(S[0] - .004, S[1] + .002, S[2] - .004);
   const f = new THREE.Vector3(), view = seatView({ ud, model, eye: EYE, pitch: .075, head: HEAD, fov: 60, pane, fixed, roof, roofColour: m.roof.color, soft: lights(soft), column, controls, hands, lock: 1.72, d, panel: { at: [PANEL.at[0], PANEL.at[1] - .005, PANEL.at[2]], tilt: PANEL.tilt }, speed, gear, words, rim: WHEEL,
     needles: [{ mesh: needleMesh(DX, 0, R), show: 'speed', full: 500 }, { mesh: needleMesh(-DX, 0, R), show: 'revs' }], arrows: { 1: arrow(1), [-1]: arrow(-1) }, lamp,
-    mirrorAt: [0, .84, -1.0], mirrors: [{ corners: framedMirror(fixed, m.black, EYE, [.110, .800, .215], .165, .050, [.110, .862, .205]), at: 0, half: 15, v: [.16, .86] }, { corners: doorMirror(1, .968, 1.112, .531, .609, .586), at: -25, half: 10 }, { corners: doorMirror(-1, .968, 1.112, .531, .609, .586), at: 25, half: 10 }],
+    mirrorAt: [0, .84, -1.0], mirrors: [{ corners: framedMirror(fixed, m.black, EYE, [.110, .800, .215], .165, .050, [.110, .862, .205]), at: 0, half: 15, v: [.16, .86] }, { corners: mirrorOf(ud, 1, .968, 1.112, .531, .609, .586), at: -25, half: 10 }, { corners: mirrorOf(ud, -1, .968, 1.112, .531, .609, .586), at: 25, half: 10 }],
     skin: (x, y, z) => Math.abs(x) > .755 || y > .84 || z > .60 && y > .2,
     extra(v) { if (v.renderQuat) { f.set(0, 0, 1).applyQuaternion(v.renderQuat); arrow3.rotation.z = -Math.atan2(f.x, -f.z); } } });
   view.display.mesh.add(arrow3); return view;
