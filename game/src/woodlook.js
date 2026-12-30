@@ -33,9 +33,9 @@ void woodPainted(vec4 c) {
 }
 // the far land's picture: dark, blue-green, much greener than a meadow. leafy: how much of the wood there (far-woods.bin.gz)
 void woodFar(vec3 c, float share, float leafy) {
-  float is = (1.0 - smoothstep(0.13, 0.20, c.g)) * smoothstep(0.42, 0.56, 1.0 - max(c.r, c.b) / max(c.g, 1e-4)) * smoothstep(0.45, 0.65, c.b / max(c.r, 1e-4));
+  float is = min(1.0 - smoothstep(0.15, 0.27, c.g), min(smoothstep(0.36, 0.52, 1.0 - max(c.r, c.b) / max(c.g, 1e-4)), smoothstep(0.45, 0.65, c.b / max(c.r, 1e-4))));
   float own = clamp(c.g / 0.097, 0.6, 1.5);      // lighter and darker stands
-  woodRaw = mix(woodRaw, own * ${vec(NEEDLE)} * woodFarNeedle, share); woodFarOff = share; woodRawLeafy = mix(woodRawLeafy, own * ${vec(LEAFY.map(v => v * .92))}, share); woodLeaf = mix(woodLeaf, min(1.0, leafy * 1.0625), share); wood = mix(wood, is, share);
+  woodRaw = mix(woodRaw, own * ${vec(NEEDLE)} * woodFarNeedle, share); woodFarOff = share; woodRawLeafy = mix(woodRawLeafy, own * ${vec(LEAFY.map(v => v * .86))}, share); woodLeaf = mix(woodLeaf, min(1.0, leafy * 1.0625), share); wood = mix(wood, is, share);
 }
 vec3 woodSeason() { return mix(mix(seasonTreeA, seasonTreeB, 0.5), seasonOther, seasonSome); }`;
 const COLOUR = `vec3 woodColour() {

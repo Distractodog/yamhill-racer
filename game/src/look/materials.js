@@ -138,7 +138,7 @@ export function far(shader, { season, snow, snowColor }) {
 }
 
 // ---- a wood seen as a picture (woodlook.js): coloured and lit like the look's own trees (leaflight.js), as measured on them
-export const woodNumbers = { woodNeedle: [.555, .456, .424], woodLeafy: [.614, .526, .709], woodSun: [1.697, 1.492, .32, -1.201], woodSunLeafy: [1.438, .819, .161, -.823], woodSunFar: [.74, .437, .262, -.738], woodFarNeedle: [1.566, 1.252, 1.121], woodMore: [1.23, .78, 1, 0], woodAuto: [.39, .49, .45], woodTwig: [.1, .09, .07] };
+export const woodNumbers = { woodNeedle: [0.316, 0.277, 0.245], woodLeafy: [0.469, 0.386, 0.509], woodSun: [1.48, 0.893, 0.57, -0.357], woodSunLeafy: [1.24, 0.623, 0.161, -0.356], woodSunFar: [0.593, 0.339, 0.251, -0.197], woodFarNeedle: [1.91, 1.643, 1.343], woodMore: [1.3, 0.36, 1, 0], woodAuto: [0.256, 0.313, 0.291], woodTwig: [0.071, 0.07, 0.081] };
 export const wood = `uniform vec3 lkAbove, lkBelow, woodTwig;
 vec3 woodColour() {
   vec3 leaf = woodRawLeafy * woodLeafy;
