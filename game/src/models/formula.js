@@ -226,10 +226,14 @@ function cockpit(s, far) {
   tube(s, [[0, tubTop(.66) - .02, .66], [0, .36, .52], [0, .425, .42]], .022, CARBON, far ? 4 : 6);
   // mirrors: pods on stalks from the tub sides, glass toward the back
   for (const x of [1, -1]) {
-    s.box(x * .45, .30, .40, .14, .065, .055, PAINT);
-    if (far) continue;
+    if (far) { s.box(x * .45, .30, .40, .14, .065, .055, PAINT); continue; }
+    // a rounded shell, a thin lip round the glass, the glass a little inside it
+    const round = (w, h, z) => Array.from({ length: 16 }, (_, i) => { const a = (i + .5) / 16 * 2 * Math.PI, c = Math.cos(a), d = Math.sin(a), k = (Math.abs(c) ** 4 + Math.abs(d) ** 4) ** -.25; return [x * .45 + c * k * w, .30 + d * k * h, z]; });
+    const lip = round(.071, .0325, .3705), hole = round(.0665, .0280, .3705), back = round(.0665, .0280, .3735);
+    loft(s, [lip, round(.0715, .033, .390), round(.064, .028, .415), round(.040, .016, .4275)], () => PAINT, { end: PAINT });
+    for (let i = 0; i < 16; i++) { const j = (i + 1) % 16, m = centre([hole[i], hole[j]]); s.quad(lip[i], lip[j], hole[j], hole[i], CARBON, [0, 0, -1]); s.quad(hole[i], hole[j], back[j], back[i], CARBON, [x * .45 - m[0], .30 - m[1], 0]); }
     rod(s, [x * .29, .215, .44], [x * .41, .29, .41], .02, .02, CARBON);
-    s.poly([[x * .385, .275, .371], [x * .515, .275, .371], [x * .515, .325, .371], [x * .385, .325, .371]], MIRROR, [0, 0, -1]);
+    s.poly(back, MIRROR, [0, 0, -1]);
   }
   if (far) return;
   // headrest round the helmet, steering wheel
