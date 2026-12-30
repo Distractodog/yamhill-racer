@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { material, mesh, box, rod } from './truckbikeparts.js';
 import { limb, strips } from './cabinkit.js';
 import { seat, buildSeat, buildHandle, place, tilt, FLOOR } from './jetcockpit.js';
-import { buildYoke, mirrorAt, ramsHorn, room, shieldTop, upperArms } from './flightdeck.js';
+import { buildYoke, mirrorAt, ramsHorn, room, shieldTop } from './flightdeck.js';
 import { LAMPS, compass, dial, hexColor, horizonPane, ownship, rect, words } from './flightdials.js';
 
 const SIDE = .43, MID = -SIDE, other = mirrorAt(MID), BACKZ = -1.0, SILL = -.285;
@@ -52,14 +52,14 @@ function cabin(t) {
   for (const s of [1, -1]) box(fixed, m.metal, .11, .12, .02, MID * 2 + s * .14, -.965, 1.10, -.45);
   // epaulettes: four gold bars on each shoulder
   for (const s of [1, -1]) { box(fixed, m.navy, .075, .012, .13, s * .185, -.215, -.27); for (let i = 0; i < 4; i++) box(fixed, m.gold, .077, .014, .010, s * .185, -.214, -.225 - i * .022); }
-  upperArms(fixed, m, ELBOW, SHOULDER, [1]); return made;
+  return made;
 }
 function controls({ group, inside, m, flood }) {
   const colors = { glove: SKIN, pad: SKIN, cuff: '#ffffff', sleeve: SHIRT };
-  const yoke = buildYoke(group, inside, flood, { hub: HUB, grip: GRIP, shape: ramsHorn(m, { gx: GRIP[0], gy: GRIP[1], shaft: 0, column: .60 }), on: [1], elbow: ELBOW, colors, gain: 1.5, push: .16, others: [[MID * 2, HUB[1], HUB[2]]] });
+  const yoke = buildYoke(group, inside, flood, { hub: HUB, grip: GRIP, shape: ramsHorn(m, { gx: GRIP[0], gy: GRIP[1], shaft: 0, column: .60 }), on: [1], elbow: ELBOW, shoulder: SHOULDER, colors, gain: 1.2, push: .16, others: [[MID * 2, HUB[1], HUB[2]]] });
   const T = { foot: [MID, -.66, .72], grip: [MID + .010, -.335, .655], axis: [1, .04, 0], elbow: [-.42, -.46, .10], shoulder: [-.21, -.31, -.27], thick: .019, side: -1, colors };
   const lever = buildHandle(group, inside, m, T, (g, to) => { const [, y, z] = T.grip; for (const u of [.105, .036, -.036, -.105]) { limb(g, m.metal, to([MID + u, -.60, .705]), to([MID + u, y, z]), .010, .009, 5); limb(g, m.key, to([MID + u + .024, y, z]), to([MID + u - .024, y, z]), .0185, .0185, 8); } });
-  return { stick: yoke.wheel, lever, update() {}, turn(turn, nod, throttle) { yoke.turn(turn, nod); lever.rotation.x = (throttle - .5) * .36; } };
+  return { stick: yoke.wheel, lever, update() {}, turn(turn, nod, throttle) { yoke.turn(turn, nod); lever.turn((throttle - .5) * .36, 0); } };
 }
 const LIST = LAMPS.filter(([name]) => !/MISSILE|LOCK/.test(name)), CYAN = '#58d8ff', W = '#f2f6f7', G = '#4be08a', MAG = '#ff8ae2';
 const AIRLINER = {

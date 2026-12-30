@@ -7,7 +7,7 @@ import { newSignals, stepSignals, readDrive, BLINK } from '../game/src/models/si
 import { createVehicleLightLenses, createVehicleLights } from '../game/src/lights.js';
 import { newSoil, clearSoil, stepSoil } from '../game/src/models/dirt.js';
 import { Display, setNumber, createGearbox } from '../game/src/models/dashdisplay.js';
-import { handTravel } from '../game/src/models/hands.js';
+import { createGrip } from '../game/src/models/hands.js';
 import { createMirrors, RATE } from '../game/src/models/mirrors.js';
 import { ensureGroundInterior } from '../game/src/models/interiors.js';
 import './lib/cabins.mjs';
@@ -74,9 +74,14 @@ const lamps = model => { const on = []; model.traverse(o => { if (/^vehicle-sign
   v.vel.z = -4; I.update(v, env); assert.equal(I.readout.gear, 'R'); v.vel.z = 0; I.update(v, { ...env, input: {} }); assert.equal(I.readout.gear, 'N');
   // the running engine sound's gear wins
   v.vel.z = 30; I.update(v, { ...env, engine: { gear: 4, rpm: 5000 } }); assert.equal(I.readout.gear, '5');
-  // hands: on the rim at every angle, never past each other
-  for (let s = -1; s <= 1; s += .05) { v.steer = s; I.update(v, env); const [l, r] = I.hands.sides.map(h => h.hand.position); assert(l.x > .06 && r.x < -.06, `steer ${s}`); for (const h of [l, r]) assert(Math.hypot(h.x, h.y) > .14 && Math.hypot(h.x, h.y) < .2); assert(I.hands.sides.every(h => h.arm.quaternion.toArray().every(Number.isFinite))); }
-  assert(handTravel(-1.7, 1) < -.6 && handTravel(-1.7, -1) > .05 && handTravel(-1.7, -1) < .2);
+  // hands: slow turns, holds and flicks: one always holds, a closed hand goes with the rim, none jumps, and both end where they began
+  v.steer = 0; for (let i = 0; i < 120; i++) I.update(v, env); const rest = I.hands.sides.map(h => h.hand.position.clone()), last = rest.map(p => p.clone()); let lets = 0;
+  for (const [to, rate, wait] of [[1, 1, .6], [0, 2, .8], [-1, 1, .6], [0, 2, .8], [1, 7, .1], [-1, 9, 0], [1, 9, 0], [0, 9, 1.5]]) for (let i = 0, n = Math.abs(to - v.steer) / rate * 60 + wait * 60; i < n; i++) {
+    v.steer += Math.sign(to - v.steer) * Math.min(Math.abs(to - v.steer), rate * DT); I.update(v, env); const G = I.hands.grip.list; assert(!G.every(h => h.air), 'one hand holds'); if (G.some(h => h.air)) lets++;
+    I.hands.sides.forEach((h, k) => { const p = h.hand.position; if (!G[k].lift) assert(Math.hypot(p.x, p.y) > .13 && Math.hypot(p.x, p.y) < .2, 'on the rim'); assert(p.distanceTo(last[k]) < .08, `no jump (${p.distanceTo(last[k]).toFixed(3)} m)`); last[k].copy(p); assert(h.arm.quaternion.toArray().every(Number.isFinite)); });
+  }
+  assert(lets > 20, 'takes new grips'); I.hands.sides.forEach((h, k) => assert(h.hand.position.distanceTo(rest[k]) < .01, 'back where it rests'));
+  { const g = createGrip(), at = g.list.map(h => h.hold); g.step(0, DT); for (let t = 0; t <= .6; t += .02) { g.step(t, DT); g.list.forEach((h, k) => assert(Math.abs(h.p - (at[k] + h.s * t)) < 1e-9, 'a small turn: both go with the rim')); } }
   I.setVisible(false); assert(I.hidden.every(o => o.visible));
   const d = new Display(), c = new THREE.Color(1, 1, 1), row = [0, 1, 2].map(i => d.digit(i, 0, 1, c, new THREE.Color(0, 0, 0))); d.build(new THREE.MeshBasicMaterial()); setNumber(d, row, 7); assert.deepEqual(row.map(x => x.shown), [' ', ' ', 7]); setNumber(d, row, 4000); assert.deepEqual(row.map(x => x.shown), [9, 9, 9]);
 }

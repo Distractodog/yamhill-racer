@@ -3,7 +3,7 @@
 // Metres from the pilot's resting eye: +x left, +y up, +z forward; the aircraft's middle lies at x = -eye[2].
 import * as THREE from 'three';
 import { batch, box, rod } from './truckbikeparts.js';
-import { linings, limb, strips } from './cabinkit.js';
+import { linings, strips } from './cabinkit.js';
 import { createHands } from './hands.js';
 
 const EYE = [0, 0, 0];
@@ -36,15 +36,13 @@ export function shieldTop(fixed, m, lip, back, thick = .022) {
 
 // A yoke on its shaft with the pilot's hands (on: 1 left, -1 right). hub: its middle; grip: [half distance, height over the hub] of the handles;
 // shape(g): the yoke itself round (0, 0, 0); others: hubs of further yokes that move with it; push: metres it moves in and out.
-export function buildYoke(group, inside, flood, { hub, grip: [gx, gy], shape, on = [1, -1], elbow, colors, thick = .016, gain = 1.6, push = .16, others = [] }) {
+export function buildYoke(group, inside, flood, { hub, grip: [gx, gy], shape, on = [1, -1], elbow, shoulder, colors, thick = .016, gain = 1.6, push = .16, others = [] }) {
   const g = new THREE.Group(); shape(g); batch(g); const mesh = g.children[0]; mesh.material.dispose(); mesh.material = inside; flood(mesh.geometry, hub);
   const columns = [hub, ...others].map((at, i) => { const c = new THREE.Group(), wheel = i ? mesh.clone() : mesh; c.position.set(...at); c.add(wheel); group.add(c); return { c, wheel, z: at[2] }; });
-  const hands = createHands({ rim: a => gx / Math.max(.3, Math.abs(Math.cos(a))), rest: Math.atan2(gy, gx), thick, colors, on, travel: (turn, s) => turn * s, elbows: on.map(s => [s * elbow[0] - hub[0], elbow[1] - hub[1], elbow[2] - hub[2]]) });
+  const hands = createHands({ rim: a => gx / Math.max(.3, Math.abs(Math.cos(a))), rest: Math.atan2(gy, gx), thick, colors, on, grips: true, roll: [.3, .5], elbows: on.map(s => [s * elbow[0] - hub[0], elbow[1] - hub[1], elbow[2] - hub[2]]), shoulders: on.map(s => [s * shoulder[0] - hub[0], shoulder[1] - hub[1], shoulder[2] - hub[2]]) });
   hands.group.traverse(o => { if (o.isMesh) { o.material.dispose(); o.material = inside; flood(o.geometry, hub); } }); columns[0].c.add(hands.group); hands.update(0);
-  return { wheel: mesh, hands, turn(turn, nod) { for (const { c, wheel, z } of columns) { wheel.rotation.z = turn * gain; c.position.z = z - nod * push; } hands.update(turn * gain); } };
+  return { wheel: mesh, hands, turn(turn, nod) { for (const { c, wheel, z } of columns) { wheel.rotation.z = turn * gain; c.position.z = z - nod * push; } hands.update(turn * gain, 0, nod * push); } };
 }
-// upper arms, from the elbows to the shoulders: they stay with the body
-export function upperArms(fixed, m, elbow, shoulder, on = [1, -1]) { for (const s of on) limb(fixed, m.sleeve, [s * elbow[0], elbow[1], elbow[2]], [s * shoulder[0], shoulder[1], shoulder[2]], .052, .068, 8); }
 // the usual yoke: a cross piece with a horn at each end, on a shaft through the panel
 export const ramsHorn = (m, { gx, gy, shaft = null, column = 0, r = .0135 }) => g => {
   for (const s of [1, -1]) { rod(g, m.black, [s * .02, 0, 0], [s * gx * .92, -.012, 0], r, 7); rod(g, m.black, [s * gx * .92, -.012, 0], [s * gx, gy - .05, 0], r, 7); rod(g, m.black, [s * gx, gy - .05, 0], [s * gx, gy + .060, 0], r + .0015, 7); box(g, m.red, .012, .010, .012, s * gx, gy + .064, -.004); }

@@ -15,7 +15,7 @@ const STUNT = {
   lip: S => { const [, w, h] = S.at(.86); return [[0, -.232, .80], [.20, -.236, .805], [.32, -.285, .83], [w - .07, h - .045, .86]]; }, lipThick: .009,
   panel: [0, -.250, .855, .20], face: [[0, 0], [.21, -.004], [.335, -.055], [.43, -.10], [.43, -.40], [0, -.40]],
   colors: { glove: '#e9e6df', pad: '#23262a', cuff: '#e9e6df', sleeve: '#b92a30' }, pilot: { board: false, knee: [.185, -.41, .56] },
-  stick: { foot: [0, -.86, .54], grip: [-.004, -.315, .530], axis: [-.10, 1, -.10], elbow: [-.345, -.40, .05], shoulder: [-.21, -.32, -.27], thick: .021, gain: [.62, .34] },
+  stick: { foot: [0, -.86, .54], grip: [-.004, -.315, .530], axis: [-.10, 1, -.10], elbow: [-.345, -.40, .05], shoulder: [-.21, -.32, -.27], thick: .021, gain: [.36, .30] },
   lever: { foot: [.405, -.60, .52], grip: [.375, -.335, .565], axis: [-1, .05, 0], elbow: [.40, -.40, .05], shoulder: [.21, -.32, -.27], thick: .023, gain: .34 },
   grips: { lever(g, m, to, { grip: [x, y, z], foot, thick }) { rod(g, m.metal, to(foot), to([x, y, z]), .009, 6); limb(g, m.black, to([x + .050, y, z]), to([x - .050, y, z]), thick - .002, thick - .002, 9); } },
   nose: { steep: true, k: .55, tip: 1, sections: [[4.07, .30, -1.08, -.53], [3.65, .44, -1.20, -.40], [2.45, .48, -1.28, -.325], [1.77, .475, -1.28, -.40]], cut: [.7, -2.45, 2.7, -.2],

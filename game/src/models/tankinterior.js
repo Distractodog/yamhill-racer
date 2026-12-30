@@ -70,7 +70,7 @@ export function buildTankInterior(ud, paint, model) {
     const g = new THREE.Group(); g.position.set(...W([s * .275, .02, .30])); const grip = [0, .645, .070], elbow = [s * .055, .395, -.300];
     limb(g, m.steel, [0, 0, 0], [0, .52, .045], .015, .013, 7); limb(g, m.steel, [0, .52, .045], grip, .013, .013, 7); limb(g, m.black, [0, .585, .058], [0, .715, .082], .0180, .0180, 8); limb(g, m.red, [0, .715, .082], [0, .728, .0845], .0165, .0120, 8); box(g, m.steel, .008, .070, .012, 0, .600, .092, -.15);
     const wrist = gripHand(g, { at: grip, axis: [0, .984, .178], elbow, side: s, thick: .0180, size: 1.08, colors: { glove: m.glove, pad: m.pad, cuff: m.belt, sleeve: m.suit } });
-    const e = elbow.map((v, i) => v + g.position.getComponent(i)), sh = W([s * .185, .600, -.165]); limb(fixed, m.suit, e, sh, .056, .072, 8); mesh(fixed, new THREE.IcosahedronGeometry(.058, 0), m.suit, ...e); arms.push({ on: g, wrist, elbow: e }); batch(g); return g;
+    const e = elbow.map((v, i) => v + g.position.getComponent(i)), shoulder = W([s * .185, .600, -.165]); arms.push({ on: g, wrist, elbow: e, shoulder }); batch(g); return g;
   }), reach = reachArms(m.suit, arms, 1.08);
   both(s => box(fixed, m.dark, .07, .05, .16, ...W([s * .275, .00, .30])));
 

@@ -3,9 +3,9 @@
 // windscreen, the screen for the view behind, cables and pedals. In the car's own space: metres, +x its left, +z forward, the road at y = 0.
 import * as THREE from 'three';
 import { Display } from './dashdisplay.js';
-import { createHands } from './hands.js';
+import { armsAt, createHands, rimOf } from './hands.js';
 import { seatedBody } from './cabinkit.js';
-import { C, framedMirror, palette, rimOf, seatView, unitWords, upperArms } from './carcabin.js';
+import { C, framedMirror, palette, seatView, unitWords } from './carcabin.js';
 import { Kit, liningOf, partOf, thinned } from './carinside.js';
 
 const EYE = [0, .842, .095], HEAD = { yaw: 2.2, up: .8, down: .96, lean: .05, forward: .05 };
@@ -55,9 +55,8 @@ export function buildRaceInterior(ud, paint, model, file) {
   shell(kit, file.frames); const lining = liningOf(file, [['#26282b', 'carbon'], ['#212326', 'carbon'], ['#1d1f22', 'carbon']]);
   const dash = partOf(file, 'dash', { surface: 'plastic', shiny: [.55, .5] }), seat = partOf(file, 'seat', { surface: 'suede' }); seat.geometry.translate(0, .125, -.405);
   seatedBody(fixed, { suit: m.suit, dark: m.dark, boot: m.boot, belt: m.belt }, { x: 0, hip: [.085, .285, -.03], knee: [.105, .455, .460], ankle: [.070, .215, .90], toe: [.060, .285, 1.005], chest: [.650, -.055], width: .165 });
-  upperArms(fixed, m.suit, 0, [.200, .455, .150], [.165, .660, -.050]);
   column.position.set(...WHEEL.at); column.rotation.x = WHEEL.tilt; column.add(controls);
-  const wheel = partOf(file, 'wheel', { surface: 'plastic', shiny: [.90, .3] }), hands = createHands({ rim: rimOf(WHEEL), rest: .02, grips: true, elbows: [[.200, -.215, -.265], [-.200, -.215, -.265]], thick: WHEEL.tube, colors: { glove: '#e4e3dd', pad: '#b9302a', sleeve: '#c9ced4', cuff: '#b9302a' } });
+  const wheel = partOf(file, 'wheel', { surface: 'plastic', shiny: [.90, .3] }), hands = createHands({ rim: rimOf(WHEEL), rest: .02, grips: true, roll: [.20, .50], ...armsAt(WHEEL, 0, [.200, .455, .150], [.165, .660, -.050]), thick: WHEEL.tube, colors: { glove: '#e4e3dd', pad: '#b9302a', sleeve: '#c9ced4', cuff: '#b9302a' } });
 
   // the screen on the wheel turns with it: shift lights along the top, speed left, a big gear, coloured fields beside them
   const d = new Display({ weight: .13 }), white = C('#f1f5fb'), off = C('#14191d'), green = C('#3dff7c'), red = C('#ff3b2c'), blue = C('#5a86ff'), amber = C('#ffc02e'), dull = C('#93a0ab'), night = C('#04070a'), lit = 15, revs = [], W = .0470, H = .0265;

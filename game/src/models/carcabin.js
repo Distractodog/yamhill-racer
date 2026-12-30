@@ -16,14 +16,6 @@ export function disc(g, mat, r, [x, y, z], tilt = 0, sides = 10, depth = .012) {
   const m = mesh(g, new THREE.CylinderGeometry(r, r, depth, sides).rotateX(Math.PI / 2), mat, x, y, z); m.rotation.x = tilt; return m;
 }
 
-// A steering wheel's rim in its own plane (x to the driver's left, y up): a superellipse a × b with exponent n
-export const rimOf = ({ a, b = a, n = 2 }) => t => 1 / ((Math.abs(Math.cos(t)) / a) ** n + (Math.abs(Math.sin(t)) / b) ** n) ** (1 / n);
-
-// The driver's upper arms, from the elbows of hands.js to the shoulders. elbow / shoulder: [half distance from x, y, z]
-export function upperArms(g, mat, x, elbow, shoulder) {
-  for (const s of [1, -1]) { limb(g, mat, [x + s * elbow[0], elbow[1], elbow[2]], [x + s * shoulder[0], shoulder[1], shoulder[2]], .050, .064, 8); mesh(g, new THREE.IcosahedronGeometry(.054, 0), mat, x + s * elbow[0], elbow[1], elbow[2]); }
-}
-
 // a mirror glass (w × h) at M that shows the driver the road straight behind; adds its frame, returns the corners
 export function framedMirror(g, frame, eye, M, w, h, stalk, housing) {
   const at = new THREE.Vector3(...M), out = new THREE.Vector3(...eye).sub(at).normalize(); out.z -= 1; out.normalize();
@@ -87,7 +79,7 @@ export function seatView(o) {
     // env: { dt, night 0..1, lights: on?, input, engine: the engine sound's state or null }
     update(v, env = idle) {
       const dt = env.dt ?? 1 / 60, wheel = (v.steer || 0) * lock, night = env.night || 0;
-      if (wheel !== wheelTurn) { wheelTurn = wheel; controls.rotation.z = wheel; hands?.update(wheel); }
+      if (wheel !== wheelTurn) { wheelTurn = wheel; controls.rotation.z = wheel; } hands?.update(wheel, dt);
       const version = carDamageVersion(model); if (version !== dents) { dents = version; if (move.length) moveSkins(); }
       const speedNow = speedValue(v.vel.length()), drive = gearbox(v, env.input, dt, env.engine), miles = imperial();
       if (speedNow !== shownSpeed) { shownSpeed = speedNow; if (o.speed) setNumber(d, o.speed, speedNow); }

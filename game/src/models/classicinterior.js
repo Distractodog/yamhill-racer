@@ -4,9 +4,9 @@
 // In the car's own space: metres, +x its left, +z forward, the road at y = 0.
 import * as THREE from 'three';
 import { Display } from './dashdisplay.js';
-import { createHands } from './hands.js';
+import { armsAt, createHands, rimOn } from './hands.js';
 import { seatedBody } from './cabinkit.js';
-import { C, dialFace, framedMirror, mirrorOf, needleMesh, palette, rimOf, seatView, unitWords, upperArms } from './carcabin.js';
+import { C, dialFace, framedMirror, mirrorOf, needleMesh, palette, seatView, unitWords } from './carcabin.js';
 import { Kit, beltOf, liningOf, pair, partOf, pedal, pleats, rolls, seals, sill, tub } from './carinside.js';
 
 const EYE = [.37, 1.195, -.17], HEAD = { yaw: 2.3, up: .8, down: .96, lean: .10, forward: .07 };
@@ -53,10 +53,9 @@ export function buildClassicInterior(ud, paint, model, file) {
   shell(kit, file.frames); const lining = liningOf(file, [['#303235', 'felt'], ['#26282b', 'leather'], ['#232528', 'leather']]);
   const dash = partOf(file, 'dash', { surface: 'dash', shiny: [.52, .95] }), seats = pair(partOf(file, 'seat', { surface: 'leather', shiny: [.60, .9] }), [1, -1].map(s => new THREE.Matrix4().makeTranslation(s * EYE[0], .262, -.57)));
   seatedBody(fixed, { suit: m.suit, dark: m.dark, boot: m.boot, belt: m.belt }, { x: EYE[0], hip: [.095, .575, -.27], knee: [.140, .675, .170], ankle: [.090, .345, .560], toe: [.080, .395, .670], chest: [.980, -.270], width: .175 });
-  upperArms(fixed, m.suit, EYE[0], [.235, .770, -.080], [.185, .985, -.270]);
   column.position.set(...WHEEL.at); column.rotation.x = WHEEL.tilt; column.add(controls);
   const wheel = partOf(file, 'wheel', { surface: 'leather', shiny: [.40, .95] }), hub = new Kit(); hub.paint('#111214', 'plastic').knob([0, 0, .010], [0, 0, 1], [[.036, 0], [.036, .030], [.030, .036], [.030, .19], [0, .19]], 24);
-  const hands = createHands({ rim: rimOf(WHEEL), elbows: [[.235, -.24, -.36], [-.235, -.24, -.36]], thick: WHEEL.tube, colors: { glove: '#6a4a32', pad: '#53381f', sleeve: '#404d66', cuff: '#2f394c' } });
+  const hands = createHands({ rim: rimOn(wheel, WHEEL), ...armsAt(WHEEL, EYE[0], [.235, .770, -.080], [.185, .985, -.270]), colors: { glove: '#6a4a32', pad: '#53381f', sleeve: '#404d66', cuff: '#2f394c' } });
 
   // the four gauges, left to right: fuel, speed (hundreds, and the exact number in the little window), engine speed with the gear, heat
   const d = new Display({ weight: .15 }), ink = C('#efe9d8'), dull = C('#b9b3a2'), face = C('#0a0b0c'), box = C('#1c1d1f'), R = .0405, at = GAUGES.map(x => x - PANEL.at[0]), ring = C('#1d1e20');

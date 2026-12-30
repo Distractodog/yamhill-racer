@@ -4,9 +4,9 @@
 // In the car's own space: metres, +x its left, +z forward, the road at y = 0.
 import * as THREE from 'three';
 import { Display } from './dashdisplay.js';
-import { createHands } from './hands.js';
+import { armsAt, createHands, rimOn } from './hands.js';
 import { seatedBody } from './cabinkit.js';
-import { C, dialFace, framedMirror, mirrorOf, needleMesh, palette, rimOf, seatView, unitWords, upperArms } from './carcabin.js';
+import { C, dialFace, framedMirror, mirrorOf, needleMesh, palette, seatView, unitWords } from './carcabin.js';
 import { Kit, beltOf, liningOf, pair, partOf, pedal, pleats, seals, sill, tub } from './carinside.js';
 
 const EYE = [.39, 1.165, -.27], HEAD = { yaw: 2.3, up: .8, down: .96, lean: .10, forward: .07 };
@@ -85,9 +85,8 @@ export function buildMuscleInterior(ud, paint, model, file) {
   const dash = partOf(file, 'dash', { surface: 'dash', shiny: [.50, .55] }), seats = pair(partOf(file, 'seat', { surface: 'leather' }), [1, -1].map(s => new THREE.Matrix4().makeTranslation(s * EYE[0], .235, -.79)));
   centreStack(kit, dash);
   seatedBody(fixed, { suit: m.suit, dark: m.dark, boot: m.boot, belt: m.belt }, { x: EYE[0], hip: [.095, .535, -.37], knee: [.140, .650, .060], ankle: [.090, .315, .450], toe: [.080, .365, .560], chest: [.945, -.370], width: .175 });
-  upperArms(fixed, m.suit, EYE[0], [.235, .740, -.150], [.185, .950, -.370]);
   column.position.set(...WHEEL.at); column.rotation.x = WHEEL.tilt; column.add(controls);
-  const wheel = partOf(file, 'wheel', { surface: 'leather', shiny: [.42, .9] }), hands = createHands({ rim: rimOf(WHEEL), elbows: [[.235, -.24, -.33], [-.235, -.24, -.33]], thick: WHEEL.tube, colors: { glove: '#d9a27e', pad: '#c48c69', sleeve: '#23262b', cuff: '#2d3138' } });
+  const wheel = partOf(file, 'wheel', { surface: 'leather', shiny: [.42, .9] }), hands = createHands({ rim: rimOn(wheel, WHEEL), ...armsAt(WHEEL, EYE[0], [.235, .740, -.150], [.185, .950, -.370]), colors: { glove: '#d9a27e', pad: '#c48c69', sleeve: '#23262b', cuff: '#2d3138' } });
 
   // engine speed left, road speed right (hundreds), as in the real one; between them a screen with the exact speed and the gear
   const d = new Display({ weight: .13 }), ink = C('#f1f4f6'), dull = C('#8f989f'), face = C('#07080a'), R = .0545, ring = C('#15171a'), SX = .135, blue = C('#7fc4e8'), dark = C('#101316');
