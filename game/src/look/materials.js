@@ -101,9 +101,9 @@ void lkSnow(float snow, float dist, inout vec3 bump) {
     vec2 drift = lkDrift(p, 8.0) * 2.0 + lkDrift(p, 2.0) * 1.1;
     vec2 fine = lkTap(10.0, p / 2.0, dx / 2.0, dy / 2.0).n; bump -= vec3(drift.x, 0.0, drift.y) * snow * near; bump += vec3(fine.x, 0.0, fine.y) * 0.3 * snow * near;
     lkRough = mix(lkRough, 0.62, snow); lkShine = max(lkShine, snow * near * 0.5); lkAO = mix(lkAO, 1.0, snow);
-    if (dist < 28.0) { vec2 cell = floor(p * 90.0); vec3 r = fract(sin(vec3(dot(cell, vec2(12.99, 78.23)), dot(cell, vec2(39.35, 11.14)), dot(cell, vec2(73.16, 52.24)))) * 43758.5) * 2.0 - 1.0;
+    if (dist < 28.0 && lkGlowPower > 0.01) { vec2 cell = floor(p * 90.0); vec3 r = fract(sin(vec3(dot(cell, vec2(12.99, 78.23)), dot(cell, vec2(39.35, 11.14)), dot(cell, vec2(73.16, 52.24)))) * 43758.5) * 2.0 - 1.0;
       vec3 eye = normalize(inverseTransformDirection(normalize(vViewPosition), viewMatrix) + lkGlowDir);
-      lkGlint = pow(max(dot(normalize(vec3(0.0, 1.0, 0.0) + r * 0.8), eye), 0.0), 260.0) * 5.0 * snow * (1.0 - smoothstep(12.0, 28.0, dist)); }
+      lkGlint = pow(max(dot(normalize(vec3(0.0, 1.0, 0.0) + r * 0.8), eye), 0.0), 260.0) * 5.0 * min(1.0, 2.0 * lkGlowPower) * snow * (1.0 - smoothstep(12.0, 28.0, dist)); }
   }
 }`;
 const GLINT = FINISH.replace('+ totalEmissiveRadiance;', '+ totalEmissiveRadiance + reflectedLight.directDiffuse * lkGlint;');
@@ -281,9 +281,16 @@ export function road(shader, { snow, snowColor }) {
 	lkRoad(diffuseColor.rgb, lkLies, camD, bump, lkUp);
 	if (lkLies > 0.0) {                               // pressed and dirty where wheels run, loose between and at the sides
 		float packedK = mod(floor(vKind + 0.5), 8.0), lanes = max(1.0, floor(vLane.y / 3.3 + 0.35)), wide = max(vLane.y / lanes, 1.0), x = mod(abs(vLane.x), wide) - wide * 0.5, a = (abs(x) - min(0.78, wide * 0.27)) / 0.42;
-		vec2 p = vLk.xz; float run = step(0.5, vLane.y) * (packedK < 1.5 ? 1.0 : packedK > 3.5 ? 0.7 : 0.0) * exp(-a * a) * (0.45 + 0.75 * lkMark(p / 16.0, 4.0).b), near = 1.0 - smoothstep(30.0, 110.0, camD);
-		vec3 white = ${snowColor} * mix(vec3(0.80, 0.86, 0.93), vec3(0.47, 0.50, 0.55), clamp(run, 0.0, 1.0)) * (0.90 + 0.2 * lkMark(p / 8.0, 3.0).g);
-		diffuseColor.rgb = mix(diffuseColor.rgb, white, lkLies * (1.0 - 0.25 * run)); ${quality.tier === 'plain' ? '' : 'vec2 fine = lkTap(10.0, p, lkDx, lkDy).n * near; bump = mix(bump, vec3(fine.x, 0.0, fine.y) * (0.35 + 0.5 * run), lkLies);'}
+		vec2 p = vLk.xz; float road = step(0.5, vLane.y) * (packedK < 1.5 ? 1.0 : packedK > 3.5 ? 0.65 : 0.0);
+    float near = 1.0 - smoothstep(30.0, 110.0, camD);
+    float grain = lkMark(p / 8.0, 3.0).g, ridges = lkMark(p / 2.0, 1.0).b;
+    float run = road * exp(-a * a * 1.38) * (0.72 + 0.40 * grain);
+    float edge = vLane.y - abs(vLane.x) + 0.38 * (ridges - 0.5);
+    float slush = road * (1.0 - smoothstep(0.16, 0.94, abs(edge - 0.56))) * smoothstep(0.19, 0.76, grain * 0.56 + ridges * 0.44);
+    vec3 white = ${snowColor} * vec3(0.86, 0.89, 0.93) * (0.87 + 0.25 * grain);
+    white = mix(white, vec3(0.115, 0.132, 0.144) * (0.64 + 0.83 * ridges), clamp(run, 0.0, 1.0));
+    white = mix(white, vec3(0.16, 0.155, 0.143) * (0.55 + ridges), slush);
+    diffuseColor.rgb = mix(diffuseColor.rgb, white, lkLies * (1.0 - 0.42 * run)); ${quality.tier === 'plain' ? '' : 'vec2 fine = lkTap(10.0, p, lkDx, lkDy).n * near; bump = mix(bump, vec3(fine.x, 0.0, fine.y) * (0.35 + 0.5 * run), lkLies);'}
 	}
 	${BEND}`);
 }

@@ -11,7 +11,7 @@ export const ATMOSPHERE_PRESETS = [
 
 // Rain's two harder brothers, laid over the time of day the same way
 const WEATHER_LOOKS = [
-  { id: 'snow', sky: '#c8d2d9', fog: '#d2dadf', zenith: '#9caaba', glow: '#ffffff', shine: 0, near: 48, far: 710, sun: '#eef2f8', power: .48, hemi: '#e6edf5', ground: '#919da9', ambient: 1.62, night: 0, wetness: 0 },
+  { id: 'snow', sky: '#c8d2d9', fog: '#d2dadf', zenith: '#9caaba', glow: '#ffffff', shine: 0, near: 16, far: 340, sun: '#eef2f8', power: .48, hemi: '#e6edf5', ground: '#919da9', ambient: 1.62, night: 0, wetness: 0 },
   { id: 'storm', sky: '#788795', fog: '#829096', zenith: '#263341', glow: '#dfe8e8', shine: 0, near: 32, far: 680, sun: '#cbd8de', power: .26, hemi: '#aebfc6', ground: '#39443e', ambient: 1.3, night: 0, wetness: .8 },
   { id: 'cloudy', sky: '#b3bdc6', fog: '#c1cad1', zenith: '#8b98a4', glow: '#ffffff', shine: 0, near: 200, far: 1500, sun: '#eef1f4', power: .9, hemi: '#dde5ec', ground: '#4b5641', ambient: 1.5, night: 0, wetness: 0 },
   // a misty morning seen from over the clouds: the mist stays below

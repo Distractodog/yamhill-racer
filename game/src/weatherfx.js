@@ -61,11 +61,12 @@ export function createRain({ scene, count = COUNT } = {}) {
 // Snowflakes: the same idea, but the graphics card moves them, so a frame only sets a few numbers.
 const FLAKES = 1500, BOX = 46;
 export function createSnowfall({ scene }) {
-  const seeds = new Float32Array((fxLook() ? 4200 : FLAKES) * 3), geometry = new THREE.BufferGeometry();
+  const seeds = new Float32Array((fxLook() ? 24000 : FLAKES) * 3), geometry = new THREE.BufferGeometry();
   let seed = 733, time = 0;
   for (let i = 0; i < seeds.length; i++) seeds[i] = ((seed = (seed * 16807) % 2147483647) / 2147483647) * BOX;
   geometry.setAttribute('position', new THREE.BufferAttribute(seeds, 3));
-  const uniforms = { eye: { value: new THREE.Vector3() }, time: { value: 0 }, amount: { value: 0 }, light: { value: new THREE.Color(1, 1, 1) }, shelter };
+  const velocity = new THREE.Vector3(), delta = new THREE.Vector3();
+  const uniforms = { eye: { value: new THREE.Vector3() }, velocity: { value: velocity }, time: { value: 0 }, amount: { value: 0 }, light: { value: new THREE.Color(1, 1, 1) }, shelter };
   const material = fxLook()?.flakes(uniforms, BOX) || new THREE.ShaderMaterial({ uniforms, transparent: true, depthWrite: false,
     vertexShader: `uniform vec3 eye; uniform float time, amount, shelter; varying float vAlpha;
       void main() {
@@ -88,7 +89,13 @@ export function createSnowfall({ scene }) {
     update(dt, camera, light) {
       if (!mesh.visible) return;
       time = (time + Math.max(0, Math.min(.1, dt || 0))) % 3600; uniforms.time.value = time;
-      uniforms.eye.value.copy(camera.position || camera); if (light) uniforms.light.value.copy(light);
+      const at = camera.position || camera, step = Math.min(.1, dt);
+      if (step > 0) {
+        delta.subVectors(at, uniforms.eye.value).divideScalar(step);
+        if (delta.lengthSq() > 400 * 400) delta.set(0, 0, 0);
+        velocity.lerp(delta.clampLength(0, 92), Math.min(1, step * 13));
+      }
+      uniforms.eye.value.copy(at); if (light) uniforms.light.value.copy(light);
     },
     dispose() { scene.remove(mesh); geometry.dispose(); material.dispose(); },
   };

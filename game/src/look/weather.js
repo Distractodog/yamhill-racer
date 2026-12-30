@@ -80,26 +80,63 @@ export function rain({ scene, count, shelter }) {
     dispose() { if (gone) return; gone = true; on = false; scene.remove(mesh); geometry.dispose(); material.dispose(); },
   };
 }
-// the flakes of weatherfx.js, each a soft tuft that turns, now lit like the land
-export const flakes = (uniforms, box) => new THREE.ShaderMaterial({ uniforms: { ...uniforms, ...light, ...lamp }, transparent: true, depthWrite: false,
-  vertexShader: `uniform vec3 eye; uniform float time, amount, shelter; ${LIT} ${LAMP} varying vec4 vC; varying vec3 vTurn;
-void main() {
-  // A shared gust passes through the loose flakes. Heavy flakes settle
-  // faster and wander less. Each seed keeps its path as the eye moves.
-  float own = fract(position.x * 7.0), flutter = time * (1.1 + own) + position.y;
-  float gust = sin(time * 0.62 + position.y * 0.12);
-  vec3 p = position + vec3(time * 1.3 + gust * 1.35 + sin(flutter) * (0.52 - 0.38 * own),
-    -time * (0.92 + own * 1.68) + 0.18 * cos(flutter), time * 0.46 + cos(flutter * 0.7 + position.x) * 0.46);
-  p = mod(p - eye, ${box}.0) - ${box / 2}.0; float d = length(p), size = 0.48 + 0.33 * own + 0.92 * pow(fract(position.y * 5.3), 3.0);
-  float on = step(fract(position.z * 3.7), amount) * (1.0 - smoothstep(14.0, ${box / 2}.0, d)) * smoothstep(0.8, 2.5, d); vec4 view = viewMatrix * vec4(p + eye, 1.0); if (length(view.xyz) < shelter) on = 0.0;
-  gl_Position = projectionMatrix * view; float px = projectionMatrix[1][1] * 39.0 * size / max(0.5, -view.z); gl_PointSize = on > 0.0 ? clamp(px, 1.65, 15.0) : 0.0; if (on <= 0.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-  vC = vec4(vec3(0.98, 1.0, 1.04) * (fxSky * 1.25 + fxLand * 0.35 + fxSun * (0.35 + 0.6 * pow(max(dot(normalize(p), fxSunDir), 0.0), 6.0)) + fxLamp * lampOn(p + eye) * 1.6), on * min(1.0, px / 1.9)); vTurn = vec3(position.y * 9.0 + time * (own - 0.5) * 3.0, 0.5 + 0.5 * own, smoothstep(5.0, 10.0, px));
-}`,
-  fragmentShader: `varying vec4 vC; varying vec3 vTurn;
-void main() { vec2 q = (gl_PointCoord - 0.5) * 2.0; float r = length(q), a = atan(q.y, q.x) + vTurn.x, arms = mix(1.0, 0.62 + 0.38 * cos(a * 6.0) * (0.6 + 0.4 * vTurn.y), vTurn.z), k = vC.a * (1.0 - smoothstep(0.15, 1.0, r / max(arms, 0.2))); if (k < 0.01) discard; gl_FragColor = vec4(vC.rgb, min(1.0, k * 1.35));
-  #include <tonemapping_fragment>
-  #include <colorspace_fragment>
-}` });
+// A nearby flake is out of focus. Farther out, many small flakes soften the
+// view. Project a short exposure of the relative motion into each point sprite.
+export const flakes = (uniforms, box) => new THREE.ShaderMaterial({
+  uniforms: { ...uniforms, ...light, ...lamp }, transparent: true, depthWrite: false,
+  vertexShader: `
+    uniform vec3 eye, velocity;
+    uniform float time, amount, shelter;
+    ${LIT} ${LAMP}
+    varying vec4 vC, vPath;
+    varying vec2 vShape;
+    void main() {
+      float own = fract(position.x * 7.0), seed = fract(position.y * 5.3);
+      float broad = step(0.60, fract(position.x * 3.39));
+      float span = ${box}.0 * (1.0 + broad * 0.68);
+      float spin = time * (1.1 + own) + position.y, gust = sin(time * 0.62 + position.y * 0.12);
+      vec3 fall = vec3(1.32 + 0.42 * own, -0.88 - own * 1.54, 0.46);
+      vec3 drift = vec3(gust * 1.35 + sin(spin) * (0.55 - 0.38 * own),
+        0.23 * cos(spin), cos(spin * 0.7 + position.x) * 0.56);
+      vec3 p = mod(position * (span / ${box}.0) + time * fall + drift - eye, span) - span * 0.5;
+      float d = length(p);
+      vec3 v = (viewMatrix * vec4(eye + p, 1.0)).xyz;
+      float fade = smoothstep(0.36, 1.45, d) * (1.0 - smoothstep(0.36, 0.5, d / span));
+      if (fade <= 0.0 || v.z > -0.2 || length(v) < shelter || fract(position.z * 3.7) > amount) {
+        gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 1.0; return;
+      }
+      gl_Position = projectionMatrix * vec4(v, 1.0);
+      float scale = projectionMatrix[1][1] / -v.z;
+      float blur = 1.0 - smoothstep(0.85, 5.0, d);
+      float diam = clamp(scale * (11.0 + 43.0 * seed * seed * seed) + 9.0 * blur, 1.96, 37.0);
+      vec3 dv = mat3(viewMatrix) * (fall - velocity);
+      vec2 movement = (dv.xy - dv.z * v.xy / v.z) * vec2(1.0, -1.0) * scale * 3.8;
+      float trail = min(length(movement), 25.0);
+      gl_PointSize = diam + trail;
+      vPath = vec4(movement / max(length(movement), 0.0001), trail / diam, gl_PointSize / diam);
+      vShape = vec2(spin, blur);
+      float beam = lampOn(eye + p);
+      vec3 c = fxSky * 1.43 + fxLand * 0.4 + fxSun * 0.4 + fxLamp * beam * 2.0;
+      float opacity = (0.59 + 0.40 * own) * (1.0 - 0.52 * blur) / (1.0 + 0.28 * trail / diam);
+      vC = vec4(c, fade * opacity);
+    }`,
+  fragmentShader: `
+    varying vec4 vC, vPath;
+    varying vec2 vShape;
+    void main() {
+      vec2 p = (gl_PointCoord - 0.5) * (2.0 * vPath.w);
+      float along = dot(p, vPath.xy);
+      p -= vPath.xy * clamp(along, -vPath.z, vPath.z);
+      vec2 axis = vec2(sin(vShape.x), cos(vShape.x));
+      float lobe = dot(p, axis);
+      float r2 = dot(p, p) + (0.65 + 0.43 * lobe) * lobe * lobe;
+      float soft = mix(2.9, 4.5, vShape.y);
+      float alpha = exp(-soft * r2) * (1.0 - smoothstep(0.52, 1.0, r2));
+      gl_FragColor = vec4(vC.rgb, alpha * vC.a);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`,
+});
 
 // lightning.js draws its bolt from a few straight pieces; here each is broken again and again, with a hot core, a glow
 // and thin twigs
