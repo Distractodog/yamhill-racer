@@ -43,24 +43,6 @@ export function onlyLit(src) {
 export const shadeStill = src => src.replace('texture(farShadeMap, vFarShade)', 'textureLod(farShadeMap, vFarShade, 0.0)');
 export function filmChunks() {
   const C = THREE.ShaderChunk; C.lights_fragment_begin = onlyLit(C.lights_fragment_begin);
-  // Nine comparisons with quadratic B-spline weights. The outer weight reaches zero as
-  // its texel leaves the kernel. Testing six fixed places for an early exit used to drop
-  // partial coverage a square at a time, especially along tyres and the truck's cage.
-  const src = C.shadowmap_pars_fragment, soft = src.indexOf('SHADOWMAP_TYPE_PCF_SOFT');
-  const start = src.indexOf('vec2 texelSize', soft), end = src.indexOf('#elif', start);
-  if (soft < 0 || start < 0 || end < 0) throw Error('three.js has changed');
-  const row = y => [-1, 0, 1].map(x => `texture2DCompare( shadowMap, uv + vec2( ${x}.0, ${y}.0 ) * texelSize, shadowCoord.z )`).join(', ');
-  C.shadowmap_pars_fragment = src.slice(0, start) + `
-      vec2 texelSize = 1.0 / shadowMapSize;
-      vec2 f = fract( shadowCoord.xy * shadowMapSize );
-      vec2 uv = shadowCoord.xy + ( 0.5 - f ) * texelSize;
-      vec2 lo = 0.5 * ( 1.0 - f ) * ( 1.0 - f ), hi = 0.5 * f * f;
-      vec2 mid = 1.0 - lo - hi;
-      vec3 w = vec3( lo.x, mid.x, hi.x );
-      shadow = lo.y * dot( w, vec3( ${row(-1)} ) )
-             + mid.y * dot( w, vec3( ${row(0)} ) )
-             + hi.y * dot( w, vec3( ${row(1)} ) );
-    ` + src.slice(end);
   C.tonemapping_pars_fragment = C.tonemapping_pars_fragment.replace('vec3 CustomToneMapping( vec3 color ) { return color; }',
     `${FILM}\nvec3 CustomToneMapping( vec3 color ) {return film( min( color, vec3( 60.0 ) ) * toneMappingExposure, clamp( ( toneMappingExposure - ${EXPOSURE.toFixed(2)} ) / ${NIGHT_EXPOSURE.toFixed(2)}, 0.0, 1.0 ) ); }`);
   C.fog_fragment = C.fog_fragment.replace('gl_FragColor.rgb = mix(', `#ifdef TONE_MAPPING

@@ -32,6 +32,7 @@ import { createGarage } from './garage.js';
 import { createVehicleLights } from './lights.js';
 import { createAtmosphere } from './atmosphere.js';
 import { createClouds } from './clouds.js';
+import { prepareSunShadow } from './sunshadow.js';
 import { createFarShadows } from './farshadows.js';
 import { CarAudio } from './audio.js';
 import { createDirections } from './directions.js';
@@ -122,6 +123,7 @@ renderer.setSize(innerWidth, innerHeight);
 renderer.domElement.id = 'view';                 // index.html: fixed to the whole screen
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+prepareSunShadow(THREE.ShaderChunk);
 document.body.prepend(renderer.domElement);        // under everything else on the page
 
 const scene = new THREE.Scene();
