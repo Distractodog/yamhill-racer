@@ -86,7 +86,7 @@ assert.match(mapBar.children[0].textContent, /^-?\d+\.\d{4}, -?\d+\.\d{4}$/, 'el
 assert(credits.textContent.includes('© OpenStreetMap contributors, OpenFreeMap'), 'map credits');
 
 const { createMinimap } = await import(ROOT + 'game/src/minimap.js');
-const m = await createMinimap('./assets/');
+const m = await createMinimap('./assets/', { earthEnabled: true });
 const full = elements.find(e => e.id === 'fullmap');
 let earth = null; m.onEarthPick(pl => { earth = pl; });
 m.toggle(true);

@@ -76,7 +76,7 @@ try {
   await page.setViewport({ width: 1280, height: 800 });
   watchErrors(page, 'earth', errors);
   const url = new URL(GAME_URL); url.searchParams.set('earthdebug', '1');
-  await startGame(page, { url: url.href });
+  await startGame(page, { url: url.href, storage: { 'yr-wider-earth-1': '1' } });
 
   // Paris: load, wait for the spawn hold, drive 10 s
   let t0 = Date.now();

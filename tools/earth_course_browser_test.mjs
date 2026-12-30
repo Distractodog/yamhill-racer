@@ -10,7 +10,7 @@ try {
   const page = await browser.newPage(), errors=[];
   await page.setViewport({width:1280,height:800});
   watchErrors(page,'course',errors);
-  await startGame(page);
+  await startGame(page, { storage: { 'yr-wider-earth-1': '1' } });
   await page.evaluate(()=>game.earth.go(48.8584,2.2945,'Paris'));
   await page.waitForFunction(()=>game.earth.mode==='earth',{timeout:90000});
   const destination = await page.evaluate(async()=>{

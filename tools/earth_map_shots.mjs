@@ -30,7 +30,7 @@ try {
   const page = await browser.newPage();
   await page.setViewport({ width: 1280, height: 800, deviceScaleFactor: 2 });
   watchErrors(page, 'earthmap', errors);
-  await startGame(page);
+  await startGame(page, { storage: { 'yr-wider-earth-1': '1' } });
 
   // full map → Earth tab
   await page.evaluate(() => { game.minimap.toggle(true); [...document.querySelectorAll('#fullmap .fm-tabs button')].find(b => b.textContent === 'Earth').click(); });

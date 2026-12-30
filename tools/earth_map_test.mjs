@@ -171,7 +171,7 @@ const { lonToTileX, latToTileY, makeFrame } = await import('../game/src/earth/ge
   globalThis.fetch = async (url, o) => url.startsWith('t://') || url === TILEJSON ? srv.fetchImpl(url, o)
     : { ok: true, json: async () => url.endsWith('minimap.json') ? meta : worldJson, blob: async () => ({}), arrayBuffer: async () => new ArrayBuffer(0) };
   const { createMinimap } = await import('../game/src/minimap.js');
-  const m = await createMinimap('./assets/');
+  const m = await createMinimap('./assets/', { earthEnabled: true });
   const corner = elements.find(e => e.id === 'minimap'), full = elements.find(e => e.id === 'fullmap');
   const cc = corner.querySelector('canvas');
   m.update(100, 200, 0, 10, 1 / 60);

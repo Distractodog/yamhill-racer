@@ -25,7 +25,7 @@ try {
     await page.setViewport({ width: 1280, height: 800 });
     const errors = watchErrors(page, style, []);
     const url = new URL(GAME_URL); url.searchParams.set('bstyle', style);
-    await startGame(page, { url: url.href });
+    await startGame(page, { url: url.href, storage: { 'yr-wider-earth-1': '1' } });
     // the camera is posed just before each render (the game's own camera code runs first)
     await page.evaluate(() => {
       const r = game.renderer.render.bind(game.renderer);

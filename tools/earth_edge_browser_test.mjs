@@ -1,14 +1,15 @@
-// YR_URL=<game server> node tools/earth_edge_browser_test.mjs <output directory> [fighter|stealth|car|baseline|blocked|home|race|pick|room ...]
+// YR_URL=<game server> node tools/earth_edge_browser_test.mjs <output directory> [fighter|stealth|car|off-fighter|off-car|baseline|blocked|home|race|pick|room ...]
 // YR_EDGE=west selects the opposite crossing (default east).
 // The room case also needs YR_MP_RELAY pointing at a local relay.
 // Guide each vehicle along the same radius at a fixed speed. Real streamed tiles, workers, rim and transitions.
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import puppeteer from 'puppeteer-core';
-import { RELAY_URL, startGame, holdCar, watchErrors } from './lib/startgame.mjs';
+import { RELAY_URL, startGame, holdCar, openSettings, watchErrors } from './lib/startgame.mjs';
+import { EARTH_KEY } from '../game/src/widerearth.js';
 const [out, ...cases] = process.argv.slice(2);
 await mkdir(out, { recursive: true });
-for (const name of cases.length ? cases : ['fighter','stealth','car','blocked','home','race','pick']) {
+for (const name of cases.length ? cases : ['off-car','off-fighter','fighter','stealth','car','blocked','home','race','pick']) {
   const browser = await puppeteer.launch({
     ...(process.env.CHROME ? {executablePath: process.env.CHROME} : {channel:'chrome'}),
   headless: true, args: ['--enable-gpu', '--ignore-gpu-blocklist', '--use-angle=metal',
@@ -18,7 +19,12 @@ for (const name of cases.length ? cases : ['fighter','stealth','car','blocked','
     watchErrors(page, name, errors);
     await page.setViewport({width:1120,height:700});
     const interrupt = ['home','race','pick','room'].includes(name);
-    const type = ['baseline','blocked'].includes(name) || interrupt ? 'fighter' : name;
+    const off = name.startsWith('off-');
+    const type = ['baseline','blocked'].includes(name) || interrupt ? 'fighter' : name.replace(/^off-/, '');
+    const earthRequests = [];
+    page.on('request', r => {
+      if (/\/src\/earth\/|openfreemap|terrarium|s2cloudless|nationalmap\.gov/.test(r.url())) earthRequests.push(r.url());
+    });
     const speed = {fighter:1733,stealth:2170,car:200}[type] / 3.6;
     const sign = process.env.YR_EDGE === 'west' ? -1 : 1;
     let room;
@@ -32,10 +38,28 @@ for (const name of cases.length ? cases : ['fighter','stealth','car','blocked','
         await mp.host(); mp.send({t:'join-policy',anyone:true});
         return mp.roomCode;
       });
-      await startGame(page,{relay:RELAY_URL,storage:{'yr-mp-name-1':'Guest'}});
-    } else await startGame(page);
+      await startGame(page,{relay:RELAY_URL,storage:{'yr-mp-name-1':'Guest',[EARTH_KEY]:'1'}});
+    } else await startGame(page, { storage: off || name === 'car' ? {} : {[EARTH_KEY]:'1'} });
+    if (name === 'car') {
+      await openSettings(page, 'world');
+      assert.equal(await page.$eval('#wider-earth', input => input.checked), false);
+      await page.click('#wider-earth');
+      await page.screenshot({path:out+'/settings.png'});
+      await page.reload({ waitUntil: 'load' });
+      await page.waitForFunction(() => window.game?.sessionSpawn);
+      assert.equal(await page.$eval('#wider-earth', input => input.checked), true);
+      await page.click('#start-drive');
+      await page.waitForFunction(() => !game.sessionSpawn.blocked);
+    }
+    if (off || name === 'car') {
+      await page.evaluate(() => game.minimap.toggle(true));
+      const tabs = await page.$$eval('.fm-tabs button', buttons => buttons.map(b => b.textContent));
+      assert.equal(tabs.includes('Earth'), !off);
+      await page.screenshot({path:out+'/'+name+'-map.png'});
+      await page.evaluate(() => game.minimap.toggle(false));
+    }
     const {cx,cz:z,r} = await page.evaluate(() => game.world.W.rim);
-    const edge = cx + sign*r, x = edge - sign*speed * (name === 'blocked' ? 4 : interrupt ? 20 : 24);
+    const edge = cx + sign*r, x = edge - sign*speed * (off || name === 'blocked' ? 4 : interrupt ? 20 : 24);
     if (type !== 'car') await page.evaluate(t => game.vehicles.choose('jet', t), type);
     await holdCar(page,{x,z,yaw:sign*Math.PI/2});
     await page.evaluate(({x,z,speed,name,sign,edge}) => {
@@ -61,7 +85,7 @@ for (const name of cases.length ? cases : ['fighter','stealth','car','blocked','
         v.quat.setFromAxisAngle(up,sign*dir*Math.PI/2);
         v.ang.set(0,0,0);
         v.vel.set(sign*dir*speed,0,0);
-        if (dir > 0 && sign*(edge-v.pos.x) <= 10) run.edge = performance.now();
+        if (dir > 0 && sign*(edge-v.pos.x) <= 10) run.edge ??= performance.now();
       };
       function tick() {
         const now = performance.now();
@@ -102,7 +126,8 @@ for (const name of cases.length ? cases : ['fighter','stealth','car','blocked','
       console.log(name,'passed');
       continue;
     }
-    await page.waitForFunction(n => n === 'baseline' ? run.sign*(run.boundary-game.car.pos.x) < 100 :
+    await page.waitForFunction(n => n.startsWith('off-') ? run.edge && performance.now()-run.edge>800 :
+      n === 'baseline' ? run.sign*(run.boundary-game.car.pos.x) < 100 :
       n === 'blocked' ? run.edge && game.earth.mode === 'yamhill' && !document.querySelector('#earth-status')?.hidden :
       run.phase === 'arrived' || (run.edge && game.earth.mode === 'yamhill' && performance.now()-run.edge>500),{timeout:75000},name);
     const data = await page.evaluate(() => {
@@ -113,12 +138,30 @@ for (const name of cases.length ? cases : ['fighter','stealth','car','blocked','
     console.log(name,data,errors);
     await new Promise(r => setTimeout(r,700));
     await page.screenshot({path:out+'/'+name+'.png'});
-    if (name === 'blocked') {
+    if (off) {
+      assert.equal(data.mode,'yamhill');
+      assert.equal(data.prep, undefined);
+      assert.deepEqual(earthRequests, []);
+      const { gap, vx } = await page.evaluate(() => ({
+        gap: run.sign * (run.boundary - game.car.pos.x), vx: run.sign * game.car.vel.x,
+      }));
+      assert(gap >= 0 && gap < 20 && vx < 1e-3, JSON.stringify({ gap, vx }));
+      await page.evaluate(() => stopGuide());
+    } else if (name === 'blocked') {
       assert.equal(data.mode,'yamhill');
       assert.match(data.status,/unavailable|could not load/i);
       await page.evaluate(()=>stopGuide());
       await page.keyboard.press('KeyH');
       await page.waitForFunction(()=>!game.sessionSpawn.blocked && game.car.pos.x < 20000);
+    } else if (name === 'car') {
+      assert.equal(data.mode, 'earth');
+      assert(data.prep < data.edge);
+      await page.evaluate(() => stopGuide());
+      await openSettings(page, 'world');
+      await page.click('#wider-earth');
+      await page.waitForFunction(() => !game.earth.active && !game.sessionSpawn.blocked && game.world.loadedAt(game.car.pos.x, game.car.pos.z));
+      assert.equal(await page.evaluate(key => localStorage.getItem(key), EARTH_KEY), '0');
+      await page.screenshot({path:out+'/car-home.png'});
     } else if (name !== 'baseline') {
       assert.equal(data.mode,'earth');
       assert(data.prep < data.edge);
