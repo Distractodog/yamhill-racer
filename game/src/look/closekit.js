@@ -317,7 +317,7 @@ function leaves(m, c, size, count, leaf, col, r) {
 // adding leaf detail never moves the next plant in the row.
 function shrub(w, p, radius, h, col) {
   const m = w.m;
-  const rng = hash(p[0], p[2]), y = p[1], r = radius * .94;
+  const rng = hash(p[0], p[2]), y = p[1], r = radius * .88;
   const earth = as([.33, .24, .16], 11), core = [p[0], y + .056, p[2]];
   const skirt = Array.from({ length: 9 }, (_, i) => {
     const a = 2 * Math.PI * i / 9, d = radius * (1.08 + rng() * .14);
@@ -325,8 +325,18 @@ function shrub(w, p, radius, h, col) {
     return [x, w.ground(x, z) + .028, z];
   });
   for (let i = 0; i < 9; i++) m.tri(core, skirt[i], skirt[(i + 1) % 9], earth, UP);
-  m.lathe(p[0], p[2], [[r * .48, y - .18], [r, y + h * .41], [r * .77, y + h * .73], [.01, y + h * .93]], 7, shade(col, .81));
-  leaves(m, [p[0], y + h * .46, p[2]], [radius * 1.05, h * .56], 55, radius * .175, shade(col, 1.18), rng);
+  // A softly lit mass under the leaves. Point even the low leaves a bit
+  // upwards so they pick up scattered light instead of a black lower ring.
+  const rows = [[.62, -.13], [1, .34], [.86, .70], [.48, .91], [.01, .97]];
+  m.sheet(rows.map(([width, t]) => {
+    const ring = [];
+    for (let i = 0; i < 9; i++) {
+      const a = i * 2 * Math.PI / 9, u = Math.cos(a), v = Math.sin(a), d = r * width * (.9 + .21 * rng());
+      ring.push([[p[0] + u*d, y + h*(t + .09*(rng() - .5)), p[2] + v*d], unit([u * width, t + .22, v * width])]);
+    }
+    ring.push(ring[0]); return ring;
+  }), col);
+  leaves(m, [p[0], y + h * .46, p[2]], [radius * 1.04, h * .55], 70, radius * .173, shade(col, 1.09), rng);
 }
 function street(c, w, s, leaf, item) {
   const { m } = c, y = w.soil(s, .5), r = hash(w.at(s, 0, 0)[0] * 3.1, w.at(s, 0, 0)[2] * 1.7), x = S(w), z = F(w), at = (o, h, ds = 0) => w.at(s + ds, y + h, o), b = (ds, o, h0, h1, l, d, col, soft = .012, skip = '') => m.block(at(o, (h0 + h1) / 2, ds), along([0, 0, 0], x, l / 2), [0, (h1 - h0) / 2, 0], along([0, 0, 0], z, d / 2), col, soft, skip);

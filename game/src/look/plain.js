@@ -32,6 +32,7 @@ void lkRoad(inout vec3 c, float snow, float dist, inout vec3 bump, vec3 up) {
 export const WALLS_PLAIN = `varying float vWall; varying vec3 vWorldRay; varying float vWallY;
 void lkWalls(inout vec3 c, vec3 n, float dist, inout vec3 bump) {
   float kind = floor(vWall + 0.5), near = 1.0 - smoothstep(30.0, 110.0, dist * lkNear);
+  if (kind > 12.5) kind -= 11.0;
   vec2 flat_ = length(n.xz) > 0.02 ? normalize(n.xz) : vec2(0.0, 1.0), q = abs(n.y) > 0.9 ? vLk.xz : vec2(dot(vLk.xz, vec2(flat_.y, -flat_.x)), vLk.y); lkSpan(dFdx(q), dFdy(q));
   float stain = lkMark(q / 16.0, 4.0).g, dirt = 0.90 + 0.22 * (stain - 0.5) + 0.06 * near; vec3 tint = vec3(1.0);
   if (kind < 0.5) dirt = 1.0;

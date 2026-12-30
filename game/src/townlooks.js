@@ -12,7 +12,7 @@ import { rgb } from './storefronts.js';
 import { as, faced, kinds } from './look/wallkinds.js';
 import { HOUSE_STYLE, REAL } from './look/look.js';
 import { frontGarden } from './look/yards.js';
-import { houseStyle } from './look/houses.js';
+import { houseStyle, loft } from './look/houses.js';
 import { town } from './look/townhook.js';        // town.kit: finer parts for the blocks round the camera, in one worker of the detailed look only
 
 // colours are sRGB
@@ -21,18 +21,19 @@ const BRICK = [[.72, .44, .35], [.77, .52, .41], [.70, .46, .38], [.72, .58, .47
 const RENDER = [[.82, .78, .69], [.84, .75, .59], [.69, .76, .74], [.80, .71, .57], [.88, .86, .80]];
 const BARN = [[.60, .31, .26], [.84, .83, .78], [.58, .55, .50], [.56, .46, .36], [.65, .38, .30], [.66, .68, .66]];
 const SHINGLE = [[.30, .31, .32], [.42, .34, .28], [.50, .47, .43], [.38, .42, .36], [.34, .38, .43], [.52, .35, .28], [.56, .56, .55]];
+const ASPHALT = kinds([[.32, .33, .34], [.40, .38, .35], [.42, .41, .39], [.36, .39, .36], [.32, .35, .38], [.44, .36, .31], [.48, .48, .46]], 6);
 const FLATROOF = [[.50, .50, .48], [.42, .42, .41], [.60, .59, .56]];
 const ACCENT = [[.18, .32, .27], [.42, .18, .16], [.19, .27, .38], [.24, .24, .26], [.45, .36, .24], [.33, .38, .33]];
 const DOORS = [[.42, .16, .14], [.17, .27, .38], [.28, .20, .14], [.20, .34, .27], [.24, .25, .27], [.62, .47, .24]];
 const TRIM = [.92, .91, .87], DARK = [.17, .18, .19], GLASS = [.27, .33, .40], SHOPGLASS = [.32, .40, .45], STONE = [.55, .54, .51], CAPSTONE = [.72, .69, .62], PATH = [.66, .65, .62], TIMBER = [.42, .31, .22];
-for (const [list, s] of [[SIDING, 1], [BRICK, 2], [RENDER, 3], [BARN, 9], [SHINGLE, 6], [FLATROOF, 7], [ACCENT, 10], [DOORS, 10], [TRIM, 10], [DARK, 10], [GLASS, 8], [SHOPGLASS, 8], [STONE, 11], [CAPSTONE, 11], [PATH, 11], [TIMBER, 9]]) kinds(list, s);
+for (const [list, s] of [[SIDING, 1], [BRICK, 13], [RENDER, 14], [BARN, 9], [SHINGLE, 6], [FLATROOF, 7], [ACCENT, 10], [DOORS, 10], [TRIM, 10], [DARK, 10], [GLASS, 8], [SHOPGLASS, 8], [STONE, 11], [CAPSTONE, 11], [PATH, 11], [TIMBER, 9]]) kinds(list, s);
 for (const i of [2, 5]) BARN[i].s = 5;           // the grey barns are ribbed metal
 const pick = (list, r) => list[Math.floor(r * list.length)];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 // The plan in the look's roof colours. aerialpaint.js paints roofs from the same plan, so the air picture agrees.
 export function recolour(plan) {
-  const p0 = plan.parts[0].pts[0], r = hash(p0[0] - 5.1, p0[1] + 2.9), colour = plan.store?.roof ? rgb(plan.store.roof) : pick(plan.kind === 'commercial' || plan.kind === 'school' ? FLATROOF : SHINGLE, r());
+  const p0 = plan.parts[0].pts[0], r = hash(p0[0] - 5.1, p0[1] + 2.9), colour = plan.store?.roof ? rgb(plan.store.roof) : pick(plan.kind === 'commercial' || plan.kind === 'school' ? FLATROOF : REAL && plan.kind === 'house' && !plan.store ? ASPHALT : SHINGLE, r());
   return { ...plan, parts: plan.parts.map(p => ({ ...p, roof: { ...p.roof, color: colour } })) };
 }
 
@@ -220,12 +221,28 @@ function homes(c) {
         if (deep) w.holed(0, w.L, y0, y1, l ? upper : wall, holes);
         if (l && (upper !== wall || !house) && w.L > 1) (deep ? w.ledge(0, w.L, floor + l * step - .16, floor + l * step + .03, .07, masonry ? CAPSTONE : trim, false) : w.rect(0, w.L, floor + l * step - .16, floor + l * step + .03, .04, masonry ? CAPSTONE : trim));
       }
+      // Break up long apartment walls into paired bays. At each level
+      // the piers sit in the gaps of that row, clear of doors and glass.
+      if (REAL && flats && w.L > 12 && deep) {
+        const accent = masonry ? CAPSTONE : shade(wall, .72);
+        for (let l = 0; l < rows; l++) {
+          const y = floor + step * l;
+          for (const [a, b] of entry && !l ? entry.spans : [[.5, w.L - .5]]) {
+            const bays = w.even(a, b, size[3], size[0]);
+            for (let i = 2; i < bays.length; i += 2) {
+              const x = (bays[i - 1] + bays[i]) / 2;
+              w.rect(x - .26, x + .26, y + (l ? .03 : .22), y + step - (l + 1 === rows ? .28 : .16), .09, accent);
+            }
+          }
+        }
+      }
       // foundation, broken where a door reaches the ground
       let s = -.03; for (const h of (entry?.holes || []).filter(h => h.y0 < floor + .2).sort((a, b) => a.s0 - b.s0)) { w.rect(s, h.s0, low, floor + .22, .04, STONE); s = h.s1; }
       w.rect(s, w.L + .03, low, floor + .22, .04, STONE);
       if (!masonry && w.L > 2) for (const s of [0, w.L - .14]) w.rect(s - (town.kit && !s ? .03 : 0), s + .14 + (town.kit && s ? .03 : 0), floor + .22, top - .08, .03, trim);      // under the eaves, not through them
       if (!c.bare) { entry?.after(); if (entry) frontGarden(c, w, entry.holes, town.kit); town.kit?.homeWall(c, p, w, { trim, entry, facing }); }
     }
+    loft(c, p);
     if (roofs && house && !c.bare && r[13] < .45) chimney(c, p.roofs[0]);
   }
   return plan.store && houseSign(c, front);
@@ -394,7 +411,7 @@ function shed(c) {
       if (seen) for (let i = 0; i <= n; i++) { const s = clamp(i * bay - .1, 0, w.L - .2); w.rect(s, s + .2, floor + 1.1, top - .06, .06, shade(wall, .82)); }
       for (let i = 0; i < n; i++) {
         const s = (i + .5) * bay;
-        if (w === front && i % 3 === Math.floor(r[2] * 3) % Math.min(3, n) && bay > 4.4) { w.ledge(s - 2, s + 2, floor + 3.6, floor + 3.8, .7, trim); w.rect(s - 1.95, s + 1.95, floor, floor + 3.6, .07, trim); w.rect(s - 1.75, s + 1.75, floor, floor + 3.45, .1, [.80, .80, .77]); w.patch(s - 1.75, s + 1.75, floor, floor + 3.45, [.80, .80, .77]); for (const y of [.86, 1.72, 2.58]) w.rect(s - 1.75, s + 1.75, floor + y - .03, floor + y + .03, .12, [.58, .59, .58]); }
+        if (w === front && i % 3 === Math.floor(r[2] * 3) % Math.min(3, n) && bay > 4.4) { w.ledge(s - 2, s + 2, floor + 3.6, floor + 3.8, .7, trim); w.rect(s - 1.95, s + 1.95, floor, floor + 3.6, .07, trim); w.rect(s - 1.75, s + 1.75, floor, floor + 3.45, .1, as([.80, .80, .77], 10)); w.patch(s - 1.75, s + 1.75, floor, floor + 3.45, [.80, .80, .77]); for (const y of [.86, 1.72, 2.58]) w.rect(s - 1.75, s + 1.75, floor + y - .03, floor + y + .03, .12, [.58, .59, .58]); }
         else if (w.fits(s, floor + 3.8, .9, top - .1)) { w.rect(s - 1.55, s + 1.55, floor + 3.72, floor + 4.78, .03, trim); w.glass(s - 1.45, s + 1.45, floor + 3.8, floor + 4.7, .055); w.rect(s - .03, s + .03, floor + 3.8, floor + 4.7, .075, trim); }
       }
     }
@@ -419,6 +436,16 @@ function barn(c) {
       if (small) w.rect(a, b, y0, y1, o, colour); else w.ledge(a, b, y0, y1, o, colour); for (const y of [y0, y1 - t]) w.rect(a, b, y, y + t, o + .02, trim); for (const x of [a, b - t]) w.rect(x, x + t, y0, y1, o + .02, trim);
     };
     leaf(s - D, s, f, f + H); leaf(s, s + D, f, f + H); w.patch(s - D, s + D, f, f + H, shade(wall, .75));
+    if (town.kit && !small) {
+      const out = [w.e.ox, 0, w.e.oz];
+      for (const k of [-1, 1]) {
+        const x = s + k * .16, b = s + k * (D - .16);
+        for (const [a, t] of [[x, b], [b, x]]) {
+          const depth = a === x ? .132 : .144;
+          w.m.quad(w.at(a, f + .15, depth), w.at(a, f + .33, depth), w.at(t, f + H - .15, depth), w.at(t, f + H - .33, depth), trim, out);
+        }
+      }
+    }
     if (!small) w.ledge(s - D - .5, s + D + .5, f + H + .02, f + H + .16, .16, shade(trim, .8));
     if (gable && R.ridge - top > 2) leaf(s - .75, s + .75, top + .35, top + 1.65);          // hay door
     if (!small) for (const q of walls) if (q !== w && q.L > 6) for (const s of q.even(1, q.L - 1, 4.6, .9)) if (q.fits(s, f + 1.4, .8, top - .3)) q.flush(s, f + 1.4, .9, .8, 'cross', trim);
