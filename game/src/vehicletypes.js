@@ -154,6 +154,7 @@ export function applyVehicleType(vehicle, id, storage = browserStorage()) {
   const old = vehicle.mesh, model = typeModel(vehicle, spec.id, storage);
   vehicle.glide?.cancel();
   if (model === old) return null;
+  old.userData.breakup?.clear();
   if (vehicle.glide?.mesh) model.add(vehicle.glide.mesh);
   model.position.copy(old.position); model.quaternion.copy(old.quaternion);
   old.parent?.add(model); old.removeFromParent(); vehicle.mesh = model;

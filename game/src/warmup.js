@@ -10,7 +10,9 @@ import { VEHICLE_TYPES, buildVehicleTypeModel, typeModel } from './vehicletypes.
 import { ensureGroundInterior } from './models/interiors.js';
 import { seatsToWarm, onModel } from './models/vehiclelook.js';
 import { wheelLook } from './wheelblur.js';
+import { standing as wreckStanding } from './wrecklook.js';
 import { raceLook } from './racelook.js';
+import { blastsOnce, dryRun } from './wreckwarm.js';
 
 export function createWarmup({ renderer, scene, camera, vehicles, cosmetics, lights }) {
   const tasks = [];
@@ -26,6 +28,9 @@ export function createWarmup({ renderer, scene, camera, vehicles, cosmetics, lig
     return compile(model, scene);
   });
   tasks.push(() => compile(scene));
+  tasks.push(() => compile(wreckStanding(), scene));      // the dark inside of a torn aircraft (wrecklook.js)
+  for (let i = 0; i < 6; i++) tasks.push(() => { dryRun(i % 2 ? 'water' : 'ground'); });      // and the crash itself: its first use would be a slow frame
+  tasks.push(() => { blastsOnce(scene); });
   // the detailed look's interiors (none without it): their code, pictures and shaders, on models that are never shown
   for (const [kind, type] of seatsToWarm()) tasks.push(() => {
     const model = buildVehicleTypeModel(kind, type), seat = kind === 'jet' ? model.userData.cockpit?.build() : ensureGroundInterior(model, kind, type); if (!seat) return null;

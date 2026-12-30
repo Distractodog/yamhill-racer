@@ -83,17 +83,7 @@ export function buildStuntPlaneModel() {
     tail: new THREE.Vector3(0, 0.36, -5.0), strobe: new THREE.Vector3(0, 1.4, -4.55),
   }, halo: .8 };
   const mats = [white, stripe];
-  let wrecked = false, base = [];          // paint is snapshotted on entering the wreck (Garage colours), restored on leaving
-  const wreck = on => {
-    if (on && !wrecked) base = mats.map(m => m.color.getHex());
-    if (on || wrecked) mats.forEach((m, i) => m.color.setHex(on ? WRECK : base[i]));
-    wrecked = on;
-    root.scale.set(on ? 1.12 : 1, on ? 0.65 : 1, on ? 0.8 : 1);
-    canopy.visible = !on;
-    elevator.rotation.z = on ? -0.5 : 0; rudder.rotation.z = on ? 0.7 : 0;
-    aileronL.rotation.y = on ? 0.4 : 0; aileronR.rotation.y = on ? -0.5 : 0;
-    prop.blades.rotation.x = on ? -0.6 : 0;
-  };
+  const wreck = () => {};                  // what breaks and burns: ../wrecklook.js
   // Garage liveries / scuffs on the fuselage sides behind the canopy (cosmetics.js)
   const tilt = 0.118;
   batch(root, new Set([canopy, cockpitHull, cockpitBow, ...centre]));

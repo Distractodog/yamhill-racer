@@ -24,16 +24,18 @@ const inHouse = p => W.buildingsNear(p.x, p.z, 40).some(b => b.pts?.length && !(
 const input = { throttle: 0, brake: 0, steer: 0, jet: { thr: 0, pitch: 0, roll: 0, yaw: 0 } }, X = new THREE.Vector3(1, 0, 0), q = new THREE.Quaternion();
 function make(type) { const v = type === 'heli' ? new Heli(W) : new Jet(W); v.world = createVehicleWorld(W, v); if (type !== 'heli') applyVehicleType(v, type); return v; }
 function aim(v, kind, kmh, type) {
-  const [x, z, yaw, dive, high] = PLACES[kind], d = Math.max(70, Math.min(150, kmh / 4)), base = Math.max(W.terrainAt(x, z), W.waterLevelAt(x, z)), c = Math.cos(dive) * d;
+  // (a tree stands 70 m before the hillside: the slow helicopter would start in it)
+  const [x, z, yaw, dive, high] = PLACES[kind], d = type === 'heli' && kind === 'hill' ? 45 : Math.max(70, Math.min(150, kmh / 4)), base = Math.max(W.terrainAt(x, z), W.waterLevelAt(x, z)), c = Math.cos(dive) * d;
   v.reset(x, z, yaw); v.safe = [[-540, -20, 0]]; v.placeInAir(x - Math.sin(yaw) * c, 0, z - Math.cos(yaw) * c, yaw, kmh); v.pos.y = base + high + Math.sin(dive) * d;
   v.grace = 0; v.quat.multiply(q.setFromAxisAngle(X, dive)); v.vel.set(0, 0, kmh / 3.6).applyQuaternion(v.quat); v._lastLoaded = null; v.savePrev(); v.interpolate(1);
 }
 const eyeOf = (v, camera) => { const e = v.mesh.userData.cockpit?.eye ?? v.cam.eye; camera.position.set(e[2] || 0, e[0], e[1]).applyQuaternion(v.renderQuat).add(v.renderPos); camera.up.set(0, 1, 0).applyQuaternion(v.renderQuat); camera.lookAt(new THREE.Vector3(0, 0, 50).applyQuaternion(v.renderQuat).add(camera.position)); };
 // one crash from the aim to a few frames after the respawn; act(v, view, state) may do what a player does
 function crash(type, kind, kmh, fps, { act = null, scale = 1, view = true } = {}) {
+  W.treeBreaks.update(Infinity);                                   // the trees the last one felled stand again
   const v = make(type), camera = new THREE.PerspectiveCamera(64, 1.6, .06, 1000), crashView = createCrashView(camera), log = []; aim(v, kind, kmh, type);
   const hold = { q: v.quat.clone(), v: v.vel.clone() }, st = { first: true, scale, crashed: false, back: 0, t: 0 }; let acc = 0, wreck = false; const paint = v.mesh.userData.wreck; v.mesh.userData.wreck = on => { wreck = on; paint(on); };
-  for (let n = 0; n < fps * 12 && st.back < 3; n++) {
+  for (let n = 0; n < fps * 16 && st.back < 3; n++) {
     if (!st.crashed) { v.quat.copy(hold.q); v.vel.copy(hold.v); if (kind === 'shot' && n === 5) v.crash('shot'); }
     for (acc += 1 / fps; acc >= 1 / 120; acc -= 1 / 120) { v.savePrev(); v.step(1 / 120, input); } v.interpolate(acc * 120); v.syncMesh(1 / fps);
     const down = v.mode === 'crashed'; if (st.crashed && !down) st.back++; st.crashed ||= down; act?.(v, crashView, st);

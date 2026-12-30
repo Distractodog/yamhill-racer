@@ -129,16 +129,7 @@ export function buildHeliModel() {
   });
   // wreck: blackened, crumpled, canopy gone, blades bent down, tail rotor knocked askew
   const mats = [paint, trim], WRECK = 0x3a3a3a;
-  let wrecked = false, base = [];          // paint is snapshotted on entering the wreck (Garage colours), restored on leaving
-  const wreck = on => {
-    if (on && !wrecked) base = mats.map(m => m.color.getHex());
-    if (on || wrecked) mats.forEach((m, i) => m.color.setHex(on ? WRECK : base[i]));
-    wrecked = on;
-    root.scale.set(on ? 1.1 : 1, on ? .7 : 1, on ? .85 : 1);
-    canopy.visible = !on;
-    blades[0].rotation.set(on ? .35 : 0, 0, on ? .2 : 0); blades[1].rotation.set(on ? -.5 : 0, Math.PI, on ? -.3 : 0);
-    tailRotor.rotation.z = on ? .9 : 0;
-  };
+  const wreck = () => {};                  // what breaks and burns: ../wrecklook.js
   // per frame, for the player's helicopter (this = Heli) and other players' copies (this = their puppet)
   function syncMesh(dt) {
     const m = this.mesh, ud = m.userData, p = this.mode === 'crashed' ? 0 : Math.max(0, Math.min(1, this.throttle || 0));

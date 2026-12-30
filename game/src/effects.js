@@ -17,7 +17,7 @@ export const FX_CAPS = { puffs: 900, chips: 420, marks: 12000, discs: 64 };
 const lin = c => (c / 255) ** 2.2, rgb = (r, g, b) => [lin(r), lin(g), lin(b)];
 // per surface class (data.js): dust colour, dust thrown just by driving fast, chip colours (+ how flat: grass
 // clippings are thin), rut colour (marks while sliding / braking); hard surfaces smoke instead
-const SURF = [
+export const SURF = [
   { dust: rgb(184, 176, 140), loose: 0.12, chips: [rgb(70, 118, 38), rgb(98, 140, 52), rgb(122, 150, 70)], flat: 0.15, drag: 2.6, rut: rgb(48, 62, 32), rutA: 0.55, light: 0.5 }, // 0 grass
   { dust: rgb(128, 106, 76), loose: 0.25, chips: [rgb(92, 70, 46), rgb(72, 86, 40), rgb(110, 86, 58)], flat: 0.35, drag: 1.4, rut: rgb(52, 40, 28), rutA: 0.8, light: 0.8 },     // 1 forest floor
   { dust: rgb(196, 152, 104), loose: 0.9, chips: [rgb(122, 90, 60), rgb(150, 114, 80), rgb(98, 72, 50)], flat: 0.7, drag: 0.6, rut: rgb(88, 64, 42), rutA: 0.85, light: 1 },   // 2 dirt trail
@@ -30,6 +30,7 @@ const SURF = [
 // what tyres throw up from snow, whatever is under it: powder that settles soon, and clumps
 const SNOW = { dust: rgb(240, 245, 252), light: 0.9, chips: [rgb(236, 242, 250), rgb(222, 231, 243), rgb(246, 249, 253)], flat: 0.75, drag: 1.2 };
 const RUBBER = rgb(14, 14, 14), SPRAY = rgb(214, 230, 244), FOAM = rgb(236, 243, 248), SOOT = rgb(26, 24, 22), FIRE = rgb(255, 126, 25);
+export { SPRAY, FOAM, SOOT, FIRE };
 const TAU = Math.PI * 2;
 const OFF = 'gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return;';   // outside the view: nothing drawn
 
@@ -348,7 +349,7 @@ export class Effects {
     if (!dt) return;
     // far from the camera: fewer puffs (none past ~260 m), the marks stay
     const far = (this.camSeen ? smooth(260, 110, rp.distanceTo(this.cam)) : 1) * this.caps.puffs / this.maxCaps.puffs;
-    if (car.combatWreck || car.burning && car.mode === 'crashed') { // Shared wreck smoke; ground combat adds flames.
+    if (car.combatWreck || car.burning && car.mode === 'crashed' && !car.wreck) { // (an aircraft's: wreckfx.js) Shared wreck smoke; ground combat adds flames.
       for (this.wreck += dt * 30 * far; this.wreck >= 1; this.wreck--) {
         this.puff(car.pos, car.vel, SOOT, 1.8, 0.6, 0.15, 2.4, 3, 4, car.pos.y - 1.5);
         if (car.combatWreck) this.puff(car.pos, car.vel, FIRE, .6, .3, .1, .4, .8, 2, car.pos.y - .5);

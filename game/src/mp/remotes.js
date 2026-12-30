@@ -35,6 +35,9 @@ import { DrivingFX } from '../drivingfx.js';
 import { CarAudio } from '../audio.js';
 import { PITCH_MIN, PITCH_MAX } from '../tankgun.js';
 import { wheelArch } from '../wheeltravel.js';
+import { Wreck } from '../wreck.js';
+import { breakupOf } from '../wrecklook.js';
+import { createWreckFx } from '../wreckfx.js';
 
 export const DELAY = 120;            // ms behind the newest states we draw
 export const MAX_EXTRAP = 300;       // ms we carry on past the newest state
@@ -43,6 +46,7 @@ export const STALE = 3000;           // ms without a state → hidden
 export const TAG_FADE = 300, TAG_HIDE = 400;     // m: name tag fades out, then hides
 export const FAR = { car: 250, bike: 250, jet: 650 };   // m: past this a low-poly block stands in
 export const FX_RANGE = 160;         // m: tyre marks, dust, smoke and splashes only this close
+export const WRECK_RANGE = 900;      // m: another player's crash throws up spray, dust and fire this close
 export const VOICES = 4, VOICE_RANGE = 180;      // engines heard: the 4 nearest, up to 180 m
 const TAG_Y = { car: 1.5, bike: 2.0, jet: 3.6 }, GLIDER_TAG_Y = 1.1;
 const KINDS = ['car', 'bike', 'jet'];
@@ -67,6 +71,7 @@ export function parseAnim(msg) {
   for (const k of ANIM_NUM) a[k] = fin(msg[k]) ? clamp(msg[k], ...ANIM_RANGE[k]) : 0;
   a.w = msg.w.slice(0, 4).map(x => fin(x) && x >= 0 ? Math.min(x, 100) : -1);
   a.ws = a.w.map((_, i) => Array.isArray(msg.ws) ? surfOf(msg.ws[i]) : a.sf);
+  a.wk = Array.isArray(msg.wk) && msg.wk.length === 15 && typeof msg.wk[1] === 'string' && msg.wk.every((x, i) => i === 1 || fin(x) && Math.abs(x) < 1e6) ? msg.wk : null;
   if (Array.isArray(msg.jc)) for (let i = 0; i < 3; i++) a.jc[i] = fin(msg.jc[i]) ? clamp(msg.jc[i], -1, 1) : 0;
   return a;
 }
@@ -143,6 +148,7 @@ export function animAt(buf, t, out = { w: [], ws: [], jc: [0, 0, 0] }) {
   out.ty = a.ty + Math.atan2(Math.sin(b.ty - a.ty), Math.cos(b.ty - a.ty)) * u;
   // Impact/landing strengths are event peaks: interpolation can hide their onset at high frame rates.
   for (const k of ['cp', 'cw', 'ab', 'hb', 'dr', 'ow', 'wl', 'sf', 'md', 'hi', 'ld']) out[k] = near[k];
+  out.wk = near.wk || b.wk || a.wk;
   out.w.length = out.ws.length = near.w.length;
   for (let i = 0; i < near.w.length; i++) {
     const x = a.w[i] ?? -1, y = b.w[i] ?? -1;
@@ -224,7 +230,7 @@ export function animate(pz, a, r, V, F, dt, moving = true) {
   if (!moving) { pz.latAcc = pz.lonAcc = 0; inp.throttle = 0; }
   pz.grounded = pz.wheels.some(w => w.contact);
   pz.airTime = pz.grounded ? 0 : pz.airTime + dt;
-  pz.burning = pz.mode === 'crashed';
+  pz.burning = pz.mode === 'crashed' && !pz.wreck;         // (a wreck we follow ourselves tells where it burns: wreckfx.js)
   // wheels roll with the speed over the ground (a locked rear on the handbrake; the jet's spin down in the air)
   const radius = pz.typePhysics?.radius ?? RADIUS[kind];
   for (const wh of pz.wheels) {
@@ -339,8 +345,26 @@ export function setColors(model, alt) {
     const a = o.geometry.attributes.color; a.array.set(alt ? c.alt : c.normal); a.needsUpdate = true;   // same buffer: nothing leaks on the GPU
   });
 }
-// the jet's wreck look on a merged copy: its own wreck() (shape, bent controls, canopy gone) + the blackened paint
-function wreckLook(model, on) { model.userData.wreck(on); setColors(model, on); }
+// Another player's crash: its body flies where their game says, as ever; what breaks off is worked out here from the few
+// numbers sent at the impact (net.js wk), with the same physics and the same seed. An older game sends none: no parts.
+const _d = new THREE.Vector3();
+export function followWreck(b, note, world, pos, dt) {
+  const pz = b.pz, down = pz.mode === 'crashed';
+  if (!down) { pz.mesh.userData.breakup?.rest(); if (pz.wreck || b.wreck) { pz.wreck = null; pz.mesh.userData.wreck(false); pz.mesh.userData.breakup?.clear(); } b.wreck = false; return null; }
+  if (!b.wreck) { b.wreck = true; b.over = 0; pz.mesh.userData.wreck(true); }
+  if (!pz.wreck && note && b.note !== note[0] && world?.heightAt && pz.type !== 'ship') {
+    b.note = note[0]; const V = (i, C = THREE.Vector3) => new C().fromArray(note, i);
+    pz.wreck = new Wreck({ type: pz.type, world, gravity: pz.type === 'heli' ? 14 : typeInfo('jet', pz.type)?.tuning.gravity ?? 12, seed: note[0], reason: note[1], shadow: true,
+      from: { pos: V(2), quat: V(5, THREE.Quaternion).normalize(), vel: V(9), ang: V(12) } });
+  }
+  const w = pz.wreck; if (!w) return null;
+  for (b.over = Math.min(b.over + dt, .1); b.over >= 1 / 120; b.over -= 1 / 120) {
+    const had = w.pieces.length; w.body.save(); w.save(); w.step(1 / 120);
+    // it comes off where their aircraft is drawn, should the two have drifted apart
+    if (w.pieces.length > had) { _d.copy(pos).sub(w.body.pos); if (_d.lengthSq() < 900) for (const p of w.pieces.slice(had)) { p.pos.add(_d); p.prevPos.add(_d); } }
+  }
+  w.interpolate(b.over * 120); breakupOf(pz)?.update(w, dt); return w;
+}
 // free a model's geometries, materials and textures (not the shared materials, nor what `keep` still uses)
 function disposeTree(root, keep = new Set()) {
   root.removeFromParent();
@@ -377,7 +401,7 @@ function buildBody(kind, colors, tune, type = null) {
   const lenses = createVehicleLightLenses(model, kind);                        // after the merge: lenses stay their own
   return { kind, type, model, pz, lenses, anim: { w: [], ws: [], jc: [0, 0, 0] }, wreck: false, gp: null };
 }
-function disposeBody(b) { disposeCombatLook(b.model); b.lenses.dispose(); disposeTree(b.model); }
+function disposeBody(b) { b.model.userData.breakup?.drop(); disposeCombatLook(b.model); b.lenses.dispose(); disposeTree(b.model); }
 
 function buildGlider(kind, palette) {
   const model = lightCopy(() => buildGliderModel(kind === 'bike' ? BIKE_GLIDER.model : undefined));
@@ -464,7 +488,7 @@ function predictFrom(r, atMs, nowMs) {
 // world (optional): ground heights for the tyre marks; audio (optional): your CarAudio, whose context the other
 // players' engines share once it has started; fx: false = no effects (or { effects, driving } to use given ones);
 // night: () => 0..1, how dark it is here (atmosphere.night): other players' lights glow when it's above 0
-export function makeRemotes({ scene, camera, minimap, mp = null, world = null, audio = null, fx: fxOpt, night = () => 0 } = {}) {
+export function makeRemotes({ scene, camera, minimap, mp = null, world = null, audio = null, fx: fxOpt, night = () => 0, boom = null } = {}) {
   const group = new THREE.Group(); group.name = 'mp-remotes'; scene?.add(group);
   const combatTargets = [];
   const players = new Map();             // id → remote
@@ -592,8 +616,9 @@ export function makeRemotes({ scene, camera, minimap, mp = null, world = null, a
     animate(pz, animAt(r.track.buf, now() - DELAY, b.anim), r, V, F, dt, moving);
     (pz.mesh.userData.syncMesh || SYNC[kind]).call(pz, dt);     // a type with its own animation (helicopter rotors)
     if (kind === 'jet') {
-      const wreck = pz.mode === 'crashed';
-      if (wreck !== b.wreck) { b.wreck = wreck; wreckLook(pz.mesh, wreck); }
+      const wreck = followWreck(b, b.anim.wk, world, P, dt);
+      if (!b.wreck) breakupOf(pz)?.prepare(.3);
+      if (wreck && r.dist < WRECK_RANGE && fxReady()) (b.fx ||= createWreckFx({ effects: fx.effects, driving: fx.driving, boom })).update(dt, wreck, clamp(1.3 - r.dist / WRECK_RANGE, 0, 1));
     } else {
       pz.combatWreck = !!s.a?.cw; groundWreckLook(pz.mesh, pz.combatWreck);
       pz.glide.active = s.glide;

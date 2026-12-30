@@ -270,6 +270,8 @@ export function createWeapons({ scene, world, effects, audio, mp, camera, canvas
   }
   return {
     core, clearInput,
+    // a fuel fire going up (wreckfx.js): the same blast as a missile's, bigger ones with a second one beside it
+    boom(p, size = 1) { explosion(p, true); if (size > 1.4) { p.x += 5; p.z += 3; p.y += 2; if (blasts) blasts.big(p); flash(p, 16, .2, true, 3); } },
     guided: { lock, stores, drones, salvos, flares, get warning() { return warning; }, get practice() { return practiceOn; } },
     update(dt, keys, pad) {
       const v = vehicle(), locked = blocked(), visible = !locked && armed(v) && v.mode !== 'crashed';

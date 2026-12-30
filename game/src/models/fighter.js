@@ -125,17 +125,7 @@ export function buildFighterModel(air) {
   ]);
   // ---- wreck look: blackened and the flame out
   const mats = [white, orange];
-  let wrecked = false, base = [];          // paint is snapshotted on entering the wreck (Garage colours), restored on leaving
-  const wreck = on => {
-    if (on && !wrecked) base = mats.map(m => m.color.getHex());
-    if (on || wrecked) mats.forEach((m, i) => m.color.setHex(on ? PAINT_WRECK : base[i]));
-    wrecked = on;
-    // Crumpled airframe, bent controls and shattered canopy remain attached while tumbling.
-    root.scale.set(on ? 1.15 : 1, on ? .65 : 1, on ? .78 : 1);
-    canopy.visible = !on;
-    elevator.rotation.z = on ? .65 : 0; rudder.rotation.z = on ? -.8 : 0;
-    aileronL.rotation.z = on ? 1.1 : 0; aileronR.rotation.z = on ? -.7 : 0;
-  };
+  const wreck = () => {};                  // what breaks and burns: ../wrecklook.js
   const nav = {
     left: new THREE.Vector3(5.02, 0, -1.6), right: new THREE.Vector3(-5.02, 0, -1.6),     // on the tip rails
     tail: new THREE.Vector3(0, .64, -5.86), strobe: new THREE.Vector3(0, .98, -.4),

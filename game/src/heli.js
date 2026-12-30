@@ -6,15 +6,17 @@ import { driftAir } from './wind.js';
 //   * A / D = yaw (tail rotor) left / right.
 //   * ↑ ↓ ← → = tilt the rotor forward / back / left / right; the helicopter flies that way. Rolling at speed turns it
 //     (a banked turn). Hands off the arrows: it tilts against its drift, levels itself and slows to a hover.
-//   * Modes: 'ground' (on its skids, rotor at idle until you lift), 'air', 'crashed' (wreck tumble like the jet, then
-//     back to the last safe spot or the race's air respawn after 4.5 s).
+//   * Modes: 'ground' (on its skids, rotor at idle until you lift), 'air', 'crashed' (a wreck like the jet's: wreck.js, then
+//     back to the last safe spot or the race's air respawn after 7 s, or at once with R).
 //   * Lands anywhere flat enough (≤ ~20°) on its skids: sink < 6 m/s, < 45 km/h over the ground, near level. Faster,
 //     harder, tipped past ~60°, the rotor / tail / nose into the ground, trees, buildings or water = crash.
 // World queries only: heightAt / surfaceAt / treesNear / buildingsNear / waterLevelAt (+ terrainAt / loadedAt / extent).
 import * as THREE from 'three';
 import { Vehicle } from './vehicle.js';
 import { GRACE, findGround, airHeight } from './airrespawn.js';
-import { Jet } from './jet.js';
+import { Jet, startWreck, stepWreck } from './jet.js';
+import { WRECK_TIME } from './wreck.js';
+import { breakupOf } from './wrecklook.js';
 import { LEDGE, roofLedge } from './roofs.js';
 import { buildHeliModel, HELI_SKIDS, HELI_SKID_H, HELI_BODY } from './models/heli.js';
 import { dressed } from './models/vehiclelook.js';
@@ -55,7 +57,7 @@ export class Heli extends Vehicle {
     this.mode = 'ground'; this.rotor = tuning.idle; this.throttle = this.rotor; this.yaw = 0; this.pitch = 0; this.roll = 0;
     this.agl = 0; this.idleT = 99; this.crashT = 0; this.gear = 1; this.respawn = null; this.steep = false;
     this.grace = 0; this.graceAir = false; this.lastRespawn = null;   // respawn crash grace (airrespawn.js)
-    this._acc = new THREE.Vector3();
+    this.wreck = null; this._acc = new THREE.Vector3();
     this.wheels = HELI_SKIDS.map(([x, z], i) => ({ x, z, front: i < 2, contact: false, surf: 0, comp: 0, contactPoint: new THREE.Vector3(), spin: 0 }));
     this.mesh = dressed('jet', 'heli', buildHeliModel);
     // chase camera (main.js updateCamera): behind and level, a little further back than the car's
@@ -93,7 +95,7 @@ export class Heli extends Vehicle {
   // y: the height the spot was recorded at (a respawn's safe spot), so ground above it (a bridge deck) doesn't count
   reset(x, z, yaw, y) {
     this.mode = 'ground'; this.yaw = yaw; this.rotor = this.t.idle; this.throttle = this.rotor; this.idleT = 99;
-    this.crashT = 0; this.burning = false; this.steep = false; this.mesh.userData.wreck(false);
+    this.crashT = 0; this.burning = false; this.steep = false; this.wreck = null; this.mesh.userData.wreck(false); this.mesh.userData.breakup?.clear();
     // the ground queries (roofs) go by where the helicopter is: reset where it stands (a vehicle switch, F, a type change)
     // poses it from its height, so a roof under it holds; a new spot is posed from ground level there (airrespawn.js)
     if (this.pos.x !== x || this.pos.z !== z) this.pos.set(x, this.world.terrainAt?.(x, z) ?? 0, z);
@@ -151,9 +153,9 @@ export class Heli extends Vehicle {
     this.hit = 0;
     if (this.grace > 0 && this.mode !== 'crashed') this.grace -= dt;
     if (this.mode === 'crashed') {
-      this.rotor = Math.max(0, this.rotor - dt * 0.5); this.throttle = this.rotor;
-      this.stepWreck(dt);
-      if (this.crashT > 4.5) this.resetToSafe();
+      this.rotor = Math.max(0, this.rotor - dt * (this.wreck.has(this.wreck.spec.parts.findIndex(p => p.name === 'rotor') + 1) ? .5 : 9));
+      const turning = this.rotor; stepWreck(this, dt); this.throttle = turning;
+      if (this.crashT > WRECK_TIME) this.resetToSafe();
       return;
     }
     // rotor: idles on the ground, spools up with any input (and stays up a few seconds after landing)
@@ -334,42 +336,14 @@ export class Heli extends Vehicle {
     for (const wh of this.wheels) wh.contact = true;
   }
 
-  // like the jet's wreck: keeps its momentum, tumbles, bounces on the ground
-  stepWreck(dt) {
-    this.crashT += dt;
-    this.vel.y -= this.t.gravity * dt;
-    this.vel.multiplyScalar(Math.exp(-0.15 * dt));
-    this.pos.addScaledVector(this.vel, dt);
-    const spin = this.ang.length();
-    if (spin > 1e-6) { _q.setFromAxisAngle(_v.copy(this.ang).divideScalar(spin), spin * dt); this.quat.premultiply(_q).normalize(); }
-    let pen = -Infinity;
-    for (const [x, y, z] of [[0, -1.2, 0], ...HELI_BODY]) {
-      _w.set(x, y, z).applyQuaternion(this.quat).add(this.pos);
-      pen = Math.max(pen, Math.max(this.world.heightAt(_w.x, _w.z, _w.y), this.world.waterLevelAt(_w.x, _w.z)) - _w.y);
-    }
-    this.grounded = pen > 0;
-    if (this.grounded) {
-      this.pos.y += pen;
-      const impact = Math.max(0, -this.vel.y);
-      this.vel.y = impact > 1.5 ? impact * 0.4 : 0;
-      this.vel.x *= 0.8; this.vel.z *= 0.8;
-      this.ang.multiplyScalar(0.7);
-      this.hit = impact;
-    }
-    this.ang.multiplyScalar(Math.exp(-0.25 * dt));
-    Jet.prototype.edgeTurn.call(this);
-    this.agl = Math.max(0, this.pos.y - this.world.heightAt(this.pos.x, this.pos.z, this.pos.y));
-  }
+  interpolate(alpha) { super.interpolate(alpha); this.wreck?.interpolate(alpha); }
+  savePrev() { super.savePrev(); this.wreck?.save(); }
 
   crash(why) {
     if (this.mode === 'crashed') return;
     if (this.grace > 0) { this.recover(); return; }      // just respawned: never a wreck (no respawn loop)
-    this.mode = 'crashed'; this.crashT = 0; this.burning = true; this.grounded = false;
-    this.hit = Math.max(this.hit, 40); this.landing = 1;
-    this.vel.multiplyScalar(0.6);
-    this.ang.set(1.2, 2.5, 1.6);
-    for (const wh of this.wheels) wh.contact = false;
-    this.mesh.userData.wreck(true);
+    if (this.rotor > .5) this.ang.y += 1.2;               // the tail rotor no longer holds it straight
+    startWreck(this, why);
   }
 
   // tree crowns (like the jet's): the main rotor reaches 5 m
@@ -397,5 +371,5 @@ export class Heli extends Vehicle {
     return h + ' · ';
   }
 
-  syncMesh(dt) { this.mesh.userData.syncMesh.call(this, dt); }
+  syncMesh(dt) { this.mesh.userData.syncMesh.call(this, dt); if (this.wreck) breakupOf(this)?.update(this.wreck, dt); else this.mesh.userData.breakup?.rest(); }
 }

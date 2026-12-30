@@ -36,7 +36,7 @@ export function effectBuffer(ctx, name) {
 // Slip is an angle in radians. Reuse `out` in the audio voice to avoid per-frame garbage.
 export function effectLevels(v, weather = DRY, out = {}) {
   const speed = clamp(v.vel?.length?.() ?? Math.hypot(v.vel?.x || 0, v.vel?.y || 0, v.vel?.z || 0), 1000);
-  const moving = clamp(speed / 18), wet = !!v.onWater || v.waterDepth > .03;
+  const moving = clamp(speed / 18), wreck = v.wreck, wet = !!v.onWater || v.waterDepth > .03 || !!wreck && wreck.body.wet > .02;
   const ground = v.grounded && !v.glide?.active && !wet && v.mode !== 'crashed';
   const hard = (v.surface === 3 || v.surface === 6 || v.surface === 7), loose = (v.surface === 1 || v.surface === 2 || v.surface === 4);
   const slide = ground ? clamp((Math.abs(v.slip || 0) - .04) / .5) * moving : 0;
@@ -52,6 +52,11 @@ export function effectLevels(v, weather = DRY, out = {}) {
   const rain = clamp(weather.wetness ?? weather.rain);
   out.rain = rain * .085; out.drops = rain * (v.kind === 'car' ? .10 : .035);
   out.spray = wet ? clamp(speed / 18) * .22 : 0;
+  // a wreck (wreck.js) on its belly: metal shrieking on hard ground, tearing through soft; fuel burning
+  if (wreck) {
+    const drag = wreck.body.grounded && !wet ? clamp(speed / 30) : 0, stone = v.wreck.scrapes[0] ? [3, 6, 7].includes(wreck.scrapes[0].surf) : hard;
+    out.squeal = drag * (stone ? .3 : .05); out.pitch = 900 + speed * 14; out.crunch = Math.max(drag * (stone ? .18 : .38), wreck.body.burning ? .07 : 0); out.pebbles = stone ? 0 : drag * .2; out.wind *= .5;
+  }
   out.speed = speed; out.wet = wet;
   // the computed tyres: sliding on hard ground; rolling and sliding on loose ground (full speed sound at 100 km/h)
   out.slide = hard ? slide : 0; out.skid = loose ? slide : 0;
@@ -93,13 +98,13 @@ export class EffectsAudio {
   }
   // strength 0..1: a small knock is a knock; from there on the real crash, longer and brighter the harder the hit. While
   // one is still sounding, more scrapes and knocks only add knocks (a much harder hit starts it again).
-  crash(strength) {
+  crash(strength, dull = false) {                       // dull: heard through water
     const buffer = recordedEffect(this.ctx, 'crash').buffer, t = this.ctx.currentTime;
     if (!buffer) return false;
     const big = strength >= .24 && (t > this.crashEnd || strength > this.crashSize * 1.5 && t > this.crashAt + .5);
     const at = big ? 0 : CRASH.knocks[Math.random() * CRASH.knocks.length | 0], long = big ? Math.min(CRASH.full, .5 + 6.5 * strength * strength + strength) : CRASH.knock;
     const source = this.ctx.createBufferSource(), tone = this.ctx.createBiquadFilter(), gain = this.ctx.createGain();
-    source.buffer = buffer; tone.type = 'lowpass'; tone.Q.value = -3; tone.frequency.value = big ? Math.min(20000, 2500 + 25000 * strength) : 5000 + 6000 * Math.random();
+    source.buffer = buffer; tone.type = 'lowpass'; tone.Q.value = -3; tone.frequency.value = dull ? 420 + 900 * strength : big ? Math.min(20000, 2500 + 25000 * strength) : 5000 + 6000 * Math.random();
     if (!big) source.playbackRate.value = .85 + .3 * Math.random();
     const level = big ? .25 + .75 * strength : Math.min(.4, .08 + 1.3 * strength);
     gain.gain.value = level;
@@ -129,10 +134,10 @@ export class EffectsAudio {
       this.sources.push(source); this.nodes.push(source, blend);
     });
   }
-  shot(name, level) {
+  shot(name, level, rate = 1) {
     if (this.stopped || level <= 0 || this.shots.size >= 6) return;
     const source = this.ctx.createBufferSource(), gain = this.ctx.createGain();
-    source.buffer = effectBuffer(this.ctx, name); gain.gain.value = clamp(level);
+    source.buffer = effectBuffer(this.ctx, name); gain.gain.value = clamp(level); source.playbackRate.value = rate;
     source.connect(gain).connect(this.output); this.shots.set(source, gain);
     source.onended = () => { source.disconnect(); gain.disconnect(); this.shots.delete(source); };
     source.start();
@@ -154,13 +159,14 @@ export class EffectsAudio {
     const hit = clamp(v.hit, 1000), landing = clamp(v.landing);
     const wreck = v.mode === 'crashed' && this.mode !== 'crashed';
     if ((hit > 3 && hit > this.hit + 1 || wreck) && t - this.lastImpact > .10) {
-      const strength = wreck ? Math.max(.6, clamp(hit / 35)) : clamp(hit / 30);
-      if (!this.crash(strength)) { this.shot('impact', strength * .7); this.shot('metal', strength * (v.kind === 'jet' ? .65 : .35)); }
+      const strength = wreck ? Math.max(v.wreck ? .3 : .6, clamp(hit / 35)) : clamp(hit / 30);
+      if (v.wreck && levels.wet) { this.shot('splash', .4 + strength * .6, .75 - strength * .4); this.crash(strength * .8, true); }
+      else if (!this.crash(strength)) { this.shot('impact', strength * .7); this.shot('metal', strength * (v.kind === 'jet' ? .65 : .35)); }
       this.lastImpact = t;
     } else if (landing > .12 && landing > this.landing + .08 && t - this.lastImpact > .10) {
       this.shot('landing', landing * .65); this.lastImpact = t;
     }
-    if (levels.wet && !this.wet) this.shot('splash', .15 + clamp(levels.speed / 35) * .65);
+    if (levels.wet && !this.wet) this.shot('splash', .15 + clamp(levels.speed / 35) * (v.wreck ? .85 : .65), v.wreck ? .45 : 1);
     this.hit = hit; this.landing = landing; this.wet = levels.wet; this.mode = v.mode;
   }
   stop() {

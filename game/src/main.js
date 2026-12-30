@@ -61,6 +61,8 @@ import { createFirstDrive, isNewPlayer } from './firstdrive.js';
 import { typeInfo, typeWords, vehicleTypes } from './vehicletypes.js';
 import { makeRim } from './rim.js';
 import { createCrashView, keepSeatClear } from './crashview.js';
+import { createWreckFx } from './wreckfx.js';
+import { breakupOf } from './wrecklook.js';
 import { toggleUnits, onUnits, fmtDist, speedUnit, speedValue, aircraftSpeed, fmtKmh } from './units.js';
 import { createGraphics } from './graphicsapply.js';
 import { bindGraphicsSettings } from './graphicsui.js';
@@ -185,7 +187,7 @@ const glider = new Glider(vehicles.car);         // G opens a hang-glider wing o
 const bikeGlider = new Glider(vehicles.bike, BIKE_GLIDER);   // …and a smaller one over the dirt bike
 // The world is empty until a start is chosen. createSpawn.move resets on loaded ground.
 const effects = new Effects(scene);
-const drivingFX = new DrivingFX(scene);
+const drivingFX = new DrivingFX(scene), wreckFx = createWreckFx({ effects, driving: drivingFX, boom: (p, size) => weapons.boom?.(p, size) });
 // day/night cycle + weather (atmosphere.js, daycycle.js); ?daySpeed=60 runs the clock 60× faster (testing)
 const atmosphere = createAtmosphere({ scene, sun, sunDirection: SUN_DIR, world, calm: calmFlashes, speed: Number(new URLSearchParams(location.search).get('daySpeed')) || 1 });
 // hidden ?weather=clear|rain|morning (screenshots, tools/cloud_shots.mjs): that weather at that time, not saved
@@ -500,7 +502,7 @@ const loadMultiplayer = lazy(async () => {
   shareEarth(net, () => earth, goEarth, () => goHome(true), text => car.say?.(text, 5));
   net.setVehicleSource(() => space.away || earth.blocked || !!net.earthRoom !== earth.active ? null : ({ vehicle: car, kind: vehicles.current.kind, busy: !roaming(),
     colors: cosmetics.get(vehicles.current.kind), glider: gliderColors.get(vehicles.current.kind) || {} }));
-  remotes = await createRemotes({ scene, camera, minimap, world: car.world, audio, night: () => atmosphere.night });
+  remotes = await createRemotes({ scene, camera, minimap, world: car.world, audio, night: () => atmosphere.night, boom: (p, size) => weapons.boom?.(p, size) });
   mpMenu = createMPMenu({ mp: net, settings, tuning: { car: tuning, bike: bikeTuning, jet: jetTuning }, atmosphere, wind, gui, beforeOpen: () => garage.close() });
   const canOpen = () => !settings.open && !garage.open && !vehicles.open &&
     !challenges.menuOpen && challenges.state !== 'finished' && !builder.open && !minimap.open && !sessionSpawn.blocked && !stage;
@@ -695,10 +697,11 @@ function clampAboveRoof(rp, clearance) {
 function updateJetCamera(dt) {
   const v = vehicles.current, rp = v.renderPos;
   fw.set(0, 0, 1).applyQuaternion(v.renderQuat); jUp.set(0, 1, 0).applyQuaternion(v.renderQuat);
-  const sp = v.vel.length();
-  if (sp > 30 && v.mode === 'air') jDir.copy(v.vel).divideScalar(sp).lerp(fw, 0.45).normalize(); else jDir.copy(fw);
+  const sp = v.vel.length(), down = v.mode === 'crashed' && !!v.wreck;
+  if (down) { if (!jFollowing) jDir.copy(v.vel); jDir.y = 0; if (jDir.lengthSq() < .01) jDir.copy(fw).setY(0); jDir.normalize(); }      // a wreck turns and rolls under a steady view
+  else if (sp > 30 && v.mode === 'air') jDir.copy(v.vel).divideScalar(sp).lerp(fw, 0.45).normalize(); else jDir.copy(fw);
   shake = Math.max(shake * Math.exp(-dt * 6), v.hit * 0.02, v.landing * 0.4); v.landing *= Math.exp(-dt * 8); shakeT += dt * 31;
-  const roll = v.mode === 'air' ? 0.6 : 0.2;
+  const roll = down ? 0 : v.mode === 'air' ? 0.6 : 0.2;
   const upB = tmp.set(0, 1, 0).lerp(jUp, roll).normalize();
   if (camMode === 2) {
     camCeiling = Infinity;
@@ -722,9 +725,10 @@ function updateJetCamera(dt) {
       const gh = (earthWorld || world).heightAt(camPos.x, camPos.z) + 1.2; if (camPos.y < gh) camPos.y = gh;
       clampAboveRoof(rp, 1.2);
     } else clampChaseCamera(rp, 1.2);
+    if (down) camPos.y = Math.max(camPos.y, ((earthWorld || world).waterLevelAt?.(camPos.x, camPos.z) ?? -Infinity) + 1.6);
     camera.position.copy(camPos);
     camera.position.x += Math.sin(shakeT * 1.3) * shake * shakeScale; camera.position.y += Math.sin(shakeT * 1.7 + 1) * shake * shakeScale;
-    camLook.copy(rp).addScaledVector(jDir, 25).addScaledVector(upB, 2);
+    camLook.copy(rp).addScaledVector(jDir, down ? 4 : 25).addScaledVector(upB, 2);
     camera.up.copy(upB);
   }
   jLastPos.copy(rp); jFollowing = camMode !== 2;
@@ -736,7 +740,7 @@ function updateJetCamera(dt) {
 }
 function updateCamera(dt) {
   if (crashView.place(dt, shakeScale)) { jFollowing = false; camCeiling = Infinity; camYaw = null; camY = null; return; }
-  if (vehicles.current.cam?.jet || (camMode === 2 && vehicles.current.mesh?.userData.cockpit)) { updateJetCamera(dt); return; }
+  if (vehicles.current.cam?.jet || vehicles.current.wreck || (camMode === 2 && vehicles.current.mesh?.userData.cockpit)) { updateJetCamera(dt); return; }
   jFollowing = false;
   const tank = isTank(vehicles.current);
   if (camMode === 2 && vehicles.current.mesh?.userData.interior) {
@@ -946,6 +950,8 @@ function frame(now) {
   const seatView = camMode === 2 && !crashView.outside;        // in the seat, with its cabin and instruments
   effects.update(frozen || sessionSpawn.blocked ? 0 : dt, stage?.actor || car);
   drivingFX.update(frozen || sessionSpawn.blocked ? 0 : dt, car);
+  if (!stage) wreckFx.update(frozen || sessionSpawn.blocked ? 0 : dt, vehicles.current.wreck || null);
+  if (!frozen && warmup.done && !vehicles.current.wreck) breakupOf(vehicles.current)?.prepare(.7);      // the cut of the model, ready before it is needed
   cosmetics.setWetness(atmosphere.wetness); cosmetics.setWeather(atmosphere.wetness, atmosphere.rain, atmosphere.snowCover, atmosphere.falls === 'snow');
   cosmetics.update(frozen || sessionSpawn.blocked ? 0 : dt, vehicles.current);
   atmosphere.update(stage ? 0 : dt, camera, space.away, { earth: earth.active, low: graphics.level === 'low' });

@@ -37,7 +37,7 @@ function entry(a, b, center, radius) {
 
 export class Ship extends Jet {
   constructor(world) {
-    super(world, { ...SHIP_TUNING });
+    super(world, { ...SHIP_TUNING }); this.plainWreck = true;
     this.type = 'ship'; this.name = 'Spaceship';
     this.help = 'W/S throttle · arrows pitch/roll · A/D rudder · Space air brake · N space autopilot';
     // Jet owns the physics; the ship supplies only its airframe, tuning and model.
