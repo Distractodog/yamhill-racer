@@ -114,14 +114,15 @@ varying vec2 vSlope;
 #endif
 ${GLOW}
 void main() {
-  if (vSolid < 0.0) discard;
+  if (cover <= 0.005) discard;
+  float broken = 1.0 - smoothstep(0.63, ${n1(CLOSED)}, cover), opacity = 1.0;
   // Coordinates stay fixed to the wind even when the grid recentres or the camera turns.
   vec2 anchor = origin - shift, p = anchor + vRel.xz;
   float d = length(vRel); vec3 ray = vRel / d, n = normalize(cross(dFdx(vRel), dFdy(vRel))), c;
   if (n.y < 0.0) n = -n;
 #ifdef TOP
   // soft, with the facets just showing; the slopes count for more than they are, and light goes some way into the shaded sides
-  vec2 slope = 2.6 * mix(n.xz / n.y, -vSlope, 0.65); n = normalize(vec3(slope.x, 1.0, slope.y));
+  vec2 slope = 2.6 * mix(n.xz / n.y, -vSlope, 0.65 + 0.35 * broken); n = normalize(vec3(slope.x, 1.0, slope.y));
   float sun = max(0.0, (dot(n, sunDir) + 0.5) / 1.5);
   c = (sunColor * sun + hemiColor * (0.6 + 0.3 * n.y)) * 0.29 * mix(0.74, 1.08, smoothstep(0.15, 0.8, vTone)) * vec3(0.975, 0.99, 1.035);
   if (wetCloud > 0.0) {
@@ -137,10 +138,14 @@ void main() {
     c = mix(c, whiteTop, wetCloud);
   }
   c = mix(c, withGlow(haze, ray), max(smoothstep(fogNear, fogFar, d), 0.85 * smoothstep(-0.06, -0.008, ray.y)));
+  if (broken > 0.0) {
+    float billow = puff(p * 0.00027);
+    opacity = mix(1.0, smoothstep(-0.19, 0.24, vSolid + 0.56 * billow), broken);
+  }
 #else
   float t = smoothstep(0.2, 0.75, vTone) * 1.15 + 1.6 * (n.x * 0.7 + n.z * 0.5);
   c = mix(bellyDark, bellyLight, clamp(t, -0.45, 1.5)) * (1.0 + 0.25 * (1.0 - smoothstep(0.0, 0.3, vSolid)));
-  if (rain > 0.0) {
+  if (rain > 0.0 || broken > 0.0) {
     // A high veil and shreds of lower cloud at different depths. Bend their
     // contours with smaller eddies. Extinction softens both into the horizon.
     vec2 q = p * vec2(0.000083, 0.000115);
@@ -152,14 +157,24 @@ void main() {
     float light = clamp(0.48 + veil * 0.59 + 0.22 * warp - 0.29 * cloud + 0.08 * wisps, 0.0, 1.0);
     vec3 deck = mix(bellyDark * 0.87, bellyLight * 1.06, light);
     deck *= 0.75 + 0.49 * smoothstep(0.15, 0.85, vTone);
+    // Let the wind-torn underside define the edge. The coarse grid gives
+    // broad banks their position, without cutting silhouettes into the sky.
+    if (broken > 0.0) {
+      float bank = mix(1.3 * cover - 0.43, vSolid, 0.40);
+      float density = bank + 0.75 * torn + 0.36 * veil + 0.33 * wisps;
+      opacity = mix(1.0, smoothstep(-0.32, 0.26, density) * smoothstep(0.005, 0.17, cover), broken);
+      c = mix(c, deck * (1.18 - 0.18 * cloud), broken);
+    }
     // Looking through a band of wind-swept rain, not across the cloud plane.
     // A cylindrical sample avoids a longitude seam or streaks converging overhead.
-    vec2 band = (anchor + 3900.0 * ray.xz) * 0.00026 + vec2(0.09, -0.04) * ray.y;
-    float shower = puff(band) + 0.34 * puff(band * 4.2);
-    float curtain = smoothstep(-0.07, 0.26, shower) * (1.0 - smoothstep(0.08, 0.42 + shower * 0.4, ray.y));
-    deck = mix(deck, haze * 0.37, curtain * 0.65);
-    deck = mix(haze * (0.83 - 0.20 * curtain), deck, smoothstep(0.03, 0.46, ray.y));
-    c = mix(c, deck, rain);
+    if (rain > 0.0) {
+      vec2 band = (anchor + 3900.0 * ray.xz) * 0.00026 + vec2(0.09, -0.04) * ray.y;
+      float shower = puff(band) + 0.34 * puff(band * 4.2);
+      float curtain = smoothstep(-0.07, 0.26, shower) * (1.0 - smoothstep(0.08, 0.42 + shower * 0.4, ray.y));
+      deck = mix(deck, haze * 0.37, curtain * 0.65);
+      deck = mix(haze * (0.83 - 0.20 * curtain), deck, smoothstep(0.03, 0.46, ray.y));
+      c = mix(c, deck, rain);
+    }
   }
   if (snow > 0.0) {
     vec2 bank = p * vec2(0.00013, 0.00017);
@@ -175,7 +190,7 @@ void main() {
   }
   c = mix(withGlow(haze, ray), c, smoothstep(min(low, 0.08) * (1.0 - rain), min(low, 0.08) + 0.26 - rain * 0.11, ray.y));
 #endif
-  gl_FragColor = vec4(mix(c, haze, white), 1.0);
+  gl_FragColor = vec4(mix(c, haze, white), opacity);
   #include <colorspace_fragment>
   gl_FragColor.rgb += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
   gl_FragColor.rgb = mix(gl_FragColor.rgb, linearToOutputTexel(vec4(sky, 1.0)).rgb, melt);
@@ -231,6 +246,15 @@ export function createCloudCover({ scene, sun, hemi, sunDirection }) {
       const ready = primed < 2 && ++primed;
       top.visible = !!ready || on && y > LOWEST; under.visible = !!ready || on && y < HIGHEST;
       if (!on) { u.cover.value = 0; return; }
+      // Blend broken cover over the stars, discs and small clouds. Return
+      // closed cover to its original opaque pass, including early depth tests.
+      const broken = cover < CLOSED;
+      if (under.material.transparent !== broken) {
+        top.material.transparent = under.material.transparent = broken;
+        top.material.depthWrite = under.material.depthWrite = !broken;
+        top.renderOrder = broken ? 0.2 : -900;
+        under.renderOrder = broken ? 0.25 : 900;
+      }
       const want = low ? 'low' : 'full';
       if (want !== grid) { grid = want; top.geometry = under.geometry = geometry(grid); u.bumps.value = low ? .5 : 1; }
       u.rain.value = out.streaks; u.snow.value = out.flakes; u.wetCloud.value = out.wetCloud; u.storm.value = out.thunder;

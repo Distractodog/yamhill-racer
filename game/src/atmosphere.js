@@ -74,7 +74,8 @@ export function createAtmosphere({ scene, sun, sunDirection, world, storage = br
     sun.color.setRGB(...L.sun); sun.intensity = L.power;
     if (hemi) { hemi.color.setRGB(...L.hemi); hemi.groundColor.setRGB(...L.ground); hemi.intensity = L.ambient; }
     sunDirection?.fromArray(o.light);
-    starsMaterial.opacity = o.stars; stars.visible = o.stars > .005;
+    starsMaterial.opacity = o.stars * (1 - (1 - o.above) * THREE.MathUtils.smoothstep(o.cover, .06, .56));
+    stars.visible = starsMaterial.opacity > .005;
     const snowing = o.kind === 'snow' ? o.rain : 0;
     rain.setAmount(o.streaks * exposed); snow.setAmount(o.flakes * exposed);
     const winter = cycle.season === 'winter', lies = winter ? 1 : snowing;

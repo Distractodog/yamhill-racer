@@ -239,10 +239,19 @@ function* stripTriangleSteps(D, batch, far) {
       return [px,py,pz]; };
     const runs = D?.lite && !r.widen && r.kind !== 'trail' ? createRuns(P, C, far ? FAR_FLAT : FLAT) : null;
     const from0 = Math.floor(r.s?.[a] / 900) * 900 || 0, sides = (r.sw?.[0] || r.walk?.[0] ? 1 : 0) + (r.sw?.[1] || r.walk?.[1] ? 2 : 0), half = Math.round(r.hw * 100);
+    // Use the same distance across draw batches and LODs. Leave internal
+    // batch boundaries and roads that continue into the next tile alone.
+    const start = r.junctionEnds & 1, end = r.junctionEnds & 2;
+    const flags = i => {
+      const distance = Math.min(8, start ? r.s[i] : 8, end ? r.s[r.n - 1] - r.s[i] : 8);
+      return sides + 4 * Math.round(10 * (8 - distance));
+    };
+    let flags0 = r.junctionEnds ? flags(a) : sides;
     let row = null, rowAt = -1;                  // the last sample's points serve the next piece too
     for (let i = a; i < b; i += r.widen ? 1 : step) {
       if (++work % STRIP_SLICE === 0) yield 'road-strips';
       const j = Math.min(b, i + (r.widen ? 1 : step));
+      const flags1 = r.junctionEnds ? flags(j) : sides;
       const school = campusRoad((x[i] + x[j]) / 2, (z[i] + z[j]) / 2, r.kind);
       const route = onRoute((x[i] + x[j]) / 2, (z[i] + z[j]) / 2), now = school + 2 * route;
       if (r.osm !== undefined && now !== was) { was = now; const next = layout(school, route); if (next.length !== K || next.some((q, k) => q[0] !== cols[k][0])) rowAt = -1; cols = next; K = cols.length; }
@@ -260,7 +269,7 @@ function* stripTriangleSteps(D, batch, far) {
         if (cols[k][4] && same(p0, p1) && same(q0, q1)) continue;          // no sidewalk here, or no step up to it
         if (lanes) {                             // where on the road these corners lie
           const up = r.kind === 'trail' && cols[k][1] === 0 && cols[k + 1][1] === 0;                    // (the trail's `up` below may turn a triangle round)
-          lanes.quad(P.length / 3, Math.round(cols[k][0] * 100), Math.round(cols[k + 1][0] * 100), Math.round((r.s?.[i] - from0) * 20) || 0, Math.round((r.s?.[j] - from0) * 20) || 0, half, sides,
+          lanes.quad(P.length / 3, Math.round(cols[k][0] * 100), Math.round(cols[k + 1][0] * 100), Math.round((r.s?.[i] - from0) * 20) || 0, Math.round((r.s?.[j] - from0) * 20) || 0, half, flags0, flags1,
             up && (p1[2] - p0[2]) * (q1[0] - p0[0]) - (p1[0] - p0[0]) * (q1[2] - p0[2]) < 0, up && (q1[2] - p0[2]) * (q0[0] - p0[0]) - (q1[0] - p0[0]) * (q0[2] - p0[2]) < 0);
         }
         if (runs) cell[k] = [...rgb, ...beyond];
@@ -277,6 +286,7 @@ function* stripTriangleSteps(D, batch, far) {
           const [r0, g0, b0] = rgb, [r1, g1, b1] = beyond; C.push(r0, g0, b0, r1, g1, b1, r1, g1, b1, r0, g0, b0, r1, g1, b1, r0, g0, b0);
         }
       }
+      flags0 = flags1;
       runs?.add(from, to, cell);
     }
     runs?.flush();
@@ -450,6 +460,7 @@ export function drawnJunctions(roads, junctions) {
       const end = ends.get(key((a[0]+b[0])/2, (a[1]+b[1])/2));
       if (!end) continue;
       const [r,i] = end;
+      if (REAL && r.s) r.junctionEnds |= i === 0 ? 1 : 2;
       const corner = q => {
         const o = ((q[0]-r.x[i])*r.lx[i] + (q[1]-r.z[i])*r.lz[i]) > 0 ? r.hw : -r.hw;
         const x = r.x[i]+o*r.lx[i], z = r.z[i]+o*r.lz[i], y = r.y[i]+o*r.c[i];

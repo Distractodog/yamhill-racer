@@ -206,13 +206,14 @@ export function* tileMeshes(td, W, focus) {
   const strips = (td.sourcePaths || []).filter(p => p.pts.length > 1);
   if (strips.length === td.renderRoads.length) strips.forEach((p, i) => { td.renderRoads[i].lanes = p.lanes || 0; });
   tagPaint(td.renderRoads, td.signs?.paint, td.signs?.texts);
+  // Matching the corners also marks the ends where worn snow meets a junction.
+  let junctions = drawnJunctions(td.renderRoads, td.renderJunctions);
   const material = new THREE.MeshBasicMaterial();
   const blocks = [];
   for (const batch of mergeRoadBatches(roadBatches(td.renderRoads))) {
     const block = yield* placeRoadBlockSteps(td, material, batch, roadLODSteps);
     if (W.lite) blocks.push(block); else out.roads.push(packRoad(block));
   }
-  let junctions = drawnJunctions(td.renderRoads, td.renderJunctions);
   if (blocks.length) { joinJunctions(blocks, junctions, material); junctions = []; out.roads.push(...blocks.map(packRoad)); yield 'junctions'; }
   for (let k = 0; k < junctions.length; k += 300) {
     out.roads.push(packRoad(buildJunctions(junctions.slice(k, k + 300), material)));

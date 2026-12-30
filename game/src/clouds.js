@@ -144,7 +144,7 @@ function cloudMaterial(layer) {
   material.onBeforeCompile = shader => {
     shader.vertexShader = 'varying float vCloudDist;\n' + shader.vertexShader.replace('#include <project_vertex>',
       '#include <project_vertex>\n  vCloudDist = length( mvPosition.xyz );');
-    const fade = `float cloudFade = smoothstep( ${fadeIn.toFixed(1)}, ${fadeOut.toFixed(1)}, vCloudDist );`;
+    const fade = `float cloudFade = ${see ? '' : 'opacity * '}smoothstep( ${fadeIn.toFixed(1)}, ${fadeOut.toFixed(1)}, vCloudDist );`;
     shader.fragmentShader = 'varying float vCloudDist;\n' + shader.fragmentShader
       .replace('#include <clipping_planes_fragment>', see ? `#include <clipping_planes_fragment>\n  ${fade}\n  diffuseColor.a *= cloudFade${far};` : `#include <clipping_planes_fragment>
   ${fade}
@@ -200,14 +200,19 @@ export function createClouds({ scene, wind = null, atmosphere = null, quality = 
     fresh = false;
   }
   function tint() {
-    const L = atmosphere?.cycle?.out?.look, rain = eased.rain * (1 - (atmosphere?.cycle?.out?.above || 0)), dark = 1 - .45 * want.night;
+    const o = atmosphere?.cycle?.out, L = o?.look, rain = eased.rain * (1 - (o?.above || 0)), dark = 1 - .45 * want.night;
+    const clear = o?.sheet ? 1 - (1 - o.above) * THREE.MathUtils.smoothstep(o.cover, .04, .48) : 1;
     if (L?.hemi) lit.setRGB(...L.hemi); else lit.setRGB(.75, .85, 1);
     for (const { def, material } of layers) {
       const grey = def.id === 'stratus' ? .9 - .35 * eased.overcast : 1 -(def.id === 'mist' ? .2 : .4) * rain;
       material.color.setRGB(grey * dark, grey * dark, grey * dark);
       // a soft glow from the sky light: undersides grey, not black, in its colour (warm at golden hour, blue at night)
       material.emissive.copy(lit).multiplyScalar(def.glow * (L?.ambient ?? 1.4) * (1 - .3 * rain) * dark);
-      if (def.id === 'cirrus') material.opacity = def.opacity * (1 - .5 * rain) * (1 - (atmosphere?.cycle?.out?.white || 0));   // not through the white inside the layer
+      if (def.id === 'cirrus') {
+        material.opacity = def.opacity * (1 - .5 * rain) * (1 - (o?.white || 0)) * clear;
+        material.depthWrite = !material.isShaderMaterial && clear === 1;
+      }
+      if (def.id === 'cumulus') material.opacity = clear;
     }
   }
 
