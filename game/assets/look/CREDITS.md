@@ -41,3 +41,11 @@ twigs, leaves and grasses into branch cards and `tools/look/pack_look.py` packs 
 | bark*.webp: alder | Sakura Bark | https://polyhaven.com/a/sakura_bark | CC0 |
 | bark*.webp: maple, poplar | Bark Willow | https://polyhaven.com/a/bark_willow | CC0 |
 | bark*.webp: dead trees | Chinese Cedar Bark | https://polyhaven.com/a/chinese_cedar_bark | CC0 |
+
+## Vehicles
+
+| File | Title | Maker | Link | Licence | Changes |
+|---|---|---|---|---|---|
+| vehicles/stealth.bin (Stealth fighter) | F22 Raptor FREE | NLM | https://sketchfab.com/3d-models/f22-raptor-free-2a64abf0866a405c865466c7642ca689 | CC BY 4.0, https://creativecommons.org/licenses/by/4.0/ | changed: simplified, new colours, longer gear legs, no pictures, missiles or ladder |
+
+Made with `node tools/look/import/vehicle.mjs tools/look/import/stealth.mjs <the maker's GLB>`. No picture of the original is used.
