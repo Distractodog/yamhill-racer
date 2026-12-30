@@ -57,6 +57,20 @@ for (const offset of [0.7, 1.1]) for (const yaw of [0, 0.7, 1.2]) {
 }
 assert(crashMax > 70 && wrecks > 0, `300+ km/h oblique trunk strike must roll: ${crashMax}`);
 console.log(`PASS oblique crash: max tilt ${crashMax.toFixed(1)}°`);
+// The bumper takes the car's weight after this head-on hit. It must fall off the
+// nose under gravity, even when the contact speed has dropped below a hard landing.
+{
+  const c = car('muscle'), wall = { pts: [[-50, 10], [50, 10], [50, 50], [-50, 50]], top: 10, h: 10 };
+  c.world.buildingsNear = () => [wall]; c.vel.z = 79 / 3.6;
+  let noseDown = false;
+  for (let i = 0; i < 480; i++) {
+    c.step(dt, idle); finite(c);
+    if (up.copy(axis).applyQuaternion(c.quat).y < -.95) noseDown = true;
+  }
+  assert(noseDown, 'wall hit must pitch the Talon onto its nose');
+  assert(c.grounded && tilt(c) < 10, 'Talon must settle back onto its wheels');
+  console.log('PASS muscle car falls off its nose after a wall hit');
+}
 // A corner-first landing transfers vertical momentum to roll, while a level landing does not.
 for (const angle of [0, 1.45]) {
   const c = car(); c.pos.y = 4; c.vel.set(0, -25, 90); c.quat.setFromAxisAngle(axis, angle);

@@ -465,7 +465,10 @@ export class Car extends Vehicle {
       this.recordImpact?.(contactX, contactY, contactZ, _n.x, _n.y, _n.z, -vn, 'ground');
       this.pos.addScaledVector(_n, worst);
       if (vn < 0) {
-        if (realism.on && ((!bottoming && vn < -8) || upright < 0.3)) {
+        // Tipping off a bumper is still a body impact. Switching to suspension damping
+        // partway through the fall can hold the car on its nose for several seconds.
+        const onEnd = !this.grounded && Math.abs(_fw.y) > Math.max(upright, Math.abs(_lt.y));
+        if (realism.on && ((!bottoming && vn < -8) || upright < 0.3 || onEnd)) {
           const impulse = this.impactSpin(_r, _n, -vn * 1.1);
           this.vel.addScaledVector(_n, impulse);
           // Body sliding friction lets a wreck settle on its roof/side, without righting it.
