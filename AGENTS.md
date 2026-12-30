@@ -340,7 +340,7 @@ The sports car (`models/sportscar.js`) is the worked example. Each part is separ
   body open under the glass, draw the panes with `glassMaterial()`, set `userData.cabin`. Near model only.
 - **Dirt** (`models/dirt.js`): call `soilModel(root)` last. `cosmetics.js` feeds it; snow comes from `atmosphere.snowCover`.
 - **Inside view**: a builder like `models/sportsinterior.js`, listed in `OWN` in `models/interiors.js`. Made from `Display`, `setNumber`,
-  `createGearbox` (`dashdisplay.js`) and `createHands` (`hands.js`): `createHands({ rim: rimOn(wheelMesh, WHEEL), ...armsAt(WHEEL, driverX, elbow, shoulder), colors })`, `update(turn, dt)` every frame; the hands travel with the rim and take new grips, `grips: true` for a wheel with handles). List what to hide while seated in `hidden`; never cut the body.
+  `createGearbox` (`dashdisplay.js`) and `createHands` (`hands.js`): `createHands({ rim: rimOn(wheelMesh, WHEEL), ...armsAt(WHEEL, driverX, elbow, shoulder), colors })`, `update(turn, dt)` every frame; the hands travel with the rim and take new grips, `grips: true` for a wheel with handles. List what to hide while seated in `hidden`; never cut the body.
 - **Car insides** (`models/raceinterior.js`, `rallyinterior.js`, `hatchinterior.js`, `suvinterior.js`): one file per car, on `models/carcabin.js`.
   `shell()` lines the outside body from its own sections (`userData.section`, set by the type's model file), `seatView()` moves wheel, hands,
   gauges, lamps, night light and dents. The open race car returns `open: true` (rain falls in) and `cut(point)`: outside faces left out while you

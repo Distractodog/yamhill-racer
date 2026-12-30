@@ -10,11 +10,11 @@ export const PICTURE = {
   vertexHead: 'attribute vec4 rest; uniform mat4 uHis; varying vec3 vHis, vRest, vUpOwn; varying vec2 vPic;',
   vertex: 'vRest = rest.xyz * 8.0; vHis = (uHis * vec4(vRest, 1.0)).xyz; vUpOwn = normal; vPic = uv;',
   head: /* glsl */`
-varying vec3 vHis; varying vec2 vPic; uniform sampler2D tCar, tMark; uniform vec3 uTrim, uDoor, uGlass, uBonnet; uniform vec2 uEnds; uniform vec4 uLamp, uChrome, uMirror; uniform vec3 uMirrorAt[2]; uniform float uStyle, uStripes, uMark, uScuff;
+varying vec3 vHis; varying vec2 vPic; uniform sampler2D tCar, tMark; uniform vec3 uTrim, uDoor, uGlass, uBonnet; uniform vec2 uEnds; uniform vec4 uLamp, uChrome, uMirror; uniform vec3 uMirrorAt[2]; uniform mat4 uHis; uniform mat3 normalMatrix; uniform float uStyle, uStripes, uMark, uScuff;
 float cPaint = 0.0, cGlass = 0.0, cLamp = 0.0, cChrome = 0.0, cBlack = 0.0, cMirror = 0.0; vec3 cGlow = vec3(0.0);
 float yrBand(float d) { float w = max(fwidth(d), 0.0008); return smoothstep(w, -w, d); }`,
   // a door mirror's glass is flat, whatever the light directions of its corners say
-  flat: '#include <normal_fragment_maps>\nif (cMirror > 0.0) normal = normalize(mix(normal, normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), cMirror));',
+  flat: '#include <normal_fragment_maps>\nif (cMirror > 0.0) { vec3 at = vHis.x > 0.0 ? uMirrorAt[0] : uMirrorAt[1]; normal = normalize(normalMatrix * (vec3(at.x * sign(vHis.x), at.y, -1.0) * mat3(uHis))); }',
   // diffuseColor.rgb is the body colour when this begins
   colour: /* glsl */`{
   vec4 c4 = texture2D(tCar, vPic); vec3 c = c4.rgb, p = vHis, n = normalize(vUpOwn); float mx = max(c.r, c.b), mn = min(c.g, min(c.r, c.b)), ax = abs(p.x), side = step(0.62, abs(n.x));
@@ -23,7 +23,7 @@ float yrBand(float d) { float w = max(fwidth(d), 0.0008); return smoothstep(w, -
   cGlass = (1.0 - cPaint) * (1.0 - red) * step(uGlass.x, p.y) * step(uGlass.y, p.z) * step(p.z, uGlass.z) * smoothstep(0.012, 0.028, mx); cGlass = max(cGlass, step(shut, 0.5)); white *= 1.0 - cGlass;
   if (uChrome.w > 0.0) { white *= step(length(vec2(min(abs(ax - uChrome.x), abs(ax - uChrome.y)), p.y - uChrome.z)), uChrome.w); cChrome = (1.0 - cPaint) * (1.0 - cGlass) * (1.0 - red) * (1.0 - smoothstep(0.0, 0.2, white)) * smoothstep(0.16, 0.42, mn); }
   // the glass of the door mirrors: the flat back wall of their housings
-  if (ax > uMirror.x && ax < uMirror.y && p.y > uMirror.z && p.y < uMirror.w && n.z < -0.5) { vec3 at = p.x > 0.0 ? uMirrorAt[0] : uMirrorAt[1]; float g = step(abs(p.z - at.x * ax - at.y * p.y - at.z), 0.0028); c = mix(c, vec3(0.60, 0.65, 0.69), g); cPaint *= 1.0 - g; cGlass *= 1.0 - g; cChrome = max(cChrome, cMirror = g); }
+  if (ax > uMirror.x && ax < uMirror.y && p.y > uMirror.z && p.y < uMirror.w && n.z < -0.1) { vec3 at = p.x > 0.0 ? uMirrorAt[0] : uMirrorAt[1]; float g = step(abs(p.z - at.x * ax - at.y * p.y - at.z), 0.0028); c = mix(c, vec3(0.60, 0.65, 0.69), g); cPaint *= 1.0 - g; cGlass *= 1.0 - g; cChrome = max(cChrome, cMirror = g); }
   float bar = 0.0; if (uStyle > 3.5) bar = step(p.z, uEnds.x + 0.75) * step(n.z, -0.05) * (1.0 - cPaint) * yrBand(abs(ax - 0.72) - 0.20) * yrBand(abs(p.y - 0.47) - 0.018);
   else if (uStyle > 0.5 && uStyle < 1.5) bar = (1.0 - cPaint) * step(p.z, uEnds.x + 0.4) * step(n.z, -0.2) * yrBand(max(abs(ax - 0.40) - 0.18, abs(p.y - 0.685) - 0.055)) * step(0.35, fract(p.y * 36.0));
   red = max(red, bar);
