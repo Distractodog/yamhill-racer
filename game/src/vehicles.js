@@ -13,6 +13,7 @@ import { Heli } from './heli.js';
 let needsShip = typeof window === 'undefined';
 try { needsShip ||= localStorage.getItem('yr-space') === '1'; } catch {}
 const Ship = needsShip ? (await import('./ship.js')).Ship : null;
+import { wantModel } from './models/vehiclelook.js';
 import { typeInfo } from './vehicletypes.js';
 import { activeProxy } from './vehicle.js';
 import { createVehicleTypeSelector } from './vehicletypeselector.js';
@@ -54,6 +55,8 @@ export function createVehicles({ scene, world, tuning, bikeTuning = { ...BIKE },
   // Type selection already checked the policy; internal swaps must not quit a race twice.
   function switchVehicle(kind, { place = true, air = false } = {}) {
     const next = all[kind]; if (!next) return false;
+    // The default fighter may be flown directly, without a type change or a preview.
+    if (kind === 'jet') wantModel(kind,types.getType(kind));
     if (next === cur) return true;
     const p = cur.pos.clone(), yaw = cur.heading(), sp = cur.vel.length();
     const agl = p.y - world.heightAt(p.x, p.z);

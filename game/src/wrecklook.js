@@ -21,6 +21,8 @@ export function createBreakup(model, type) {
 
   function* prepare() {
     model.updateMatrixWorld(true); _inv.copy(model.matrixWorld).invert(); const hull = new Set(seatBlockers.get(model) || []), list = [], out = [], skip = new Set([model.userData.flame, model.userData.disc, model.userData.tailDisc]);
+    // Only the triangle classification uses this transform. Pieces retain their full size.
+    if (model.userData.wreckFit) _inv.premultiply(model.userData.wreckFit);
     const walk = o => { if (LEAVE.test(o.name) || o.userData.whole || skip.has(o)) return; if (o.isMesh && !o.isInstancedMesh && o.geometry?.attributes.position && !Array.isArray(o.material)) list.push([o, new THREE.Matrix4().multiplyMatrices(_inv, o.matrixWorld)]); o.children.forEach(walk); };
     walk(model); let done = 0;
     for (const [mesh, place] of list) {

@@ -34,9 +34,9 @@ export default {
     return 'skin';
   },
   fittings:{
-    elevons:true, blob:[16.5,32.7], chase:1.55, eye:[1.36,13.55],
+    elevons:true, blob:[16.5,32.7], chase:1.55, wreckFit:[.62,.67,.61,.56,2], eye:[1.36,13.55],
     burners:[4.13,.85,-10.18,.75,4.3], tips:[8.19,.4,-9.36],
-    nav:{left:[8.19,.4,-9.36],right:[-8.19,.4,-9.36],tail:[0,.72,-13.36],strobe:[0,1.37,4.2]},
-    panels:sides.map(s=>[.95,.71,s*6.6,.575,-7.82,-Math.PI/2]),
+    nav:{left:[8.19,.4,-9.36],right:[-8.19,.4,-9.36],tail:[0,.84,-13.405],strobe:[0,1.562,4.2]},
+    panels:sides.map(s=>[.95,.71,s*6.6,.47,-7.82,-Math.PI/2]),
   },
 };

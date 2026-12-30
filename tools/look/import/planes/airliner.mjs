@@ -40,9 +40,9 @@ export default {
     return 'skin';
   },
   fittings:{
-    blob:[64.45,70.52], chase:1.96, eye:[5.5,26.25,.57], lamp:.14,
+    blob:[64.45,70.52], chase:1.96, wreckFit:[.47,.52,.50,2.3,-2.3], eye:[5.5,26.25,.57], lamp:.14,
     tips:[32.19,5,-18.15], head:sides.map(s=>[s*6.1,1.4,8.09]),
-    nav:{left:[32.19,5,-18.15],right:[-32.19,5,-18.15],tail:[0,5.45,-36.88],strobe:[0,6.93,16]},
-    panels:sides.map(s=>[2.12,1.65,s*15.6,2.31,-3.8,-Math.PI/2]),
+    nav:{left:[32.19,5,-18.15],right:[-32.19,5,-18.15],tail:[0,5.602,-36.866],strobe:[0,6.96,16]},
+    panels:sides.map(s=>[2.12,1.65,s*15.6,2.29,-3.8,-Math.PI/2,-s*.10]),
   },
 };

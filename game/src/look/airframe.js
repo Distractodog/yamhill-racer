@@ -58,8 +58,12 @@ function controls(ud,kit,bones) {
     const o = bones[i+1];
     if (name.startsWith('gear')) gear.push(o);
     if (!wheel) return;
-    const [parent,index] = wheel, leg = bones[1+kit.bones.findIndex(b => b.name === parent)];
-    if (parent) { o.position.sub(leg.position); leg.add(o); }
+    const [parent,index] = wheel;
+    if (parent) {
+      const leg = bones[1+kit.bones.findIndex(b => b.name === parent)];
+      o.position.sub(leg.position); leg.add(o);
+    }
+    o.rotation.order = 'YXZ';
     wheels.push({o,index});
   });
   if (gear.length) ud.setGear = amount => {
@@ -71,12 +75,17 @@ function controls(ud,kit,bones) {
     prop.disc.position.fromArray(at);
     prop.disc.scale.setScalar(kit.fittings.propScale);
   }
+  const fans = turns.some(b => b.name === 'fan0');
   let brake = 0, flap = 0, fan = 0;
   ud.setSpeedBrake = a => { brake = a; };
   ud.setFlaps = p => { flap = flapAngle(p); };
   ud.animate = (v,dt) => {
-    prop?.spin(v,dt || 0);
-    fan = (fan + (v.mode === 'crashed' ? 0 : 6+v.throttle*72)*(dt || 0)) % (2*Math.PI);
+    if (prop) {
+      prop.spin(v,dt || 0);
+      // The larger disc now fills much of the windscreen at speed.
+      prop.disc.material.opacity *= .38;
+    }
+    if (fans) fan = (fan + (v.mode === 'crashed' ? 0 : 6+v.throttle*72)*(dt || 0)) % (2*Math.PI);
     for (const {name,dir,o} of turns) {
       let angle;
       switch (name) {
@@ -96,7 +105,7 @@ function controls(ud,kit,bones) {
     }
     if (kit.fittings.gear) for (let i=0;i<ud.wheels.length;i++) ud.wheels[i].spin.rotation.x = v.wheels[i].spin;
     for (const {o,index} of wheels) {
-      o.rotation.order = 'YXZ'; o.rotation.x = v.wheels[index].spin;
+      o.rotation.x = v.wheels[index].spin;
       if (!index) o.rotation.y = ud.noseWheel.rotation.y;
     }
   };
@@ -155,6 +164,11 @@ export function fitPlane(model,kit,lite) {
     ud.flame.position.set(0,0,f.burners[2]);
   }
   ud.blob = f.blob; ud.tips = f.tips; ud.chaseScale = f.chase;
+  if (f.wreckFit) {
+    // The original break planes are in the smaller flight model's coordinates.
+    const [x,y,z,cy,cz] = f.wreckFit;
+    ud.wreckFit = new THREE.Matrix4().makeScale(x,y,z).setPosition(0,-cy*y,-cz*z);
+  }
   ud.lights.nav = kit.nav;
   if (f.head) ud.lights.head = f.head.map(vector);
   if (f.guns) ud.guns = f.guns.map(vector);
