@@ -1,7 +1,7 @@
 // Ethan's own cars from Rally 56, in both looks. A car's shape and picture come from assets/cars/<file>.bin (made by
 // tools/look/import/picturecar.mjs), fetched when the car is first wanted; until then a simple stand-in of the same outline
 // shows. Every model of that car is then finished in place, and whoever holds it is told (vehiclelook.js onModel).
-// The body is one mesh with three levels in one index: your own car, other players', and from afar; the last one also throws
+// The body is one mesh with three levels in one index: your own car, other players', and from afar; the middle one also throws
 // the shadow. The stand-in stays, unseen, as what bodyclearance.js and the wheel arches measure.
 // All numbers in CARS are in the car's own space: metres, +z forward, +x its left, the road at y = 0.
 //   wheels: [half track, front axle z, rear axle z, tyre radius, tyre width] as the body was made for them
@@ -112,7 +112,9 @@ function finish(model, kit) {
   for (const [name, x] of Object.entries(from.attributes)) g.setAttribute(name, x); g.setIndex(ud.picture.index = from.index); g.boundingBox = from.boundingBox.clone(); g.boundingSphere = from.boundingSphere.clone(); g.userData = from.userData; g.dispose = () => {};      // (its numbers belong to all of them)
   body.geometry = g; body.visible = true; body.userData.kinds = new Map(kit.file.spots.map(([u, v], k) => [u * 65536 + v, k])); standIn.visible = false; body.material.skin.tCar.value = kit.picture.value;
   const draw = i => body.geometry.setDrawRange(...(ud.picture.cut?.parts || parts)[i]); draw(light ? NEAR_OTHERS : 0);
-  body.onBeforeShadow = () => draw(2); body.onAfterShadow = () => draw(light ? NEAR_OTHERS : 0); body.onBeforeRender = (r, scene, camera) => draw(camera?.isPerspectiveCamera && _at.setFromMatrixPosition(body.matrixWorld).distanceToSquared(camera.position) > FAR_AT * FAR_AT ? 2 : light ? NEAR_OTHERS : 0);
+  // The distant shell leaves holes through the bed, bonnet and wheel wells. Cast from the intact
+  // middle level even in the seat, where the visible level has its roof and pillars cut away.
+  body.onBeforeShadow = () => draw(1); body.onAfterShadow = () => draw(light ? NEAR_OTHERS : 0); body.onBeforeRender = (r, scene, camera) => draw(camera?.isPerspectiveCamera && _at.setFromMatrixPosition(body.matrixWorld).distanceToSquared(camera.position) > FAR_AT * FAR_AT ? 2 : light ? NEAR_OTHERS : 0);
   ud.nearTriangles = a / 3; ud.farTriangles = c / 3; if (ud.picture.eye) seatedIn(model, ud.picture.eye); model.updateMatrixWorld(true);
 }
 // While you sit in it (eye: where, in our space; null = you have left): the faces of its windows, pillars and roof that are
@@ -129,7 +131,9 @@ export function seatedIn(model, eye) {
         const room = row.room && x < row.room[0] && m.y > row.room[1] && m.y < row.room[2] && m.z > row.room[3] && m.z < row.room[4];
         if (!mirror && (house || room || sliver || near && n.y < .35 && n.dot(m.sub(e)) < 0)) continue; keep.push(index[i], index[i + 1], index[i + 2]);
       }
-      const all = index.constructor.from([...keep, ...index.subarray(a + b, a + b + c)]); return { index: new THREE.BufferAttribute(all, 1), parts: [[0, keep.length], [0, keep.length], [keep.length, c]] };
+      const all = new index.constructor(keep.length + b + c);
+      all.set(keep); all.set(index.subarray(a), keep.length);
+      return { index: new THREE.BufferAttribute(all, 1), parts: [[0, keep.length], [keep.length, b], [keep.length + b, c]] };
     })();
   }
   pic.cut = cut; g.setIndex(cut ? cut.index : pic.index); pic.body.onAfterShadow();
@@ -168,7 +172,7 @@ function caliper(row, seat, w, side) {      // round the disc, at the back of th
 export function buildPictureCar(type, p, suspension) {
   const row = CARS[type], seat = seatOf(type, p, suspension), light = lightNow(), root = new THREE.Group(), pivot = new THREE.Group(); root.name = `car-${type}`; root.add(pivot);
   const plain = (color, role, more) => { const m = new THREE.MeshLambertMaterial({ color, ...more }); if (role) m.userData.cosmeticRole = role; return m; }, real = carSkin();
-  const uniforms = skinUniforms(row, { value: null }, seat.from), skin = real ? new real.Skin(uniforms) : new PictureLambert(uniforms); skin.userData.cosmeticRole = 'body'; skin.shadowSide = row.clear ? THREE.DoubleSide : THREE.FrontSide;      // (the far level, which throws the shadow, has only what is seen from outside)
+  const uniforms = skinUniforms(row, { value: null }, seat.from), skin = real ? new real.Skin(uniforms) : new PictureLambert(uniforms); skin.userData.cosmeticRole = 'body'; skin.shadowSide = row.clear ? THREE.DoubleSide : THREE.FrontSide;
   let outline = outlines.get(type); if (!outline) outlines.set(type, outline = outlineOf(row, seat));
   const standIn = new THREE.Mesh(outline.clone(), plain('#e8402f', 'body', { vertexColors: true, flatShading: true })), body = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([], 3)), skin), dark = new THREE.Mesh(wells(row, seat), plain('#0b0c0e'));
   standIn.name = 'car-stand-in'; body.name = 'car-body'; dark.name = 'car-wells'; standIn.castShadow = body.castShadow = true; body.receiveShadow = !!real; body.visible = false; body.userData.cosmetic = body.userData.picture = true; pivot.add(standIn, body, dark);

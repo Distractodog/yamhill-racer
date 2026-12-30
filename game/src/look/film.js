@@ -43,26 +43,24 @@ export function onlyLit(src) {
 export const shadeStill = src => src.replace('texture(farShadeMap, vFarShade)', 'textureLod(farShadeMap, vFarShade, 0.0)');
 export function filmChunks() {
   const C = THREE.ShaderChunk; C.lights_fragment_begin = onlyLit(C.lights_fragment_begin);
-  // Soft shadow edges are the mean of 16 places on the shadow picture. Six of them, one in every row and column, tell first
-  // whether there is an edge here at all: nearly everywhere there is none.
-  const soft = C.shadowmap_pars_fragment.indexOf('SHADOWMAP_TYPE_PCF_SOFT'), sum = C.shadowmap_pars_fragment.indexOf('shadow = (', soft), done = C.shadowmap_pars_fragment.indexOf('( 1.0 / 9.0 );', sum) + 14;
-  if (soft < 0 || sum < 0 || done < 14) throw Error('three.js has changed');
-  const PLACES = [[-1, 0], [0, 2], [1, -1], [2, 1], [0, 0], [1, 1]], at = ([x, y], i) => `texture2DCompare( shadowMap, uv + texelSize * vec2( ${x}.0, ${y}.0 ), shadowCoord.z + yrLift( ${i}.0 ) )`;
-  // Trees throw their shadow from one flat picture each (impostors.js). A crown must not catch its own, nor another's with a
-  // straight edge: on leaves the six look a different way (3 to 9 m) towards the sun each.
-  C.shadowmap_pars_fragment = C.shadowmap_pars_fragment.slice(0, sum) + `float some = ${PLACES.map(at).join(' + ')};
-			#ifdef YR_LEAF
-			shadow = some / 6.0;      // between leaves nobody sees the difference
-			#else
-			if ( some < 0.5 ) shadow = 0.0; else if ( some < 5.5 ) ${C.shadowmap_pars_fragment.slice(sum, done)}
-			#endif
-` + C.shadowmap_pars_fragment.slice(done);
-  C.shadowmap_pars_fragment = `#ifdef YR_LEAF
-#define yrLift( i ) ( - 0.015 - 0.006 * i )
-#else
-#define yrLift( i ) 0.0
-#endif
-${C.shadowmap_pars_fragment}`.replace('unpackRGBAToDepth( texture2D( depths, uv ) )', 'unpackRGBAToDepth( textureLod( depths, uv, 0.0 ) )');      // (no slopes needed: they may not stand in a branch)
+  // Nine comparisons with quadratic B-spline weights. The outer weight reaches zero as
+  // its texel leaves the kernel. Testing six fixed places for an early exit used to drop
+  // partial coverage a square at a time, especially along tyres and the truck's cage.
+  const src = C.shadowmap_pars_fragment, soft = src.indexOf('SHADOWMAP_TYPE_PCF_SOFT');
+  const start = src.indexOf('vec2 texelSize', soft), end = src.indexOf('#elif', start);
+  if (soft < 0 || start < 0 || end < 0) throw Error('three.js has changed');
+  const row = y => [-1, 0, 1].map(x => `texture2DCompare( shadowMap, uv + vec2( ${x}.0, ${y}.0 ) * texelSize, shadowCoord.z )`).join(', ');
+  C.shadowmap_pars_fragment = src.slice(0, start) + `
+      vec2 texelSize = 1.0 / shadowMapSize;
+      vec2 f = fract( shadowCoord.xy * shadowMapSize );
+      vec2 uv = shadowCoord.xy + ( 0.5 - f ) * texelSize;
+      vec2 lo = 0.5 * ( 1.0 - f ) * ( 1.0 - f ), hi = 0.5 * f * f;
+      vec2 mid = 1.0 - lo - hi;
+      vec3 w = vec3( lo.x, mid.x, hi.x );
+      shadow = lo.y * dot( w, vec3( ${row(-1)} ) )
+             + mid.y * dot( w, vec3( ${row(0)} ) )
+             + hi.y * dot( w, vec3( ${row(1)} ) );
+    ` + src.slice(end);
   C.tonemapping_pars_fragment = C.tonemapping_pars_fragment.replace('vec3 CustomToneMapping( vec3 color ) { return color; }',
     `${FILM}\nvec3 CustomToneMapping( vec3 color ) {return film( min( color, vec3( 60.0 ) ) * toneMappingExposure, clamp( ( toneMappingExposure - ${EXPOSURE.toFixed(2)} ) / ${NIGHT_EXPOSURE.toFixed(2)}, 0.0, 1.0 ) ); }`);
   C.fog_fragment = C.fog_fragment.replace('gl_FragColor.rgb = mix(', `#ifdef TONE_MAPPING
