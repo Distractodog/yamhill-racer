@@ -98,6 +98,7 @@ export function createAtmosphere({ scene, sun, sunDirection, world, storage = br
     // what is shown now (the host's while a multiplayer guest follows it)
     get preset() { return cycle.settings.look; }, get settings() { return cycle.settings; }, get own() { return cycle.own; },
     get night() { return cycle.out.look.night; },
+    get roadWetness() { return roadWet; },
     get wetness() { return Math.round(cycle.out.look.wetness * 50) / 50; },     // vehicle finishes: 2% steps
     get time() { return cycle.time; }, get phase() { return cycle.phase; }, get rain() { return cycle.rain; }, get falls() { return cycle.out.kind; }, get cloudy() { return cycle.cover; }, get snowCover() { return cover; },
     // the ground as it would be after a while of this weather (pictures, tests)

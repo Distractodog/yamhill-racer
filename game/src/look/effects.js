@@ -184,10 +184,21 @@ const mist = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 1, size: 1, grow: 1,
 export function wheelSpray(effects, tyre, wheel, half, car, side, sp, press, dt) {
   const wet = car.world?.wetness || 0; if (wet < .25 || sp < 8 || wheel.front || !SMOOTH.includes(wheel.surf) || car.world.snowCover > .2) return;
   const cp = wheel.contactPoint, v = car.vel, k = wet * Math.min(1, (sp - 6) / 30), r = Math.random;
-  for (tyre.mist = (tyre.mist || 0) + 30 * k * press * dt; tyre.mist >= 1; tyre.mist--) {
-    const back = r() * dt, s = .52 + r() * .12; Object.assign(mist, { x: cp.x - v.x * back + (r() - .5) * half, y: cp.y + .12 + r() * .25, z: cp.z - v.z * back + (r() - .5) * half, vx: v.x * (.45 + r() * .2) + (r() - .5) * 2.4, vy: 1 + r() * 1.6 + sp * .02, vz: v.z * (.45 + r() * .2) + (r() - .5) * 2.4, life: .45 + r() * .45, size: .3 + half, grow: 1.8 + sp * .02, rot: r() * 6.28, spin: r() - .5, r: s, g: s * 1.04, b: s * 1.07, alpha: -(.24 + .26 * k), ground: cp.y }); effects.puffs.spawn(mist, effects.time);
+  const speed = Math.min(55, sp), out = Math.sign(wheel.mount?.x || 0);
+  for (tyre.mist = (tyre.mist || 0) + 41 * k * press * dt; tyre.mist >= 1; tyre.mist--) {
+    const back = r() * dt, s = .52 + r() * .12, carry = .4 + r() * .28, spread = out * (1 + speed * .032) + (r() - .5) * 1.8;
+    mist.x = cp.x - v.x * back + (r() - .5) * half; mist.y = cp.y + .09 + r() * .15; mist.z = cp.z - v.z * back + (r() - .5) * half;
+    mist.vx = v.x * carry + side.x * spread; mist.vy = .8 + r() * 1.1 + speed * .018; mist.vz = v.z * carry + side.z * spread;
+    mist.life = .39 + r() * .37; mist.size = .25 + half; mist.grow = 1.85 + speed * .028; mist.rot = r() * 6.28; mist.spin = r() - .5;
+    mist.r = s; mist.g = s * 1.04; mist.b = s * 1.07; mist.alpha = -(.25 + .24 * k); mist.ground = cp.y;
+    effects.puffs.spawn(mist, effects.time);
   }
-  for (tyre.drops = (tyre.drops || 0) + 26 * k * press * dt; tyre.drops >= 1; tyre.drops--) {
-    const back = r() * dt, s = .55 + r() * .12; Object.assign(bead, { x: cp.x - v.x * back + (r() - .5) * half * 2, y: cp.y + .08, z: cp.z - v.z * back + (r() - .5) * half * 2, vx: v.x * (.35 + r() * .3) + (r() - .5) * 2.6, vy: (1.2 + sp * .06) * (.4 + r() * .8), vz: v.z * (.35 + r() * .3) + (r() - .5) * 2.6, life: .3 + r() * .4, size: .07 + r() * .11, rot: r() * 6.28, r: s, g: s * 1.04, b: s * 1.08, alpha: .22 + r() * .3, ground: cp.y }); effects.puffs.spawn(bead, effects.time);
+  for (tyre.drops = (tyre.drops || 0) + 32 * k * press * dt; tyre.drops >= 1; tyre.drops--) {
+    const back = r() * dt, s = .55 + r() * .12, carry = .4 + r() * .36, spread = out * r() * 2 + (r() - .5) * 2.6;
+    bead.x = cp.x - v.x * back + (r() - .5) * half * 2; bead.y = cp.y + .08; bead.z = cp.z - v.z * back + (r() - .5) * half * 2;
+    bead.vx = v.x * carry + side.x * spread; bead.vy = (1.2 + speed * .048) * (.4 + r() * .8); bead.vz = v.z * carry + side.z * spread;
+    bead.life = .3 + r() * .4; bead.size = .045 + r() * .09; bead.rot = r() * 6.28;
+    bead.r = s; bead.g = s * 1.04; bead.b = s * 1.08; bead.alpha = .22 + r() * .3; bead.ground = cp.y;
+    effects.puffs.spawn(bead, effects.time);
   }
 }

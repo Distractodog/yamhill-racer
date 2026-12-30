@@ -160,7 +160,7 @@ void main() { vec3 to = normalize(ray), c = lkAir(vec3(to.x, abs(to.y), to.z));
     toned(U.lkGlow.value.setRGB(...L.glow)); U.lkGlowDir.value.fromArray(o.glow); U.lkGlowPower.value = L.shine * o.glowUp;
     U.lkLand.value.copy(hemi.groundColor).multiplyScalar(hemi.intensity * .3).lerp(U.lkHaze.value, .12);
     const eye = camera.position; U.lkAnchor.value.set(Math.round(eye.x / ANCHOR) * ANCHOR, Math.round(eye.z / ANCHOR) * ANCHOR);
-    U.lkTime.value = now / 1000 % 3600; U.lkWet.value = atmosphere.wetness; U.lkRain.value = o.kind === 'snow' ? 0 : o.rain;
+    U.lkTime.value = now / 1000 % 3600; U.lkWet.value = atmosphere.roadWetness; U.lkRain.value = o.streaks;
     renderer.toneMappingExposure = EXPOSURE + NIGHT_EXPOSURE * L.night;
     // the sky's soft light for leaves: from above and from below (foliage.js); near enough the mean of the sky drawn below
     const up = U.lkAbove.value.setRGB(0, 0, 0); for (const [u, k] of [[U.lkHaze, .30], [U.lkSkyMid, .32], [U.lkZenith, .38]]) up.add(tint.copy(u.value).multiplyScalar(k)); U.lkBelow.value.copy(U.lkLand.value).lerp(up, .12);

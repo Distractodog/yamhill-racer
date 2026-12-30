@@ -4,6 +4,7 @@
 import * as THREE from '../../vendor/three/three.module.js';
 import { HAZE, onlyLit, shadeStill } from './film.js';
 import { GROUND_PLAIN, PLAIN_FINISH, PLAIN_PARS, ROAD_PLAIN, WALLS_PLAIN } from './plain.js';
+import { rear } from './fxlight.js';
 import { FINISH, LIGHT, PARS, U, quality } from './surfaces.js';
 
 const OUT = /vec3 outgoingLight = [^;]+;/;
@@ -150,7 +151,20 @@ vec3 woodSky() { return mix(lkBelow, lkAbove, 0.7); }`;
 
 // ---- roads. lane: metres left of the middle, half the road's width (0 = unknown), kind + 8 × sidewalks, metres along
 const ROAD = `varying vec4 vLane; varying float vKind;
-float lkPuddle = 0.0;
+uniform vec2 lkAnchor;
+uniform vec3 rearA, rearB;
+uniform float rearPower;
+float lkPuddle = 0.0, lkSplash = 0.0;
+// A lens mirrored in a plane tangent to the road. Ripples and coarse aggregate
+// spread the highlight along the reflected ray, especially at a grazing angle.
+float lkLens(vec3 lamp, vec3 point, vec3 ray, vec3 up) {
+  vec3 delta = lamp - point;
+  float d = dot(delta, ray), height = dot(delta, up);
+  vec3 miss = delta - ray * d;
+  float r = 0.105 + d * mix(0.15, 0.085, lkPuddle);
+  return smoothstep(0.0, 0.24, height) * (1.0 - smoothstep(2.0, 7.0, d)) * step(0.0, d)
+    * exp(-dot(miss, miss) / max(r * r, 0.001)) / (1.0 + d * d * 0.27);
+}
 float lkCrack(vec2 uv, vec2 dx, vec2 dy) {
   #ifdef LK_FINE
   return textureGrad(lkMarks, uv, dx, dy).r;
@@ -206,14 +220,30 @@ void lkRoad(inout vec3 c, float snow, float dist, inout vec3 bump, vec3 up) {
   }
   lkShine = mix(0.35, 1.0, lkWet) * (1.0 - snow);
   if (wet > 0.0) {                                      // darker and smooth when wet; water stands in the low places
-    float low = lkMark(p / 32.0 + 0.11, 5.0).g * 0.62 + spots * 0.38 + 0.05 * ruts + 0.05 * (1.0 - smoothstep(0.0, 1.2, rim)) * known - 0.10 * s.h;
-    lkPuddle = smoothstep(0.56, 0.61, low - (1.0 - wet) * 0.35) * smoothstep(0.975, 0.99, up.y) * step(kind, 5.5) * (0.35 + 0.65 * smoothstep(0.0, 0.4, wet));
-    c *= mix(1.0, 0.56, wet) * mix(1.0, 0.62, lkPuddle); lkRough = mix(mix(lkRough, 0.34 + 0.18 * s.h, wet), 0.05, lkPuddle); bump *= mix(1.0, 0.45, wet) * (1.0 - lkPuddle);
+    float low = lkMark(p / 32.0 + 0.11, 5.0).g * 0.61 + spots * 0.39 - 0.095 * s.h;
+    low += 0.095 * ruts + 0.115 * (1.0 - smoothstep(0.1, 1.25, rim)) * known;
+    float pool = smoothstep(0.57, 0.65, low - (1.0 - wet) * 0.39);
+    lkPuddle = pool * smoothstep(0.989, 0.999, up.y) * step(kind, 5.5) * smoothstep(0.0, 0.48, wet);
+    c *= mix(1.0, 0.47, wet) * mix(1.0, 0.55, lkPuddle);
+    lkRough = mix(mix(lkRough, 0.22 + 0.26 * s.h, wet), 0.065, lkPuddle);
+    bump *= mix(1.0, 0.36, wet) * (1.0 - lkPuddle);
     lkF0 = mix(0.04, 0.022, lkPuddle);
-    if (lkRain > 0.0 && dist < 30.0) {                  // rings where drops fall
-      vec2 ring = vec2(0.0); for (int i = 0; i < 2; i++) { vec2 q = p * (i == 0 ? 3.1 : 4.7) + float(i) * 0.37, cell = floor(q); float r = fract(sin(dot(cell, vec2(41.3, 289.1))) * 43758.5), t = fract(lkTime * 1.3 + r);
-        vec2 v = fract(q) - 0.5 - (vec2(fract(r * 7.1), fract(r * 13.7)) - 0.5) * 0.5; float q2 = length(v); ring += v / max(q2, 0.01) * sin(clamp((q2 - t * 0.45) * 60.0, -3.14, 3.14)) * (1.0 - t); }
-      bump += vec3(ring.x, 0.0, ring.y) * lkRain * (0.02 + 0.07 * lkPuddle) * (1.0 - smoothstep(9.0, 30.0, dist)); }
+    if (lkRain > 0.0 && dist < 30.0) {
+      vec2 ring = vec2(0.0);
+      for (int i = 0; i < 2; i++) {
+        vec2 q = p * (i == 0 ? 3.0 : 4.5) + float(i) * 0.37;
+        // Repeat at the 1024 m precision anchor, including across a change of anchor.
+        vec2 cell = mod(floor(q), i == 0 ? 3072.0 : 4608.0);
+        float r = fract(sin(dot(cell, vec2(41.3, 289.1))) * 43758.5), t = fract(lkTime * 1.6 + r);
+        vec2 v = fract(q) - 0.5 - (vec2(fract(r * 7.1), fract(r * 13.7)) - 0.5) * 0.44;
+        float len = length(v), crest = (len - t * 0.42) * 54.0;
+        ring += v / max(len, 0.01) * sin(clamp(crest, -3.14, 3.14)) * (1.0 - t);
+        lkSplash += (1.0 - smoothstep(0.0, 0.12, len)) * (1.0 - smoothstep(0.0, 0.15, t));
+      }
+      float drops = lkRain * wet * (1.0 - smoothstep(9.0, 30.0, dist));
+      bump += vec3(ring.x, 0.0, ring.y) * drops * (0.028 + 0.065 * lkPuddle);
+      lkSplash *= drops * (0.34 + lkPuddle);
+    }
   }
 }`;
 // the scene's alpha tells the finished picture (pipeline.js) how much the things around are mirrored here
@@ -222,6 +252,17 @@ export function road(shader, { snow, snowColor }) {
   VARY('attribute vec4 lane; varying vec4 vLane; varying float vKind;')(shader);
   shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvLane = vec4(lane.x * 0.01, lane.y * 0.01, lane.w * 0.05, 0.0); vKind = lane.z;');
   grain(shader); light(shader, ROAD, ROAD_PLAIN);
+  Object.assign(shader.uniforms, rear);
+  shader.fragmentShader = shader.fragmentShader.replace(FINISH, FINISH + `
+    if (lkWet > 0.0 && camD < 35.0) {
+      outgoingLight += lkHaze * lkSplash * 0.34;
+      if (rearPower > 0.0 && lkUp.y > 0.7) {
+        vec3 point = vLk + vec3(lkAnchor.x, 0.0, lkAnchor.y);
+        vec3 ray = reflect(normalize(point - cameraPosition), normalize(lkUp + bump * 0.65));
+        float tail = lkLens(rearA, point, ray, lkUp) + lkLens(rearB, point, ray, lkUp);
+        outgoingLight += vec3(1.0, 0.022, 0.009) * rearPower * tail * lkWet * (0.38 + lkPuddle) * (1.0 - lkLies) * (1.0 - smoothstep(22.0, 35.0, camD));
+      }
+    }`);
   // faces thinner than a pixel have no direction of their own: up
   shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 lkFace = cross(dFdx(vViewPosition), dFdy(vViewPosition)); float lkLong = length(lkFace), faceDirection = 1.0; vec3 normal = lkLong > 1e-9 ? lkFace / lkLong : (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz, nonPerturbedNormal = normal;');
   share(shader, '1.0 - 0.5 * lkShare * (1.0 - smoothstep(0.08, 0.5, lkRough))');
