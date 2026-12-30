@@ -2,6 +2,7 @@
 // camera that mesh shows a version of the block in which the houses close by are detailed (closeworker.js, a thread of
 // its own). So there are no more draws than before, and nothing is built or waits on the page.
 import { restoreGeometry } from '../tilemeshes.js';
+import { HOUSE_STYLE } from './look.js';
 import { bridgeData } from './closebridge.js';
 
 const STEP = 28;                                // metres the camera moves before a block is looked at again
@@ -10,7 +11,7 @@ export function createCloseTown() {
   let worker = null, serial = 0, asked = null, failed = typeof Worker === 'undefined', bytes = 0, made = 0, ms = 0, fresh = null, wallMaterial = null;
   const known = new Set();                      // blocks with a close version
   const start = () => {
-    worker = new Worker(new URL('./closeworker.js?look=real', import.meta.url), { type: 'module' });
+    worker = new Worker(new URL('./closeworker.js?look=real', import.meta.url), { type: 'module', name: 'houses-' + HOUSE_STYLE });
     worker.onerror = e => { e.preventDefault(); console.warn('close houses:', e.message); failed = true; asked = null; };
     worker.onmessage = ({ data: { id, geometry, which, later, error } }) => {
       const b = asked?.id === id ? asked.b : null; if (!b) return; const c = b.close; ms = performance.now() - asked.at; asked = null;

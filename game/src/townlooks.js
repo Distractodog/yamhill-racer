@@ -10,6 +10,8 @@ import { COPING, planRoofs } from './townroofs.js';
 import { drawFronts, houseSign } from './townfronts.js';
 import { rgb } from './storefronts.js';
 import { as, faced, kinds } from './look/wallkinds.js';
+import { HOUSE_STYLE, REAL } from './look/look.js';
+import { houseStyle } from './look/houses.js';
 import { town } from './look/townhook.js';        // town.kit: finer parts for the blocks round the camera, in one worker of the detailed look only
 
 // colours are sRGB
@@ -84,6 +86,7 @@ export class Front extends Wall {
   }
   bars(s0, s1, y0, y1, off, kind, colour) {
     const c = (s0 + s1) / 2, y = (y0 + y1) / 2;
+    if (kind === 'craft') { this.rect(s0, s1, y1 - .46, y1 - .40, off, colour); return; }
     if (kind === 'sash' || kind === 'cross') this.rect(s0, s1, y - .03, y + .03, off, colour);
     if (kind !== 'sash' && kind !== 'plain') this.rect(c - .04, c + .04, y0, y1, off, colour);
   }
@@ -182,12 +185,13 @@ const SIZES = [[1.05, 1.45, 'sash', 2.9], [1.5, 1.2, 'slide', 3.4], [1.8, 1.4, '
 const sided = (c, r) => { const q = r * 37 % 1; return q < .74 ? c : as(c, q < .88 ? 3 : 9); };
 function homes(c) {
   const { plan, r, front, floor } = c, kind = plan.kind, house = kind === 'house', school = kind === 'school', flats = kind === 'apartment';
-  const masonry = school || flats && r[12] < .3, wall = plan.store ? as(rgb(plan.store.wall), 1) : masonry ? pick([...BRICK.slice(1, 5), ...RENDER], r[0]) : sided(pick(SIDING, r[0]), r[0]), dark = wall[0] + wall[1] + wall[2] < 1.35, trim = !dark && r[1] < .18 ? shade(wall, .55) : TRIM;
-  const other = pick(SIDING, r[3]), second = r[2] < .3 && !plan.store ? r[3] < .5 ? shade(wall, dark ? 1.35 : .78) : other === pick(SIDING, r[0]) && !masonry ? wall : other : null;       // upper storey and gables
-  const size = school ? [2.3, 1.7, 'slide', 3.1] : flats ? [1.5, 1.35, 'slide', 3.2] : SIZES[Math.floor(r[4] * SIZES.length)], shutters = house && r[5] < .2 && size[0] < 1.4 ? pick(ACCENT, r[6]) : null;
+  const style = c.style = REAL && house && !plan.store ? houseStyle(c, HOUSE_STYLE) : null;
+  const masonry = school || flats && r[12] < .3, wall = style ? style.wall : plan.store ? as(rgb(plan.store.wall), 1) : masonry ? pick([...BRICK.slice(1, 5), ...RENDER], r[0]) : sided(pick(SIDING, r[0]), r[0]), dark = wall[0] + wall[1] + wall[2] < 1.35, trim = style ? style.trim : !dark && r[1] < .18 ? shade(wall, .55) : TRIM;
+  const other = pick(SIDING, r[3]), second = style ? (style.craft && r[2] < .45 ? style.accent : null) : r[2] < .3 && !plan.store ? r[3] < .5 ? shade(wall, dark ? 1.35 : .78) : other === pick(SIDING, r[0]) && !masonry ? wall : other : null;       // upper storey and gables
+  const size = style ? style.size : school ? [2.3, 1.7, 'slide', 3.1] : flats ? [1.5, 1.35, 'slide', 3.2] : SIZES[Math.floor(r[4] * SIZES.length)], shutters = style ? style.shutters : house && r[5] < .2 && size[0] < 1.4 ? pick(ACCENT, r[6]) : null;
   for (const p of c.parts) {
     const { part, walls, top, low } = p, rows = p.garage ? 1 : part.win?.rows || 1, step = part.h / rows, upper = second && !p.garage ? second : wall;
-    const roofs = cover(c, p, { wall: upper, trim });
+    const roofs = cover(c, p, { wall: style?.accent || upper, trim });
     if (!roofs) flatRoof(c, p, upper, trim);
     if (p.garage) {                       // the door goes on the side a car can reach
       const w = walls.slice(0, 3).filter(w => w.L > 3).sort((a, b) => (a.faces ? a.gap : 99) - (b.faces ? b.gap : 99))[0];
@@ -203,12 +207,12 @@ function homes(c) {
       for (let l = 0; l < rows; l++) {
         const y0 = l ? floor + l * step : low, y1 = floor + (l + 1) * step, holes = [], spans = entry && !l ? entry.spans : [[.5, w.L - .5]];
         if (entry && !l) holes.push(...entry.holes);
-        for (const [a, b] of spans) for (const s of w.even(a, b, size[3], size[0])) {
-          const y = ys(l), wide = entry && !l && house && spans.length > 1 && b - a > 3 && b - a < 5.4 && size[0] < 1.7 ? 1.9 : size[0];      // the living room's window
+        for (const [a, b] of spans) for (const s of w.even(a, b, size[3], style && entry && !l ? .86 : size[0])) {
+          const y = ys(l), wide = style && entry && !l && b - a < size[0] + .5 ? b - a - .45 : entry && !l && house && spans.length > 1 && b - a > 3 && b - a < 5.4 && size[0] < 1.7 ? 1.9 : size[0];      // the living room's window
           if (!w.fits(s, y, size[1], y1 - .2)) continue;
           if (!deep) w.flush(s, y, size[0], size[1], size[2], trim);
           else {
-            holes.push(w.sunk(s, y, wide, size[1], { deep: masonry ? .24 : .13, trim: masonry ? CAPSTONE : trim, bars: wide > size[0] ? 'slide' : size[2], sides: !masonry }));
+            holes.push(w.sunk(s, y, wide, size[1], { deep: masonry ? .24 : .13, trim: masonry ? CAPSTONE : trim, bars: style?.craft ? 'craft' : wide > size[0] ? 'slide' : size[2], sides: !masonry }));
             if (shutters && wide === size[0]) for (const k of [-1, 1]) w.rect(s + k * (wide / 2 + .33) - .18, s + k * (wide / 2 + .33) + .18, y, y + size[1], .05, shutters);
           }
         }
@@ -245,7 +249,7 @@ function entrance(c, p, w, wall, trim, size) {
     const wide = L > 13.5 ? 4.7 : 2.5, left = r[6] < .5, s = left ? .6 + wide / 2 : L - .6 - wide / 2; holes.push(garageDoor(w, s, wide, r));
     if (left) a = s + wide / 2 + .5; else b = s - wide / 2 - .5;
   }
-  const half = house ? .5 : .95, s = house ? clamp(a + (b - a) * [.28, .5, .72][Math.floor(r[3] * 3)], a + .9, b - .9) : L / 2, colour = pick(DOORS, r[8]), deep = house ? .16 : .5;
+  const half = house ? .5 : .95, s = house ? clamp(a + (b - a) * [.28, .5, .72][Math.floor(r[3] * 3)], a + .9, b - .9) : L / 2, colour = c.style?.door || pick(DOORS, r[8]), deep = house ? .16 : .5;
   holes.push({ s0: s - half, s1: s + half, y0: f, y1: f + 2.12, deep, fill: (W, o) => {
     if (town.kit) return town.kit.door(W, o, { mid: s, house, colour, trim, deep, r });
     W.rect(o.s0, o.s1, f, o.y1, -deep, house ? colour : shade(colour, .7)); W.patch(o.s0, o.s1, f, o.y1, colour);
@@ -256,18 +260,21 @@ function entrance(c, p, w, wall, trim, size) {
   const spans = [[a, s - half - .35], [s + half + .35, b]].filter(q => q[1] - q[0] > 1.2);
   const after = () => {
     if (soil > f + .5) return;
-    const wide = house ? 1.15 : 2.2;
+    const wide = c.style?.span || (house ? 1.15 : 2.2);
     const more = (s0, s1, porch, slope) => town.kit?.porch(c, w, { s, s0, s1, half, depth, trim, porch, house, slope });
     if (depth < .9) { more(s, s, false); w.ledge(s - half - .3, s + half + .3, f + 2.4, f + 2.52, Math.max(.35, Math.min(.8, w.gap - .4)), trim); if (soil < f - .05) w.ledge(s - .8, s + .8, soil - .3, f, .8, PATH); return; }
-    const s0 = Math.max(.1, s - wide), s1 = Math.min(L - .1, s + wide), porch = !house || r[10] < .7;
-    if (soil < f + .1) w.ledge(porch ? s0 : s - .8, porch ? s1 : s + .8, soil - .4, f + .03, porch ? depth : .9, PATH);
-    more(s0, s1, porch, porch && (!house || r[10] < .25) && Math.min(.55, room));
+    const s0 = Math.max(c.style ? a - .15 : .1, s - wide), s1 = Math.min(c.style ? b + .15 : L - .1, s + wide);
+    const porch = c.style ? c.style.porch : !house || r[10] < .7, lean = c.style ? c.style.lean : !house || r[10] < .25;
+    w.style = c.style;
+    const base = c.style && porch ? Math.min(soil, w.soil(s0, depth), w.soil(s1, depth)) : soil;
+    if (soil < f + .1) w.ledge(porch ? s0 : s - .8, porch ? s1 : s + .8, base - .4, f + .03, porch ? depth : .9, PATH);
+    more(s0, s1, porch, porch && lean && Math.min(.55, room));
     if (!porch) { w.ledge(s - .9, s + .9, f + 2.4, f + 2.52, .8, trim); return; }
-    if (!house || r[10] < .25) {                                 // a roof sloping away from the wall, on posts
+    if (lean) {                                 // a roof sloping away from the wall, on posts
       const y = f + 2.35, up = Math.min(.55, room), A = w.at(s0 - .15, y + up, 0), B = w.at(s1 + .15, y + up, 0), C = w.at(s1 + .15, y, depth + .15), D = w.at(s0 - .15, y, depth + .15);
       if (town.kit) town.kit.lean(w, A, B, C, D, roofed, trim); else { m.quad(A, B, C, D, roofed, [0, 1, 0]); m.quad(A, B, C, D, shade(trim, .75), [0, -1, 0]); } w.rect(s0 - .15, s1 + .15, y - .16, y, depth + .15, trim); w.rect(s0, s1, y - .3, y - .1, depth - .05, trim);
-      const n = Math.max(2, Math.round((s1 - s0) / 3.2)); w.posts(Array.from({ length: n }, (_, i) => s0 + .1 + (s1 - s0 - .2) * i / (n - 1)), depth - .1, y - .1, .14, trim);
-    } else w.hood(s0, s1, f + 2.4, depth, Math.min(.65, room), roofed, r[11] < .5 ? wall : trim);
+      const n = Math.max(2, Math.round((s1 - s0) / 3.2)), inset = c.style?.craft ? .21 : .1; w.posts(Array.from({ length: n }, (_, i) => s0 + inset + (s1 - s0 - 2 * inset) * i / (n - 1)), depth - inset, y - .1, .14, trim);
+    } else w.hood(s0, s1, f + 2.4, depth, Math.min(.65, room), roofed, c.style?.accent || (r[11] < .5 ? wall : trim));
   };
   return { holes, spans, after };
 }

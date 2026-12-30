@@ -5,7 +5,7 @@ import { waterInput } from './watermesh.js';
 // Requests wait here, not in the workers, so one whose job was cancelled meanwhile is never sent.
 // Inputs stay usable for a sliced local retry if a worker cannot start (e.g. a content security policy) or fails.
 // idleMs (phones): a worker with nothing to do for that long is ended, and its memory with it; the next request starts it again.
-import { REAL } from './look/look.js';
+import { REAL, HOUSE_STYLE } from './look/look.js';
 // connect (the detailed look): called with every worker started, so that the worker of the nearest houses hears from it
 export function createTileWorkers(idleMs = 0, connect = null) {
   // The detailed look: on a computer with room for it a third worker, and the first keeps free of tiles flown over at jet
@@ -25,7 +25,7 @@ export function createTileWorkers(idleMs = 0, connect = null) {
   }
   function start(lane) {
     // two plain addresses: tools/build_site.mjs finds the workers to pack by reading them
-    const worker = lane.worker = REAL ? new Worker(new URL('./tileworker.js?look=real', import.meta.url), { type: 'module' })
+    const worker = lane.worker = REAL ? new Worker(new URL('./tileworker.js?look=real', import.meta.url), { type: 'module', name: 'houses-' + HOUSE_STYLE })
       : new Worker(new URL('./tileworker.js', import.meta.url), { type: 'module' });
     worker.onmessage = ({ data: { id, value, error } }) => {
       if (error) return disable(error);
