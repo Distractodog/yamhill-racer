@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { VEHICLE_TYPES, buildVehicleTypeModel } from '../game/src/vehicletypes.js';
 import { ensureGroundInterior } from '../game/src/models/interiors.js';
+import './lib/cabins.mjs';
 import { createCockpitView } from '../game/src/models/cockpit.js';
 import { applyCarDamageSites } from '../game/src/cardamage.js';
 

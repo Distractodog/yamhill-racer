@@ -9,7 +9,7 @@ import { C, framedMirror, mirrorOf, palette, rimOf, seatView, unitWords, upperAr
 import { Kit, beltOf, liningOf, pair, partOf, pedal, seals, sill } from './carinside.js';
 
 const EYE = [.315, .930, -.14], HEAD = { yaw: 2.3, up: .8, down: .96, lean: .08, forward: .06 };
-const WHEEL = { at: [.315, .700, .175], tilt: .36, a: .160, b: .149, n: 2.3, tube: .0165 }, PANEL = { at: [.315, .7495, .3435], tilt: 0 };
+const WHEEL = { at: [.315, .700, .175], tilt: .36, a: .160, b: .160, n: 2, tube: .0160 }, PANEL = { at: [.315, .7495, .3435], tilt: 0 };
 const X = .655, FLOOR = .165, ALU = '#8d9295', SUEDE = '#1f2023', CARBON = '#17181b';
 
 function shell(kit, frames) {

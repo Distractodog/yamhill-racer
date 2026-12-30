@@ -68,7 +68,7 @@ export function buildRaceInterior(ud, paint, model, file) {
   const stair = Array.from({ length: 6 }, (_, i) => { const y = -.0140 + i * .0062; return d.poly([[-.0350, y], [-.0435, y], [-.0435, y + .0046], [-.0350, y + .0046]], C('#142028')); });
   let steps = -1;
   const small = s => ({ corners: framedMirror(fixed, m.black, EYE, [s * .338, .712, .580], .092, .050, [s * .350, .670, .590]), at: s * -20, half: 11, v: [.12, .90] });
-  return seatView({ ud, model, eye: EYE, pitch: .060, head: HEAD, fov: 62, fixed, soft, column, controls, hands, lock: 1.2, d, panel: { parent: controls, at: [0, .026, -.0325] }, speed, gear, words, revs, rim: WHEEL, lamp, mirrorAt: [0, 1.0, -1.2],
+  return seatView({ ud, model, eye: EYE, pitch: .060, head: HEAD, fov: 62, fixed, soft, column, controls, hands, lock: 1.2, d, panel: { parent: controls, at: [0, .026, -.0098] }, speed, gear, words, revs, rim: WHEEL, lamp, mirrorAt: [0, 1.0, -1.2],
     lining, roofColour: '#1f2123', ready: [dash, seat, kit.mesh()], turning: [wheel],
     mirrors: [{ corners: framedMirror(fixed, m.black, EYE, [-.205, .848, .555], .135, .062, [-.205, .895, .550], m.black), at: 0, half: 15, v: [.16, .86] }, small(1), small(-1)], still: 3, skin: (x, y, z) => Math.abs(x) > .40 || y > .92 || z > .9,
     extra(v, env, d) { let n = 0; for (const r of revs) if (r.lit) n++; n = Math.round(n / lit * 6); if (n !== steps) { steps = n; for (let i = 0; i < 6; i++) d.paint(stair[i], i < n ? green : off); } } });

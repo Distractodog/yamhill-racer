@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { VEHICLE_TYPES, buildVehicleTypeModel } from '../game/src/vehicletypes.js';
 import { ensureGroundInterior } from '../game/src/models/interiors.js';
+import './lib/cabins.mjs';
 import { headPose, insideFov } from '../game/src/insideview.js';
 
 const FINISHED = new Set(['jet/fighter', 'jet/stealth', 'jet/blackbird', 'jet/airliner', 'jet/prop', 'jet/stunt', 'jet/heli', 'car/sports', 'car/race', 'car/rally', 'car/hatch', 'car/suv', 'car/truck', 'car/tank', 'bike/dirt', 'bike/sport']), only = process.argv[2], NEAR = .06, LIMIT = 5000;

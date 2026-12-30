@@ -14,6 +14,7 @@ import { Car, TUNING_DEFAULTS } from '../game/src/car.js';
 import { Bike } from '../game/src/bike.js';
 import { VEHICLE_TYPES, applyVehicleType } from '../game/src/vehicletypes.js';
 import { ensureGroundInterior } from '../game/src/models/interiors.js';
+import './lib/cabins.mjs';
 import { headPose } from '../game/src/insideview.js';
 import { realism } from '../game/src/realism.js';
 import { keepSeatClear } from '../game/src/crashview.js';

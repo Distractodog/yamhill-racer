@@ -26,7 +26,7 @@ INSIDE = {
     'classic': dict(body='drifter', lining=dict(z=[-1.75, 1.0], thick=.020, belt=.95, axis=.74, over=[-.02, .03]),
         dash=dict(src='c-dash', turn=True, wide=1.5, x=[[-.75, -.752], [.75, .752]], y=[[0, .69], [.34, 1.040]], z=[[0, .545], [.10, .635], [1.45, .90]], back=[[0, .875], [.40, .865], [.60, .80], [.76, .71]], keep=.012, **{'from': .64},
             after=lambda *a: dials(*a, [[.585, .225], [.45, .225], [.315, .225], [.18, .225]], .043, 1.42), side=2048, count=9000, quality=78),
-        wheel=dict(src='c-swheel', turn=True, wide=.385, level=True, centre=[0, .1925], calm=[[-1, 1, -1, 1, -1, 1], 1.6], after=lambda *a: dials(*a, [], 0, 1.28), side=1024, count=7200, quality=84),
+        wheel=dict(src='c-swheel', turn=True, wide=.385, level=True, centre=[0, .201], calm=[[-1, 1, -1, 1, -1, 1], 1.6], after=lambda *a: dials(*a, [], 0, 1.28), side=1024, count=7200, quality=84),
         seat=dict(src='c-seat', turn=False, wide=.57, side=1024, count=4300, after=lambda *a: dials(*a, [], 0, 1.28), quality=82)),
     'muscle': dict(body='talon', lining=dict(z=[-1.80, .85], thick=.020, belt=.95, axis=.74, over=[-.02, .03]),
         dash=dict(src='m-dash', turn=True, wide=1.52, x=[[-.76, -.775], [.76, .775]], y=[[0, .33], [.33, .50], [.45, .62], [.71, .880], [.80, .955], [.95, 1.000]], z=[[0, -.13], [.22, .465], [.92, .74]], drop=[[-.06, .06, .285, .47, -.1, .203]], back=[[0, .755], [.40, .745], [.60, .68], [.78, .56]], keep=.012,
@@ -111,7 +111,8 @@ def place(c, parts, larger, limits):
     if 'tone' in c: hi = np.clip(rgb.max(-1, keepdims=True), 1, 255) / 255; rgb = rgb * c['tone'][0] * hi ** (c['tone'][1] - 1)
     if 'after' in c: rgb = c['after'](rgb, on, X, D)
     near = nd.distance_transform_edt(~on, return_distances=False, return_indices=True); rgb = np.clip(rgb[near[0], near[1]], 0, 255).astype(np.uint8); pic = Image.fromarray(rgb).resize((c['side'],) * 2, Image.LANCZOS)
-    if 'centre' in c: P = P - [c['centre'][0], c['centre'][1], np.ptp(P[:, 2]) / 2]
+    if 'centre' in c:       # (the middle of its rim lies in its own plane: there the hands close round it)
+        P = P - [*c['centre'], 0]; r = np.abs(P[:, 0]) > c['wide'] * .44; P[:, 2] -= (P[r, 2].min() + P[r, 2].max()) / 2
     if 'x' in c:
         slope = np.ones_like(P); Q = P.copy()
         for j, a in enumerate('xyz'): Q[:, j], slope[:, j] = knots(P[:, j], c[a])

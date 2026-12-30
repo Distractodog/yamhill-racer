@@ -3,14 +3,14 @@
 // visors, carpet, pedals, a bent chrome gear lever with a ball, and a rear bench.
 // In the car's own space: metres, +x its left, +z forward, the road at y = 0.
 import * as THREE from 'three';
-import { Display, setNumber } from './dashdisplay.js';
+import { Display } from './dashdisplay.js';
 import { createHands } from './hands.js';
 import { seatedBody } from './cabinkit.js';
 import { C, dialFace, framedMirror, mirrorOf, needleMesh, palette, rimOf, seatView, unitWords, upperArms } from './carcabin.js';
 import { Kit, beltOf, liningOf, pair, partOf, pedal, pleats, rolls, seals, sill, tub } from './carinside.js';
 
 const EYE = [.37, 1.195, -.17], HEAD = { yaw: 2.3, up: .8, down: .96, lean: .10, forward: .07 };
-const WHEEL = { at: [.37, .895, .385], tilt: .36, a: .180, n: 2, tube: .0125 }, GAUGES = [.4512, .3158, .5866, .1805], PANEL = { at: [.3835, .9216, .5585], tilt: 0 };
+const WHEEL = { at: [.37, .895, .385], tilt: .36, a: .182, b: .189, n: 2, tube: .0118 }, GAUGES = [.4512, .3158, .5866, .1805], PANEL = { at: [.3835, .9216, .5585], tilt: 0 };
 const VINYL = '#25272a', X = .748, FLOOR = .245;
 
 function shell(kit, frames) {

@@ -2,7 +2,7 @@
 // car's file; round them a bare white shell with a welded cage, carbon door cards, metal floor plates, pedals and an extinguisher.
 // In the car's own space: metres, +x its left, +z forward, the road at y = 0.
 import * as THREE from 'three';
-import { Display, setNumber } from './dashdisplay.js';
+import { Display } from './dashdisplay.js';
 import { createHands } from './hands.js';
 import { seatedBody } from './cabinkit.js';
 import { C, framedMirror, mirrorOf, palette, rimOf, seatView, unitWords, upperArms } from './carcabin.js';

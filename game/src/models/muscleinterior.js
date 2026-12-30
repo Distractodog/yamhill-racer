@@ -10,7 +10,7 @@ import { C, dialFace, framedMirror, mirrorOf, needleMesh, palette, rimOf, seatVi
 import { Kit, beltOf, liningOf, pair, partOf, pedal, pleats, seals, sill, tub } from './carinside.js';
 
 const EYE = [.39, 1.165, -.27], HEAD = { yaw: 2.3, up: .8, down: .96, lean: .10, forward: .07 };
-const WHEEL = { at: [.395, .850, .255], tilt: .38, a: .168, n: 2, tube: .0165 }, PANEL = { at: [.395, .880, .4695], tilt: 0 };
+const WHEEL = { at: [.395, .850, .255], tilt: .38, a: .1675, n: 2, tube: .0180 }, PANEL = { at: [.395, .880, .4695], tilt: 0 };
 const LEATHER = '#26282c', X = .775, FLOOR = .215, METAL = '#aab0b5';
 
 function shell(kit, frames) {
