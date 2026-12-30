@@ -20,7 +20,7 @@ const limit = setTimeout(() => { console.error('Time limit'); process.exitCode =
 try {
   for (const look of looks.split(',')) for (const variant of variants.split(',')) {
     const label = look + '-' + variant, url = new URL(GAME_URL);
-    if (look === 'real') url.searchParams.set('look', 'real');
+    url.searchParams.set('look', look);
     if (variant !== 'now') url.searchParams.set('creek', variant);
     url.searchParams.set('nostats', '');
     const page = await browser.newPage();

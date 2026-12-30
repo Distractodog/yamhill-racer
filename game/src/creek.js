@@ -6,7 +6,7 @@ import { waterLook, weathered } from './groundlook.js';
 
 const line = [
   [-166,-5472.9,-853.3,90.764], [-129,-5449.55,-824.46,90.68], [-86,-5428.56,-786.59,90.55],
-  [-37,-5426.17,-737.43,90.42], [-16,-5421.6,-712.1,90.34],
+  [-37,-5428.95,-737.43,90.42], [-16,-5421.6,-712.1,90.34],
   [0,-5405.73,-709.6,90.29], [16,-5389.9,-707.1,90.24],
   [29,-5380.8,-696,90.08], [85,-5373.87,-641.21,89.56], [102,-5378.13,-625.32,89.48],
   [130,-5370.84,-597.22,89.36], [166,-5353.6,-566.2,89.279],
@@ -21,14 +21,25 @@ function along(s, k) {
   return mix(a[k], b[k], (s-a[0])/(b[0]-a[0]));
 }
 // Smooth the sharp survey corners before offsetting. Keep the barrel straight.
-function centre(s, k) {
+function smoothed(s, k) {
   let v = 0, n = 0;
   for (let i = -18; i <= 18; i++) {
     const w = Math.exp(-i*i/128);
     v += w*along(s+i,k); n += w;
   }
-  const straight = k === 1 ? -5405.73 + .989*s : -709.6 + .148*s;
-  return mix(straight, v/n, smooth((Math.abs(s)-9)/19));
+  return v/n;
+}
+function centre(s,k) {
+  const sign=Math.sign(s), u=Math.abs(s), axis=k===1 ? .989 : .148;
+  const start=k===1 ? -5405.73 : -709.6;
+  if (u<=9) return start+axis*s;
+  if (u>=42) return smoothed(s,k);
+  // Ease into the straight pipe with room for both offset banks. The end
+  // tangents follow the pipe and the surveyed course respectively.
+  const a=start+axis*sign*9, b=a+axis*sign*(sign<0 ? 17.5:15), d=smoothed(sign*42,k);
+  const c=d-38*(smoothed(sign*42.1,k)-smoothed(sign*41.9,k));
+  const t=(u-9)/33, v=1-t;
+  return v*v*v*a+3*v*v*t*b+3*v*t*t*c+t*t*t*d;
 }
 export function section(s) {
   const x = centre(s,1), z = centre(s,2), y = along(s,3);
@@ -140,12 +151,33 @@ function crossing(detail, random) {
       stone(detail,pt(Math.cos(t)*r,.51+Math.sin(t)*r,.08+random()*.23),.24+random()*.28,
         [0x757260,0x9b917e,0x605c52,0x847864][i%4],i);
     }
-    for (const side of [-1,1]) for (let i=0;i<24;i++) {
+    // Rubble retaining the soil at the corners of the mouth. Bed the stones
+    // in staggered courses so the upper ones meet the road embankment.
+    for (const side of [-1,1]) for (let i=0;i<4;i++) for (let j=0;j<3;j++) {
+      const d=1.49+j*.46+.14*(i%2), h=.68+i*.42;
+      stone(detail,pt(side*d,h,.13+random()*.15),.40+random()*.14,
+        [0x837764,0x6e695e,0x8b7f70,0x6d6358][(j+2*i)%4],i*3+j);
+    }
+    for (const side of [-1,1]) for (let i=0;i<20;i++) {
       const d=1.37+random()*1.21;
       stone(detail,pt(side*d,(d-1.3)*1.1*random(),.1+random()*1.08),.32+random()*.42,
         [0x767065,0x94897c,0x686258][i%3],i);
     }
   }
+}
+
+// The usual 3 m road skirt (roads.js) would plug the barrel even though
+// the pavement itself clears it. Trim only its buried bottom row, in both
+// road detail levels. Positions in a packed road block are local.
+function clearBarrel(road, x, y, z) {
+  x+=road.position[0]; y+=road.position[1]; z+=road.position[2];
+  const p=road.geometry?.attributes.position[0];
+  if (p) for (let i=0; i<p.length; i+=3) {
+    if (p[i+1]+y>91) continue;
+    const dx=p[i]+x+5405.73, dz=p[i+2]+z+709.6;
+    if (Math.abs(.989*dx+.148*dz)<7 && Math.abs(.989*dz-.148*dx)<7) p[i+1]=92.44-y;
+  }
+  for (const child of road.children) clearBarrel(child,x,y,z);
 }
 
 export function* prepare(td) {
@@ -176,7 +208,7 @@ export function* prepare(td) {
     }
     for (let b=-8;b<=8;b++) {
       const side=Math.sign(b), k=Math.abs(b), rough=.5+.5*Math.sin(s*.45+side*3.8);
-      const d=[0,w*.57,w,w+.29+rough*.13,mix(2.55,w+.8+rough*.25,open),3.9,5.5,8.6,13.5][k];
+      const d=[0,w*.57,w,w+.29+rough*.13,mix(2.55,w+.8+rough*.25,open),3.9,5.5,8.6,12.6][k];
       const p=q.point(d*side,0), orig=old(p[0],p[2])-q.y;
       const lip=[-.42,-.25,0,.095,.24,.5,.75,1,1][k];
       const edge=q.point(8*side,0), rise=Math.max(.48,old(edge[0],edge[2])-q.y);
@@ -190,7 +222,7 @@ export function* prepare(td) {
         if (k>=4) y=fill(p)-q.y;
         else y=k>=2 ? -.07:lip;
       }
-      if (a>mouth && k>=4) y=mix(top,y,smooth((a-mouth)/3.5));
+      if (a>mouth && k>=4) y=mix(top,y,smooth((a-mouth)/2.7));
       y=mix(y,orig+open*(k===8?-.23:.12),smooth((d-5)/5));
       p[1]+=mix(y,orig-.18,end);
       p.tint=(1-smooth((d-3.2)/3.7))*(1-end);
@@ -235,7 +267,7 @@ export function* prepare(td) {
       const s=sign*(8.25+random()*3.7), r=random(), q=section(s);
       const p=q.point(side*(1.12+r*1.38),0);
       p[1]=ground.at(p[0],p[2]);
-      if (!Number.isFinite(p[1])) continue;
+      if (!Number.isFinite(p[1]) || p[1]>q.y+.5) continue;
       if (n%5===1) reeds(detail,p,.35+random()*.4,random);
       else stone(detail,p,.06+random()*.18,[0x726657,0x857e73,0x63594f][n%3],n);
     }
@@ -260,9 +292,11 @@ export function* prepare(td) {
   }
   function attach(pack,out,mats,restore,waterMat) {
     install();
+    for (const road of pack.roads) clearBarrel(road,0,0,0);
     // Keep the affected 500 m patch on its 4 m grid so coarse triangles
     // cannot span the cut. All other patches keep their ordinary LODs.
     const index=pack.chunks.findIndex(c=>c.cx===-5250 && c.cz===-750);
+    if (index<0) throw new Error('Missing Tindle Creek terrain patch');
     const [chunk]=pack.chunks.splice(index,1), g=restore(chunk.levels[0]), p=g.attributes.position;
     for (let i=0;i<p.count;i++) p.setY(i,old(p.getX(i),p.getZ(i)));
     const base=mats[chunk.quarter], patch=new THREE.Mesh(g,base); patch.receiveShadow=true;
@@ -297,5 +331,5 @@ export function* prepare(td) {
     out.materials.push(mat,liquid,soil);
     out.group.add(banks,objects,surface);
   }
-  return { attach,install };
+  return { attach };
 }

@@ -2,6 +2,8 @@
 // road, then drive a stock car across the channel and along the road.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import * as THREE from 'three';
+import { tileMeshes, restoreGeometry, restoreRoad } from '../game/src/tilemeshes.js';
 import { makeWorld, makeTileData } from '../game/src/data.js';
 import { readTileData } from '../game/src/tilepack.js';
 import { Car, TUNING_DEFAULTS } from '../game/src/car.js';
@@ -20,6 +22,10 @@ function drive(world,street) {
   const [x,,z]=point(-14), end=point(14), yaw=Math.atan2(end[0]-x,end[2]-z);
   car.reset(x,z,yaw);
   const input={throttle:.32,brake:0,steer:0,handbrake:false,lean:false};
+  if (process.env.V && !street) console.log('profile',Array.from({length:29},(_,n)=>{
+    const [x,,z]=point(n-14);
+    return world.heightAt(x,z).toFixed(2);
+  }).join(' '));
   let entered=false, left=false, vy=0, step=0, before=car.pos.y;
   for (let i=0;i<1200;i++) {
     car.step(1/120,input);
@@ -43,9 +49,49 @@ function drive(world,street) {
   const build=prepare(td);
   let result;
   do { result=build.next(); } while (!result.done);
-  result.value.install();
-  const ms=performance.now()-t;
+  const prepareMs=performance.now()-t;
+  const tiles=tileMeshes(td,W,{x:-5406,z:-710});
+  let part;
+  do { part=tiles.next(); } while (!part.done);
+  const pack=part.value;
+  const out={group:new THREE.Group(),materials:[]}, mat=new THREE.MeshLambertMaterial();
+  const start=performance.now();
+  result.value.attach(pack,out,[mat,mat,mat,mat],restoreGeometry,mat);
+  const ms=performance.now()-start+prepareMs;
+  const roads=[];
+  for (const road of pack.roads) {
+    const object=restoreRoad(road,mat);
+    object.updateMatrixWorld();
+    object.traverse(o=>{ if (o.isMesh) roads.push(o); });
+  }
   world.add(td);
+  const [patch,banks,objects,sheet]=out.group.children;
+  const ray=new THREE.Raycaster(); ray.ray.direction.set(0,-1,0);
+  let error=0, checks=0;
+  // Probe the actual triangles with a ray, independent of the spatial grid.
+  for (const s of [-143,-90,-67,-24,-13,-9,0,9,12,24,38,68,130,150]) {
+    const q=section(s+.17);
+    for (let i=-16;i<=16;i++) {
+      const [x,,z]=q.point(i*.81+.03,0);
+      ray.ray.origin.set(x,120,z);
+      const drawn=ray.intersectObjects([banks,patch],false)[0].point.y;
+      if (process.env.V && Math.abs(td.terrainAt(x,z)-drawn)>.002) console.log("mismatch",s,i,drawn,td.terrainAt(x,z));
+      error=Math.max(error,Math.abs(td.terrainAt(x,z)-drawn)); checks++;
+      const level=ray.intersectObject(sheet,false)[0]?.point.y ?? -Infinity;
+      if (level>drawn+.001) assert(Math.abs(td.waterLevelAt(x,z)-level)<.001);
+      else if (level<drawn-.001) assert.equal(td.waterLevelAt(x,z),-Infinity);
+    }
+  }
+  console.log('ray checks',checks,'max terrain error m',error.toFixed(5));
+  assert(error<.005);
+  for (const d of [-.55,0,.55]) for (const sign of [-1,1]) {
+    const a=section(-9*sign).point(d,.35), b=section(9*sign).point(d,.35);
+    ray.ray.origin.fromArray(a);
+    ray.ray.direction.fromArray(b).sub(ray.ray.origin).normalize();
+    ray.far=18;
+    const hit=ray.intersectObjects([patch,banks,objects,...roads],false)[0];
+    assert(!hit,'obstruction inside pipe at '+hit?.point.toArray());
+  }
   let dry=0, up=0, last=Infinity, bump=0, depth=0;
   for (let i=-1650;i<=1650;i++) {
     const {x,z}=section(i/10), h=td.waterLevelAt(x,z);
