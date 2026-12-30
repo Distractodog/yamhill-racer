@@ -65,7 +65,7 @@ function newMirrors(row, file) {
     under = i => [0, 1, 2].every(j => { const x = Math.abs(num(i, j, 0)), z = num(i, j, 2); return x > .838 && x < .918 && z > .385 && z < .855 && num(i, j, 1) > shoulder(x) - .03; }), side = (i, j) => Math.abs(lo[0] + q[index[i + j] * 3] * (hi[0] - lo[0]) / 65535);
   const level = (from, count) => { const out = []; for (let i = from; i < from + count; i += 3) if (!((mid(i, 2) > Z0 && mid(i, 2) < Z1 && mid(i, 1) > Y && Math.max(side(i, 0), side(i, 1), side(i, 2)) > X || mid(i, 2) > .44 && mid(i, 2) < .86 && Math.abs(mid(i, 0)) > .836 && Math.abs(mid(i, 0)) < .915 && mid(i, 1) > shoulder(Math.abs(mid(i, 0))) + .003 || under(i)))) out.push(index[i], index[i + 1], index[i + 2]); for (const f of faces) out.push(n + f); return out; };
   const near = level(0, a), next = level(a, b), all = new index.constructor(near.length + next.length + c); all.set(near); all.set(next, near.length); all.set(index.subarray(a + b), near.length + next.length);
-  return { ...file, corners: n + more, q: Q, uv: U, light: L, index: all, levels: [near.length, next.length, c] };
+  return { ...file, first: n, corners: n + more, q: Q, uv: U, light: L, index: all, levels: [near.length, next.length, c] };
 }
 const quiet = () => new Promise(done => typeof requestIdleCallback === 'function' ? requestIdleCallback(done, { timeout: 200 }) : setTimeout(done, 0));
 const tell = (name, model) => listeners.forEach(fn => { try { fn(name, model); } catch (e) { console.warn('car model:', e); } });
@@ -140,6 +140,7 @@ export function seatedIn(model, eye) {
         const mirror = M && p.every(q => Math.abs(q.x) > M.x[0] - .05) && m.y > M.y[0] - .11 && Math.abs(m.z - M.z) < .2, behind = row.behind ?? .30, house = m.y > row.glass[0] - .05 && x < Math.min(.74, row.aside ?? 9) && m.z > row.glass[1] - behind && m.z < row.glass[2] - .35, near = m.y > .3 && x < (row.aside ?? 9) && m.z > row.glass[1] - behind - .1 && m.z < row.glass[2] + .06;
         n.crossVectors(p[1].clone().sub(p[0]), p[2].clone().sub(p[0])); const long = Math.max(p[0].distanceToSquared(p[1]), p[1].distanceToSquared(p[2]), p[2].distanceToSquared(p[0])), sliver = row.room && n.length() < long * .12 && long > .01 && x < .74 && m.y > row.glass[0] && m.z > row.glass[1] - .10 && m.z < 0; n.normalize();
         const room = row.room && x < row.room[0] && m.y > row.room[1] && m.y < row.room[2] && m.z > row.room[3] && m.z < row.room[4];
+        if (M?.own && (index[i] < kit.file.first ? x > .66 && m.y > .925 && m.z > .22 && m.z < .82 : x < .885 && m.y > .89 && m.y < .947 && m.z > .50)) continue;      // (the pillar's foot and the door's edge beside it: the cabin's pillar stands there)
         if (!mirror && (house || room || sliver || near && n.y < .35 && n.dot(m.sub(e)) < 0)) continue; keep.push(index[i], index[i + 1], index[i + 2]);
       }
       const all = new index.constructor(keep.length + b + c);
