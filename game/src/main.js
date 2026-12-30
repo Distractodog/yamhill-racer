@@ -951,9 +951,7 @@ function frame(now) {
   effects.update(frozen || sessionSpawn.blocked ? 0 : dt, stage?.actor || car);
   drivingFX.update(frozen || sessionSpawn.blocked ? 0 : dt, car);
   if (!stage) wreckFx.update(frozen || sessionSpawn.blocked ? 0 : dt, vehicles.current.wreck || null);
-  if (!frozen && warmup.done && !vehicles.current.wreck) {      // the cut of the model, ready before it is needed; and one blast far under the ground, so the first real one draws at once
-    if (breakupOf(vehicles.current)?.prepare(.7) && !wreckFx.tried && weapons.boom) { wreckFx.tried = true; weapons.boom({ x: camera.position.x, y: -3000, z: camera.position.z }, 1); }
-  }
+  if (!frozen && warmup.done && !vehicles.current.wreck) breakupOf(vehicles.current)?.prepare(.7);      // the cut of the model, ready before it is needed
   cosmetics.setWetness(atmosphere.wetness); cosmetics.setWeather(atmosphere.wetness, atmosphere.rain, atmosphere.snowCover, atmosphere.falls === 'snow');
   cosmetics.update(frozen || sessionSpawn.blocked ? 0 : dt, vehicles.current);
   atmosphere.update(stage ? 0 : dt, camera, space.away, { earth: earth.active, low: graphics.level === 'low' });
