@@ -13,6 +13,37 @@ const EYE = [.39, 1.165, -.27], HEAD = { yaw: 2.3, up: .8, down: .96, lean: .10,
 const WHEEL = { at: [.395, .850, .255], tilt: .38, a: .1675, n: 2, tube: .0180 }, PANEL = { at: [.395, .880, .4695], tilt: 0 };
 const LEATHER = '#26282c', X = .775, FLOOR = .215, METAL = '#aab0b5';
 
+// Round bezels and recessed slats over the three centre outlets in the dash scan.
+// Their faces lean back with the silver strip. All three share the cabin kit draw.
+function centreStack(kit, dash) {
+  // Recess the old uneven lips behind the new barrels. Only the local copy moves.
+  const p = dash.geometry.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const y = p.getY(i) - .897;
+    if (Math.abs(p.getX(i)) < .173 && Math.abs(y) < .058) p.setZ(i, Math.max(p.getZ(i), .380 + .32 * y));
+  }
+  const tilt = .32, c = Math.cos(tilt), s = Math.sin(tilt), axis = [0, s, -c];
+  for (const x of [-.114, 0, .114]) {
+    const at = (h, depth) => [x, .897 + h * c + depth * s, .366 + h * s - depth * c];
+    const base = at(0, 0);
+    kit.paint('#26292c', 'plastic').knob(base, axis, [[.056, -.072], [.056, -.017], [.054, -.006], [.054, .002], [.052, .005], [.049, .005]], 40);
+    kit.paint(METAL, 'steel').knob(base, axis, [[.052, .004], [.052, .009], [.050, .012], [.045, .012], [.043, .010], [.043, .006]], 40);
+    kit.paint('#08090a', 'matt').knob(base, axis, [[.044, .010], [.042, .001], [0, .001]], 40);
+    for (let j = -2; j <= 2; j++) {
+      const h = .014 * j, w = 2 * Math.sqrt(.043 ** 2 - h ** 2);
+      kit.paint('#34373a', 'plastic').block([w, .003, .008], at(h, .006), { turn: [tilt - .18, 0, 0], r: .001 });
+    }
+    kit.paint('#a0a5aa', 'alloy').block([.025, .006, .005], at(0, .011), { turn: [tilt, 0, 0], r: .001 });
+  }
+  // Matching knobs below the radio, with a small white position mark.
+  for (const x of [-.111, .111]) {
+    const at = [x, .695, .418], front = [0, 0, -1];
+    kit.paint(METAL, 'steel').knob(at, front, [[.025, -.030], [.025, .003], [.023, .005], [.020, .005]], 28);
+    kit.paint('#16181b', 'rubber').knob(at, front, [[.021, .004], [.021, .008], [.019, .010], [0, .010]], 28);
+    kit.paint('#dadbdd', 'matt').block([.002, .007, .001], [x, .709, .4075], { r: 0 });
+  }
+}
+
 function shell(kit, frames) {
   const belt = beltOf(frames), zs = [.31, .18, .05, -.1, -.3, -.5, -.7, -.9, -1.08, -1.21], up = [0, 0, 1];
   seals(kit, frames, { colour: '#0c0d0f', r: .010 });
@@ -52,6 +83,7 @@ export function buildMuscleInterior(ud, paint, model, file) {
   const m = palette({ suit: '#23262b', dark: '#1b1c1f', boot: '#17181b', belt: '#8b1f1c', black: '#0f1012', metal: '#b2b8bc' });
   shell(kit, file.frames); const lining = liningOf(file, [['#34363a', 'felt'], ['#2d2f33', 'felt'], ['#232529', 'plastic']]);
   const dash = partOf(file, 'dash', { surface: 'dash', shiny: [.50, .55] }), seats = pair(partOf(file, 'seat', { surface: 'leather' }), [1, -1].map(s => new THREE.Matrix4().makeTranslation(s * EYE[0], .235, -.79)));
+  centreStack(kit, dash);
   seatedBody(fixed, { suit: m.suit, dark: m.dark, boot: m.boot, belt: m.belt }, { x: EYE[0], hip: [.095, .535, -.37], knee: [.140, .650, .060], ankle: [.090, .315, .450], toe: [.080, .365, .560], chest: [.945, -.370], width: .175 });
   upperArms(fixed, m.suit, EYE[0], [.235, .740, -.150], [.185, .950, -.370]);
   column.position.set(...WHEEL.at); column.rotation.x = WHEEL.tilt; column.add(controls);
