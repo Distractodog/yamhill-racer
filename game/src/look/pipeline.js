@@ -4,6 +4,7 @@
 import * as THREE from '../../vendor/three/three.module.js';
 import { ANCHOR, SKY, U, quality, tierOf } from './surfaces.js';
 import { EXPOSURE, NIGHT_EXPOSURE, unfilm } from './film.js';
+import { WET_MIRROR } from './wetmirror.js';
 import { stillShade } from './stillshade.js';
 
 const VERT = 'varying vec2 at; void main() { at = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }';
@@ -42,7 +43,8 @@ void main() {
 }`;
 const FINAL = `varying vec2 at; uniform sampler2D map, shade; uniform vec2 step2; uniform float useShade; uniform mat3 turn;
 ${DEPTH}
-uniform float marching, mirrors; uniform vec3 eye; uniform sampler2D lkMarks; uniform float lkTime, lkRain;
+uniform float marching, mirrors; uniform vec3 eye; uniform sampler2D lkMarks; uniform float lkTime, lkRain, lkWet;
+${WET_MIRROR}
 // what stands around a puddle or on the bank, found in the picture itself: nothing off the screen is mirrored.
 // The scene's alpha says how strongly a place mirrors: 1 not at all, 1 to 0.5 wet road, 0.5 to 0 water with waves.
 vec3 mirrored(vec3 c, float share, float d) {
@@ -68,7 +70,8 @@ vec3 mirrored(vec3 c, float share, float d) {
 }
 void main() {
   vec4 seen = textureLod(map, at, 0.0); vec3 c = seen.rgb; float d = useShade > 0.0 || seen.a < 0.985 ? far(at) : 1e6;
-  if (seen.a < 0.985 && d < 400.0 && marching > 0.0) c = mirrored(c, 1.0 - seen.a, d);
+  if (lkWet > 0.0 && seen.a >= 0.5 && seen.a < 0.985 && d < 130.0) c = wetMirror(c, 2.0 * (1.0 - seen.a), d);
+  else if (seen.a < 0.985 && d < 400.0 && marching > 0.0) c = mirrored(c, 1.0 - seen.a, d);
   if (useShade > 0.0 && d < 200.0) {
     float sum = 0.0, w = 1e-4;
     for (int i = 0; i < 4; i++) { vec2 q = textureLod(shade, at + (vec2(i & 1, i >> 1) - 0.5) * step2, 0.0).rg; float k = 1.0 / (0.02 + abs(q.g - d) / d); sum += q.r * k; w += k; }
@@ -92,7 +95,7 @@ export function createPipeline({ renderer, scene, camera, sun, atmosphere, graph
   const pass = (fragmentShader, uniforms) => new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader, uniforms, depthTest: false, depthWrite: false, toneMapped: false });
   const ao = pass(AO, { depthMap, lens, step1: { value: new THREE.Vector2() }, dirs: { value: 8 }, taps: { value: 5 } });
   const blur = pass(BLUR, { map: { value: half[0].texture }, step1: ao.uniforms.step1 });
-  const final = pass(FINAL, { map: { value: target.texture }, shade: { value: half[1].texture }, depthMap, lens, step2: ao.uniforms.step1, useShade: { value: 1 }, marching: { value: 0 }, mirrors: { value: 1 }, eye: { value: new THREE.Vector3() }, turn: { value: new THREE.Matrix3() }, ...U });
+  const final = pass(FINAL, { map: { value: target.texture }, shade: { value: half[1].texture }, depthMap, lens, step2: ao.uniforms.step1, useShade: { value: 1 }, marching: { value: 0 }, mirrors: { value: 1 }, wetNight: { value: 0 }, eye: { value: new THREE.Vector3() }, turn: { value: new THREE.Matrix3() }, ...U });
   const quad = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)), final);
   quad.frustumCulled = false;
   const flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), stage = new THREE.Scene(); stage.add(quad);
@@ -103,7 +106,9 @@ export function createPipeline({ renderer, scene, camera, sun, atmosphere, graph
   function levels() {
     if (level === graphics.level) return; level = graphics.level; full = level === 'ultra';
     if (quality.tier !== tierOf(level)) { quality.tier = tierOf(level); scene.traverse(o => { for (const m of [o.material].flat()) if (m?.customProgramCacheKey().startsWith('yr-look-')) m.needsUpdate = true; }); } U.lkNear.value = full || level === 'high' ? 1 : level === 'medium' ? 1 : 2; setAniso(U.lkMarks.value, full ? 8 : 2);
-    if (!full) target.dispose();
+    const samples = full ? 4 : 2;
+    if (target.samples !== samples || quality.tier === 'plain') target.dispose();
+    target.samples = samples;
   }
   function fit() {
     renderer.getDrawingBufferSize(size); if (size.x === w && size.y === h) return;
@@ -170,17 +175,20 @@ void main() { vec3 to = normalize(ray), c = lkAir(vec3(to.x, abs(to.y), to.z));
   const api = {
     shade, landLast, target, uniforms: U, tune, final,
     render(draw) {
-      levels(); if (full) fit(); const ratio = full ? tune.shade * calm : 0;
+      levels();
+      const wet = level === 'high' && atmosphere.roadWetness > .035 && atmosphere.snowCover < .98 && atmosphere.cycle.out.above < .1;
+      if (full || wet) fit(); const ratio = full ? tune.shade * calm : 0;
       const power = [sun.intensity, hemi.intensity], day = 1 - atmosphere.night, tone = renderer.toneMapping;
       U.lkSun.value.copy(sun.color).multiplyScalar(sun.intensity / Math.PI);
       values();
       sun.intensity *= 1 + (SUN - 1) * (.35 + .65 * day); hemi.intensity *= SKYLIGHT;
-      drawing = true; if (full) renderer.setRenderTarget(target); renderer.toneMapping = THREE.CustomToneMapping;
+      drawing = true; if (full || wet) renderer.setRenderTarget(target); renderer.toneMapping = THREE.CustomToneMapping;
       renderer.setOpaqueSort(landLast);
       try { draw(); } finally { drawing = false; renderer.setOpaqueSort(null); [sun.intensity, hemi.intensity] = power; renderer.toneMapping = tone; renderer.setRenderTarget(null); }
-      if (!full) return;
+      if (!full && !wet) return;
+      final.uniforms.wetNight.value = atmosphere.night;
       const auto = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false;
-      final.uniforms.useShade.value = ratio > .02 ? ratio : 0; final.uniforms.marching.value = calm > .02 ? tune.march * 26 : 0; final.uniforms.mirrors.value = calm;
+      final.uniforms.useShade.value = ratio > .02 ? ratio : 0; final.uniforms.marching.value = full && calm > .02 ? tune.march * 26 : 0; final.uniforms.mirrors.value = calm;
       if (ratio > .02) { show(ao, half[0]); show(blur, half[1]); }
       show(final, null); renderer.shadowMap.autoUpdate = auto;
     },
