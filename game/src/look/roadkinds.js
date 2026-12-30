@@ -1,7 +1,8 @@
 import * as THREE from '../../vendor/three/three.module.js';
 // What the detailed look needs to know about each corner of a road's mesh, four small whole numbers: cm left of the
-// middle, half the road's width in cm (0: not a plain strip), kind + 8 × sidewalks (1 left, 2 right), and how far along
-// it lies in 5 cm steps. The kind is read from the paint colour, so roads.js draws both looks with the same triangles.
+// middle, half the road's width in cm (0: not a plain strip), kind + 8 × flags, and distance along the strip in 5 cm steps.
+// Flags combine 1 for a left sidewalk, 2 for right and 4 × decimetres into the last 8 m before a junction.
+// The kind is read from the paint colour, so roads.js draws both looks with the same triangles.
 // Kinds: 0 asphalt, 1 paint, 2 sidewalk and kerb, 3 flat paving, 4 gravel, 5 dirt, 6 the sloping side of asphalt.
 export function laneAttribute(C, lanes, kinds) {
   const n = C.length / 3, out = new Int16Array(n * 4), given = lanes ? Math.min(lanes.used, n * 4) : 0;
@@ -27,15 +28,15 @@ export function laneAttribute(C, lanes, kinds) {
 export class Lanes {
   constructor() { this.data = new Int16Array(4096); this.used = 0; }
   // two triangles, from corner `at`: offsets o and distances s at both ends, as roads.js draws them; turn1, turn2: that triangle was turned round
-  quad(at, o0, o1, s0, s1, half, sides, turn1, turn2) {
+  quad(at, o0, o1, s0, s1, half, flags0, flags1, turn1, turn2) {
     let i = at * 4; if (i + 24 > this.data.length) { const more = new Int16Array(Math.max(this.data.length * 2, i + 24)); more.set(this.data); this.data = more; }
     const d = this.data; this.used = i + 24;
-    d[i++] = o0; d[i++] = half; d[i++] = sides; d[i++] = s0;
-    d[i++] = o1; d[i++] = half; d[i++] = sides; d[i++] = turn1 ? s1 : s0;
-    d[i++] = o1; d[i++] = half; d[i++] = sides; d[i++] = turn1 ? s0 : s1;
-    d[i++] = o0; d[i++] = half; d[i++] = sides; d[i++] = s0;
-    d[i++] = turn2 ? o0 : o1; d[i++] = half; d[i++] = sides; d[i++] = s1;
-    d[i++] = turn2 ? o1 : o0; d[i++] = half; d[i++] = sides; d[i++] = s1;
+    d[i++] = o0; d[i++] = half; d[i++] = flags0; d[i++] = s0;
+    d[i++] = o1; d[i++] = half; d[i++] = turn1 ? flags1 : flags0; d[i++] = turn1 ? s1 : s0;
+    d[i++] = o1; d[i++] = half; d[i++] = turn1 ? flags0 : flags1; d[i++] = turn1 ? s0 : s1;
+    d[i++] = o0; d[i++] = half; d[i++] = flags0; d[i++] = s0;
+    d[i++] = turn2 ? o0 : o1; d[i++] = half; d[i++] = flags1; d[i++] = s1;
+    d[i++] = turn2 ? o1 : o0; d[i++] = half; d[i++] = flags1; d[i++] = s1;
   }
 }
 // The same triangles with every corner that several of them share kept once: a road has nearly four times as many corners

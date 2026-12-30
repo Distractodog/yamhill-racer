@@ -269,7 +269,9 @@ void lkRoad(inout vec3 c, float snow, float dist, inout vec3 bump, vec3 up) {
 const share = (shader, sum) => { if (quality.tier === 'fine') shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `#include <opaque_fragment>\n\tgl_FragColor.a = ${sum};`); };
 export function road(shader, { snow, snowColor }) {
   VARY('attribute vec4 lane; varying vec4 vLane; varying float vKind;')(shader);
-  shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvLane = vec4(lane.x * 0.01, lane.y * 0.01, lane.w * 0.05, 0.0); vKind = lane.z;');
+  shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    vLane = vec4(lane.x * 0.01, lane.y * 0.01, lane.w * 0.05, floor(lane.z / 32.0) * 0.1);
+    vKind = mod(lane.z, 32.0);`);
   grain(shader); light(shader, ROAD, ROAD_PLAIN);
   Object.assign(shader.uniforms, rear);
   shader.fragmentShader = shader.fragmentShader.replace(FINISH, FINISH + `
@@ -299,6 +301,9 @@ export function road(shader, { snow, snowColor }) {
 		vec2 p = vLk.xz; float road = step(0.5, vLane.y) * (packedK < 1.5 ? 1.0 : packedK > 3.5 ? 0.65 : 0.0);
     float near = 1.0 - smoothstep(30.0, 110.0, camD);
     float grain = lkMark(p / 8.0, 3.0).g, ridges = lkMark(p / 2.0, 1.0).b;
+    // Break up the last metres of packed snow with the same grain as the
+    // junction. The running lanes and kerb slush both disappear at the join.
+    road *= 1.0 - smoothstep(0.5 + 2.6 * grain, 7.9 - 1.8 * ridges, vLane.w);
     float run = road * exp(-a * a * 1.38) * (0.72 + 0.40 * grain);
     float edge = vLane.y - abs(vLane.x) + 0.38 * (ridges - 0.5);
     float slush = road * (1.0 - smoothstep(0.16, 0.94, abs(edge - 0.56))) * smoothstep(0.19, 0.76, grain * 0.56 + ridges * 0.44);
