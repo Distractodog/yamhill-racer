@@ -22,19 +22,6 @@ export function brake(k, { r, side, x, color = '#c79a1c', at = .72 }) {
 // a wiper: arm from its pivot, blade along the glass
 export function wiper(k, pivot, elbow, from, to) { k.tube(pivot, [pivot[0], pivot[1] + .018, pivot[2] + .004], .014, '#15161a', 'plastic', { r2: .010 }); k.pipe([[pivot[0], pivot[1] + .014, pivot[2]], elbow], [.007, .005], '#15161a', 'plastic', { seg: 6 }); k.pipe([from, to], .0055, '#0e0f11', 'rubber', { seg: 6 }); }
 
-export function sportsDetails(add, model) {
-  const { wheels, lod } = model.userData, k = add(lod).fixed;
-  for (const w of wheels) { const h = w.holder, s = Math.sign(h.position.x), wide = w.front ? .27 : .36; brake(add(h, true).fixed, { r: w.r * .765 * .80, side: s, x: wide / 2 - .105, at: w.front ? 2.3 : .85 }); }
-  // door handles, exhaust pipes inside their surrounds, wing bolts, wipers
-  for (const s of [1, -1]) {
-    k.box(.012, .020, .15, [s * .992, .335, -.16], '#0e0f12', 'gloss', { bevel: .004 });
-    k.tube([s * .20, .03, -2.250], [s * .20, .03, -2.273], .052, '#8b8f95', 'chrome', { seg: 28 }); k.tube([s * .20, .03, -2.272], [s * .20, .03, -2.275], .043, '#060607', 'dark', { seg: 24, bevel: .001 });
-    for (const z of [-1.90, -2.02]) k.tube([s * .45, .69, z], [s * .45, .715, z], .010, '#8d9297', 'steel', { seg: 8, bevel: .003 });
-  }
-  for (const s of [1, -1]) mirrorShell(add(lod).body, s, [.995, .5235, .762, .13, .082, .155]);
-  wiper(k, [.10, .388, .985], [.30, .425, .90], [-.10, .455, .815], [.52, .435, .86]);
-}
-
 // ---- bikes
 const lodOf = group => group.children.find(o => o.isLOD);
 // a brake disc of a bike: drilled ring on a carrier with arms; R outside, r inside
@@ -89,14 +76,6 @@ export function mirrorShell(k, s, [x, y, z, w, h, d]) {
   const back = z - d / 2, ring = (dz, q, drop = 0) => Array.from({ length: 28 }, (_, i) => { const a = i / 28 * Math.PI * 2, c = Math.cos(a), t = Math.sin(a), r = Math.pow(Math.abs(c) ** 5 + Math.abs(t) ** 5, -.2) * q; return [s * x + c * r * w / 2, y + t * r * h / 2 + drop, back + dz]; });
   k.skin([ring(0, .955), ring(.004, .99), ring(.014, 1), ring(d * .45, 1), ring(d * .68, .95, -.001), ring(d * .86, .80, -.003), ring(d * .97, .52, -.005), ring(d, .22, -.006)], null, 'paint');
 }
-export function roadDetails(add, model, { share, exhaust = [], colour = '#3a3e44', lamps = [], front = [], mirrors, screen }) {
-  const { wheels, bodyPivot, lights } = model.userData, near = lodOf(bodyPivot).levels[0].object, k = add(near).fixed, z = lights.lens.head[0][0][2] - .0028;
-  for (const w of wheels) brake(add(w.holder).fixed, { r: w.r * share * .80, side: Math.sign(w.holder.position.x), x: (w.hubWidth - .01) / 2 - .105, at: w.front ? 2.3 : .85, color: colour });
-  for (const [x, y, r, end] of exhaust) { k.tube([x, y, end + .10], [x, y, end], r * 1.04, '#a9aeb3', 'chrome', { seg: 28, bevel: .004 }); k.tube([x, y, end + .010], [x, y, end - .001], r * .80, '#060607', 'dark', { seg: 24, bevel: .001 }); }
-  if (screen) { const [y0, z0, y1, z1] = screen, P = (x, t, up = .012 + (screen[4] || 0)) => [x, y0 + (y1 - y0) * t + up, z0 + (z1 - z0) * t]; for (const x of [.16, -.52]) wiper(k, P(x, .03, -.004), P(x + .16, .10, .020), P(x - .12, .10), P(x + .46, .135)); }
-  for (const l of lamps) roundLamp(k, l); for (const s of [1, -1]) { for (const [x, y, r] of front) roundLamp(k, [s * x, y, z, r]); if (mirrors) mirrorShell(add(near).body, s, mirrors); }
-}
-
 export function dirtBikeDetails(add, model, lite) {
   if (lite) { for (const w of model.userData.wheels) bikeDisc(add(lodOf(w.spin), true).fixed, { x: .084, R: w.front ? .134 : .118, r: w.front ? .100 : .088, hub: .045, carrier: '#8d9297', lite }); return; }
   const { wheels, lightMount: body, rider: man } = model.userData, k = add(lodOf(body)).fixed;
@@ -118,21 +97,6 @@ export function dirtBikeDetails(add, model, lite) {
 }
 
 // ---- the big ones
-export const oldSpokes = model => model.userData.wheels.map(w => lodOf(w.spin));      // (wheelkit.js makes them)
-export function truckDetails(add, model) {
-  const { wheels, bodyPivot } = model.userData, p = add(lodOf(bodyPivot)), k = p.fixed;
-  for (const s of [1, -1]) {
-    // lamps with bowls behind the light bars, tow hooks, mud flaps, steps' tread, tail pipe
-    roundLamp(k, [s * 1.00, .515, 2.712, .085]);
-    k.pipe([[s * .62, -.02, 2.72], [s * .62, -.02, 2.765], [s * .62, .02, 2.785], [s * .62, .06, 2.765], [s * .62, .06, 2.72]], .013, '#b3261c', 'gloss', { smooth: 1, seg: 10 });
-    for (let i = 0; i < 12; i++) k.box(.19, .008, .035, [s * 1.215, -.148, -.88 + i * .15], '#6a7077', 'steel', { bevel: .002 });
-    for (const w of wheels) if (Math.sign(w.holder.position.x) === s) { const h = w.holder.position; k.moved(new THREE.Matrix4().makeTranslation(h.x, h.y, h.z), () => k.tube([-s * .24, 0, 0], [-s * .34, 0, 0], .11, '#4b5158', 'iron', { seg: 20 })); }
-    k.pipe([[s * .30, -.20, -1.6], [s * .30, -.20, -2.4], [s * .46, -.16, -2.72]], .042, '#b4b9be', 'chrome', { smooth: 2, seg: 18 }); k.tube([s * .447, -.163, -2.70], [s * .461, -.160, -2.722], .034, '#060607', 'dark', { seg: 18, bevel: .001 });
-  }
-  k.tube([0, .795, -2.68], [0, .795, -2.683], .02, '#8d9297', 'chrome', { seg: 16 }); wiper(k, [.62, .878, .857], [.35, .938, .812], [.06, .938, .827], [.66, 1.028, .767]); wiper(k, [-.18, .878, .857], [-.42, .938, .812], [-.72, .938, .827], [-.12, 1.028, .767]);
-  k.pipe([[-.98, .82, .95], [-.985, 1.30, .93], [-.99, 1.62, .90]], [.006, .0025], '#15161a', 'plastic', { seg: 6 });
-}
-
 // a tank's track: links with rubber pads, pins and guide teeth along a closed line [z, y] (inside of the belt)
 function trackLinks(k, x, line, wide, plain) {
   const n = line.length, len = line.map((a, i) => Math.hypot(line[(i + 1) % n][0] - a[0], line[(i + 1) % n][1] - a[1])), all = len.reduce((a, b) => a + b), N = Math.round(all / .152), step = all / N; let i = 0, d = 0;

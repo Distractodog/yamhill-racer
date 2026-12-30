@@ -1,4 +1,4 @@
-// The hatchback from the driver's seat: a friendly small family car. Soft charcoal dash top over a pale lower half, a
+// The Vandal from the driver's seat: a plain road car. Soft charcoal dash top over a pale lower half, a
 // band in the car's own colour, two round dials, a small screen on the dash, light cloth seats and a rear bench.
 import * as THREE from 'three';
 import { mesh, box, rod } from './truckbikeparts.js';
@@ -13,7 +13,7 @@ const WHEEL = { at: [.39, .520, .285], tilt: .36, a: .160, b: .152, n: 2.2, tube
 const SCREEN = [-.345, .030, -.040];                                       // the small screen's middle, on the dials' panel
 const ZS = { cowl: .80, top: .08, posts: [[-.25, -.33]], glassEnd: -1.02, roofEnd: -1.44, tail: -1.60 }, X = .815, FLOOR = -.27;
 
-export function buildHatchInterior(ud, paint, model) {
+export function buildMuscleInterior(ud, paint, model) {
   const fixed = new THREE.Group(), roof = new THREE.Group(), soft = new THREE.Group(), column = new THREE.Group(), controls = new THREE.Group();
   const m = palette({ roof: '#c9c6bd', rail: '#a9a69e', post: '#bdb9b0', pad: '#454a51', lower: '#b9b5aa', trunk: '#5d6066', floor: '#4a4c50', cloth: '#8f9aa5', insert: '#d3d6d4', dark: '#2c3036', black: '#101316', metal: '#a9b0b7',
     suit: '#5a6f86', boot: '#e4e1d8', belt: '#3a3e44', leather: '#33373d', cream: '#dcd8cc' });

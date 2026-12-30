@@ -48,7 +48,7 @@ export function treeBreakRule(kind, type, height) {
   const size = Math.max(0, Math.min(1, (height - 8) / 24));
   if (kind === 'bike') return { kmh: height <= 8 ? 150 : Infinity, loss: .65 + .1 * Math.min(1, height / 8) };
   if (kind !== 'car') return { kmh: Infinity, loss: 0 };
-  const base = type === 'truck' ? 70 : type === 'suv' ? 110 : 150;
+  const base = type === 'truck' ? 70 : 150;
   return { kmh: base + (type === 'truck' ? 70 : 250 - base) * size, loss: type === 'truck' ? .1 + .1 * size : .3 + .2 * size };
 }
 

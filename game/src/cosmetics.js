@@ -61,7 +61,7 @@ function bindModel(model, kind) {
     if (!o.isMesh) return;
     const role = o.material?.userData?.cosmeticRole;
     if (role) materials.set(o.material, role);
-    if (kind === 'car' && o.geometry?.attributes.color) {
+    if (kind === 'car' && !role && o.geometry?.attributes.color) {
       const a = o.geometry.attributes.color, mask = new Uint8Array(a.count);
       const palette = [null, new THREE.Color('#e8402f'), new THREE.Color('#ffffff'), new THREE.Color('#ffd23a')];
       for (let i = 0; i < a.count; i++) for (let j = 1; j < palette.length; j++) {

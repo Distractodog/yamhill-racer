@@ -60,7 +60,7 @@ const lamps = model => { const on = []; model.traverse(o => { if (/^vehicle-sign
   const model = bakeParts(paintedModel('car', {}, 'sports')), l = createVehicleLightLenses(model, 'car');
   const pz = { renderQuat: new THREE.Quaternion(), vel: new THREE.Vector3(0, 0, 15), steer: 0, grounded: true, input: { throttle: 0, brake: 1, handbrake: false } };
   l.update({ drive: readDrive(pz, pz.input), dt: DT }); assert.equal(lamps(model), 'brake');
-  assert.equal(model.userData.interior, undefined); let near = 0; model.userData.lod.levels[0].object.traverse(o => { if (o.isMesh) near++; }); assert(near <= 2, `${near} draws: body with driver, glass`);
+  assert.equal(model.userData.interior, undefined); let near = 0; model.userData.bodyPivot.traverseVisible(o => { if (o.isMesh && !/^vehicle-/.test(o.name)) near++; }); assert(near <= 2, `${near} draws: body, wells`);
   l.dispose();
 }
 { // dash: numbers and the gear change the picture only when they change; same number as the HUD
@@ -87,7 +87,7 @@ const lamps = model => { const on = []; model.traverse(o => { if (/^vehicle-sign
   s = on({ surface: 2 }, 120); on({ surface: 3, wetness: 1, rain: 1 }, 30, s); assert(s.dust === 0, 'rain washes'); s = on({ surface: 2, wetness: 1 }, 60); on({ surface: 5 }, 6, s); assert(s.mud < .1, 'water washes');
   assert.deepEqual(on({ surface: 2, grounded: false }, 60), newSoil()); assert.deepEqual(clearSoil({ dust: 1, mud: 1, snow: 1 }), newSoil());
   const model = buildVehicleTypeModel('car', 'sports'); assert.deepEqual(model.userData.soil.value.toArray(), [0, 0, 0], 'clean when built (thumbnails)');
-  assert.equal(buildVehicleTypeModel('car', 'hatch').userData.soil, undefined); assert.equal(buildVehicleTypeModel('car', 'hatch').userData.lights?.signals, undefined);
+  for (const type of ['race', 'muscle', 'rally', 'truck']) { const ud = buildVehicleTypeModel('car', type).userData; assert(ud.soil && ud.lights.signals, type); }
 }
 { // mirrors: High and Ultra, from the seat, RATE times a second, everything put back
   const scene = new THREE.Scene(); scene.fog = new THREE.Fog('#abc', 100, 9000); let drawn = 0;

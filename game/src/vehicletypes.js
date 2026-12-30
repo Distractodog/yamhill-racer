@@ -3,8 +3,7 @@
 import * as THREE from 'three';
 import { TUNING_DEFAULTS } from './car.js';
 import { BIKE, buildBikeModel } from './bike.js';
-import { buildCarModel } from './carmodel.js';
-import { buildTypeCarModel, buildSportBikeModel } from './vehicletypemodels.js';
+import { buildSportBikeModel } from './models/sportbike.js';
 import { JET, buildJetModel } from './jet.js';
 import { AIRLINER_AIRFRAME, buildAirlinerModel } from './models/airliner.js';
 import { BLACKBIRD_AIRFRAME, buildBlackbirdModel } from './models/blackbird.js';
@@ -13,11 +12,9 @@ import { PROP_AIRFRAME, buildPropPlaneModel } from './models/propplane.js';
 import { STUNT_AIRFRAME, buildStuntPlaneModel } from './models/stuntplane.js';
 import { buildHeliModel } from './models/heli.js';
 import { buildSpaceshipModel } from './models/spaceship.js';
+import { typeNow } from './oldtypes.js';
 import { primeWheelArch } from './wheeltravel.js';
-import { buildHatchModel } from './models/hatch.js';
-import { buildRallyModel } from './models/rally.js';
 import { buildTankModel } from './models/tank.js';
-import { buildSuvModel } from './models/suv.js';
 import { CARS, buildPictureCar } from './models/picturecar.js';
 import { dressed, wantModel } from './models/vehiclelook.js';
 
@@ -29,18 +26,19 @@ const TYPE_CATALOG = {
       tuning: { accel: 40, topSpeed: 1100, cornerGrip: 36, gripAlign: 19, restLength: .30, springK: 68000, damping: 5900 },
       physics: { mass: 1000, width: 1.1, length: 1, radius: .38, lean: .65, grip: [.52,.45,.60,1.12,.58,.9,1.1,1], drive: [.65,.55,.70,1,.68,1,1,1] },
       colors: { body: '#e9eef2', trim: '#d81f2a', wheels: '#5d6166' } },   // factory paint for this type (cosmetics.js); colours the player picked still win
-    { id: 'hatch', name: 'Hatchback', description: 'Light and nimble, with a modest top speed.',
-      tuning: { accel: 25, topSpeed: 480, steerRate: 9, turnResponse: 22, restLength: .40, springK: 50000, damping: 4900 },
-      physics: { mass: 720, width: .88, length: .84, radius: .34, lean: 1.15 } },
     { id: 'muscle', name: 'Vandal GT', description: 'Heavy muscle car with a strong engine. A little less grip; the back slides out on power.',
       tuning: { accel: 40, topSpeed: 850, cornerGrip: 28, gripAlign: 10, driftAlign: 2, driftBoost: 6, turnResponse: 16, restLength: .40, springK: 70000, damping: 7500 },
-      physics: { mass: 1500, width: 1.02, length: 1, radius: .38, lean: 1.35, grip: [.72,.66,.80,.98,.78,.95,1,1], drive: [.75,.68,.80,1,.78,1,1,1] },
+      physics: { mass: 1500, width: 1.02, length: 1, radius: .38, lean: 1.35, powerSlide: .3, grip: [.72,.66,.80,.98,.78,.95,1,1], drive: [.75,.68,.80,1,.78,1,1,1] },
       colors: { body: '#0c6b3c', trim: '#ffffff', wheels: '#c3c7cb' } },
     { id: 'rally', name: 'Kestrel RS', description: 'Rally hatchback. Quick steering and the surest grip on gravel and grass.',
       tuning: { accel: 32, topSpeed: 600, cornerGrip: 28, gripAlign: 15, steerRate: 10, turnResponse: 24, restLength: .48, springK: 60000, damping: 6500 },
       // grass, forest floor, trail, asphalt, gravel, water, concrete, running track: loose grip beats the truck; road grip below sports.
       physics: { mass: 1250, width: .98, length: .84, radius: .36, lean: 1.1, grip: [1.48,1.45,1.5,1.02,1.5,1,1,1], drive: [1.35,1.3,1.4,1,1.4,1,1,1] },
       colors: { body: '#ff5a0c', trim: '#ffffff', wheels: '#eef0f2' } },
+    { id: 'truck', name: 'Nomad X', description: 'Tall, heavy trophy truck. Soft long springs and strong grip off the road.',
+      tuning: { accel: 16, topSpeed: 420, cornerGrip: 25, steerRate: 5, turnResponse: 10, restLength: .85, springK: 85000, damping: 10500, downforce: .0008 },
+      physics: { mass: 2300, width: 1.34, length: 1.25, radius: .60, lean: 1.7, grip: [1.45,1.4,1.45,.92,1.45,1,1,1] },
+      colors: { body: '#ffb000', trim: '#ffffff', wheels: '#4a4d52' } },
     { id: 'tank', name: 'Tank', description: 'Heavy armour, steady tracks and diesel torque. Slow, planted off-road driving.',
       cam: { dist: 8.5, high: 3.5 },
       tuning: { accel: 8, topSpeed: 70, brakeDecel: 18, steerLock: .38, steerRate: 3, turnResponse: 6, cornerGrip: 25,
@@ -48,13 +46,6 @@ const TYPE_CATALOG = {
       physics: { mass: 6000, width: 1.65, length: 1.65, radius: .46, lean: .12,
         grip: [1.5,1.45,1.5,1,1.5,1,1,1], drive: [1.3,1.25,1.3,1,1.3,1,1,1] },
       colors: { body: '#5b6540', trim: '#3a3f2c', wheels: '#3a3f2c' } },
-    { id: 'suv', name: 'SUV', description: 'Tall, soft suspension and sure footing on dirt and gravel.',
-      tuning: { accel: 22, topSpeed: 650, cornerGrip: 27, turnResponse: 13, restLength: .62, springK: 70000, damping: 7500, downforce: .0015 },
-      physics: { mass: 1500, width: 1.12, length: 1.05, radius: .46, lean: 2, grip: [1.22,1.2,1.22,.96,1.25,1,1,1] } },
-    { id: 'truck', name: 'Nomad X', description: 'Tall, heavy trophy truck. Soft long springs and strong grip off the road.',
-      tuning: { accel: 16, topSpeed: 420, cornerGrip: 25, steerRate: 5, turnResponse: 10, restLength: .85, springK: 85000, damping: 10500, downforce: .0008 },
-      physics: { mass: 2300, width: 1.34, length: 1.25, radius: .60, lean: 1.7, grip: [1.45,1.4,1.45,.92,1.45,1,1,1] },
-      colors: { body: '#ffb000', trim: '#ffffff', wheels: '#4a4d52' } },
   ],
   bike: [
     { id: 'dirt', name: 'Dirt bike', description: 'Original dirt bike. Shift for wheelies.', tuning: {} },
@@ -110,7 +101,9 @@ for (const kind of Object.keys(TYPE_CATALOG)) Object.defineProperty(VEHICLE_TYPE
   enumerable: true, get: () => vehicleTypes(kind),
 });
 export const typeInfo = (kind, id, storage = browserStorage()) =>
-  vehicleTypes(kind, { storage })?.find(t => t.id === id) || TYPE_CATALOG[kind]?.[0];
+  vehicleTypes(kind, { storage })?.find(t => t.id === typeNow(kind, id)) || TYPE_CATALOG[kind]?.[0];
+// its name inside a sentence: "Dirt bike" gets a small letter, a car's own name keeps its capitals
+export const typeWords = type => (CARS[type.id] ? type.name : type.name.replace(/^[A-Z](?=[a-z])/, c => c.toLowerCase()));
 export function sanitizeVehicleTypes(value, storage = browserStorage()) {
   return Object.fromEntries(Object.keys(TYPE_CATALOG).map(kind => [kind, typeInfo(kind, value?.[kind], storage).id]));
 }
@@ -124,11 +117,7 @@ export function buildVehicleTypeModel(kind, id, storage = browserStorage()) {
 }
 function plainTypeModel(kind, type, storage) {
   if (kind === 'car' && CARS[type]) { const t = typeInfo(kind, type, storage); return buildPictureCar(type, t.physics, { ...TUNING_DEFAULTS, ...t.tuning }); }
-  if (kind === 'car' && type === 'hatch') return buildHatchModel(type, typeInfo(kind, type, storage).physics, typeInfo(kind, type, storage).tuning);
   if (kind === 'car' && type === 'tank') return buildTankModel(type, typeInfo(kind, type, storage).physics, typeInfo(kind, type, storage).tuning);
-  if (kind === 'car' && type === 'rally') return buildRallyModel(type, typeInfo(kind, type, storage).physics, typeInfo(kind, type, storage).tuning);
-  if (kind === 'car' && type === 'suv') return buildSuvModel(type, typeInfo(kind, type, storage).physics, typeInfo(kind, type, storage).tuning);
-  if (kind === 'car') return type === 'race' ? buildCarModel() : buildTypeCarModel(type, typeInfo(kind, type, storage).physics, typeInfo(kind, type, storage).tuning);
   if (kind === 'bike') return type === 'dirt' ? buildBikeModel() : buildSportBikeModel();
   if (kind === 'jet') return AIRCRAFT_MODELS[type]?.() || buildJetModel();
   throw new Error(`No vehicle types for ${kind}`);

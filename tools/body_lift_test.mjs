@@ -19,7 +19,6 @@ import { Car, TUNING_DEFAULTS } from '../game/src/car.js';
 import { Bike, BIKE } from '../game/src/bike.js';
 import { VEHICLE_TYPES, applyVehicleType } from '../game/src/vehicletypes.js';
 import * as clearance from '../game/src/bodyclearance.js';
-import * as racecar from '../game/src/models/racecar.js';
 
 const DT = 1 / 120, PLACES = ['bank', 'crest', 'bridge'];
 const FLAGS = new Set(process.argv.slice(2).filter(a => a.startsWith('--')));
@@ -29,7 +28,7 @@ const place = p => !onlyPlaces.length || onlyPlaces.includes(p);
 const A = (process.env.YR_ASSETS || 'game/assets').replace(/\/?$/, '/');
 // (also runs on the code before the fix, with no cap: reported against the requested limits)
 const capOf = clearance.bodyLiftCap ?? (() => 0.25);
-const ARM_SWING = racecar.ARM_SWING ?? 0.6, ARM_STRETCH = racecar.ARM_STRETCH ?? 1.2;
+const ARM_SWING = 0.6, ARM_STRETCH = 1.2;
 const FLOAT_MAX = 0.15;     // m: settled on the road, the lift floats the lowest drawn tyre at most this far above it (a
                             // car with a wheel in the gutter lifts its body ~25 cm over the road's raised edge)
 

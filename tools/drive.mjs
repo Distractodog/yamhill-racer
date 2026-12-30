@@ -22,7 +22,7 @@ if (which === 'climb') raceTiles = new Set(['0_0', '0_-1']);        // the campu
 const ab = f => { const b = fs.readFileSync(f); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
 // DRIVE_SQUARES=468 loads only the first squares of the list. A grown map keeps the older squares first and every race
 // and test site is on them. All 1,048 squares do not fit in 8 GB (node stops with "heap out of memory").
-for (const [tx, tz] of WJ.tiles.slice(0, +process.env.DRIVE_SQUARES || Infinity)) {
+for (const [tx, tz] of [...WJ.tiles].sort((a, b) => Math.hypot(...a) - Math.hypot(...b)).slice(0, +process.env.DRIVE_SQUARES || Infinity)) {
   if (raceTiles && !raceTiles.has(`${tx}_${tz}`)) continue;            // one tile at a time (packed or plain files)
   const d = `${A}tiles/${tx}_${tz}/`;
   W.add(makeTileData(WJ, tx, tz, await readTileData(async f => ab(d + f), WJ.packed)));
@@ -31,7 +31,9 @@ for (const [tx, tz] of WJ.tiles.slice(0, +process.env.DRIVE_SQUARES || Infinity)
 const WATER = await import('./lib/water.mjs'), POND = WATER.deepestPond(W, 0, 0);
 const tuning = { ...TUNING_DEFAULTS, ...(process.env.TUNE ? JSON.parse(process.env.TUNE) : {}) };
 const DT = 1 / 120, up = new THREE.Vector3(), fw = new THREE.Vector3();
-function run(name, x, z, yaw, secs, ctl, every = 0.5, make = () => new Car(W, tuning), after = () => {}) {
+// TYPE=muscle: the first sections with that type of car
+const typed = process.env.TYPE ? await import('../game/src/vehicletypes.js').then(m => car => { m.applyVehicleType(car, process.env.TYPE); return car; }) : car => car;
+function run(name, x, z, yaw, secs, ctl, every = 0.5, make = () => typed(new Car(W, tuning)), after = () => {}) {
   const car = make(); car.wind = null; // calm-air handling baseline
   car.reset(x, z, yaw);
   const inp = { throttle: 0, brake: 0, steer: 0, handbrake: false };

@@ -140,7 +140,7 @@ export function plainBody(mesh, matrix, near = false) {
 // ---- the stand-in: the same outline, in paint and black
 const outlines = new Map();
 function outlineOf(row, seat) {
-  const p = [], c = [], dark = lin('#101317').toArray(), paint = [.985, .985, .985], v = new V3(), rows = SHAPES[row.file].map(([z, half]) => [...half.map(([x, y, k]) => [x, y, z, k]), ...half.slice(1, -1).reverse().map(([x, y, k]) => [-x, y, z, k])]);
+  const p = [], c = [], dark = lin('#101317').toArray(), paint = [1, 1, 1], v = new V3(), rows = SHAPES[row.file].map(([z, half]) => [...half.map(([x, y, k]) => [x, y, z, k]), ...half.slice(1, -1).reverse().map(([x, y, k]) => [-x, y, z, k])]);
   const put = (...pts) => { const k = pts.map(q => q[3]).filter(x => x === 0).length > pts.length / 2 ? paint : dark; for (const q of pts) { v.set(q[0], q[1], q[2]).applyMatrix4(seat.to); p.push(v.x, v.y, v.z); c.push(...k); } };
   for (let i = 1; i < rows.length; i++) { const A = rows[i - 1], B = rows[i], n = A.length; for (let j = 0; j < n; j++) { const k = (j + 1) % n; put(A[j], A[k], B[k]); put(A[j], B[k], B[j]); } }
   for (const [ring, flip] of [[rows[0], true], [rows.at(-1), false]]) for (let j = 1; j < ring.length - 1; j++) flip ? put(ring[0], ring[j + 1], ring[j]) : put(ring[0], ring[j], ring[j + 1]);

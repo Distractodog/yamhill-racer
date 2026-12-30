@@ -38,7 +38,7 @@ export function coarser(g, cell) {
   out.computeBoundingSphere(); return out;
 }
 
-// a part of the race car, which has materials of its own (racecar.js), in the bytes the shared one reads
+// a part with a material of its own, in the bytes the shared one reads
 function own(o) {
   const m = o.material, f = o.geometry.attributes.finish, g = coloured(o, o.matrixWorld), n = g.attributes.position.count, bytes = new Uint8Array(n * 4), index = o.geometry.index;
   for (let i = 0; i < n; i++) { const j = index ? index.getX(i) : i, [a, b, c] = f ? [f.getX(j), f.getY(j), f.getZ(j)] : [m.roughness, m.metalness, 0]; bytes.set([a * 255, b * 255, c * 255, c > .5 ? KIND.paint * KIND_STEP : 0], i * 4); }

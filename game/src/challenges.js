@@ -19,7 +19,7 @@ import { comfort, onComfort, signal } from './comfort.js';
 import { createMedals, nextMedal, MEDALS, MEDAL_ICON, MEDAL_NAME } from './medals.js';
 import { createRaceMenu } from './racemenu.js';
 import { raceRefuses } from './racevehicles.js';
-import { typeInfo, vehicleTypes } from './vehicletypes.js';
+import { typeInfo, typeWords, vehicleTypes } from './vehicletypes.js';
 import { createRaceMarkers } from './racemarkers.js';
 import { raceLook } from './racelook.js';
 import { raceLoadPoints, raceGroundProgress, createRaceLoadState, createRaceLoadingView } from './raceloading.js';
@@ -315,7 +315,7 @@ export async function createChallenges({ scene, world, car, minimap, vehicles = 
   function swapRefused(type) {
     const no = refusal(ch); if (!no) return;
     const id = type || no.instead; vehicles.setType(kindOf(ch), id);
-    if (!type && !refusal(ch)) swapped = `${no.reason}. You drive the ${typeInfo(kindOf(ch), id).name.toLowerCase()}`;
+    if (!type && !refusal(ch)) swapped = `${no.reason}. You drive the ${typeWords(typeInfo(kindOf(ch), id))}`;
   }
 
   async function start(i, opts = {}) {

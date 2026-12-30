@@ -58,7 +58,7 @@ import { createLastPlace, takePlace } from './lastplace.js';
 import { createLoadProgress } from './loadprogress.js';
 import { createStartScreen } from './startscreen.js';
 import { createFirstDrive, isNewPlayer } from './firstdrive.js';
-import { typeInfo, vehicleTypes } from './vehicletypes.js';
+import { typeInfo, typeWords, vehicleTypes } from './vehicletypes.js';
 import { makeRim } from './rim.js';
 import { createCrashView, keepSeatClear } from './crashview.js';
 import { toggleUnits, onUnits, fmtDist, speedUnit, speedValue, aircraftSpeed, fmtKmh } from './units.js';
@@ -1074,7 +1074,7 @@ window.game.earth = { go: (lat, lon, name) => goEarth({ lat, lon, name }), home:
 window.game.audio = audio;              // tools/sound_check.mjs
 // Every fresh load starts in the car; V still switches vehicles during play.
 
-const vehicleLabel = kind => typeInfo(kind, vehicles.getType(kind)).name.replace(/^[A-Z](?=[a-z])/, c => c.toLowerCase());
+const vehicleLabel = kind => typeWords(typeInfo(kind, vehicles.getType(kind)));
 // A shared link: its spot is offered on the start screen and never starts by itself. A link that makes no sense is the
 // normal start screen with a line that says so.
 const spotLink = location.hash.startsWith('#spot=');

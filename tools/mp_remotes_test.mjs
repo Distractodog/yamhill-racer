@@ -91,7 +91,7 @@ for (const v of ['jetski', 'boat']) assert.equal(parseState({ p: [0, 0, 0], q: [
 
 // ---------------------------------------------------------------- bake: one draw call, colours carried over
 {
-  const car = buildCarModel({ paint: 0x2266ff });
+  const car = buildCarModel(); car.traverse(o => { if (o.material?.userData.cosmeticRole === 'body') o.material.color.set(0x2266ff); });
   let meshes = 0; car.traverse(o => { if (o.isMesh) meshes++; });
   const b = bake(car);
   const extraCount = b.extras.size;
@@ -228,7 +228,7 @@ const solo = makeRemotes({ scene, camera, minimap: null, mp: null }); solo.updat
   // Missing / unknown skin kinds are ignored, preserving the current model, type, paint and tuning.
   const truck = R3.model('t');
   for (const vehicle of [undefined, null, 'unknown', 3]) {
-    m3.emit('skin', { t: 'skin', from: 't', skin: { vehicle, type: 'hatch', colors: { body: '#ff0000' }, tune: { rl: .9 } } });
+    m3.emit('skin', { t: 'skin', from: 't', skin: { vehicle, type: 'sports', colors: { body: '#ff0000' }, tune: { rl: .9 } } });
     go(4);
     assert.equal(R3.model('t'), truck, 'invalid skin kind must not rebuild the car');
     assert.equal(by('t').type, 'truck');
@@ -244,13 +244,13 @@ const solo = makeRemotes({ scene, camera, minimap: null, mp: null }); solo.updat
   // an older client (no animation fields): the static model, posed, no crash
   go(8, { j: { a: {} } }); assert.equal(by('j').visible, true);
   // lights: off by day, lenses at night (no light sources), brake lights with the brake, the type's own anchors
-  const lightsOf = id => by(id).anim.lights, isLight = root => { let n = 0; root.traverse(o => { if (o.isLight) n++; }); return n; };
+  const lightsOf = id => by(id).anim.lights.filter(l => l === 'head' || l === 'tail'), isLight = root => { let n = 0; root.traverse(o => { if (o.isLight) n++; }); return n; };
   assert.deepEqual(people.map(([id]) => lightsOf(id).length), people.map(() => 0), 'day: no lenses lit');
   dark = 1; go(8, { t: { a: { grounded: true, br: 1, w: [9, 9, 9, 9] } }, x: { a: { grounded: true, w: [9, 9, 9, 9] } } });
-  assert.deepEqual(lightsOf('t').sort(), [...Array(8).fill('head'), 'tail', 'tail'], 'truck: 2 × 3 headlight bars, bumper and roof bars, two tail');
+  assert.deepEqual(lightsOf('t').sort(), ['head', 'head', 'tail', 'tail'], 'truck: two of each');
   assert.deepEqual(lightsOf('s').sort(), ['head', 'head', 'tail'], 'sport bike: twin head, one tail');
   assert.equal(lightsOf('k').filter(l => l === 'head').length, 2, 'Tank headlights');
-  assert.deepEqual(lightsOf('r').sort(), [...Array(6).fill('head'), 'tail', 'tail'], 'Rally: road lamps, four-light pod and tail lamps');
+  assert.deepEqual(lightsOf('r').sort(), ['head', 'head', 'tail', 'tail'], 'Rally: two of each');
   for (const id of ['j', 'o']) assert.ok(['head', 'tail'].every(k => lightsOf(id).includes(k)), `${id}: car head and tail lights`);
   const tailI = id => { let v = 0; R3.model(id).traverse(o => { if (o.name === 'vehicle-light-tail') v = Math.max(v, o.material.emissiveIntensity); }); return v; };
   assert.ok(tailI('t') > tailI('x'), 'braking truck: brighter tail lights');
@@ -261,7 +261,8 @@ const solo = makeRemotes({ scene, camera, minimap: null, mp: null }); solo.updat
   assert.ok(truckHead.parent.parent === R3.model('t').userData.lightMount, 'lenses ride on the type model\'s body');
   // type change in the skin rebuilds the model; disposal clears the lenses
   m3.emit('skin', { t: 'skin', from: 't', skin: { vehicle: 'car', type: 'hatch', colors: { body: '#3366cc' } } }); go(8);
-  assert.equal(by('t').model, 'car-hatch');
+  assert.equal(by('t').model, 'car-rally', 'an older player\'s Hatchback is shown as the Rally car');
+  m3.emit('skin', { t: 'skin', from: 't', skin: { vehicle: 'car', type: 'suv', colors: { body: '#3366cc' } } }); go(8); assert.equal(by('t').model, 'car-truck');
   dark = 0; go(4); assert.equal(lightsOf('t').length, 0, 'lights off again by day');
   // Rally uses the real car's steering/wheel animation after batching, with one body draw and four wheels.
   go(16, { r: { a: { st: .6, grounded: true, w: [10, 10, 10, 10], ws: [3, 3, 3, 3] } } });
@@ -277,7 +278,8 @@ const solo = makeRemotes({ scene, camera, minimap: null, mp: null }); solo.updat
   assert(rallyAnim.frontYaw < -.1, 'Rally front wheels steer');
   assert(rallyAnim.spin.every(s => s > 0), 'Rally wheels spin');
   updateLODs(rally, camera);
-  assert.equal(drawCalls(rally), 5, 'Rally daytime body and four wheels remain batched');
+  rally.traverse(o => { if (o.name.startsWith('vehicle-signal')) o.visible = false; });      // (it steers: its turn lamps blink)
+  assert.equal(drawCalls(rally), 5, 'Rally daytime body (stand-in) and four wheels remain batched');
   const hasColour = (root, hex) => {
     const c = new THREE.Color(hex); let found = false;
     root.traverseVisible(o => {
@@ -291,17 +293,9 @@ const solo = makeRemotes({ scene, camera, minimap: null, mp: null }); solo.updat
   const repainted = R3.model('r');
   updateLODs(repainted, camera);
   assert.notEqual(repainted, rally); assert.equal(rally.parent, null, 'old Rally model removed on repaint');
-  for (const color of ['#cc3377', '#18bb66', '#aabbcc']) assert(hasColour(repainted, color), `Rally remote paint ${color}`);
-  // The renderer updates body LODs; both levels preserve batching and the repainted shell.
-  repainted.updateMatrixWorld(true);
-  const lod = repainted.getObjectByName('body-lod'), lodCamera = camera.clone();
-  lodCamera.position.set(-14, 3, -110); lodCamera.updateMatrixWorld(); lod.update(lodCamera);
-  assert(lod.levels[1].object.visible && !lod.levels[0].object.visible);
-  assert.equal(drawCalls(repainted), 5); assert(hasColour(repainted, '#cc3377'));
-  lodCamera.position.set(-14, 3, -10); lodCamera.updateMatrixWorld(); lod.update(lodCamera);
-  assert(lod.levels[0].object.visible && !lod.levels[1].object.visible);
+  for (const color of ['#cc3377', '#aabbcc']) assert(hasColour(repainted, color), `Rally remote paint ${color}`);
   R3.dispose(); assert.equal(scene3.children.length, 0);
-  console.log('PASS new kinds/types: truck, Rally, sport bike, legacy kind sanitizers; older client; night/brake lights; Rally animation, repaint and LOD batching; no light sources; type change rebuilds');
+  console.log('PASS new kinds/types: truck, Rally, sport bike, legacy kind sanitizers; older client; night/brake lights; Rally animation, repaint, batching; removed types; no light sources; type change rebuilds');
 }
 
 // ---------------------------------------------------------------- 16 remotes: per-frame cost

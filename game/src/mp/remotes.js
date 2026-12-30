@@ -13,7 +13,7 @@ import { groundWreckLook, disposeCombatLook } from '../combatlook.js';
 // animState, interpolated like the pose) and its tuning from the skin (net.js animTuning) is handed to Car / Bike / Jet syncMesh, Glider update, the tyre marks / dust /
 // smoke / splashes of effects.js + drivingfx.js, and for the 4 nearest a quiet CarAudio engine. A state without those
 // fields (an older client) is animated from its motion alone. The car / bike are drawn as the skin's type (Sports car,
-// SUV, Sport bike…). Lights (lights.js) are glowing lenses only, on while it's dark where you are.
+// Tank, Sport bike…). Lights (lights.js) are glowing lenses only, on while it's dark where you are.
 // Speed: each model's plain painted parts are merged per moving part (a car is 5 draw calls), built once per vehicle
 // kind and only rebuilt when that player's colours change; far away a plain block stands in for it.
 import { comfort } from '../comfort.js';
@@ -495,7 +495,7 @@ export function makeRemotes({ scene, camera, minimap, mp = null, world = null, a
     const kind = KINDS.includes(skin.vehicle) ? skin.vehicle : ['jetski', 'boat'].includes(skin.vehicle) ? 'car' : null;
     // tuning (spring length, steering lock, travel) only retunes the puppet; paint rebuilds the model
     if (kind) { r.tune[kind] = parseTune(skin.tune, kind); if (r.bodies[kind]) r.bodies[kind].pz.t = r.tune[kind]; }
-    // the type (car: race / sports / hatch / suv / truck, bike: dirt / sport), checked against vehicletypes.js
+    // the type (car: race / sports / muscle / rally / truck / tank; older players' hatch and suv: oldtypes.js, bike: dirt / sport), checked against vehicletypes.js
     const type = kind && VEHICLE_TYPES[kind] ? typeInfo(kind, skin.type).id : null;
     const sig = JSON.stringify([skin.colors, skin.glider, type]);
     if (kind && sig !== r.skinSig[kind]) {

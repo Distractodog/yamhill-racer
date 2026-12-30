@@ -1,5 +1,4 @@
-// The shared half of a closed car's inside view (hatchinterior.js, suvinterior.js, rallyinterior.js; raceinterior.js uses
-// the seat, the wheel and the live read-outs): a lining built from the outside body's own sections, faint panes, seats,
+// The shared half of a closed car's inside view (muscleinterior.js, rallyinterior.js, truckinterior.js, raceinterior.js): a lining built from the outside body's own sections, faint panes, seats,
 // steering wheel, mirrors, and one update for wheel, hands, gauges, lamps, night light and dents.
 // Body space (metres): +x the car's left, +y up, +z forward. Built once, on the first look from inside.
 import * as THREE from 'three';
@@ -22,7 +21,7 @@ export function disc(g, mat, r, [x, y, z], tilt = 0, sides = 10, depth = .012) {
   const m = mesh(g, new THREE.CylinderGeometry(r, r, depth, sides).rotateX(Math.PI / 2), mat, x, y, z); m.rotation.x = tilt; return m;
 }
 
-// The closed shell between the body's sections `at(z)` (shapedbody.js loft). spec:
+// The closed shell between the body's sections `at(z)` (carseats.js). spec:
 //   zs: { cowl, top, posts: [[front, back], …], glassEnd, roofEnd, tail }, X: half width between the doors, floor, foot (z of the
 //   front wall), well: { z, x, y } (the rear wheel housing), dash: [z, y] front edge of the dash top, bands: [[y, material], …] down the doors
 export function shell(g, roof, m, spec) {

@@ -1,5 +1,5 @@
 // One row for each vehicle of the detailed look (see vehicles.js for what the words mean).
-import { sportsDetails, sportBikeDetails, roadDetails, dirtBikeDetails, truckDetails, tankDetails, oldSpokes } from './vehicledetails.js';
+import { sportBikeDetails, dirtBikeDetails, tankDetails } from './vehicledetails.js';
 import { fighterDetails, jumboDetails, jumboWheels, propDetails, stuntDetails, stealthDetails, blackbirdDetails, heliDetails, roundDiscs } from './aircraftdetails.js';
 
 // colours that mean the same on every vehicle
@@ -9,15 +9,9 @@ export const COMMON = {
   '#24394a': ['glass', '#0d151b'], '#2b4456': ['glass', '#111b22'], '#d6dde3': 'lamp', '#3b4149': 'gloss', '#f3f5f7': 'bulb', '#eef1f4': 'bulb', '#a5121c': 'red', '#5e0a10': 'red', '#eeede4': 'plate', '#b9bec4': 'chrome', '#566472': 'mirror',
 };
 const sizeOf = o => { o.geometry.computeBoundingBox(); const b = o.geometry.boundingBox; return [b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z]; };
-// the everyday cars share one skin (models/shapedbody.js) and most of what is on it
-const HOUSE = (x, y, z) => (c, size) => Math.abs(Math.abs(c[0]) - x) < .01 && Math.abs(c[1] - y) < .01 && Math.abs(c[2] - z) < .01 && size[0] > .1 || Math.abs(c[0]) < .4 && size[0] > .55 && size[0] < .75 && size[1] < .04 && c[2] > .6 && c[2] < .95;      // the blocks that were a door mirror and a wiper
-const ROAD = { shell: true, rims: false, crease: 36, bevel: .008, parts: 3 }, SHAPED = { '#d6dde3': ['gloss', '#4a525b'], '#3b4149': ['gloss', '#14171b'], '#30353c': 'gloss', '#2d3137': 'grille', '#4b525b': 'chrome', '#30343a': 'plastic', '#cdd3d8': 'lamp', '#e9e9e3': 'lamp', '#7d0d15': 'red', '#1d1e22': 'rubber' };
-const wheel = (more, share) => w => ({ r: w.r, w: w.hubWidth - .01, rim: w.r * share, tread: 'road', disc: 0, hollow: true, ...more });
 // parts of aircraft that details() draws again: flaps and speed brakes on their hinges, plain gear legs
 const HINGED = o => o.parent?.name === 'flap' || o.parent?.name === 'speed-brake', LEG = o => o.geometry.type === 'CylinderGeometry' && o.geometry.parameters.height > .9 && Math.abs(o.position.y + .5) < .01, PANT = (r, w) => ({ n: 3.1, rows: [[r * 1.56, w * .06, r * .04, r * .12], [r * 1.5, w * .25, -r * .1, r * .28], [r * 1.2, w * .53, -r * .25, r * .72], [r * .6, w * .75, -r * .35, r * 1.04], [-r * .5, w * .75, -r * .3, r * 1.05], [-r * 1.35, w * .50, -r * .04, r * .84], [-r * 2.1, w * .2, r * .2, r * .55], [-r * 2.15, w * .06, r * .31, r * .44]] }), SCREW = o => o.rotation.y === .35 || o.geometry.type === 'ConeGeometry';
 export const VEHICLES = {
-  'car/hatch': { ...ROAD, drop: HOUSE(1.04, .57, .655), surfaces: { ...SHAPED }, wheels: wheel({ style: 'five', spokes: 5, fat: .8 }, .68), details: (add, m) => roadDetails(add, m, { share: .68, exhaust: [[-.46, -.235, .036, -1.752]], mirrors: [1.04, .57, .655, .17, .105, .13], front: [[.55, .18, .050], [.72, .18, .050]], screen: [.455, .80, .915, .08] }) },
-  'car/suv': { ...ROAD, drop: HOUSE(1.285, .63, .86), surfaces: { ...SHAPED, trim: 'satin' }, wheels: wheel({ style: 'twin', spokes: 6, tread: 'block', fat: 1.1 }, .62), details: (add, m) => roadDetails(add, m, { share: .62, exhaust: [[-.62, -.43, .040, -2.240]], colour: '#5a5e63', mirrors: [1.285, .63, .86, .21, .14, .15], front: [[.82, .29, .056], [.99, .29, .056]], screen: [.535, .98, 1.05, .40, .014] }) },
   'car/tank': {
     crease: 30, bevel: .014, parts: 2,
     surfaces: { body: 'armour', trim: 'armour', wheels: 'armour', '#242623': 'rubber', '#45483e': 'worn', '#233b3b': ['glass', '#101b1b'], '#fff1cf': 'lamp', '#a3221c': 'red' },

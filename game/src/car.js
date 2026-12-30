@@ -284,7 +284,9 @@ export class Car extends Vehicle {
       this.slipSigned = beta; this.slip = Math.abs(beta);
 
       // drift state
-      if (!this.drifting && vf > 12 && ((input.handbrake && Math.abs(this.steer) > 0.2) || this.slip > 0.42 * rainGrip)) {
+      // a type that likes to slide on power (vehicletypes.js physics.powerSlide: seconds of full throttle in a bend until the back comes round)
+      const power = this.typePhysics?.powerSlide; if (power) this.powerT = input.throttle > .7 && Math.abs(this.steer) > .4 && vf > 12 && vf < 65 ? (this.powerT || 0) + dt : 0;
+      if (!this.drifting && vf > 12 && ((input.handbrake && Math.abs(this.steer) > 0.2) || power && this.powerT > power || this.slip > 0.42 * rainGrip)) {
         this.drifting = true; this.driftDir = Math.sign(this.steer) || -Math.sign(beta) || 1;
       }
       if (this.drifting) {
@@ -591,7 +593,6 @@ export class Car extends Vehicle {
       g.spin.rotation.x = wh.spin;
     });
     this.damage?.setDrawOffset(m.position, this.renderPos, this.renderQuat);
-    ud.linkage?.update();      // a model's suspension arms follow its wheels (models/racecar.js)
   }
 }
 
