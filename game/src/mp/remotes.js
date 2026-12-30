@@ -350,7 +350,7 @@ export function setColors(model, alt) {
 const _d = new THREE.Vector3();
 export function followWreck(b, note, world, pos, dt) {
   const pz = b.pz, down = pz.mode === 'crashed';
-  if (!down) { if (pz.wreck || b.wreck) { pz.wreck = null; pz.mesh.userData.wreck(false); pz.mesh.userData.breakup?.clear(); } b.wreck = false; return null; }
+  if (!down) { pz.mesh.userData.breakup?.rest(); if (pz.wreck || b.wreck) { pz.wreck = null; pz.mesh.userData.wreck(false); pz.mesh.userData.breakup?.clear(); } b.wreck = false; return null; }
   if (!b.wreck) { b.wreck = true; b.over = 0; pz.mesh.userData.wreck(true); }
   if (!pz.wreck && note && b.note !== note[0] && world?.heightAt && pz.type !== 'ship') {
     b.note = note[0]; const V = (i, C = THREE.Vector3) => new C().fromArray(note, i);

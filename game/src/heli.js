@@ -371,5 +371,5 @@ export class Heli extends Vehicle {
     return h + ' · ';
   }
 
-  syncMesh(dt) { this.mesh.userData.syncMesh.call(this, dt); if (this.wreck) breakupOf(this)?.update(this.wreck, dt); }
+  syncMesh(dt) { this.mesh.userData.syncMesh.call(this, dt); if (this.wreck) breakupOf(this)?.update(this.wreck, dt); else this.mesh.userData.breakup?.rest(); }
 }

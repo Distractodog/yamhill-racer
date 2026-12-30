@@ -10,7 +10,7 @@ const pair = (s, pts) => pts.map(([x, y, z]) => [s * x, y, z]);
 const fighter = {
   mass: 9000, box: [8, 1.8, 12.5], hull: { w: .8, h: .64, y: .02, front: 3.9, back: -3.4 },
   parts: [
-    { name: 'tail', c: [0, .5, -4.7], half: [2.1, .9, 1.1], share: .17, hold: 15, shake: 34, pts: [[0, 3, -5.3], [2.4, .1, -5.9], [-2.4, .1, -5.9], [0, -.6, -4.6], [0, 0, -5.8]], at: (x, y, z) => z < -3.5 },
+    { name: 'tail', c: [0, .5, -4.7], half: [2.1, .9, 1.1], share: .17, hold: 21, shake: 34, pts: [[0, 3, -5.3], [2.4, .1, -5.9], [-2.4, .1, -5.9], [0, -.6, -4.6], [0, 0, -5.8]], at: (x, y, z) => z < -3.5 },
     { name: 'nose', c: [0, -.02, 5.2], half: [.42, .4, 1.4], share: .08, hold: 15, shake: 30, pts: [[0, -.05, 7.2], [0, -.42, 4.7]], at: (x, y, z) => z > 3.95 },
     ...both((s, n) => ({ name: 'wing' + n, side: s, c: [s * 2.9, 0, -1.1], half: [1.9, .08, 1.5], share: .1, hold: 11, shake: 24, fuel: true, pts: pair(s, [[4.95, 0, -1.6], [4.9, 0, -2.3], [3, 0, .1]]), at: (x) => s * x > 1.32 })),
   ],
@@ -18,7 +18,7 @@ const fighter = {
 const stealth = {
   mass: 19000, box: [9, 1.8, 12.5], hull: { w: 1.35, h: .55, y: 0, front: 3.9, back: -3.3 },
   parts: [
-    { name: 'tail', c: [0, .3, -4.6], half: [2.6, .8, 1.1], share: .17, hold: 15, shake: 34, pts: [[2, 1.9, -5], [-2, 1.9, -5], [3.1, 0, -5.4], [-3.1, 0, -5.4], [0, -.35, -5.5]], at: (x, y, z) => z < -3.4 },
+    { name: 'tail', c: [0, .3, -4.6], half: [2.6, .8, 1.1], share: .17, hold: 21, shake: 34, pts: [[2, 1.9, -5], [-2, 1.9, -5], [3.1, 0, -5.4], [-3.1, 0, -5.4], [0, -.35, -5.5]], at: (x, y, z) => z < -3.4 },
     { name: 'nose', c: [0, 0, 5.3], half: [.55, .4, 1.4], share: .08, hold: 15, shake: 30, pts: [[0, -.05, 6.9], [0, -.35, 4.6]], at: (x, y, z) => z > 4.05 },
     ...both((s, n) => ({ name: 'wing' + n, side: s, c: [s * 3.3, -.05, -1], half: [1.55, .09, 1.7], share: .1, hold: 11, shake: 24, fuel: true, pts: pair(s, [[4.88, -.1, -1.6], [4.8, -.1, -2.4], [3.3, 0, .4]]), at: (x) => s * x > 1.78 })),
   ],
@@ -35,7 +35,7 @@ const engine = (s, n, i, x, z) => ({ name: 'engine' + n + i, side: s, on: 'wing'
 const airliner = {
   mass: 170000, box: [22, 5, 34], hull: { w: 1.55, h: 1.65, y: .05, front: 10.2, back: -10.2 },
   parts: [
-    { name: 'tail', c: [0, 1.4, -14.4], half: [3.4, 1.9, 3.4], share: .1, hold: 12, shake: 24, pts: [[0, 7, -17], [6, .7, -16.6], [-6, .7, -16.6], [0, .4, -18], [0, -.9, -13]], at: (x, y, z) => z < -10.6 },
+    { name: 'tail', c: [0, 1.4, -14.4], half: [3.4, 1.9, 3.4], share: .1, hold: 16, shake: 24, pts: [[0, 7, -17], [6, .7, -16.6], [-6, .7, -16.6], [0, .4, -18], [0, -.9, -13]], at: (x, y, z) => z < -10.6 },
     { name: 'nose', c: [0, .3, 14], half: [1.5, 1.8, 3.4], share: .11, hold: 13, shake: 22, pts: [[0, -.3, 17.9], [0, -1.58, 13.6]], at: (x, y, z) => z > 10.6 },
     engine(1, 'L', 1, 5.3, 1.6), engine(1, 'L', 2, 10.3, -.9), engine(-1, 'R', 1, 5.3, 1.6), engine(-1, 'R', 2, 10.3, -.9),
     ...both((s, n) => ({ name: 'wing' + n, side: s, c: [s * 8.4, 0, -1.6], half: [6.4, .2, 2.3], share: .11, hold: 11, shake: 20, fuel: true, pts: pair(s, [[16, .1, -5.4], [9, -.1, -2]]), at: (x) => s * x > 1.95 })),

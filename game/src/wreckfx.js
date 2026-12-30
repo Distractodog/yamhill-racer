@@ -72,7 +72,7 @@ export function createWreckFx({ effects, driving, boom = null }) {
       for (const s of w.scrapes) {
         const hard = s.surf === 3 || s.surf === 6 || s.surf === 7, q = clamp(s.speed / 40, .05, 1.5) / Math.max(1, w.scrapes.length * .5);
         for (owed.spark += dt * (hard ? 190 : 26) * q; owed.spark >= 1; owed.spark--) sparks(s.x, s.y, s.z, s.vx, s.vz, 1);
-        for (owed.dust += dt * (hard ? 12 : 46) * q * k; owed.dust >= 1; owed.dust--) { dust(s.x, s.y, s.z, s.vx, s.vz, s.surf, (.7 + .8 * q + .5 * rnd()) * heavy, hard ? .25 : .5); if (!hard) chips(s.x, s.y, s.z, s.vx, s.vz, s.surf, 1.6, .16, 3 + s.speed * .09); }
+        for (owed.dust += dt * (hard ? 14 : 90) * q * k; owed.dust >= 1; owed.dust--) { dust(s.x, s.y, s.z, s.vx, s.vz, s.surf, (.9 + 1.5 * q + .7 * rnd()) * heavy, hard ? .25 : .62); if (!hard && rnd() < .6) chips(s.x, s.y, s.z, s.vx, s.vz, s.surf, 1.6, .16, 3 + s.speed * .09); }
       }
       const b = w.body, main = w.scrapes.find(s => s.body === b);
       if (main && effects.marksBuf) { const hard = main.surf === 3 || main.surf === 6 || main.surf === 7, c = hard ? [.012, .012, .012] : SURF[main.surf]?.rut || SURF[0].rut, y = W.heightAt(b.pos.x, b.pos.z, b.pos.y); effects.marksBuf.add(scar, b.pos.x, y + .05, b.pos.z, w.spec.hull.w * (hard ? .5 : .9), hard ? .5 : .85, c[0], c[1], c[2], effects.time, hard ? 0 : 1, .5, Math.max(4, main.speed * dt * 3 + 1)); } else scar.has = false;

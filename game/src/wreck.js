@@ -204,7 +204,7 @@ export class Wreck {
   strain(dv, water, x, y, z) {
     if (dv < 9) return; let n = 0;
     for (let i = 0; i < this.left.length && n < 3; i++) if (this.left[i] && dv > this.spec.parts[i].shake * (.85 + .3 * this.random())) { this.breakOff(i + 1, dv); n++; }
-    if (!water && dv > 24) this.ignite(this.body, Math.min(1, dv / 60));
+    if (!water && dv > 17) this.ignite(this.body, Math.min(1, dv / 60));
   }
   ignite(b, size) {
     if (b.burning || b.wet > .3) return;

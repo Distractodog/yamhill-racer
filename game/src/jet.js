@@ -613,7 +613,7 @@ export class Jet extends Vehicle {
 
   syncMesh(dt) {
     const m = this.mesh, ud = m.userData; m.position.copy(this.renderPos); m.quaternion.copy(this.renderQuat);
-    if (this.wreck) breakupOf(this)?.update(this.wreck, dt);
+    if (this.wreck) breakupOf(this)?.update(this.wreck, dt); else ud.breakup?.rest();
     ud.setGear(this.gear);
     ud.setSpeedBrake?.(this.speedBrake || 0);
     ud.setFlaps?.(this.flapPos || 0);

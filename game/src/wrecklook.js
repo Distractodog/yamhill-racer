@@ -9,8 +9,8 @@ import { seatBlockers } from './models/vehiclelook.js';
 
 const LEAVE = /^cabin-|^cockpit$|^vehicle-/, BURN = 1.6;                   // s until burnt dark
 const _m = new THREE.Matrix4(), _inv = new THREE.Matrix4(), _v = new THREE.Vector3(), _q = new THREE.Quaternion();
-let dark = null;
-const inside = () => dark ||= new THREE.MeshBasicMaterial({ name: 'wreck-inside', color: '#0b0b0c', side: THREE.BackSide });
+const dark = [null, null];                                                 // (one for skins on bones, one for the rest: shared, every draw would look up its shader)
+const inside = (skin = false) => dark[+skin] ||= new THREE.MeshBasicMaterial({ name: 'wreck-inside', color: '#0b0b0c', side: THREE.BackSide });
 const shown = (o, root, hull) => { if (hull.has(o)) return true; for (; o && o !== root; o = o.parent) if (!o.visible) return false; return true; };
 const view = g => { const n = new THREE.BufferGeometry(); for (const [k, a] of Object.entries(g.attributes)) n.setAttribute(k, a); n.boundingSphere = g.boundingSphere?.clone() || null; n.boundingBox = g.boundingBox?.clone() || null; return n; };
 
@@ -45,19 +45,19 @@ export function createBreakup(model, type) {
       const last = from.length - 1, lining = !mesh.material.transparent && mesh.material.side !== THREE.DoubleSide && !small, s = { mesh, place, was: g, own, rest, sorted, index, from, now: parts.slice(), last, pieces: [], hooks: null, lining: null, hull: hull.has(mesh) };
       const piece = (k, range, material) => {
         const G = view(g); G.setIndex(index); G.setDrawRange(from[range][k], from[range][k + 1] - from[range][k]); G.boundingSphere = null; if (range === 0 && last > 0) G.userData.parts = from.map(f => [f[k], f[k + 1] - f[k]]);
-        const o = mesh.isSkinnedMesh ? new THREE.SkinnedMesh(G, material) : new THREE.Mesh(G, material); o.frustumCulled = false; o.castShadow = mesh.castShadow && material !== dark; o.receiveShadow = mesh.receiveShadow; o.renderOrder = mesh.renderOrder; o.matrixAutoUpdate = false; o.userData.cosmetic = true; return o;
+        const o = mesh.isSkinnedMesh ? new THREE.SkinnedMesh(G, material) : new THREE.Mesh(G, material); o.frustumCulled = false; o.castShadow = mesh.castShadow && !dark.includes(material); o.receiveShadow = mesh.receiveShadow; o.renderOrder = mesh.renderOrder; o.matrixAutoUpdate = false; o.userData.cosmetic = true; return o;
       };
       for (let k = 1; k <= N; k++) if (from.some(f => f[k + 1] > f[k])) {
-        const o = piece(k, 0, mesh.material), l = lining ? piece(k, last, inside()) : null; groups[k - 1].add(o); if (l) groups[k - 1].add(l); s.pieces.push([k, o, l]); if (last > 0) { const p = o.geometry.userData.parts; o.onBeforeShadow = () => o.geometry.setDrawRange(...p[last]); o.onAfterShadow = () => o.geometry.setDrawRange(...p[0]); }
+        const o = piece(k, 0, mesh.material), l = lining ? piece(k, last, inside(!!mesh.isSkinnedMesh)) : null; groups[k - 1].add(o); if (l) groups[k - 1].add(l); s.pieces.push([k, o, l]); if (last > 0) { const p = o.geometry.userData.parts; o.onBeforeShadow = () => o.geometry.setDrawRange(...p[last]); o.onAfterShadow = () => o.geometry.setDrawRange(...p[0]); }
       }
-      if (lining) { const G = view(g); G.setIndex(rest); const o = mesh.isSkinnedMesh ? new THREE.SkinnedMesh(G, inside()) : new THREE.Mesh(G, inside()); o.visible = false; o.frustumCulled = false; o.userData.whole = true; o.userData.cosmetic = true; s.lining = o; }
+      if (lining) { const G = view(g); G.setIndex(rest); const o = mesh.isSkinnedMesh ? new THREE.SkinnedMesh(G, inside(true)) : new THREE.Mesh(G, inside()); o.visible = false; o.frustumCulled = false; o.userData.whole = true; o.userData.cosmetic = true; s.lining = o; }
       s.other = mesh; out.push(s); yield;
     }
     sheets = out; for (const g of groups) model.add(g); made = true;
   }
   // the model may have got another shape (look/realmodels.js), decals or paint since
   const fits = () => made && sheets.every(s => s.mesh.parent && (s.mesh.geometry === s.was || s.mesh.geometry === s.own));
-  function drop() { restore(); for (const g of groups) { g.clear(); g.removeFromParent(); g.visible = false; } sheets = null; made = false; work = null; dim.clear(); }
+  function drop() { api.rest(); tried = -1; restore(); for (const g of groups) { g.clear(); g.removeFromParent(); g.visible = false; } sheets = null; made = false; work = null; dim.clear(); }
   // the body without what is gone
   function cut(next) {
     mask = next;
@@ -106,16 +106,34 @@ export function createBreakup(model, type) {
     burnMask = bits; if (!bits) return;
     for (const [m, row] of dim) row.forEach((c, k) => { if (c) { const d = 1 - .9 * Math.min(1, ages[k] / BURN); c.color.copy(m.color).multiplyScalar(d); c.emissive?.copy(m.emissive).multiplyScalar(d); } });
   }
+  // Before it is needed, everything a break draws is drawn once, one part a frame: the lists reach the graphics chip and
+  // the burnt paint finds its shaders. The parts are too small to see then, the body looks the same. rest() undoes it,
+  // before the replay takes its next picture.
+  let tried = -1, undo = null;
+  function rehearse() {
+    if (undo) return false; if (tried >= N) return true; const k = ++tried;
+    if (k) {
+      const g = groups[k - 1]; g.visible = true; g.position.set(0, 0, 0); g.scale.setScalar(1e-4);
+      for (const s of sheets) for (const [i, o, l] of s.pieces) if (i === k) { if (s.mesh.isSkinnedMesh) for (const x of [o, l]) if (x) { x.bindMode = 'attached'; x.bind(s.mesh.skeleton, s.mesh.bindMatrix); } if (s.mesh.material.color && !s.mesh.material.transparent) { o.material = copyOf(s.mesh.material, k); o.material.color.copy(s.mesh.material.color); } }
+      undo = () => { g.visible = false; g.scale.setScalar(1); for (const s of sheets) for (const [i, o] of s.pieces) if (i === k) o.material = s.mesh.material; };
+    } else {
+      const was = sheets.map(s => [s.mesh, s.mesh.material, s.was]);
+      for (const s of sheets) { if (s.last === 0) s.mesh.geometry = s.own; if (s.mesh.material.color && !s.mesh.material.transparent) { const c = copyOf(s.mesh.material, 0); c.color.copy(s.mesh.material.color); s.mesh.material = c; } }
+      undo = () => { for (const [m, material, g] of was) { m.material = material; m.geometry = g; } };
+    }
+    return false;
+  }
   const api = {
+    rest() { if (undo) { const u = undo; undo = null; u(); } },
     groups, get ready() { return made; }, get missing() { return mask; }, get burnt() { return burnt; }, get sheets() { return sheets; },
     // a little of the work (ms): once a frame while flying; true: all done
     prepare(budget = 1) {
-      if (made) { if (fits()) return true; drop(); }
+      if (made) { if (fits()) return rehearse(); drop(); }
       work ||= prepare(); const end = performance.now() + budget; do if (work.next().done) { work = null; return true; } while (performance.now() < end); return false;
     },
     // what broke off since: shown where the physics has it
-    update(wreck, dt, at = model) {
-      if (!wreck) return; if (!made) while (!api.prepare(50));
+    update(wreck, dt) {
+      if (!wreck) return; api.rest(); if (!made) while (!api.prepare(50));
       let bits = wreck.body.burnt ? 1 : 0, next = 0; if (wreck.body.burnt) ages[0] += dt;
       for (const p of wreck.pieces) { next |= 1 << p.part; if (!(mask >> p.part & 1)) { lift(p.part); groups[p.part - 1].visible = true; } if (p.burnt) { bits |= 1 << p.part; ages[p.part] += dt; } }
       burnt = bits; if (next !== mask) cut(next); paint(bits); api.place(wreck);
@@ -144,5 +162,5 @@ export function breakupOf(vehicle) {
 export function standing() {
   const g = new THREE.BufferGeometry(), n = 3; g.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(9), 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(9), 3));
   const s = g.clone(); s.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint8Array(4 * n), 4)); s.setAttribute('skinWeight', new THREE.BufferAttribute(new Uint8Array(4 * n).fill(255), 4, true));
-  const root = new THREE.Group(), bone = new THREE.Bone(), skin = new THREE.SkinnedMesh(s, inside()); root.add(bone, new THREE.Mesh(g, inside()), skin); skin.bind(new THREE.Skeleton([bone])); return root;
+  const root = new THREE.Group(), bone = new THREE.Bone(), skin = new THREE.SkinnedMesh(s, inside(true)); root.add(bone, new THREE.Mesh(g, inside()), skin); skin.bind(new THREE.Skeleton([bone])); return root;
 }
