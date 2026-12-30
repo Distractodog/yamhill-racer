@@ -5,7 +5,7 @@ export const ATMOSPHERE_PRESETS = [
   { id: 'golden', name: 'Golden hour', sky: '#dcb9a6', fog: '#e8b690', zenith: '#6c8bb8', glow: '#ffc168', shine: .95, near: 320, far: 1800, sun: '#ffbd79', power: 2.9, hemi: '#e6c6af', ground: '#5d5143', ambient: 1.05, direction: [-.8, .32, .4], night: 0 },
   { id: 'morning', name: 'Misty morning', sky: '#c6d4cd', fog: '#c6d4cd', zenith: '#a4bdca', glow: '#ffe6b8', shine: .5, near: 70, far: 850, sun: '#ffe8c4', power: 1.3, hemi: '#dae4e0', ground: '#657064', ambient: 1.5, direction: [.72, .4, -.4], night: 0 },
   { id: 'dusk', name: 'Rose dusk', sky: '#8b7ca6', fog: '#cf9391', zenith: '#363e74', glow: '#ff8746', shine: 1, near: 220, far: 1300, sun: '#ffaf96', power: 1.1, hemi: '#b7bddc', ground: '#49495a', ambient: 1.25, direction: [-.9, .22, .3], night: .6 },
-  { id: 'rain', name: 'Valley rain', sky: '#889b9e', fog: '#9eafb0', zenith: '#73868b', glow: '#dfe8e8', shine: 0, near: 70, far: 950, sun: '#dae5e8', power: .8, hemi: '#d3e0df', ground: '#46534a', ambient: 1.5, direction: [-.4, .8, .4], night: 0, wetness: .8 },
+  { id: 'rain', name: 'Valley rain', sky: '#acb5bb', fog: '#b1babc', zenith: '#59636e', glow: '#dfe8e8', shine: 0, near: 36, far: 810, sun: '#dae5e8', power: .38, hemi: '#d3dde6', ground: '#495153', ambient: 1.56, direction: [-.4, .8, .4], night: 0, wetness: .8 },
   { id: 'night', name: 'Moonlit night', sky: '#141e38', fog: '#26344f', zenith: '#070c1d', glow: '#8ba6de', shine: .3, near: 180, far: 1050, sun: '#c4d7ff', power: .7, hemi: '#a4b9e3', ground: '#343b48', ambient: .95, direction: [.4, .7, -.5], night: 1 },
 ];
 

@@ -5,6 +5,8 @@
 // Each corner glides into the place it has on the coarser grid before that takes over, so nothing pops or tears.
 // Weather, light and fog around the camera: daycycle.js view(). tools/cloudcover_test.mjs.
 import * as THREE from 'three';
+import { cloudTexture } from './cloudtexture.js';
+import { fxLook } from './fxlook.js';
 import { GLOW, MELT, airClear, hazeTop } from './skyglow.js';
 
 // Heights in m above sea level. The highest ground is 941 m (Trask country), 1,095 m on the bigger map: with trees and a
@@ -97,6 +99,10 @@ void main() {
   gl_Position.z = min(gl_Position.z, gl_Position.w * 0.9999999);      // drawn even beyond a near far plane; behind far hills too, seen from a seat (near plane 6 cm)
 }`;
 const PAINT = `
+uniform sampler2D turbulence;
+uniform vec2 origin, shift;
+uniform float rain, detailed;
+float puff(vec2 p) { return texture2D(turbulence, p).r - 0.5; }
 uniform vec3 sky, haze, bellyLight, bellyDark, sunColor, sunDir, hemiColor; uniform float fogNear, fogFar, low, white, melt, flash, cover;
 varying vec3 vRel; varying float vSolid, vTone;
 #ifdef TOP
@@ -105,6 +111,8 @@ varying vec2 vSlope;
 ${GLOW}
 void main() {
   if (vSolid < 0.0) discard;
+  // Coordinates stay fixed to the wind even when the grid recentres or the camera turns.
+  vec2 anchor = origin - shift, p = anchor + vRel.xz;
   float d = length(vRel); vec3 ray = vRel / d, n = normalize(cross(dFdx(vRel), dFdy(vRel))), c;
   if (n.y < 0.0) n = -n;
 #ifdef TOP
@@ -116,8 +124,29 @@ void main() {
 #else
   float t = smoothstep(0.2, 0.75, vTone) * 1.15 + 1.6 * (n.x * 0.7 + n.z * 0.5);
   c = mix(bellyDark, bellyLight, clamp(t, -0.45, 1.5)) * (1.0 + 0.25 * (1.0 - smoothstep(0.0, 0.3, vSolid)));
+  if (rain > 0.0) {
+    // A high veil and shreds of lower cloud at different depths. Bend their
+    // contours with smaller eddies. Extinction softens both into the horizon.
+    vec2 q = p * vec2(0.000083, 0.000115);
+    float warp = puff(q.yx * 2.7), veil = puff(q + warp * 0.11);
+    vec2 base = (anchor + 0.68 * vRel.xz) * vec2(0.00018, 0.00026);
+    float torn = puff(base + vec2(warp, veil) * 0.13);
+    float wisps = detailed > 0.5 ? puff(base.yx * 3.1 - torn * 0.055) : 0.0;
+    float cloud = smoothstep(-0.18, 0.24, torn + 0.45 * veil + 0.29 * wisps);
+    float light = clamp(0.48 + veil * 0.59 + 0.22 * warp - 0.29 * cloud + 0.08 * wisps, 0.0, 1.0);
+    vec3 deck = mix(bellyDark * 0.87, bellyLight * 1.06, light);
+    deck *= 0.75 + 0.49 * smoothstep(0.15, 0.85, vTone);
+    // Looking through a band of wind-swept rain, not across the cloud plane.
+    // A cylindrical sample avoids a longitude seam or streaks converging overhead.
+    vec2 band = (anchor + 3900.0 * ray.xz) * 0.00026 + vec2(0.09, -0.04) * ray.y;
+    float shower = puff(band) + 0.34 * puff(band * 4.2);
+    float curtain = smoothstep(-0.07, 0.26, shower) * (1.0 - smoothstep(0.08, 0.42 + shower * 0.4, ray.y));
+    deck = mix(deck, haze * 0.37, curtain * 0.65);
+    deck = mix(haze * (0.83 - 0.20 * curtain), deck, smoothstep(0.03, 0.46, ray.y));
+    c = mix(c, deck, rain);
+  }
   c = mix(c, vec3(1.0), 0.35 * flash);
-  c = mix(withGlow(haze, ray), c, smoothstep(min(low, 0.08), min(low, 0.08) + 0.26, ray.y));
+  c = mix(withGlow(haze, ray), c, smoothstep(min(low, 0.08) * (1.0 - rain), min(low, 0.08) + 0.26 - rain * 0.11, ray.y));
 #endif
   gl_FragColor = vec4(mix(c, haze, white), 1.0);
   #include <colorspace_fragment>
@@ -129,7 +158,7 @@ export function createCloudCover({ scene, sun, hemi, sunDirection }) {
   const texture = new THREE.DataTexture(NOISE, N, N); texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
   texture.minFilter = texture.magFilter = THREE.LinearFilter; texture.needsUpdate = true;
   const v = value => ({ value });
-  const uniforms = { noise: v(texture), origin: v(new THREE.Vector2()), shift: v(new THREE.Vector2()), grid: v(new THREE.Vector4()), cover: v(0), bumps: v(1), eyeY: v(0),
+  const uniforms = { noise: v(texture), turbulence: v(cloudTexture()), detailed: v(fxLook() ? 1 : 0), rain: v(0), origin: v(new THREE.Vector2()), shift: v(new THREE.Vector2()), grid: v(new THREE.Vector4()), cover: v(0), bumps: v(1), eyeY: v(0),
     sky: v(scene.background), haze: v(scene.fog?.color || scene.background), bellyLight: v(new THREE.Color()), bellyDark: v(new THREE.Color()), sunColor: v(new THREE.Color()),
     sunDir: v(new THREE.Vector3(0, 1, 0)), hemiColor: v(new THREE.Color()), fogNear: v(1), fogFar: v(1000), low: v(0), white: v(0), melt: v(0), flash: v(0),
     glowColor: v(new THREE.Color()), glowDir: v(new THREE.Vector3(0, 1, 0)), glowPower: v(0) };
@@ -177,6 +206,7 @@ export function createCloudCover({ scene, sun, hemi, sunDirection }) {
       if (!on) { u.cover.value = 0; return; }
       const want = low ? 'low' : 'full';
       if (want !== grid) { grid = want; top.geometry = under.geometry = geometry(grid); u.bumps.value = low ? .5 : 1; }
+      u.rain.value = out.streaks;
       u.cover.value = cover; u.white.value = out.white; u.flash.value = flash;
       const lift = 1 + .5 * (1 - cover);          // broken clouds are thinner: lighter
       u.bellyLight.value.setRGB(...out.belly).multiplyScalar(1.08 * lift); u.bellyDark.value.setRGB(...out.bellyDark).multiplyScalar(lift);
@@ -184,7 +214,7 @@ export function createCloudCover({ scene, sun, hemi, sunDirection }) {
     },
     dispose() {
       if (disposed) return; disposed = true;
-      scene.remove(top, under); top.material.dispose(); under.material.dispose(); Object.values(grids).forEach(g => g.dispose()); texture.dispose();
+      scene.remove(top, under); top.material.dispose(); under.material.dispose(); Object.values(grids).forEach(g => g.dispose()); texture.dispose(); u.turbulence.value.dispose();
     },
   };
 }
