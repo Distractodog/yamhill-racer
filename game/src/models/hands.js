@@ -150,7 +150,7 @@ export function joint(group, sleeve, { elbow, shoulder = null, size = 1 }) {
     bend(W, out = 0, side = 1, back = 0) {
       if (!S) { E.copy(base).z += back; return; } _s.copy(S).z += back; if (!l2) l2 = W.distanceTo(base);
       _u.subVectors(W, _s); const D = _u.length(), k = Math.max(1, D / (.995 * (l1 + l2)), Math.abs(l1 - l2) * 1.01 / D), a = l1 * k, b = l2 * k; _u.divideScalar(D);
-      const along = (a * a - b * b + D * D) / (2 * D); _v.set(side * .08, .18, 0).multiplyScalar(out).add(base).sub(S).addScaledVector(_u, -_v.dot(_u)).normalize(); E.copy(_s).addScaledVector(_u, along).addScaledVector(_v, Math.sqrt(Math.max(0, a * a - along * along)));
+      const along = (a * a - b * b + D * D) / (2 * D); _v.set(side * .20, .40, 0).multiplyScalar(out).add(base).sub(S).addScaledVector(_u, -_v.dot(_u)).normalize(); E.copy(_s).addScaledVector(_u, along).addScaledVector(_v, Math.sqrt(Math.max(0, a * a - along * along)));
     },
     show(W, back = 0) { stretch(arm, W, E, size); if (S) { _s.copy(S).z += back; stretch(upper, E, _s, size); upper.scale.y /= l1; } },
     reach(W) { api.bend(W); api.show(W); },

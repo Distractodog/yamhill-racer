@@ -7,22 +7,13 @@ import { Display } from './dashdisplay.js';
 import { armsAt, createHands, rimOn } from './hands.js';
 import { seatedBody } from './cabinkit.js';
 import { C, dialFace, framedMirror, mirrorOf, needleMesh, palette, seatView, unitWords } from './carcabin.js';
-import { doorGlass } from './mirrorshapes.js';
 import { Kit, beltOf, liningOf, pair, partOf, pedal, pleats, rolls, seals, sill, tub } from './carinside.js';
 
 const EYE = [.37, 1.195, -.17], HEAD = { yaw: 2.3, up: .8, down: .96, lean: .10, forward: .07 };
 const WHEEL = { at: [.37, .895, .385], tilt: .36, a: .182, b: .189, n: 2, tube: .0118 }, GAUGES = [.4512, .3158, .5866, .1805], PANEL = { at: [.3835, .9216, .5585], tilt: 0 };
 const VINYL = '#25272a', X = .748, FLOOR = .245;
 
-// a chrome door mirror: a lip round the glass, a rounded shell, a foot on the door's edge
-function doorMirror(kit, s) {
-  const line = doorGlass('classic', s), n = line.length, mid = [0, 1, 2].map(k => line.reduce((a, p) => a + p[k], 0) / n);
-  const row = ([out, z]) => line.map(([x, y, q]) => { const u = x - mid[0], v = y - mid[1], l = Math.hypot(u, v); return [x + u / l * out, y + v / l * out, q + z]; });
-  kit.paint('#d5d8da', 'chrome').skin([[-.0006, .002], [.0008, -.0045], [.0036, -.0060], [.0068, -.0035], [.0078, .004], [.0074, .016], [.0030, .030], [-.0100, .041], [-.0260, .046]].map(row).concat([line.map(() => [mid[0], mid[1], mid[2] + .047])]));
-  kit.tube([[mid[0] - s * .004, mid[1] - .030, mid[2] + .022], [mid[0] - s * .018, .925, mid[2] + .030], [mid[0] - s * .070, .895, mid[2] + .040]], [.0085, .0075, .0095], { seg: 12 }); kit.knob([mid[0] - s * .072, .888, mid[2] + .040], [0, 1, 0], [[.019, -.004], [.019, .004], [.012, .010], [0, .012]], 16);
-}
 function shell(kit, frames) {
-  for (const s of [1, -1]) doorMirror(kit, s);
   const belt = beltOf(frames), zs = [.545, .4, .25, .1, -.1, -.3, -.5, -.65, -.80, -.93];
   seals(kit, frames, { colour: '#0d0e10', r: .010 });
   for (const s of [1, -1]) {
@@ -61,7 +52,7 @@ export function buildClassicInterior(ud, paint, model, file) {
   const m = palette({ suit: '#37435a', dark: '#2a3346', boot: '#3a2a1e', belt: '#1d1e21', black: '#0e0f11', metal: '#b5babd' });
   shell(kit, file.frames); const lining = liningOf(file, [['#303235', 'felt'], ['#26282b', 'leather'], ['#232528', 'leather']]);
   const dash = partOf(file, 'dash', { surface: 'dash', shiny: [.52, .95] }), seats = pair(partOf(file, 'seat', { surface: 'leather', shiny: [.60, .9] }), [1, -1].map(s => new THREE.Matrix4().makeTranslation(s * EYE[0], .262, -.57)));
-  seatedBody(fixed, { suit: m.suit, dark: m.dark, boot: m.boot, belt: m.belt }, { x: EYE[0], hip: [.095, .575, -.27], knee: [.140, .675, .170], ankle: [.090, .345, .560], toe: [.080, .395, .670], chest: [.980, -.270], width: .175 });
+  seatedBody(fixed, { suit: m.suit, dark: m.dark, boot: m.boot, belt: m.belt }, { x: EYE[0], hip: [.095, .545, -.27], knee: [.140, .610, .170], ankle: [.090, .345, .560], toe: [.080, .395, .670], chest: [.980, -.270], width: .175 });
   column.position.set(...WHEEL.at); column.rotation.x = WHEEL.tilt; column.add(controls);
   const wheel = partOf(file, 'wheel', { surface: 'leather', shiny: [.40, .95] }), hub = new Kit(); hub.paint('#111214', 'plastic').knob([0, 0, .010], [0, 0, 1], [[.036, 0], [.036, .030], [.030, .036], [.030, .19], [0, .19]], 24);
   const hands = createHands({ rim: rimOn(wheel, WHEEL), ...armsAt(WHEEL, EYE[0], [.235, .770, -.080], [.185, .985, -.270]), colors: { glove: '#6a4a32', pad: '#53381f', sleeve: '#404d66', cuff: '#2f394c' } });
