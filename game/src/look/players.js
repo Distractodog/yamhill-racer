@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { paintedModel } from '../cosmetics.js';
 import { coloured, plain } from '../mp/remotes.js';
-import { mergedPaint, fillFinish } from '../models/vehiclelook.js';
+import { mergedPaint, fillFinish, modelReady } from '../models/vehiclelook.js';
 import { VehiclePaint, KIND, KIND_STEP } from './vehiclepaint.js';
 import { quality } from './surfaces.js';
 
@@ -44,6 +44,17 @@ function own(o) {
   g.setAttribute('finish', new THREE.BufferAttribute(bytes, 4, true)); return g;
 }
 
+// what moves by bones (realjet.js), as it stands now: every corner goes with one bone
+const bone = [];
+function posed(o) {
+  const g = coloured(o, new THREE.Matrix4(), undefined, true), { bones, boneInverses } = o.skeleton, at = g.attributes.skinIndex, p = g.attributes.position, n = g.attributes.normal, v = new THREE.Vector3(), turn = [];
+  bones.forEach((b, i) => { bone[i] = new THREE.Matrix4().multiplyMatrices(b.matrixWorld, boneInverses[i]); turn[i] = new THREE.Matrix3().getNormalMatrix(bone[i]); });
+  for (let i = 0; i < p.count; i++) { const b = at.getX(i); v.fromBufferAttribute(p, i).applyMatrix4(bone[b]).toArray(p.array, i * 3); v.fromBufferAttribute(n, i).applyMatrix3(turn[b]).normalize().toArray(n.array, i * 3); }
+  return g;
+}
+
+const tidyUp = g => { fillFinish(g); g.deleteAttribute('skinIndex'); g.deleteAttribute('skinWeight'); };
+
 // the whole vehicle in one geometry; near: the fine side of its two (the ghost), else the one for afar
 export function wholeOf(kind, colors, type, near = false) {
   const model = paintedModel(kind, colors, type, near), parts = [], decals = []; if (kind === 'jet') model.userData.setGear?.(0); model.updateMatrixWorld(true);
@@ -52,19 +63,22 @@ export function wholeOf(kind, colors, type, near = false) {
     if (o.isLOD) { const l = o.levels[near ? 0 : o.levels.length - 1].object; l.visible = true; walk(l); return; }
     if (o.isMesh && o.geometry?.attributes.position?.count) {
       const m = o.material;
-      if (plain(o)) parts.push(coloured(o, o.matrixWorld, undefined, true));
+      if (o.isSkinnedMesh) parts.push(posed(o)); else if (plain(o)) parts.push(coloured(o, o.matrixWorld, undefined, true));
       else if (m.isMeshStandardMaterial && !m.transparent && !m.map) parts.push(own(o));
       else if (m.isMeshPhysicalMaterial && m.transparent) parts.push(coloured(o, o.matrixWorld, GLASS, true));
       else if (m.map && !near) decals.push(o);
     }
     for (const c of o.children) walk(c);
   };
-  walk(model); parts.forEach(fillFinish);
+  walk(model);
+  // a shape from a file brings its own one for afar (realmodels.js)
+  let small = null; if (!near) { const own = []; model.traverse(o => { if (o.geometry?.userData.far) own.push(o); }); if (own.length) { const were = parts.splice(0); for (const o of own) o.geometry = o.geometry.userData.far; walk(model); small = parts.splice(0); parts.push(...were); decals.length /= 2; small.forEach(tidyUp); const s = mergeGeometries(small); small.forEach(g => g.dispose()); small = s; } }
+  parts.forEach(tidyUp);
   const whole = mergeGeometries(parts); parts.forEach(g => g.dispose());
   const kept = new Set(decals.flatMap(o => [o.geometry, o.material]));
   const marks = decals.map(o => { const c = new THREE.Mesh(o.geometry, o.material); c.matrixAutoUpdate = false; c.matrix.copy(o.matrixWorld); c.renderOrder = o.renderOrder; return c; });
   model.traverse(o => { if (o.geometry && !kept.has(o.geometry)) o.geometry.dispose(); if (o.material && !kept.has(o.material)) o.material.dispose?.(); });
-  return { whole, marks };
+  return { whole, marks, small };
 }
 
 function pump() {
@@ -78,8 +92,8 @@ function shapeOf(sig, make) {
   return s;
 }
 function tidy() { for (const [k, s] of shapes) { if (shapes.size <= KEEP) break; if (!s.users.size && s.ready && !s.wanted) { s.free(); shapes.delete(k); } } }
-const bodyOf = (kind, colors, type) => shapeOf(JSON.stringify([kind, type, colors]), () => {
-  const { whole, marks } = wholeOf(kind, colors, type), mid = coarser(whole, MID[kind]), far = coarser(whole, GRID[kind]); whole.dispose(); return { mid, far, marks };
+const bodyOf = (kind, colors, type) => shapeOf(JSON.stringify([kind, type, colors, modelReady(kind, type)]), () => {
+  const { whole, marks, small } = wholeOf(kind, colors, type), mid = coarser(whole, MID[kind]), far = small || coarser(whole, GRID[kind]); small?.computeBoundingSphere(); whole.dispose(); return { mid, far, marks };
 });
 
 // a body's own meshes are put on a layer no camera looks at: its lamps and its movement go on as before
@@ -90,7 +104,7 @@ export const fullBodies = () => quality.tier === 'fine';
 // each frame for every other player that is drawn, after remotes.js chose between the model and its block
 export function other(r, body, state) {
   const kind = r.kind, type = r.type[kind] || null, colors = r.colors[kind] || null; let k = r.look;
-  if (!k || k.kind !== kind || k.type !== type || k.colors !== colors) { k?.shape?.users.delete(r); if (k?.marks) k.marks.removeFromParent(); show(k?.body, true); k = r.look = { kind, type, colors, shape: null, mid: false }; }
+  const made = modelReady(kind, type); if (!k || k.kind !== kind || k.type !== type || k.colors !== colors || k.made !== made) { k?.shape?.users.delete(r); if (k?.marks) k.marks.removeFromParent(); show(k?.body, true); k = r.look = { kind, type, colors, made, shape: null, mid: false }; }
   const reach = REACH[quality.tier] * (kind === 'jet' ? 2.5 : 1), away = r.far || r.dist > (k.mid ? .9 : 1) * reach;
   if ((r.far || r.dist > reach * .6) && !k.shape) { k.shape = bodyOf(kind, colors, type); k.shape.users.add(r); }
   const wrecked = kind !== 'jet' && !!state.a?.cw, ready = k.shape?.ready;
@@ -106,7 +120,7 @@ export function otherLeft(r) { r.look?.shape?.users.delete(r); r.look = null; ti
 
 // ---- the ghost: the vehicle you drive now, as light. A first pass only writes how far it is, so of all its parts only
 // the outermost skin is seen, once
-const ghostOf = (kind, type) => shapeOf(`ghost/${kind}/${type}`, () => {
+const ghostOf = (kind, type) => shapeOf(`ghost/${kind}/${type}${modelReady(kind, type) ? '/file' : ''}`, () => {
   const { whole } = wholeOf(kind, null, type, true), g = new THREE.BufferGeometry(); g.setAttribute('position', whole.attributes.position); g.setAttribute('normal', whole.attributes.normal); g.computeBoundingSphere(); return { mid: g };
 });
 let warm = null;

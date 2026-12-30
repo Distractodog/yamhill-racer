@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { groundsMaterial } from './campusgrounds.js';
 import { VEHICLE_TYPES, buildVehicleTypeModel, typeModel } from './vehicletypes.js';
 import { ensureGroundInterior } from './models/interiors.js';
-import { seatsToWarm } from './models/vehiclelook.js';
+import { seatsToWarm, onModel } from './models/vehiclelook.js';
 import { wheelLook } from './wheelblur.js';
 import { raceLook } from './racelook.js';
 
@@ -41,6 +41,12 @@ export function createWarmup({ renderer, scene, camera, vehicles, cosmetics, lig
   });
   // the detailed look's race things (none without it): or the first race would wait for their shaders
   if (raceLook.on) tasks.push(() => compile(raceLook.on.warm(), scene));
+  // a model that got its shape from a file later: its lamps, its dents' groundwork and its fast wheels
+  onModel((name, model) => {
+    const [kind, type] = name.split('/'), vehicle = model && vehicles.vehicleFor(kind, type); if (!vehicle?._typeModels || ![...vehicle._typeModels.values()].includes(model)) return;
+    lights?.renew(model, kind); if (kind === 'car' && vehicle.damage) vehicle.damage.applied = -1;
+    const steps = [() => { if (kind === 'car') vehicle.damage?.prepare(model); }, ...(kind === 'jet' ? [] : model.userData.wheels || []).map(w => () => wheelLook(w))], next = () => { steps.shift()(); if (steps.length) later(next); }, later = fn => typeof requestIdleCallback === 'function' ? requestIdleCallback(fn, { timeout: 400 }) : setTimeout(fn, 20); later(next);      // (one in each quiet moment: no frame waits for all of them)
+  });
   let busy = false;
   function compile(object, target = null) {
     // compileAsync lets the driver compile in the background (KHR_parallel_shader_compile) where it can

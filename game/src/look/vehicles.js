@@ -22,6 +22,7 @@ import { VEHICLES, COMMON } from './vehicletable.js';
 import { dressAir, airForm, airParts } from './aircraft.js';
 import { dressGlider } from './gliderlook.js';
 import { inside, seatForm, seatMerge } from './seats.js';
+import { dressReal, fitted, onFitted, want } from './realmodels.js';
 
 const V3 = THREE.Vector3, kept = new Map(), code = (r, g, b) => (Math.round(r * 4000) * 4096 + Math.round(g * 4000)) * 4096 + Math.round(b * 4000);
 let making = null, busy = null, lite = false; const mergedMaterials = new Map();
@@ -117,12 +118,13 @@ function join(a, e) {
 }
 
 export const vehicleLook = {
-  inside, seatForm, seatMerge, warmSeats: [['car', 'hatch'], ['jet', 'prop'], ['bike', 'sport']],
+  want, onFitted, fitted, inside, seatForm, seatMerge, warmSeats: [['car', 'hatch'], ['jet', 'prop'], ['bike', 'sport']],
   build(kind, type, make) {
     const spec = VEHICLES[`${kind}/${type}`], name = `${kind}/${type}`; if (!spec || busy === name) return make(); const k = `${kind}/${type}/${lite}`, was = making; let entry = kept.get(k);
     making = entry || spec.shell ? null : spec; let model; busy = name; try { model = make(); } finally { making = was; busy = null; }
-    if (!entry) kept.set(k, entry = []); return (spec.sail ? dressGlider : spec.air ? dressAir : dress)(model, spec, entry, lite);
+    if (!entry) kept.set(k, entry = []); return dressReal(name, (spec.sail ? dressGlider : spec.air ? dressAir : dress)(model, spec, entry, lite), lite);
   },
+  round: () => lite ? 1.6 : 4,
   light(make) { const was = lite; lite = true; try { return make(); } finally { lite = was; } },
   fine(group) { if (making?.air) airParts(group, making, lite); else if (making) for (const o of [...group.children]) if (o.isMesh) fineGeometry(o, making, lite); },
   form(what, ...args) { return making?.air ? airForm(what, making, lite, args) : null; },

@@ -6,7 +6,7 @@ import { buildCarModel } from './carmodel.js';
 import { buildBikeModel } from './bike.js';
 import { buildJetModel } from './jet.js';
 import { buildVehicleTypeModel, VEHICLE_TYPES, typeInfo } from './vehicletypes.js';
-import { lightCopy } from './models/vehiclelook.js';
+import { lightCopy, wantModel, onModel } from './models/vehiclelook.js';
 
 export const COSMETIC_KEY = 'yr-cosmetics-1';
 export const LIVERIES = [
@@ -67,7 +67,7 @@ function bindModel(model, kind) {
       for (let i = 0; i < a.count; i++) for (let j = 1; j < palette.length; j++) {
         const c = palette[j]; if (Math.abs(a.getX(i) - c.r) + Math.abs(a.getY(i) - c.g) + Math.abs(a.getZ(i) - c.b) < .001) { mask[i] = j; break; }
       }
-      vertex.push({ a, mask });
+      if (mask.some(Boolean)) vertex.push({ a, mask });
     }
   });
   if (kind === 'car') for (const w of wheels) materials.set(w.spin.children[1].material, 'wheels');
@@ -103,7 +103,7 @@ function makeScratches(kind, spots = [], panels = null) {
   if(kind==='car'&&!panels)for(const side of [-1,1])add(.42,.65,side*.58,.278,-.22,-Math.PI/2);
   for(const panel of panels||[])add(...panel);
   if(kind==='bike')for(const side of [-1,1])add(.3,.16,side*.177,.22,-.45,0,side*Math.PI/2);
-  if(kind==='jet'&&!spots.length)for(const side of [-1,1])add(1.1,.65,side*2.5,.09,-1.2,-Math.PI/2);
+  if(kind==='jet'&&!panels&&!spots.length)for(const side of [-1,1])add(1.1,.65,side*2.5,.09,-1.2,-Math.PI/2);
   for(const spot of spots)add(...spot);
   return group;
 }
@@ -154,7 +154,7 @@ function applyBinding(binding, config, wear) {
 // Another player's vehicle (mp/remotes.js): the same model (of their type, vehicletypes.js) and paint rules, in their
 // colours (no wear, no unlock check); colours they don't send take their type's factory colours.
 export function paintedModel(kind, colors, type = null, full = false) {      // full (detailed look only): as fine as your own
-  kind = Object.hasOwn(BUILDERS, kind) ? kind : 'car';
+  kind = Object.hasOwn(BUILDERS, kind) ? kind : 'car'; if (type) wantModel(kind, type);
   const build = () => type && VEHICLE_TYPES[kind] ? buildVehicleTypeModel(kind, type) : BUILDERS[kind](), model = full ? build() : lightCopy(build);
   applyBinding(bindModel(model, kind), sanitizeCosmetics({ ...typeColors(kind, type), ...colors }, kind, () => true), { dirt: 0, scuff: 0, wet: 0 }); return model;
 }
@@ -173,6 +173,8 @@ export function createCosmetics(vehicles, { isUnlocked = () => false, storage = 
   // what a kind is painted with now: the player's config, with the current type's factory colours where they picked none
   const effective = kind => withTypeColors(configs[kind], kind, vehicles.getType?.(kind), custom[kind]);
   for (const kind of Object.keys(BUILDERS).filter(k => vehicles.all[k])) { configs[kind] = sanitizeCosmetics(saved?.[kind], kind, isUnlocked); custom[kind] = pickedColors(saved?.[kind], configs[kind], kind); bindings[kind] = bindingFor(vehicles.all[kind].mesh, kind); wear[kind] = { dirt: 0, scuff: 0, wet: 0 }; applyBinding(bindings[kind], effective(kind), wear[kind]); }
+  // a model got its shape from a file: its livery lies on the new body
+  onModel((name, model) => { const b = bound.get(model); if (!b) return; b.signature = ''; previewDamage.delete(model); const [kind, type] = name.split('/'); applyBinding(b, api.colorsFor(kind, type), wear[kind]); });
   const persist = () => {
     try {
       if (!storage) return false;

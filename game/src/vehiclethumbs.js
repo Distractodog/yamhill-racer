@@ -5,7 +5,7 @@
 // (requestIdleCallback) after start(); pictures the open picker shows jump the queue (one per frame).
 import * as THREE from 'three';
 import { VEHICLE_TYPES, buildVehicleTypeModel } from './vehicletypes.js';
-import { studio } from './models/vehiclelook.js';
+import { studio, wantModel, onModel } from './models/vehiclelook.js';
 
 export const THUMB_W = 360, THUMB_H = 225;
 const VIEW = new THREE.Vector3(Math.sin(0.8), 0.42, Math.cos(0.8)).normalize();   // front three-quarter, a little above
@@ -106,6 +106,8 @@ export function createVehicleThumbs({ cosmetics, width = THUMB_W, height = THUMB
   // a repaint redraws that kind's pictures (only those whose paint really changed: stale() compares it)
   cosmetics.subscribe?.(kind => { if (!VEHICLE_TYPES[kind]) return; all([kind]).forEach(k => queue.add(k)); pump(); });
 
+  onModel((name, model) => { const c = cache.get(name); if (c && c.model === model) { c.sig = null; urgent.add(name); pump(); } });
+
   return {
     // the picture for a type (the last one drawn, even while a repaint waits), or null before its first drawing
     get(kind, id) { const c = cache.get(key(kind, id)); return c?.ready ? c.canvas : null; },
@@ -118,7 +120,7 @@ export function createVehicleThumbs({ cosmetics, width = THUMB_W, height = THUMB
       pump();
     },
     // pictures needed on screen now: drawn one per frame ahead of the idle queue
-    want(list) { for (const [kind, id] of list) { const k = key(kind, id); if (stale(k)) urgent.add(k); } pump(); },
+    want(list) { for (const [kind, id] of list) { const k = key(kind, id); wantModel(kind, id); if (stale(k)) urgent.add(k); } pump(); },
     onUpdate(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     get started() { return started; }, get failed() { return failed; },
     get pending() { return [...new Set([...urgent, ...queue])].filter(stale).length; },

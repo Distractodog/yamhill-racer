@@ -4,6 +4,7 @@
 // Returns { shell, occupants }: two merged meshes. The first-person view hides `occupants` and keeps `shell`.
 import * as THREE from 'three';
 import { material, mesh, box, rod, batch } from './truckbikeparts.js';
+import { roundHead } from './vehiclelook.js';
 
 const C = { tub: '#33363c', floor: '#141518', seat: '#4a4e56', insert: '#8d929b', suit: '#465a72', stripe: '#3d74ad', glove: '#26282d', helmet: '#dfe4ea', visor: '#10151b', belt: '#a8322c' };
 export function buildCabin(spec) {
@@ -46,13 +47,15 @@ export function buildCabin(spec) {
     mesh(people, new THREE.SphereGeometry(.068, 6, 4), m.stripe, ...shoulder);
   }
   // full-face helmet: shell, dark visor band, a stripe over the top
-  const shellGeo = new THREE.SphereGeometry(.127, 10, 7); shellGeo.scale(.93, 1, 1.08); mesh(people, shellGeo, m.helmet, ...H);
-  const visor = new THREE.SphereGeometry(.131, 8, 3, Math.PI * .1, Math.PI * .8, Math.PI * .36, Math.PI * .23); visor.scale(.93, 1, 1.08); mesh(people, visor, m.visor, ...H);
-  const band = new THREE.SphereGeometry(.13, 2, 8, Math.PI * .5 - .16, .32, 0, Math.PI * .36); band.scale(.95, 1, 1.08); mesh(people, band, m.stripe, ...H);
-  const over = new THREE.SphereGeometry(.13, 2, 5, Math.PI * 1.5 - .16, .32, 0, Math.PI * .55); over.scale(.95, 1, 1.08); mesh(people, over, m.stripe, ...H);
+  const fine = roundHead(), ball = (r, w, h, ...part) => new THREE.SphereGeometry(r, fine ? Math.ceil(w * fine) : w, fine ? Math.ceil(h * fine) : h, ...part);
+  const shellGeo = ball(.127, 10, 7); shellGeo.scale(.93, 1, 1.08); mesh(people, shellGeo, m.helmet, ...H);
+  const visor = ball(.131, 8, 3, Math.PI * .1, Math.PI * .8, Math.PI * .36, Math.PI * .23); visor.scale(.93, 1, 1.08); mesh(people, visor, m.visor, ...H);
+  const band = ball(.13, 2, 8, Math.PI * .5 - .16, .32, 0, Math.PI * .36); band.scale(.95, 1, 1.08); mesh(people, band, m.stripe, ...H);
+  const over = ball(.13, 2, 5, Math.PI * 1.5 - .16, .32, 0, Math.PI * .55); over.scale(.95, 1, 1.08); mesh(people, over, m.stripe, ...H);
   rod(people, m.glove, neck, [H[0], H[1] - .07, H[2]], .06, 6);
   batch(shell); batch(people);
   const out = { shell: shell.children[0], occupants: people.children[0] };
+  if (fine) out.occupants.material.flatShading = false;
   out.shell.name = 'cabin-shell'; out.occupants.name = 'cabin-occupants';
   for (const o of Object.values(out)) { o.userData.noSoil = true; o.castShadow = false; }
   return out;

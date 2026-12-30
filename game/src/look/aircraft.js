@@ -99,7 +99,7 @@ export function dressAir(model, spec, entry, lite) {
   return model;
 }
 // an afterburner's flame: a bright core in a wide one, both fading out behind. list: [x, y, radius, length, share of the width, of the height]
-function flameGeometry(list, lite) {
+export function flameGeometry(list, lite) {
   const p = [], c = [], seg = lite ? 12 : 28, tint = [[1, .62, .35], [.95, .75, 1]];
   for (const [x, y, r, len, sx = 1, sy = 1] of list) for (const [q, [R, L, k]] of [[1, 1, .55], [.62, .72, .8]].entries()) {
     const steps = 7, ring = i => { const t = i / steps, w = r * R * (1 - t) ** .6 * (1 + .06 * Math.sin(t * 22)), glow = k * (1 - t) ** 1.5 * (q ? .75 + .35 * Math.cos(t * 26) : 1); return Array.from({ length: seg + 1 }, (_, j) => { const a = j / seg * Math.PI * 2; return [x + w * sx * Math.cos(a), y + w * sy * Math.sin(a), -t * len * L, ...tint[q].map(v => v * glow)]; }); };

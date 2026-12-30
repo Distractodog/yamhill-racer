@@ -120,7 +120,7 @@ export function slotOf(pic, now = performance.now()) {
 
 // ---- one wheel of a model
 const WHEELS = new WeakMap();
-const state = g => { let n = 0; for (const o of g.spin.children) n = n * 3 + (o.visible ? 1 + o.scale.y : 0); return n + g.spin.children.length * .001; };       // the Garage's wheel styles show and size a hub
+const state = g => { let n = 0; for (const o of g.spin.children) n = n * 3 + (o.visible ? 1 + o.scale.y : 0); return n + g.spin.children.length * .001 + (g.look || 0) * 1e-6; };       // the Garage's wheel styles show and size a hub
 // { sides: [right, left] pictures (null: nothing to smear), hide(on) } — made on first use, again when the wheel style changes
 export function wheelLook(g, only = false) {                               // only: what there is, make nothing
   let w = WHEELS.get(g); const now = state(g); if (w?.state === now) return w; if (only) return null;

@@ -4,6 +4,13 @@ let look = null;
 export const useVehicleLook = l => { look = l; };
 // build(): the old model of that kind and type → the same model, dressed if the look has a table for it
 export const dressed = (kind, type, build) => look ? look.build(kind, type, build) : build();
+// a vehicle whose shape comes from a file of its own (look/realmodels.js): ask for it, and be told (kind/type, model; then
+// once more without a model) when the models that are already there have been changed
+export const wantModel = (kind, type) => { look?.want?.(`${kind}/${type}`); };
+export const onModel = fn => { look?.onFitted?.(fn); };
+export const modelReady = (kind, type) => !!look?.fitted?.(`${kind}/${type}`);
+// a driver behind glass: how many times finer the helmet is (0: the old one, flat faces)
+export const roundHead = () => look?.round?.() || 0;
 // other players' vehicles: a lighter copy, whose parts can be merged (mp/remotes.js)
 export const lightCopy = build => look ? look.light(build) : build();
 // near parts just before they are merged (truckbikeparts.js batch)

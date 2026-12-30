@@ -57,7 +57,8 @@ export class DrivingFX {
       this.trailTick%=.035;
       for(let side=0;side<2;side++){
         if(!flying){this.lastTips[side]=null;continue;}
-        this.p.set(side?4.9:-4.9,.1,-.7).applyQuaternion(car.renderQuat).add(car.renderPos);
+        const tip=car.mesh?.userData.tips;tip?this.p.set(side?tip[0]:-tip[0],tip[1],tip[2]):this.p.set(side?4.9:-4.9,.1,-.7);
+        this.p.applyQuaternion(car.renderQuat).add(car.renderPos);
         const prev=this.lastTips[side];
         if(prev && prev.distanceToSquared(this.p)<10000){const i=this.trailCursor++%TRAILS;prev.toArray(this.trailPos,i*6);this.p.toArray(this.trailPos,i*6+3);this.trailLife[i]=1.35;}
         if(prev)prev.copy(this.p);else this.lastTips[side]=this.p.clone();
