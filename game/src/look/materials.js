@@ -315,12 +315,17 @@ const WALLS = `varying float vWall; varying vec3 vWorldRay; varying float vWallY
 void lkWalls(inout vec3 c, vec3 n, float dist, inout vec3 bump) {
   dist *= lkNear;
   float kind = floor(vWall + 0.5), near = 1.0 - smoothstep(70.0, 200.0, dist);
+  // Ordinary masonry uses broad weathering without the running paint.
+  bool masonry = kind > 12.5;
+  if (masonry) kind -= 11.0;
   // u runs level along the face, v up it
   vec2 flat_ = length(n.xz) > 0.02 ? normalize(n.xz) : vec2(0.0, 1.0); vec3 side = vec3(flat_.y, 0.0, -flat_.x), rise = cross(n, side); if (rise.y < 0.0) rise = -rise;
   float u = dot(vLk.xz, side.xz), v = abs(n.y) > 0.9 ? dot(vLk.xz, rise.xz) : vLk.y / max(rise.y, 0.05);
   if (abs(n.y) > 0.995) { u = vLk.x; v = vLk.z; side = vec3(1.0, 0.0, 0.0); rise = vec3(0.0, 0.0, 1.0); }
-  vec2 q = vec2(u, v), dx = dFdx(q), dy = dFdy(q), fw = abs(dx) + abs(dy); lkSpan(dx, dy); float pick = 0.0; if (kind > 2.5) pick = lkMark(vLk.xz / 32.0 + vLk.y / 64.0, 5.0).g;
+  vec2 leaf = vLk.xz + vec2(0.45, 0.82) * vLk.y;
+  vec2 q = kind > 11.5 ? leaf : vec2(u, v), dx = dFdx(q), dy = dFdy(q), fw = abs(dx) + abs(dy); lkSpan(dx, dy); float pick = 0.0; if (kind > 2.5) pick = lkMark(vLk.xz / 32.0 + vLk.y / 64.0, 5.0).g;
   float streak = mix(lkMark(vec2(u / 8.0, v / 64.0), 4.0).b, lkMark(vec2(u / 32.0 + 0.3, v / 128.0), 6.0).b, 0.5), stain = lkMark(q / 16.0, 4.0).g; vec2 b = vec2(0.0); vec3 tint = vec3(1.0);
+  if (masonry) streak = stain;
   lkRough = 0.72; lkF0 = 0.04; lkShine = 0.6;
   float dirt = 0.84 + 0.18 * streak + 0.16 * (stain - 0.5);
   if (kind < 0.5) { lkShine = 0.4; float grain = lkMark(vec2(u * 1.7, v / 9.0), 0.6).b; dirt = mix(1.0, dirt, 0.5) * mix(1.0, 0.78 + 0.44 * grain, near * step(abs(n.y), 0.5)); }
@@ -360,6 +365,15 @@ void lkWalls(inout vec3 c, vec3 n, float dist, inout vec3 bump) {
     float t = u / 0.19, w = fw.x / 0.19, clear = near * (1.0 - smoothstep(0.35, 0.9, w)), id = floor(t); tint *= (1.0 - 0.7 * lkBand(t, w, 0.07) * near) * (0.86 + 0.28 * fract(sin(id * 78.23) * 437.5) * clear + 0.14 * (1.0 - clear));
     Surf s = lkTap(10.0, q * vec2(2.0, 0.125), dx * vec2(2.0, 0.125), dy * vec2(2.0, 0.125)); tint *= mix(vec3(1.0), s.tint, 0.8 * near); b = s.n * vec2(0.4, 0.0) * near; lkRough = 0.9; dirt = 0.78 + 0.3 * streak;
   } else if (kind < 10.5) { lkRough = 0.5; lkShine = 0.8; dirt = 0.93 + 0.08 * streak; }                                   // painted trim
+  else if (kind > 11.5) {                              // leafy shrubs around porches
+    // Blend all three planes so a rounded crown has no stretched edge.
+    vec3 p = vLk * 0.46, weight = n * n;
+    vec3 leafTint = textureLod(lkColor, vec3(p.zy, 3.0), lkPx).rgb * weight.x
+                  + textureLod(lkColor, vec3(p.xz, 3.0), lkPx).rgb * weight.y
+                  + textureLod(lkColor, vec3(p.xy, 3.0), lkPx).rgb * weight.z;
+    tint = mix(vec3(1.0), clamp(leafTint * 4.0, 0.42, 1.65), near);
+    lkRough = 0.9; dirt = 0.98;
+  }
   else { if (near > 0.0) { Surf s = lkFree(8.0, q, dx, dy, pick); tint = mix(vec3(1.0), s.tint, near); b = s.n * 0.5 * near; } lkRough = 0.9; dirt = 0.76 + 0.3 * stain; }    // concrete
   float wet = lkWet * smoothstep(-0.2, 0.7, n.y); if (kind < 7.6 || kind > 8.6) { c *= 1.0 - 0.34 * wet; lkRough = mix(lkRough, 0.30, wet * 0.8); lkShine = mix(lkShine, 1.0, wet); }
   c *= tint * dirt; bump = side * b.x + rise * b.y;

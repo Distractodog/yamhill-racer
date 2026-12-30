@@ -11,6 +11,7 @@ import { drawTown } from '../townlooks.js';
 import { farmFinder, planFootprint, roadContext, streetGrid } from '../townmodel.js';
 import { closeBridge } from './closebridge.js';
 import { CloseMesh, join } from './closemesh.js';
+import { yardSites } from './yards.js';
 import { kit } from './closekit.js';
 import { town } from './townhook.js';
 
@@ -19,7 +20,7 @@ const kept = new Map(); let corners = 0;
 
 function house(tile, id, fine) {
   const list = tile[fine ? 'fine' : 'plain'] ??= new Map(), have = list.get(id); if (have !== undefined) { if (fine && have) { const k = tile.key + '/' + id; kept.delete(k); kept.set(k, [list, id, have.n]); } return have; }
-  tile.ground ??= meshGround(tile); tile.context ??= roadContext(tile.roads); tile.street ??= streetGrid(tile.roads); tile.role ??= farmFinder(tile.buildings, tile.street);
+  tile.ground ??= meshGround(tile); tile.context ??= roadContext(tile.roads); tile.street ??= streetGrid(tile.roads); tile.street.occupied ??= yardSites(tile.buildings); tile.role ??= farmFinder(tile.buildings, tile.street);
   const m = board, b = tile.buildings[id], plan = planFootprint(b, tile.context), pts = plan.parts[0]?.pts || []; m.clear(); town.kit = fine ? kit : null;
   try {
     if (pts.length > 2) {

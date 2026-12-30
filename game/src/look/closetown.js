@@ -2,6 +2,7 @@
 // camera that mesh shows a version of the block in which the houses close by are detailed (closeworker.js, a thread of
 // its own). So there are no more draws than before, and nothing is built or waits on the page.
 import { restoreGeometry } from '../tilemeshes.js';
+import { HOUSE_STYLE } from './look.js';
 import { bridgeData } from './closebridge.js';
 
 const STEP = 28;                                // metres the camera moves before a block is looked at again
@@ -10,7 +11,7 @@ export function createCloseTown() {
   let worker = null, serial = 0, asked = null, failed = typeof Worker === 'undefined', bytes = 0, made = 0, ms = 0, fresh = null, wallMaterial = null;
   const known = new Set();                      // blocks with a close version
   const start = () => {
-    worker = new Worker(new URL('./closeworker.js?look=real', import.meta.url), { type: 'module' });
+    worker = new Worker(new URL('./closeworker.js?look=real', import.meta.url), { type: 'module', name: 'houses-' + HOUSE_STYLE });
     worker.onerror = e => { e.preventDefault(); console.warn('close houses:', e.message); failed = true; asked = null; };
     worker.onmessage = ({ data: { id, geometry, which, later, error } }) => {
       const b = asked?.id === id ? asked.b : null; if (!b) return; const c = b.close; ms = performance.now() - asked.at; asked = null;
@@ -34,7 +35,7 @@ export function createCloseTown() {
   return {
     walls(material) { wallMaterial = material; },
     connect(tileWorker) { if (failed) return; const c = new MessageChannel(); tileWorker.postMessage({ port: c.port1 }, [c.port1]); worker.postMessage({ port: c.port2 }, [c.port2]); },
-    add(b, key, cell) { b.close = { key, ids: cell.close.ids, box: cell.close.box, y: cell.near.sphere?.[0][1] ?? 0, which: '' }; },
+    add(b, key, cell) { b.close = { key, ids: cell.close.ids, paving: cell.close.paving, box: cell.close.box, y: cell.near.sphere?.[0][1] ?? 0, which: '' }; },
     bridge(bridges, plans) {
       if (!bridges || !plans) return; let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity, y = -Infinity; for (const b of bridges.bounds) { x0 = Math.min(x0, b.x - b.radius); x1 = Math.max(x1, b.x + b.radius); z0 = Math.min(z0, b.z - b.radius); z1 = Math.max(z1, b.z + b.radius); } for (const p of plans) y = Math.max(y, p.at(p.L / 2)[1]);
       bridges.close = { plans, box: [x0, z0, x1, z1], y, which: '' };

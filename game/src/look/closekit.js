@@ -67,7 +67,10 @@ FINE.ledge = function (s0, s1, y0, y1, d, colour, ends = true) {
 // the frame in the opening, and the bars that divide it
 function sash(w, s0, s1, y0, y1, o, kind, col) {
   ring(w, s0, s1, y0, y1, .05, o - .02, o + .05, col); const c = (s0 + s1) / 2, y = (y0 + y1) / 2;
-  if (kind === 'sash') { board(w, s0 + .05, s1 - .05, y - .028, y + .028, o, o + .045, col, 'tb'); if (s1 - s0 > .9) board(w, c - .011, c + .011, y + .028, y1 - .05, o, o + .022, col, 'lr'); }
+  if (kind === 'craft') {
+    board(w, s0 + .05, s1 - .05, y1 - .46, y1 - .4, o, o + .045, col, 'tb');
+    for (const i of [1, 2]) { const x = s0 + (s1 - s0) * i / 3; face(w, x - .017, x + .017, y1 - .4, y1 - .05, o + .03, col); }
+  } else if (kind === 'sash') { board(w, s0 + .05, s1 - .05, y - .028, y + .028, o, o + .045, col, 'tb'); if (s1 - s0 > .9) board(w, c - .011, c + .011, y + .028, y1 - .05, o, o + .022, col, 'lr'); }
   else if (kind === 'cross') { board(w, c - .026, c + .026, y0 + .05, y1 - .05, o, o + .045, col, 'lr'); for (const [a, b] of [[s0 + .05, c - .026], [c + .026, s1 - .05]]) board(w, a, b, y - .014, y + .014, o, o + .024, col, 'tb'); }
   else if (kind !== 'plain') { board(w, c - .035, c + .035, y0 + .05, y1 - .05, o, o + .055, col, 'lr'); }
 }
@@ -95,6 +98,17 @@ FINE.posts = function (list, d, y, size = .16, colour = TRIM) {
   const round = size < .2 && Math.abs(Math.round(this.e.p[0] * 7 + this.e.p[1] * 3)) % 5 < 2, r = size / 2;
   for (const s of list) {
     const p = this.at(s, 0, d), g = this.ground(p[0], p[2]), foot = Math.max(Math.min(g, this.floor + .03), Math.min(g, this.floor) - .3), low = g > this.floor ? g : this.floor + .03, x = S(this, 1), z = F(this), b = (h0, h1, k) => this.m.block([p[0], (h0 + h1) / 2, p[2]], [x[0] * k, 0, x[2] * k], [0, (h1 - h0) / 2, 0], [z[0] * k, 0, z[2] * k], colour, k > r ? .008 : .012);
+    if (this.style?.craft && y > low + 1.1) {
+      const cap = low + .68;
+      this.m.block([p[0], (cap + foot - .12) / 2, p[2]], along([0, 0, 0], x, .19), [0, (cap - foot + .12) / 2, 0], along([0, 0, 0], z, .19), as([.62, .38, .28], 2));
+      b(cap, cap + .08, .215); b(y - .14, y, .16);
+      const at = (i, j, top) => this.at(s + i * (top ? .105 : .15), top ? y - .14 : cap + .08, d + j * (top ? .105 : .15));
+      for (const k of [-1, 1]) {
+        this.m.quad(at(k,-1,0), at(k,1,0), at(k,1,1), at(k,-1,1), colour, S(this, k));
+        this.m.quad(at(-1,k,0), at(1,k,0), at(1,k,1), at(-1,k,1), colour, F(this).map(v => k * v));
+      }
+      continue;
+    }
     b(Math.min(foot, low - .02) - .1, low + .16, r + .025); b(y - .12, y, r + .035); b(y - .17, y - .12, r + .012);
     if (round) this.m.lathe(p[0], p[2], [[r + .012, low + .16], [r + .012, low + .2], [r * .8, low + .23], [r * .98, low + .8], [r * .74, y - .24], [r * .74, y - .21], [r + .01, y - .19], [r + .01, y - .17]], 12, colour); else b(low + .16, y - .17, r);
   }
@@ -111,7 +125,8 @@ FINE.hood = function (s0, s1, y, d, rise, colour, gable) {
     board(this, Math.min(s, s - k * .04), Math.max(s, s - k * .04), y - .2, y - .05, 0, D - .07, TRIM, 'lrb');
   }
   m.tri(p(s0, y, d - .02), p(s1, y, d - .02), p(c, y + rise * .93, d - .02), gable, out); board(this, s0, s1, y - .22, y, d - .14, d, TRIM);
-  this.posts([s0 + .08, s1 - .08], d - .1, y - .2);
+  const inset = this.style?.craft ? .21 : .08;
+  this.posts([s0 + inset, s1 - inset], d - inset, y - .2, .16, this.style?.trim || TRIM);
 };
 
 // ---- roofs
@@ -237,7 +252,10 @@ function porch(c, w, { s, s0, s1, half, depth, soil, trim, porch: on, house, slo
   }
   if (!on || !house) return;
   if (slope) for (const [q, k] of [[s0 - .15, -1], [s1 + .15, 1]]) { const y = f + 2.35; m.tri(w.at(q, y + slope, 0), w.at(q, y, 0), w.at(q, y, depth + .15), shade(trim, .95), S(w, k)); }
-  const lo = f + .13, hi = f + .92, spans = [[[s0 + .08, .06], [s0 + .08, depth - .18]], [[s1 - .08, .06], [s1 - .08, depth - .18]]]; if (s - half - s0 > .5) spans.push([[s0 + .17, depth - .1], [s - half - .12, depth - .1]]); if (s1 - s - half > .5) spans.push([[s + half + .12, depth - .1], [s1 - .17, depth - .1]]);
+  const lo = f + .13, hi = f + .92, inset = c.style?.craft ? .21 : .08, rail = depth - (c.style?.craft ? .21 : .1);
+  const spans = [[[s0 + inset, .06], [s0 + inset, rail - inset]], [[s1 - inset, .06], [s1 - inset, rail - inset]]];
+  if (s - half - s0 > .5) spans.push([[s0 + 2 * inset, rail], [s - half - .12, rail]]);
+  if (s1 - s - half > .5) spans.push([[s + half + .12, rail], [s1 - 2 * inset, rail]]);
   if (f - g([s, depth + .2]) < .12) return;                      // a porch level with the lawn has no rails
   for (const [[a, o], [b, q]] of spans) {
     const L = Math.hypot(b - a, q - o); if (L < .3) continue; const A = w.at(a, 0, o), B = w.at(b, 0, q), t = unit(minus(B, A)), z = cross(t, UP), n = Math.max(2, Math.round(L / .13)), bar = (y, wide, high) => m.block([(A[0] + B[0]) / 2, y, (A[2] + B[2]) / 2], along([0, 0, 0], t, L / 2), [0, high, 0], along([0, 0, 0], z, wide), trim, .008);
@@ -294,6 +312,31 @@ function leaves(m, c, size, count, leaf, col, r) {
     const t = unit([n[0] + (r() - .5) * 1.1, n[1] + (r() - .2) * .9, n[2] + (r() - .5) * 1.1]), x = unit(cross(t, [r() - .5, .3, r() - .5])), z = cross(x, t), l = leaf * (.75 + .5 * r()), tone = shade(col, .72 + .42 * r() + .12 * y), v = [along(p, x, -l), along(along(p, z, -l * .5), t, l * .16), along(p, x, l), along(along(p, z, l * .5), t, l * .16)], w = unit([n[0] * 1.2 + t[0], n[1] * 1.2 + t[1] + .3, n[2] * 1.2 + t[2]]);
     m.sheet([[[v[0], w], [v[1], w]], [[v[3], w], [v[2], w]]], tone);
   }
+}
+// A dark heart under a broken outline of leaves. One seed per shrub, so
+// adding leaf detail never moves the next plant in the row.
+function shrub(w, p, radius, h, col) {
+  const m = w.m;
+  const rng = hash(p[0], p[2]), y = p[1], r = radius * .88;
+  const earth = as([.33, .24, .16], 11), core = [p[0], y + .056, p[2]];
+  const skirt = Array.from({ length: 9 }, (_, i) => {
+    const a = 2 * Math.PI * i / 9, d = radius * (1.08 + rng() * .14);
+    const x = p[0] + d * Math.cos(a), z = p[2] + d * Math.sin(a);
+    return [x, w.ground(x, z) + .028, z];
+  });
+  for (let i = 0; i < 9; i++) m.tri(core, skirt[i], skirt[(i + 1) % 9], earth, UP);
+  // A softly lit mass under the leaves. Point even the low leaves a bit
+  // upwards so they pick up scattered light instead of a black lower ring.
+  const rows = [[.62, -.13], [1, .34], [.86, .70], [.48, .91], [.01, .97]];
+  m.sheet(rows.map(([width, t]) => {
+    const ring = [];
+    for (let i = 0; i < 9; i++) {
+      const a = i * 2 * Math.PI / 9, u = Math.cos(a), v = Math.sin(a), d = r * width * (.9 + .21 * rng());
+      ring.push([[p[0] + u*d, y + h*(t + .09*(rng() - .5)), p[2] + v*d], unit([u * width, t + .22, v * width])]);
+    }
+    ring.push(ring[0]); return ring;
+  }), col);
+  leaves(m, [p[0], y + h * .46, p[2]], [radius * 1.04, h * .55], 70, radius * .173, shade(col, 1.09), rng);
 }
 function street(c, w, s, leaf, item) {
   const { m } = c, y = w.soil(s, .5), r = hash(w.at(s, 0, 0)[0] * 3.1, w.at(s, 0, 0)[2] * 1.7), x = S(w), z = F(w), at = (o, h, ds = 0) => w.at(s + ds, y + h, o), b = (ds, o, h0, h1, l, d, col, soft = .012, skip = '') => m.block(at(o, (h0 + h1) / 2, ds), along([0, 0, 0], x, l / 2), [0, (h1 - h0) / 2, 0], along([0, 0, 0], z, d / 2), col, soft, skip);
@@ -362,4 +405,4 @@ function church(m, part, pts, floor, top, ground) {
 }
 // The fine parts are drawn while town.kit is set; without it the same building comes out as the tiles draw it.
 for (const [name, fine] of Object.entries(FINE)) { const plain = Front.prototype[name]; Front.prototype[name] = function (...a) { return (town.kit ? fine : plain).apply(this, a); }; }
-export const kit = { frame, shopDoor, lean, arch, rod, pitched, chimney, roofTop, garage, door, porch, homeWall, awning, signBoard, column, street, streetTree, panel, ring, church };
+export const kit = { shrub, frame, shopDoor, lean, arch, rod, pitched, chimney, roofTop, garage, door, porch, homeWall, awning, signBoard, column, street, streetTree, panel, ring, church };

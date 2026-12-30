@@ -178,7 +178,7 @@ function addFences(fences, buildings, paths) {
     for (let s = 0; s < nSeg; s++) {
       const t = (s + 0.5) / nSeg;
       const x = best.a[0] + ex * t + ox, z = best.a[1] + ez * t + oz;
-      if (!inCampus(x, z)) fences.push({ x, z, yaw });
+      if (!inCampus(x, z)) fences.push({ x, z, yaw, span: L / nSeg });
     }
   }
 }

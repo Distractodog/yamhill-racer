@@ -12,3 +12,9 @@ function detailedLook() {
   catch { return true; }
 }
 export const REAL = detailedLook();
+
+// Keep worker URLs literal for build_site. WorkerOptions.name carries the page's
+// house choice to both the tile and close workers before they import the palettes.
+const houses = typeof document === 'undefined' && globalThis.name?.startsWith('houses-')
+  ? globalThis.name.slice(7) : new URLSearchParams(globalThis.location?.search).get('houses');
+export const HOUSE_STYLE = houses === 'a' || houses === 'c' ? houses : 'b';

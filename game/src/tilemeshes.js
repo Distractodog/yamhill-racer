@@ -7,6 +7,7 @@ import { treeCode } from './treeshapes.js';
 import { terrainGeometry, TERRAIN_CHUNK, TERRAIN_STEPS } from './terrainmesh.js';
 import { FAR_AT as ROAD_FAR_AT, roadLODSteps, roadBatches, drawnJunctions, buildJunctions } from './roads.js';
 import { mergeRoadBatches, placeRoadBlockSteps } from './meshmerge.js';
+import { clearGates, yardSites } from './look/yards.js';
 import { placeProps } from './props.js';
 import { riverDetail } from './riverdetail.js';
 import { flatNormals, waterInput, waterMesh } from './watermesh.js';
@@ -261,9 +262,11 @@ export function* tileMeshes(td, W, focus) {
   const roads = roadContext(td.renderRoads), street = streetGrid(td.renderRoads), roleOf = farmFinder(td.buildings, street), tops = roofTops(td, street, roleOf);
   const ids = W.lite && new Map(td.buildings.filter(b => !b.campusPart).map((b, i) => [b, i]));
   const order = REAL && !W.lite && new Map(td.buildings.map((b, i) => [b, i]));      // (look/closetown.js: which houses a block holds, and where)
+  if (order) street.occupied = yardSites(td.buildings);
   let planned = 0; const names = [];           // names over the shops (townfronts.js)
   for (const cell of townBlocks(td.buildings, focus)) {
     const near = [], far = [];
+    if (order) street.paving = [];
     for (const b of cell.buildings) {
       const plan = planFootprint(b, roads); tops.add(b, plan);
       const meshes = footprintMeshes(plan, td.terrainAt, street, roleOf(b));
@@ -278,11 +281,12 @@ export function* tileMeshes(td, W, focus) {
     const nearG = mergeBlock(near), farG = mergeBlock(far);
     if (!nearG || !farG) { nearG?.dispose(); farG?.dispose(); continue; }
     const casts = cell.buildings.some(b => b.store) ? shadowFirst(nearG) : undefined;
-    out.buildingLods.push({ near: packGeometry(nearG), far: packGeometry(farG), cx: cell.cx, cz: cell.cz, casts, ...(order && { close: closeBlock(cell.buildings, order) }) });
+    out.buildingLods.push({ near: packGeometry(nearG), far: packGeometry(farG), cx: cell.cx, cz: cell.cz, casts, ...(order && { close: { ...closeBlock(cell.buildings, order), paving: street.paving } }) });
     yield 'buildings';
   }
   out.props = dropProps(placeProps({ paths: td.sourcePaths, junctions: td.renderJunctions, buildings: td.buildings },
     td.terrainAt, tops.of, tops.eaves), td.signs?.paint.off);
+  if (order) out.props.fences = clearGates(out.props.fences, out.buildingLods);
   out.props.stops.push(...stopSigns(td.signs?.paint.s));
   yield 'props';
   out.signs = signBlocks(td.signs?.paint.s, td.signs?.texts, td.terrainAt, names).map(b => ({ ...b, geometry: packGeometry(b.geometry) }));
