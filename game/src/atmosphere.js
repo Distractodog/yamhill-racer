@@ -126,6 +126,12 @@ export function createAtmosphere({ scene, sun, sunDirection, world, storage = br
       cycle.update(dt); apply(Number.isFinite(dt) ? Math.max(0, Math.min(1, dt)) : 0);
       const at = eye;
       if (!at) return;
+      // The viewer can see across the top of the valley fog from high ground.
+      // Above a shower the cloud deck already controls the view distance.
+      if (scene.fog && here && !earth && cycle.out.mist > 0) {
+        const clear = THREE.MathUtils.smoothstep(at.y, 75, 430);
+        scene.fog.far += 1700 * clear * cycle.out.mist * (1 - cycle.out.cover);
+      }
       if (stars.visible) stars.position.copy(at);
       for (const [mesh, body] of discs) {
         if (!mesh.visible) continue;
