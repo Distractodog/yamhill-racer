@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { material, mesh, box, rod } from './truckbikeparts.js';
 import { limb } from './cabinkit.js';
 import { seat, buildSeat, buildHandle, FLOOR } from './jetcockpit.js';
-import { buildYoke, mirrorAt, ramsHorn, room, shieldTop, upperArms } from './flightdeck.js';
+import { buildYoke, mirrorAt, ramsHorn, room, shieldTop } from './flightdeck.js';
 import { SMALL_LAMPS, LAMPS, compass, dial, hexColor, horizonPane, ownship, rect, ringOn, words } from './flightdials.js';
 
 const SIDE = .27, MID = -SIDE, other = mirrorAt(MID), BACKZ = -1.0;
@@ -45,14 +45,14 @@ function cabin(t) {
   box(fixed, m.console, .12, .16, .60, MID, FLOOR + .08, .20); box(fixed, m.red, .10, .020, .024, MID, FLOOR + .175, .34); rod(fixed, m.metal, [MID + .02, FLOOR + .1, -.05], [MID + .02, -.74, .14], .012, 6); box(fixed, m.black, .03, .03, .09, MID + .02, -.735, .16);
   // the other seat's pedals; your upper left arm
   for (const s of [1, -1]) box(fixed, m.metal, .10, .11, .02, MID * 2 + s * .13, -.965, 1.12, -.45);
-  upperArms(fixed, m, ELBOW, SHOULDER, [1]); return made;
+  return made;
 }
 function controls({ group, inside, m, flood }) {
   const colors = { glove: SKIN, pad: SKIN, cuff: '#e9e4d6', sleeve: SHIRT };
-  const yoke = buildYoke(group, inside, flood, { hub: HUB, grip: GRIP, shape: ramsHorn(m, { gx: GRIP[0], gy: GRIP[1], shaft: [0, -.20, .24] }), on: [1], elbow: ELBOW, colors, gain: 1.7, push: .16 });
+  const yoke = buildYoke(group, inside, flood, { hub: HUB, grip: GRIP, shape: ramsHorn(m, { gx: GRIP[0], gy: GRIP[1], shaft: [0, -.20, .24] }), on: [1], elbow: ELBOW, shoulder: SHOULDER, colors, gain: 1.25, push: .16 });
   const T = { foot: [MID - .015, -.62, .74], grip: [MID - .015, -.330, .665], axis: [1, .05, 0], elbow: [-.40, -.47, .10], shoulder: [-.21, -.31, -.27], thick: .019, side: -1, colors, gain: -.42 };
   const lever = buildHandle(group, inside, m, T, (g, to) => { const [x, y, z] = T.grip; limb(g, m.metal, to([x, y - .235, z + .055]), to([x, y, z]), .009, .009, 6); limb(g, m.black, to([x + .046, y, z]), to([x - .046, y, z]), .0185, .0185, 8); });
-  return { stick: yoke.wheel, lever, update() {}, turn(turn, nod, throttle) { yoke.turn(turn, nod); lever.rotation.x = (throttle - .5) * .30; } };
+  return { stick: yoke.wheel, lever, update() {}, turn(turn, nod, throttle) { yoke.turn(turn, nod); lever.turn((throttle - .5) * .30, 0); } };
 }
 const LIST = [LAMPS[0], LAMPS[1], SMALL_LAMPS.SINK, LAMPS[4], LAMPS[5]], CREAM = '#fff3d6';
 const PROP = {

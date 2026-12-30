@@ -3,9 +3,9 @@
 // windscreen, the screen for the view behind, cables and pedals. In the car's own space: metres, +x its left, +z forward, the road at y = 0.
 import * as THREE from 'three';
 import { Display } from './dashdisplay.js';
-import { createHands } from './hands.js';
+import { armsAt, createHands, rimOf } from './hands.js';
 import { seatedBody } from './cabinkit.js';
-import { C, framedMirror, palette, rimOf, seatView, unitWords, upperArms } from './carcabin.js';
+import { C, framedMirror, palette, seatView, unitWords } from './carcabin.js';
 import { Kit, liningOf, partOf, thinned } from './carinside.js';
 
 const EYE = [0, .842, .095], HEAD = { yaw: 2.2, up: .8, down: .96, lean: .05, forward: .05 };
@@ -44,7 +44,7 @@ function shell(kit, frames) {
   // steering column, wiper in front of the windscreen, bracket of the screen under the roof with its cable
   kit.paint('#16171a', 'carbon').tube([[0, .614, .525], [0, .578, .66]], [.024, .026], { seg: 16 }); kit.paint('#b48a35', 'steel').tube([[0, .6085, .538], [0, .6063, .543]], [.0265, .0265], { seg: 16, ends: false });
   kit.paint('#0c0d0e', 'rubber').tube([[0, .652, 1.085], [.004, .760, .955], [.008, .880, .750]], [[.007, .005], [.006, .004], [.003, .003]], { wide: [1, 0, 0], seg: 6 });
-  kit.paint('#17181a', 'plastic').block([.120, .010, .050], [-.205, .9075, .545], { r: .003 }); kit.block([.012, .040, .030], [-.255, .890, .548], { r: .003 }); kit.block([.012, .040, .030], [-.155, .890, .548], { r: .003 }); kit.paint('#0e0f11', 'rubber').pipe([[-.285, .850, .560], [-.315, .870, .555], [-.325, .895, .520], [-.300, .930, .430]], .0045, { seg: 6 });
+  kit.paint('#17181a', 'plastic').block([.120, .010, .050], [-.205, .9095, .572], { r: .003 }); kit.block([.012, .040, .030], [-.255, .894, .580], { r: .003 }); kit.block([.012, .040, .030], [-.155, .894, .580], { r: .003 }); kit.paint('#0e0f11', 'rubber').pipe([[-.285, .850, .560], [-.315, .870, .555], [-.325, .895, .520], [-.300, .930, .430]], .0045, { seg: 6 });
   // hatch in the roof with its seam and handle
   kit.paint(DARK, 'carbon').block([.24, .010, .22], [0, .985, .05], { r: .004 }); kit.paint('#a5251d', 'gloss').tube([[-.05, .968, -.01], [-.03, .955, -.01], [.03, .955, -.01], [.05, .968, -.01]], [.005, .005, .005, .005], { seg: 8 });
 }
@@ -55,9 +55,8 @@ export function buildRaceInterior(ud, paint, model, file) {
   shell(kit, file.frames); const lining = liningOf(file, [['#26282b', 'carbon'], ['#212326', 'carbon'], ['#1d1f22', 'carbon']]);
   const dash = partOf(file, 'dash', { surface: 'plastic', shiny: [.55, .5] }), seat = partOf(file, 'seat', { surface: 'suede' }); seat.geometry.translate(0, .125, -.405);
   seatedBody(fixed, { suit: m.suit, dark: m.dark, boot: m.boot, belt: m.belt }, { x: 0, hip: [.085, .285, -.03], knee: [.105, .455, .460], ankle: [.070, .215, .90], toe: [.060, .285, 1.005], chest: [.650, -.055], width: .165 });
-  upperArms(fixed, m.suit, 0, [.200, .455, .150], [.165, .660, -.050]);
   column.position.set(...WHEEL.at); column.rotation.x = WHEEL.tilt; column.add(controls);
-  const wheel = partOf(file, 'wheel', { surface: 'plastic', shiny: [.90, .3] }), hands = createHands({ rim: rimOf(WHEEL), rest: .02, grips: true, elbows: [[.200, -.215, -.265], [-.200, -.215, -.265]], thick: WHEEL.tube, colors: { glove: '#e4e3dd', pad: '#b9302a', sleeve: '#c9ced4', cuff: '#b9302a' } });
+  const wheel = partOf(file, 'wheel', { surface: 'plastic', shiny: [.90, .3] }), hands = createHands({ rim: rimOf(WHEEL), rest: .02, grips: true, roll: [.20, .50], ...armsAt(WHEEL, 0, [.200, .455, .150], [.165, .660, -.050]), thick: WHEEL.tube, colors: { glove: '#e4e3dd', pad: '#b9302a', sleeve: '#c9ced4', cuff: '#b9302a' } });
 
   // the screen on the wheel turns with it: shift lights along the top, speed left, a big gear, coloured fields beside them
   const d = new Display({ weight: .13 }), white = C('#f1f5fb'), off = C('#14191d'), green = C('#3dff7c'), red = C('#ff3b2c'), blue = C('#5a86ff'), amber = C('#ffc02e'), dull = C('#93a0ab'), night = C('#04070a'), lit = 15, revs = [], W = .0470, H = .0265;
@@ -67,10 +66,10 @@ export function buildRaceInterior(ud, paint, model, file) {
   for (const [x0, x1, y, c] of [[.0435, .0230, -.0220, '#2a6fb0'], [.0210, .0010, -.0220, '#c99a1c'], [-.0010, -.0310, -.0220, '#2f8f4a']]) d.poly([[x0, y], [x1, y], [x1, y + .0050], [x0, y + .0050]], C(c));
   const stair = Array.from({ length: 6 }, (_, i) => { const y = -.0140 + i * .0062; return d.poly([[-.0350, y], [-.0435, y], [-.0435, y + .0046], [-.0350, y + .0046]], C('#142028')); });
   let steps = -1;
-  const small = s => ({ corners: framedMirror(fixed, m.black, EYE, [s * .338, .712, .580], .092, .050, [s * .350, .670, .590]), at: s * -20, half: 11, v: [.12, .90] });
+  const small = s => ({ ring: framedMirror(fixed, m.black, EYE, [s * .338, .712, .580], .092, .050, [s * .350, .670, .590]), at: s * -20, half: 11 });
   return seatView({ ud, model, eye: EYE, pitch: .060, head: HEAD, fov: 62, fixed, soft, column, controls, hands, lock: 1.2, d, panel: { parent: controls, at: [0, .026, -.0098] }, speed, gear, words, revs, rim: WHEEL, lamp, mirrorAt: [0, 1.0, -1.2],
     lining, roofColour: '#1f2123', ready: [dash, seat, kit.mesh()], turning: [wheel],
-    mirrors: [{ corners: framedMirror(fixed, m.black, EYE, [-.205, .848, .555], .135, .062, [-.205, .895, .550], m.black), at: 0, half: 15, v: [.16, .86] }, small(1), small(-1)], still: 3, skin: (x, y, z) => Math.abs(x) > .40 || y > .92 || z > .9,
+    mirrors: [{ ring: framedMirror(fixed, m.black, EYE, [-.205, .848, .555], .135, .062, [-.205, .902, .585], m.black), at: 0, half: 15 }, small(1), small(-1)], still: 3, skin: (x, y, z) => Math.abs(x) > .40 || y > .92 || z > .9,
     extra(v, env, d) { let n = 0; for (const r of revs) if (r.lit) n++; n = Math.round(n / lit * 6); if (n !== steps) { steps = n; for (let i = 0; i < 6; i++) d.paint(stair[i], i < n ? green : off); } } });
 }
 buildRaceInterior.file = 'race';

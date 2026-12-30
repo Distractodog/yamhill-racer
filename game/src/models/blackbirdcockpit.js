@@ -42,7 +42,7 @@ const BLACKBIRD = {
   lip: S => { const [, w, h] = S.at(.88); return [[0, -.213, .84], [.24, -.208, .845], [.36, -.225, .86], [w - .07, h - .030, .88]]; }, lipThick: .020,
   panel: [0, -.225, .895, .20], face: [[0, .004], [.30, 0], [.465, -.045], [.465, -.42], [0, -.42]],
   colors: { glove: '#e4e6e4', pad: '#dd7a2f', cuff: '#aeb5ba', sleeve: '#c3c8cb' }, pilot: { board: false, knee: [.175, -.385, .58] },
-  stick: { foot: [0, -.80, .62], grip: [-.004, -.375, .590], axis: [-.10, 1, -.12], elbow: [-.355, -.345, .04], shoulder: [-.21, -.32, -.27], thick: .025, size: 1.22, gain: [.42, .24] },
+  stick: { foot: [0, -.80, .62], grip: [-.004, -.375, .590], axis: [-.10, 1, -.12], elbow: [-.355, -.345, .04], shoulder: [-.21, -.32, -.27], thick: .025, size: 1.22, gain: [.32, .24] },
   lever: { foot: [.375, -.60, .61], grip: [.375, -.285, .610], axis: [-1, .05, 0], elbow: [.42, -.330, .05], shoulder: [.21, -.32, -.27], thick: .025, size: 1.22, gain: .28 },
   grips: {
     lever(g, m, to, { grip: [x, y, z], foot, thick }) {                       // one throttle for each engine, side by side

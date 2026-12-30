@@ -16,27 +16,30 @@ export function disc(g, mat, r, [x, y, z], tilt = 0, sides = 10, depth = .012) {
   const m = mesh(g, new THREE.CylinderGeometry(r, r, depth, sides).rotateX(Math.PI / 2), mat, x, y, z); m.rotation.x = tilt; return m;
 }
 
-// A steering wheel's rim in its own plane (x to the driver's left, y up): a superellipse a × b with exponent n
-export const rimOf = ({ a, b = a, n = 2 }) => t => 1 / ((Math.abs(Math.cos(t)) / a) ** n + (Math.abs(Math.sin(t)) / b) ** n) ** (1 / n);
-
-// The driver's upper arms, from the elbows of hands.js to the shoulders. elbow / shoulder: [half distance from x, y, z]
-export function upperArms(g, mat, x, elbow, shoulder) {
-  for (const s of [1, -1]) { limb(g, mat, [x + s * elbow[0], elbow[1], elbow[2]], [x + s * shoulder[0], shoulder[1], shoulder[2]], .050, .064, 8); mesh(g, new THREE.IcosahedronGeometry(.054, 0), mat, x + s * elbow[0], elbow[1], elbow[2]); }
-}
-
-// a mirror glass (w × h) at M that shows the driver the road straight behind; adds its frame, returns the corners
-export function framedMirror(g, frame, eye, M, w, h, stalk, housing) {
+// A round-cornered mirror (glass w × h) at M that shows the driver the road straight behind: adds its housing, one shell with a
+// lip round the glass, and returns the glass's outline for mirrorGlass. frame: the lip; housing: the shell behind it (deeper,
+// in that colour); taper: how much narrower the foot is than the top
+const CORNER = 5;
+export function framedMirror(g, frame, eye, M, w, h, stalk, housing = null, taper = .08) {
   const at = new THREE.Vector3(...M), out = new THREE.Vector3(...eye).sub(at).normalize(); out.z -= 1; out.normalize();
-  const across = new THREE.Vector3(-out.z, 0, out.x).normalize(), up = new THREE.Vector3().crossVectors(across, out);
-  const corner = (x, y, back) => at.clone().addScaledVector(across, x).addScaledVector(up, y).addScaledVector(out, back).toArray();
-  const f = box(g, frame, w + .016, h + .014, .018, ...corner(0, 0, -.004)); f.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(across, up, out.clone().negate()));
-  if (housing) { const b = box(g, housing, w + .030, h + .026, .050, ...corner(0, 0, -.036)); b.quaternion.copy(f.quaternion); }
-  if (stalk) rod(g, frame, corner(0, .008, -.008), stalk, .008, 5);
-  return [corner(w / 2, h / 2, .008), corner(-w / 2, h / 2, .008), corner(-w / 2, -h / 2, .008), corner(w / 2, -h / 2, .008)];
+  const across = new THREE.Vector3(-out.z, 0, out.x).normalize(), up = new THREE.Vector3().crossVectors(across, out), r = h * .36, line = [];
+  const point = (x, y, back) => new THREE.Vector3().copy(at).addScaledVector(across, x).addScaledVector(up, y).addScaledVector(out, back);
+  for (const [sx, sy, from] of [[1, 1, 0], [-1, 1, 1], [-1, -1, 2], [1, -1, 3]]) for (let i = 0; i <= CORNER; i++) { const a = (from + i / CORNER) * Math.PI / 2, y = sy * (h / 2 - r) + Math.sin(a) * r, x = sx * (w / 2 - r) + Math.cos(a) * r; line.push([x * (1 - taper * (.5 - y / h)), y, Math.cos(a), Math.sin(a)]); }
+  // the shell: outline after outline, [how far outside the glass, how far before it], from the wall round the glass to the back
+  const shell = (mat, rows, close) => {
+    const p = [], n = [], put = (i, j) => { const [d, b] = rows[j], [x, y, c, s] = line[(i + line.length) % line.length]; return point(x + c * d, y + s * d, b); };
+    const face = (a, b, c) => { const m = b.clone().sub(a).cross(c.clone().sub(a)).normalize(); for (const q of [a, b, c]) { p.push(q.x, q.y, q.z); n.push(m.x, m.y, m.z); } };
+    for (let j = 1; j < rows.length; j++) for (let i = 0; i < line.length; i++) { const a = put(i, j - 1), b = put(i + 1, j - 1), c = put(i + 1, j), d = put(i, j); face(a, d, c); face(a, c, b); }
+    if (close) { const j = rows.length - 1, m = point(0, 0, rows[j][1] - .002); for (let i = 0; i < line.length; i++) face(m, put(i + 1, j), put(i, j)); }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); return mesh(g, geo, mat);
+  };
+  const deep = housing ? -.046 : -.024, lip = [[-.0005, -.002], [.0010, .0035], [.0035, .0050], [.0068, .0035], [.0080, -.001]], back = [[.0080, -.001], [.0082, deep * .4], [.0045, deep * .75], [-h * .12, deep]];
+  if (housing) { shell(frame, lip); shell(housing, back, true); } else shell(frame, [...lip, ...back.slice(1)], true);
+  if (stalk) rod(g, frame, point(0, 0, deep * .8).toArray(), stalk, .008, 7);
+  return line.map(([x, y]) => point(x, y, 0).toArray());
 }
-// the flat glass on the back of an outside mirror: x range of the left one; ud.sideMirror: where this body has it (carseats.js)
-export const mirrorOf = (ud, s, ...own) => ud.sideMirror ? ud.sideMirror(s) : doorMirror(s, ...own);
-export const doorMirror = (s, x0, x1, y0, y1, z) => { const l = s > 0 ? x1 : -x0, r = s > 0 ? x0 : -x1; return [[l, y1, z], [r, y1, z], [r, y0, z], [l, y0, z]]; };
+// the glass in the housing of an outside mirror: s = 1 the left one (carseats.js)
+export const mirrorOf = (ud, s) => ud.sideMirror(s);
 
 // a point on (or `z` behind) a read-out panel { at, tilt }, in the panel's own x / y
 export const onPanel = ({ at: [px, py, pz], tilt }, x, y, z = 0) => [px + x, py + y * Math.cos(tilt) - z * Math.sin(tilt), pz + y * Math.sin(tilt) + z * Math.cos(tilt)];
@@ -72,11 +75,11 @@ export function seatView(o) {
   if (o.words) { o.words.mesh.material = glow; panel.add(o.words.mesh); } for (const n of o.needles || []) (n.parent || panel).add(n.mesh);
   let backlight = null; if (soft) { batch(soft); backlight = new THREE.MeshBasicMaterial({ vertexColors: true }); for (const c of soft.children) { c.material.dispose(); c.material = backlight; } group.add(soft); }
   if (o.pane) group.add(o.pane);
-  let glass = null; if (o.mirrors) { glass = mirrorGlass(o.mirrors); group.add(glass); }
+  let glass = null; if (o.mirrors) { glass = mirrorGlass(o.mirrors, o.eye); group.add(glass); }
   // a dent takes the cabin's skin along, so the body never comes through it
   const at = new THREE.Vector3(), move = []; let dents = 0;
   if (o.skin) for (const c of skins) { const a = c.geometry.attributes.position, list = []; for (let i = 0; i < a.count; i++) if (c === lining || o.skin(a.getX(i), a.getY(i), a.getZ(i))) list.push(i); move.push({ a, list, rest: a.array.slice(), c }); }
-  for (const c of [o.pane, glass]) if (c && o.skin) { const a = c.geometry.attributes.position, list = []; for (let i = c === glass ? (o.still ?? 1) * 6 : 0; i < a.count; i++) list.push(i); move.push({ a, list, rest: a.array.slice(), c }); }
+  for (const c of [o.pane, glass]) if (c && o.skin) { const a = c.geometry.attributes.position, list = []; for (let i = c === glass ? glass.userData.parts[o.still ?? 1] ?? a.count : 0; i < a.count; i++) list.push(i); move.push({ a, list, rest: a.array.slice(), c }); }
   function moveSkins() { for (const { a, list, rest, c } of move) { for (const i of list) { deformCabinPoint(model, at.fromArray(rest, i * 3)); a.setXYZ(i, at.x, at.y, at.z); } a.needsUpdate = true; c.geometry.computeBoundingSphere(); } }
 
   const gearbox = createGearbox(), off = C('#141c22'), green = C('#3dff7c'), revs = o.revs || [], needles = o.needles || [], signal = { node: null };
@@ -87,7 +90,7 @@ export function seatView(o) {
     // env: { dt, night 0..1, lights: on?, input, engine: the engine sound's state or null }
     update(v, env = idle) {
       const dt = env.dt ?? 1 / 60, wheel = (v.steer || 0) * lock, night = env.night || 0;
-      if (wheel !== wheelTurn) { wheelTurn = wheel; controls.rotation.z = wheel; hands?.update(wheel); }
+      if (wheel !== wheelTurn) { wheelTurn = wheel; controls.rotation.z = wheel; } hands?.update(wheel, dt);
       const version = carDamageVersion(model); if (version !== dents) { dents = version; if (move.length) moveSkins(); }
       const speedNow = speedValue(v.vel.length()), drive = gearbox(v, env.input, dt, env.engine), miles = imperial();
       if (speedNow !== shownSpeed) { shownSpeed = speedNow; if (o.speed) setNumber(d, o.speed, speedNow); }

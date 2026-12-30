@@ -4,9 +4,9 @@
 // In the car's own space: metres, +x its left, +z forward, the road at y = 0.
 import * as THREE from 'three';
 import { Display } from './dashdisplay.js';
-import { createHands } from './hands.js';
+import { armsAt, createHands, rimOn } from './hands.js';
 import { seatedBody } from './cabinkit.js';
-import { C, dialFace, framedMirror, mirrorOf, needleMesh, palette, rimOf, seatView, unitWords, upperArms } from './carcabin.js';
+import { C, dialFace, framedMirror, mirrorOf, needleMesh, palette, seatView, unitWords } from './carcabin.js';
 import { Kit, beltOf, liningOf, pair, partOf, pedal, pleats, seals, sill, tub } from './carinside.js';
 
 const EYE = [.39, 1.165, -.27], HEAD = { yaw: 2.3, up: .8, down: .96, lean: .10, forward: .07 };
@@ -85,9 +85,8 @@ export function buildMuscleInterior(ud, paint, model, file) {
   const dash = partOf(file, 'dash', { surface: 'dash', shiny: [.50, .55] }), seats = pair(partOf(file, 'seat', { surface: 'leather' }), [1, -1].map(s => new THREE.Matrix4().makeTranslation(s * EYE[0], .235, -.79)));
   centreStack(kit, dash);
   seatedBody(fixed, { suit: m.suit, dark: m.dark, boot: m.boot, belt: m.belt }, { x: EYE[0], hip: [.095, .535, -.37], knee: [.140, .650, .060], ankle: [.090, .315, .450], toe: [.080, .365, .560], chest: [.945, -.370], width: .175 });
-  upperArms(fixed, m.suit, EYE[0], [.235, .740, -.150], [.185, .950, -.370]);
   column.position.set(...WHEEL.at); column.rotation.x = WHEEL.tilt; column.add(controls);
-  const wheel = partOf(file, 'wheel', { surface: 'leather', shiny: [.42, .9] }), hands = createHands({ rim: rimOf(WHEEL), elbows: [[.235, -.24, -.33], [-.235, -.24, -.33]], thick: WHEEL.tube, colors: { glove: '#d9a27e', pad: '#c48c69', sleeve: '#23262b', cuff: '#2d3138' } });
+  const wheel = partOf(file, 'wheel', { surface: 'leather', shiny: [.42, .9] }), hands = createHands({ rim: rimOn(wheel, WHEEL), ...armsAt(WHEEL, EYE[0], [.235, .740, -.150], [.185, .950, -.370]), colors: { glove: '#d9a27e', pad: '#c48c69', sleeve: '#23262b', cuff: '#2d3138' } });
 
   // engine speed left, road speed right (hundreds), as in the real one; between them a screen with the exact speed and the gear
   const d = new Display({ weight: .13 }), ink = C('#f1f4f6'), dull = C('#8f989f'), face = C('#07080a'), R = .0545, ring = C('#15171a'), SX = .135, blue = C('#7fc4e8'), dark = C('#101316');
@@ -99,7 +98,7 @@ export function buildMuscleInterior(ud, paint, model, file) {
   return seatView({ ud, model, eye: EYE, pitch: .09, head: HEAD, fov: 60, fixed, soft, column, controls, hands, lock: 1.72, d, panel: PANEL, speed, gear, words, rim: WHEEL, lamp, arrows: { 1: arrow(1), [-1]: arrow(-1) },
     needles: [{ mesh: needleMesh(-SX, 0, R, '#ff4a34'), show: 'speed', full: 900 }, { mesh: needleMesh(SX, 0, R, '#ff4a34'), show: 'revs' }],
     lining, roofColour: '#2a2c30', ready: [dash, seats, kit.mesh()], turning: [wheel],
-    mirrorAt: [0, 1.2, -.9], mirrors: [{ corners: framedMirror(fixed, m.black, EYE, [0, 1.215, .105], .235, .056, [0, 1.262, .150]), at: 0, half: 15, v: [.16, .86] }, { corners: mirrorOf(ud, 1), at: -25, half: 10 }, { corners: mirrorOf(ud, -1), at: 25, half: 10 }],
+    mirrorAt: [0, 1.2, -.9], mirrors: [{ ring: framedMirror(fixed, m.black, EYE, [0, 1.215, .105], .235, .056, [0, 1.262, .150]), at: 0, half: 15 }, { ring: mirrorOf(ud, 1), at: -16, half: 11 }, { ring: mirrorOf(ud, -1), at: 16, half: 11 }],
     skin: (x, y, z) => Math.abs(x) > .66 || y > 1.18 || z > .58 });
 }
 buildMuscleInterior.file = 'muscle';

@@ -3,9 +3,9 @@
 // In the car's own space: metres, +x its left, +z forward, the road at y = 0.
 import * as THREE from 'three';
 import { Display } from './dashdisplay.js';
-import { createHands } from './hands.js';
+import { armsAt, createHands, rimOn } from './hands.js';
 import { seatedBody } from './cabinkit.js';
-import { C, framedMirror, mirrorOf, palette, rimOf, seatView, unitWords, upperArms } from './carcabin.js';
+import { C, framedMirror, mirrorOf, palette, seatView, unitWords } from './carcabin.js';
 import { Kit, beltOf, liningOf, pair, partOf, seals, sill } from './carinside.js';
 
 const EYE = [.355, 1.165, -.20], HEAD = { yaw: 2.3, up: .8, down: .96, lean: .10, forward: .07 };
@@ -66,11 +66,10 @@ export function buildRallyInterior(ud, paint, model, file) {
   const dash = partOf(file, 'dash', { surface: 'felt', shiny: [.50, .85] }), seats = pair(partOf(file, 'seat', { surface: 'cloth' }), [1, -1].map(s => new THREE.Matrix4().makeTranslation(s * EYE[0], .275, -.52)));
   kit.paint('#3a3d40', 'steel'); for (const s of [1, -1]) for (const e of [1, -1]) kit.block([.035, .070, .42], [s * EYE[0] + e * .20, .242, -.25], { r: .004 });
   seatedBody(fixed, { suit: m.suit, dark: m.dark, boot: m.boot, belt: m.belt }, { x: EYE[0], hip: [.095, .535, -.30], knee: [.140, .655, .125], ankle: [.090, .325, .485], toe: [.080, .375, .600], chest: [.945, -.300], width: .175 });
-  upperArms(fixed, m.suit, EYE[0], [.235, .770, -.100], [.185, .950, -.300]);
 
   column.position.set(...WHEEL.at); column.rotation.x = WHEEL.tilt; column.add(controls);
   const wheel = partOf(file, 'wheel', { surface: 'suede' }), hub = new Kit(); hub.paint('#0f1012', 'plastic').knob([0, 0, .004], [0, 0, -1], [[0, 0], [.0105, 0], [.0115, .002], [.0115, .010], [.009, .0125], [0, .0125]].reverse(), 20); hub.paint('#17181b', 'plastic').knob([0, 0, .004], [0, 0, 1], [[.040, 0], [.036, .020], [.024, .030], [.024, .14], [0, .14]], 24);
-  const hands = createHands({ rim: rimOf(WHEEL), elbows: [[.235, -.25, -.36], [-.235, -.25, -.36]], thick: WHEEL.tube, colors: { glove: '#33363b', pad: '#7a1512', sleeve: '#3d444d', cuff: '#4b535d' } });
+  const hands = createHands({ rim: rimOn(wheel, WHEEL), ...armsAt(WHEEL, EYE[0], [.235, .770, -.100], [.185, .950, -.300]), colors: { glove: '#33363b', pad: '#7a1512', sleeve: '#3d444d', cuff: '#4b535d' } });
 
   // the display: dark figures on a lit grey-green ground. Engine speed as a rising row of bars, speed large, the gear beside it
   const d = new Display({ weight: .145 }), ink = C('#11160f'), pale = C('#a7b19f'), faint = C('#98a290'), W = .0605, H = .0335, revs = [], lit = 22;
@@ -81,7 +80,7 @@ export function buildRallyInterior(ud, paint, model, file) {
   const lamp = d.poly([[-.0575, -.0310], [-.0515, -.0310], [-.0515, -.0275], [-.0575, -.0275]], faint);
   const view = seatView({ ud, model, eye: EYE, pitch: .10, head: HEAD, fov: 60, fixed, soft, column, controls, hands, lock: 1.72, d, panel: PANEL, speed, gear, words, revs, rim: WHEEL, lamp,
     glow: .45, lining, roofColour: '#6f7371', ready: [dash, seats, kit.mesh()], turning: [wheel, hub.mesh('inside-hub')],
-    mirrorAt: [0, 1.2, -.9], mirrors: [{ corners: framedMirror(fixed, m.black, EYE, [0, 1.212, .205], .200, .056, [0, 1.285, .200], m.black), at: 0, half: 15, v: [.16, .86] }, { corners: mirrorOf(ud, 1), at: -25, half: 10 }, { corners: mirrorOf(ud, -1), at: 25, half: 10 }],
+    mirrorAt: [0, 1.2, -.9], mirrors: [{ ring: framedMirror(fixed, m.black, EYE, [0, 1.212, .205], .200, .056, [0, 1.285, .200], m.black), at: 0, half: 15 }, { ring: mirrorOf(ud, 1), at: -16, half: 11 }, { ring: mirrorOf(ud, -1), at: 16, half: 11 }],
     skin: (x, y, z) => Math.abs(x) > .60 || y > 1.15 || z > .62 });
   return view;
 }

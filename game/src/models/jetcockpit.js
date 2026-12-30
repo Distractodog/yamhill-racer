@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { material, mesh, box, rod, batch } from './truckbikeparts.js';
 import { linings, strips, mirror, limb, seatedBody, cutOpening, solid } from './cabinkit.js';
 import { loft } from './planekit.js';
-import { gripHand } from './hands.js';
+import { gripHand, joint } from './hands.js';
 import { insideLook, seatForm } from './vehiclelook.js';
 import { hoops, loftRing, sectionAt, tube, soup } from './airparts.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -135,11 +135,13 @@ export function buildPilot(fixed, m, { board = true, pads = true, feet = 0, knee
     if (s > 0 && board) { box(g, m.black, .115, .010, .155, 0, .074, -.215); box(g, m.paper, .100, .004, .130, 0, .081, -.215); for (const z of [-.17, -.195, -.22, -.245]) box(g, m.dark, .070, .002, .004, .004, .0835, z); }
   });
 }
-// A control with its gloved hand, forearm and upper arm: one mesh that turns about its foot.
+// A control that turns about its foot, with a gloved hand on it, and the arm from there to a shoulder that stays: turn(x, z).
 export function buildHandle(group, mat, m, { foot, grip, axis, elbow, shoulder, side, thick, colors, gain, size }, extra) {
   const pivot = new THREE.Group(), g = new THREE.Group(), to = p => p.map((v, i) => v - foot[i]); pivot.position.set(...foot); pivot.add(g);
-  extra(g, to); gripHand(g, { at: to(grip), axis, elbow: to(elbow), shoulder: to(shoulder), side, thick, colors, size });
-  batch(g); g.children[0].material.dispose(); g.children[0].material = mat; flood(g.children[0].geometry, foot); group.add(pivot); pivot.gain = gain; return pivot;
+  extra(g, to); const wrist = new THREE.Vector3(...gripHand(g, { at: to(grip), axis, elbow: to(elbow), side, thick, colors, size })), arms = new THREE.Group(), arm = joint(arms, material(colors.sleeve), { elbow, shoulder, size }), at = new THREE.Vector3();
+  batch(g); g.children[0].material.dispose(); g.children[0].material = mat; flood(g.children[0].geometry, foot); group.add(pivot, arms); pivot.gain = gain;
+  arms.name = 'arms'; arms.traverse(o => { if (o.isMesh) { o.material.dispose(); o.material = mat; flood(o.geometry, elbow); } });
+  pivot.turn = (x, z) => { pivot.rotation.x = x; pivot.rotation.z = z; pivot.updateMatrix(); arm.reach(at.copy(wrist).applyMatrix4(pivot.matrix)); }; pivot.turn(0, 0); return pivot;
 }
 
 // Night: warm light from the dashboard that fades with the distance from it (baked per vertex), on top of a faint fill by day.
@@ -218,7 +220,7 @@ function build(V, paint) {
       const J = v.mesh?.userData; if (own) own.update(v); if (!J?.aileronL) return;                  // the hands go where jet.js put the control surfaces
       turn += (J.aileronL.rotation.x - turn) * .25; nod += (-J.elevator.rotation.x - nod) * .25;
       if (own) { own.turn(turn, nod, v.throttle ?? 0); return; }
-      stick.rotation.z = turn * V.stick.gain[0]; stick.rotation.x = -nod * V.stick.gain[1]; lever.rotation.x = ((v.throttle ?? 0) - .5) * V.lever.gain;
+      stick.turn(-nod * V.stick.gain[1], turn * V.stick.gain[0]); lever.turn(((v.throttle ?? 0) - .5) * V.lever.gain, 0);
     },
     setNight(n) { glow.value = n; if (streaks) streaks.opacity = .075 * (1 - .75 * n); lit.color.setScalar(1 - .12 * n); A.dim.value = 1 - .35 * n; if (U) U.dim.value = 1 - .25 * n; if (hudFront) hudFront.material.color.setScalar(1 - .25 * n); },
   };

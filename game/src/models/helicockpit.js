@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { material, mesh, box, rod } from './truckbikeparts.js';
 import { limb, strips } from './cabinkit.js';
 import { seat, buildSeat, buildHandle, place } from './jetcockpit.js';
-import { mirrorAt, room, upperArms } from './flightdeck.js';
+import { mirrorAt, room } from './flightdeck.js';
 import { SMALL_LAMPS, dial, hexColor, horizonPane, rect, ringOn, words } from './flightdials.js';
 
 const SIDE = -.34, MID = -SIDE, other = mirrorAt(MID), BACKZ = -.78, FLOOR = -1.05;
@@ -42,18 +42,18 @@ function cabin(t) {
   buildSeat(fixed, m); buildSeat(fixed, m, MID * 2); for (const s of [1, -1]) { box(fixed, m.belt, .045, .60, .010, MID * 2 + s * .10, -.48, -.345, -.14); box(fixed, m.metal, .09, .10, .02, MID * 2 + s * .13, -.965, 1.02, -.45); }
   // back wall: a padded panel, the first-aid box and an extinguisher
   box(fixed, m.pad, 1.30, .52, .018, MID, -.72, BACKZ + .012); box(fixed, m.paper, .24, .17, .06, MID, -.16, BACKZ + .035); box(fixed, m.red, .024, .10, .008, MID, -.16, BACKZ + .068); box(fixed, m.red, .10, .024, .008, MID, -.16, BACKZ + .068); mesh(fixed, new THREE.CylinderGeometry(.04, .04, .24, 8), m.red, MID, -.60, BACKZ + .06);
-  upperArms(fixed, { sleeve: m.suit }, ELBOW_L, SHOULDER_L, [1]); return made;
+  return made;
 }
 function controls({ group, inside, m }) {
   const colors = { glove: '#cfc6ae', pad: '#8a6a45', cuff: '#1f3a5c', sleeve: '#2f5480' };
   const C = { foot: [0, -.92, .50], grip: [-.006, -.330, .560], axis: [-.10, 1, -.06], elbow: [-.36, -.42, .08], shoulder: [-.21, -.31, -.27], thick: .021, side: -1, colors };
   const stick = buildHandle(group, inside, m, C, (g, to) => { const [x, y, z] = C.grip; rod(g, m.metal, [0, 0, 0], to([0, -.62, .60]), .013, 6); rod(g, m.metal, to([0, -.62, .60]), to([x, y - .06, z]), .013, 6); mesh(g, new THREE.CylinderGeometry(.045, .065, .06, 8), m.black, 0, .02, 0); limb(g, m.black, to([x + .007, y - .07, z + .004]), to([x - .005, y + .052, z - .003]), .020, .022, 7); box(g, m.red, .014, .012, .014, ...to([x - .004, y + .062, z - .012])); });
-  const L = { foot: [.20, -.86, -.16], grip: [.195, -.368, .525], axis: [-.30, .82, .48], elbow: ELBOW_L, shoulder: SHOULDER_L, thick: .023, side: 1, colors };
-  const lever = buildHandle(group, inside, m, L, (g, to) => { const [x, y, z] = L.grip, a = [-.30, .82, .48], q = k => to([x + a[0] * k, y + a[1] * k, z + a[2] * k]); rod(g, m.metal, [0, 0, 0], q(-.12), .016, 7); limb(g, m.black, q(-.12), q(.055), .022, .024, 8); box(g, m.red, .012, .014, .012, ...q(.062)); });
+  const L = { foot: [.262, -.86, -.16], grip: [.283, -.362, .510], axis: [-.22, .84, .48], elbow: ELBOW_L, shoulder: SHOULDER_L, thick: .023, side: 1, colors };
+  const lever = buildHandle(group, inside, m, L, (g, to) => { const [x, y, z] = L.grip, a = [-.22, .84, .48], q = k => to([x + a[0] * k, y + a[1] * k, z + a[2] * k]); rod(g, m.metal, [0, 0, 0], q(-.12), .016, 7); limb(g, m.black, q(-.12), q(.055), .022, .024, 8); box(g, m.red, .012, .014, .012, ...q(.062)); });
   let roll = 0, pitch = 0, up = 0;
   return { stick, lever, turn() {}, update(v) {
     const J = v.input?.jet; roll += ((J?.roll || 0) - roll) * .12; pitch += ((J?.pitch || 0) - pitch) * .12; up += ((J?.thr || 0) - up) * .10;
-    stick.rotation.z = roll * .26; stick.rotation.x = -pitch * .18; lever.rotation.x = -up * .09;
+    stick.turn(-pitch * .18, roll * .14); lever.turn(-up * .07, 0);
   } };
 }
 const CREAM = '#fff3d6', LIST = ['ROTOR', 'SINK', 'TILT', 'LOW', 'SPEED'].map(k => SMALL_LAMPS[k]);
@@ -61,7 +61,7 @@ const HELI = {
   name: 'heli', eye: [.65, .80, SIDE], fov: 66, head: { yaw: 2.3, up: .96, down: .96, lean: .06, forward: .05 }, shield: [-.217, .885], cabin, controls,
   m: { tub: '#8f9aa0', console: '#59646b', coaming: '#23282c', roof: '#b9c0c2', frame: '#3a4348', reveal: '#2a3135', band: '#c9cfd1', plate: '#3b444a', pad: '#2b3034', seat: '#27384d', cushion: '#3d5878', face: '#2b3237', floor: '#4d565b', amber: '#e8a13a', suit: '#2f5480', suitLight: '#3b669a', dark: '#1f3a5c', boot: '#2a211b', belt: '#b5322d', metal: '#b9c0c5' },
   panel: [MID, -.227, .915, .14], face: [[.195, 0], [-.195, 0], [-.195, -.262], [.195, -.262]],
-  pilot: { board: false, pads: false, feet: -.09, knee: [.190, -.405, .60] },
+  pilot: { board: false, pads: false, feet: -.09, knee: [.172, -.405, .60] },
   nose: { x: 0, sections: null, cut: [1.2, .02, 3, -9],
     roof: (() => {
       // the band of the nose under the windscreen, as wide and round as outside, and the flanks under the doors

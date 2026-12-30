@@ -2,7 +2,7 @@
 // that turns with the outside one, hands on its grips, arms that stay with the body, legs. Everything is given in body
 // space (metres): +x left, +y up, +z forward, as it stands with the bars straight.
 import * as THREE from 'three';
-import { material, mesh, batch } from './truckbikeparts.js';
+import { material, batch } from './truckbikeparts.js';
 import { gripHand, reachArms } from './hands.js';
 import { limb } from './cabinkit.js';
 import { seatView } from './carcabin.js';
@@ -22,8 +22,7 @@ export function barGroup(ud) {
 export function riderArms(fixed, frame, bars, { grip, axis, elbow, shoulder }, { sleeve, glove, pad, cuff }, thick, size = 1) {
   const arms = [1, -1].map(s => {
     const f = ([x, y, z]) => [s * x, y, z], wrist = gripHand(frame, { at: f(grip), axis: f(axis), elbow: f(elbow), side: s, thick, size, colors: { glove, pad, cuff, sleeve } });
-    limb(fixed, sleeve, f(elbow), f(shoulder), .053 * size, .070 * size, 8); mesh(fixed, new THREE.IcosahedronGeometry(.055 * size, 0), sleeve, ...f(elbow));
-    return { on: bars, wrist: new THREE.Vector3(...wrist).applyMatrix4(frame.matrix).toArray(), elbow: f(elbow) };
+    return { on: bars, wrist: new THREE.Vector3(...wrist).applyMatrix4(frame.matrix).toArray(), elbow: f(elbow), shoulder: f(shoulder) };
   });
   return reachArms(sleeve, arms, size);
 }

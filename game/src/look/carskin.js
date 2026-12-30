@@ -16,7 +16,7 @@ export class PicturePaint extends VehiclePaint {
     shader.fragmentShader = shader.fragmentShader.replace('varying vec4 vFinish;', 'vec4 vFinish;').replace('float yrGap = 0.0', `${PICTURE.head}\nfloat yrGap = 0.0`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${PICTURE.colour}
 vFinish = mix(mix(vec4(0.60, 0.0, 0.0, 0.0), vec4(0.40, 0.0, 1.0, ${kind(KIND.paint)}), step(0.5, cPaint)), vec4(0.06, 0.0, 1.0, 0.0), step(0.5, max(cGlass, cLamp))); vFinish = mix(vFinish, vec4(0.10, 1.0, 0.0, 0.0), step(0.5, cChrome));`)
-      .replace('#include <opaque_fragment>', 'outgoingLight += cGlow * (1.0 - 0.5 * yrDull);\n#include <opaque_fragment>')
+      .replace('#include <normal_fragment_maps>', PICTURE.flat).replace('#include <opaque_fragment>', 'outgoingLight += cGlow * (1.0 - 0.5 * yrDull);\n#include <opaque_fragment>')
       // a window has the whole sky in it, as the see-through ones have
       .replace('clearcoatRadiance *= (yrKind > 7.5', 'clearcoatRadiance *= (cGlass > 0.5 ? 0.85 : yrKind > 7.5');
   }
