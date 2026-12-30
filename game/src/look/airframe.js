@@ -81,8 +81,8 @@ function controls(ud,kit,bones) {
       let angle;
       switch (name) {
         case 'flap1': case 'flap-1': angle = -flap - brake*.30; break;
-        case 'roll1': angle = ud.aileronL.rotation.x + brake*.45; break;
-        case 'roll-1': angle = ud.aileronR.rotation.x + brake*.45; break;
+        case 'roll1': angle = ud.aileronL.rotation.x + brake*.45 - (kit.fittings.flaperons ? flap*.6 : 0); break;
+        case 'roll-1': angle = ud.aileronR.rotation.x + brake*.45 - (kit.fittings.flaperons ? flap*.6 : 0); break;
         case 'tail1': case 'tail-1': angle = ud.elevator.rotation.x - (kit.fittings.elevons ? flap*.6 : 0); break;
         case 'rudder1': case 'rudder-1': angle = ud.rudder.rotation.y; break;
         case 'prop':

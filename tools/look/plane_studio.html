@@ -41,7 +41,7 @@ window.shoot = async ({type, view, w=1024, h=576, gear=1, pitch=-.16, turn=0, up
     camera.lookAt(camera.position.clone().add(new THREE.Vector3(0,Math.sin(pitch),Math.cos(pitch))));
     land.position.y=-2;
   } else {
-    const at=new THREE.Vector3(0,type==="airliner"?5:span*.016,type==="blackbird"?3:type==="airliner"?-3:0);
+    const at=new THREE.Vector3(0,type==="airliner"?5:span*.016,type==="blackbird"?3:type==="airliner"?-3:type==="stunt"?-.8:0);
     camera.position.set(Math.sin(turn)*Math.cos(up),Math.sin(up),Math.cos(turn)*Math.cos(up)).multiplyScalar(span*(view || 1.72)).add(at);
     camera.fov=24;camera.lookAt(at);
   }
