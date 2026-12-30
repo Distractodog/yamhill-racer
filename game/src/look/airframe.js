@@ -59,10 +59,11 @@ function controls(ud,kit,bones) {
   if (gear.length) ud.setGear = amount => {
     for (const leg of gear) leg.scale.set(1,Math.max(.001,amount),1);
   };
-  let brake = 0, flap = 0;
+  let brake = 0, flap = 0, fan = 0;
   ud.setSpeedBrake = a => { brake = a; };
   ud.setFlaps = p => { flap = flapAngle(p); };
-  ud.animate = v => {
+  ud.animate = (v,dt) => {
+    fan = (fan + (v.mode === 'crashed' ? 0 : 6+v.throttle*72)*(dt || 0)) % (2*Math.PI);
     for (const {name,dir,o} of turns) {
       let angle;
       switch (name) {
@@ -71,6 +72,7 @@ function controls(ud,kit,bones) {
         case 'roll-1': angle = ud.aileronR.rotation.x + brake*.45; break;
         case 'tail1': case 'tail-1': angle = ud.elevator.rotation.x - (kit.fittings.elevons ? flap*.6 : 0); break;
         case 'rudder1': case 'rudder-1': angle = ud.rudder.rotation.y; break;
+        case 'fan0': case 'fan1': case 'fan2': case 'fan3': angle = fan; break;
         default: continue;
       }
       o.quaternion.setFromAxisAngle(dir,angle);
@@ -131,6 +133,7 @@ export function fitPlane(model,kit,lite) {
   }
   ud.blob = f.blob; ud.tips = f.tips; ud.chaseScale = f.chase;
   ud.lights.nav = kit.nav;
+  if (f.head) ud.lights.head = f.head.map(vector);
   if (f.guns) ud.guns = f.guns.map(vector);
   if (f.missiles) ud.missiles = f.missiles.map(vector);
   ud.decalPanels = f.panels; ud.decalSpots = []; ud.scuffPanels = f.panels;
