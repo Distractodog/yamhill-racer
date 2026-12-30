@@ -8,6 +8,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import puppeteer from 'puppeteer-core';
+import { openPhone, drive } from './lib/touchpage.mjs';
+import { openSettings } from './lib/startgame.mjs';
 
 const args = process.argv.slice(2), out = args.includes('--out') ? args[args.indexOf('--out') + 1] : '/tmp/yr-sound';
 const URL0 = process.env.YR_URL || 'http://127.0.0.1:8173/';
@@ -16,6 +18,7 @@ const TYPES = { car: ['race', 'formula', 'sports', 'muscle', 'classic', 'rally',
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   headless: 'new', args: ['--window-size=1280,800', '--enable-gpu', '--ignore-gpu-blocklist', '--use-angle=metal', '--mute-audio'] });
+const timer = setTimeout(() => browser.close(), 210000);
 const errors = [], failed = [], warnings = [], results = [];
 let effectResults = null;
 let ok = true;
@@ -32,9 +35,8 @@ try {
   await page.goto(URL0, { waitUntil: 'load', timeout: 120000 });
   await page.waitForFunction(() => window.game?.sessionSpawn, { timeout: 120000 });
   if (await page.evaluate(() => game.sessionSpawn.blocked)) {
-    await page.waitForSelector('#fullmap.open canvas', { visible: true });
-    const box = await (await page.$('#fullmap canvas')).boundingBox();
-    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await page.waitForSelector('#start-drive', { visible: true });
+    await page.click('#start-drive');
     await page.waitForFunction(() => !game.sessionSpawn.blocked, { timeout: 120000 });
   }
   await page.evaluate(() => { document.getElementById('welcome-start')?.click(); game.minimap.toggle(false); game.challenges.quit(); });
@@ -63,7 +65,7 @@ try {
       `${r.on?.sources} sources${r.on?.layers != null ? `, ${r.on.layers} loops playing` : ''}; ctx ${r.ctx}\n    loaded now: ${files.length ? files.join('\n                ') : '(nothing new: synthesised or already decoded)'}`);
     if (r.error || r.engine == null) { ok = false; console.log(`  FAIL: ${r.error || 'no engine voice'}`); }
     if ((r.loaded || []).some(l => l.error)) ok = false;
-    const own = r.engine && (r.loaded || []).every(l => l.type === r.engine);
+    const own = r.engine === type && (r.loaded || []).every(l => l.type === r.engine);
     if (!own) { ok = false; console.log('  FAIL: loaded another type\'s loops'); }
     if (r.on?.layers === 0) { ok = false; console.log('  FAIL: loops not playing after 2.5 s'); }
     if (!r.on?.bank || !r.on.playing) { ok = false; console.log('  FAIL: its recording is not playing after 2.5 s'); }
@@ -79,7 +81,9 @@ try {
   console.log('Effects:', JSON.stringify(effectResults));
   if (!effectResults.ready || effectResults.loaded.some(l => l.error)) ok = false;
   // Settings → Sound: slider moves the Engines level and is saved
-  await page.evaluate(() => { game.vehicles.choose('car', 'race'); document.getElementById('settings-button').click(); document.getElementById('group-sound').click(); });
+  await page.evaluate(() => game.vehicles.choose('car', 'race'));
+  await openSettings(page, 'sound');
+  if (!await page.evaluate(() => Number.isFinite(game.audio.menuAt))) { ok = false; console.log('FAIL: no menu cue'); }
   await wait(300);
   const slider = await page.evaluate(() => {
     const s = document.getElementById('sound-engines'); s.value = '40'; s.dispatchEvent(new Event('input', { bubbles: true }));
@@ -93,11 +97,18 @@ try {
   await page.evaluate(() => { document.getElementById('help-button').click(); document.getElementById('credits').scrollIntoView(); });
   await wait(300);
   await page.screenshot({ path: path.join(out, 'sound-credits.png') });
+  await page.close();
+  // A new profile and an actual touch, with no autoplay override or key press.
+  const phone = await openPhone(browser, { query: '&look=plain&touch=a', scale: 1, errors });
+  await drive(phone);
+  await phone.waitForFunction(() => game.audio.ctx?.state === 'running' && game.audio.engine?.part?.node, { timeout: 30000 });
+  console.log('Phone tap: running, engine recording ready');
+  await phone.close();
   const total = results.flatMap(r => r.loaded || []).reduce((s, l) => s + (l.bytes || 0), 0);
   console.log(`\nloops fetched: ${results.flatMap(r => r.loaded || []).length} files, ${(total / 1024).toFixed(0)} KB in all`);
 } finally {
   fs.writeFileSync(path.join(out, 'sound_check.json'), JSON.stringify({ results, effectResults, errors, failed, warnings }, null, 2));
-  await browser.close();
+  clearTimeout(timer); await browser.close();
 }
 if (warnings.length) console.log('audio warnings:\n  ' + warnings.join('\n  '));
 if (failed.length) { ok = false; console.log('failed requests:\n  ' + failed.join('\n  ')); }
