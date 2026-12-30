@@ -36,7 +36,7 @@ function shell(kit, frames) {
   kit.paint('#2a2c2f', 'carbon').sheet([plate(1.075, .628, .95, .004), plate(.95, .624, 1.0, .010), plate(.80, .622, 1.06, .012), plate(.70, .618, 1.07, .010)], [0, 1.4, .2]); kit.paint(BOLT, 'steel'); for (const x of [-.34, -.22, -.07, .07, .22, .34]) kit.knob([x, .634 - (Math.abs(x) > .1 ? .009 : 0), .965 - x * x * 1.0], [0, 1, 0], [[.0065, 0], [.0055, .0030], [0, .0038]], 8);
   kit.paint('#121316', 'plastic'); for (const x of [-.195, .275]) { kit.block([.085, .026, .050], [x, .628, .665], { turn: [.05, 0, 0], r: .007, seg: 2 }); }
   const row = (y, z, h = .47) => [h, h * .5, 0, -h * .5, -h].map(x => [x, y, z]);
-  kit.paint(CARBON, 'carbon').sheet([row(.66, 1.20), row(.40, 1.18), row(.22, 1.10), row(FLOOR, .98), row(FLOOR, .4), row(FLOOR, -.45)], inside); kit.sheet([row(FLOOR, -.44), row(.55, -.45), row(.70, -.455), row(.84, -.460, .41), row(.95, -.465, .32), row(1.02, -.47, .20)], inside);
+  kit.paint(CARBON, 'carbon').sheet([row(.61, 1.13), row(.40, 1.18), row(.22, 1.10), row(FLOOR, .98), row(FLOOR, .4), row(FLOOR, -.45)], inside); kit.sheet([row(FLOOR, -.44), row(.55, -.45), row(.70, -.455), row(.84, -.460, .41), row(.95, -.465, .32), row(1.02, -.47, .20)], inside);
   kit.paint(SUEDE, 'suede').block([.30, .15, .05], [0, .835, -.415], { turn: [-.12, 0, 0], r: .018, seg: 3 });
   // heel plate, two pedals in their frame, drink tube
   kit.paint('#7e8386', 'steel').block([.26, .008, .20], [0, FLOOR + .008, .88], { r: .003, cut: .15 }); for (let i = 0; i < 6; i++) kit.block([.22, .005, .008], [0, FLOOR + .014, .81 + i * .028], { r: 0 }); kit.paint('#8d9295', 'alloy'); for (const x of [-.105, .105, 0]) kit.block([.010, .20, .10], [x, .22, 1.09], { r: .003 });
