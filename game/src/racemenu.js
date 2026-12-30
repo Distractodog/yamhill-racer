@@ -1,4 +1,4 @@
-// The race menu (J): the chosen race's route drawn large over the map picture, its name, facts, medal times, your best time
+// The race menu (J): the chosen race's photo and route, its name, facts, medal times, your best time
 // and the vehicle you will drive on the left, and every race as a card in a strip that scrolls sideways along the bottom;
 // tabs Car / Bike / Aircraft / All, and in a multiplayer game with other players "Invite players" (mp/races.js).
 // challenges.js owns it and passes keys in while it's open. Keys: ←/→/↑/↓ choose · 1–4 filter · Enter start · Esc (or J,
@@ -26,14 +26,14 @@ export const filterRaces = (list, filter) => list.map((c, i) => i).filter(i => f
 
 // ---------------------------------------------------------------- route pictures
 // The map picture as minimap.js preloaded it (shared, already decoded) and mapimage.js's level-aware drawing.
-// No picture (Node tests, a failed load): the cards keep their plain background and the route alone.
+// No picture (Node tests, a failed load): draw the route alone.
 let picture = null;
 export function mapPicture(base) {
   if (!picture) picture = (async () => {
     if (typeof Image === 'undefined') return null;
     const [mm, mi] = await Promise.all([import('./minimap.js'), import('./mapimage.js')]);
     const { meta, img } = await mm.preloadMinimap(base);
-    return { meta, img, revision: () => mi.mapImageRevision(img), sharpen: () => mi.upgradeMapImage(img), cut: rects => mi.cutMapImage(img, rects),
+    return { meta, img, cut: rects => mi.cutMapImage(img, rects),
       draw: (...args) => mi.drawMapImage(...args, { upgrade: false, patches: false }) };
   })().catch(() => null);
   return picture;
@@ -83,19 +83,32 @@ export function drawRoutePreview(canvas, c, pic, cut = null, area = WHOLE) {
   dot(sx, sz, 6, signal('start'), '#ffffff');
 }
 
-// a race's route over the whole window (the race menu, the loading screen): at once, then sharp when the full picture is there
-export const ROUTE_AREA = [.4, .1, .58, .62];
-export function bigRoute(canvas, base) {
-  let token = 0, timer = 0;
-  return async (c, now = false) => {
-    const mine = ++token; clearTimeout(timer);
-    await new Promise(r => { timer = setTimeout(r, now ? 0 : 60); });
-    const W = canvas.clientWidth, H = canvas.clientHeight; if (mine !== token || !W) return;
-    if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
-    const pic = await mapPicture(base); if (mine !== token) return;
-    drawRoutePreview(canvas, c, pic, null, ROUTE_AREA); if (!pic) return;
-    const cut = routeCut(c, pic.meta, W, H, ROUTE_AREA); if (!cut || cut.sw * cut.sh > 9e6) return;
-    try { const [image] = await pic.cut([cut]) || []; if (image) { if (mine === token) drawRoutePreview(canvas, c, pic, { image, sx: cut.sx, sy: cut.sy }, ROUTE_AREA); image.close(); } } catch {}
+// Both views use the same shot, requested only when needed. Wider Earth courses are made on the fly.
+const racePhoto = (base, c) => `url("${base}ui/races/${encodeURIComponent(c.id)}.jpg")`;
+export function raceScene(root, base) {
+  const canvas = root.querySelector('.rm-map');
+  let token = 0;
+  return async c => {
+    const mine = ++token, local = c.id.startsWith('earth-');
+    root.style.backgroundImage = local ? 'none' : racePhoto(base, c);
+    const scale = Math.min(2, globalThis.devicePixelRatio || 1);
+    canvas.width = Math.round(canvas.clientWidth * scale);
+    canvas.height = Math.round(canvas.clientHeight * scale);
+    if (!canvas.width || !canvas.height) return;
+    drawRoutePreview(canvas, c, null);
+    if (local) return;
+    const pic = await mapPicture(base);
+    if (!pic || mine !== token) return;
+    drawRoutePreview(canvas, c, pic);
+    const cut = routeCut(c, pic.meta, canvas.width, canvas.height);
+    if (!cut || cut.sw * cut.sh > 9e6) return;
+    try {
+      const [image] = await pic.cut([cut]) || [];
+      if (image) {
+        if (mine === token) drawRoutePreview(canvas, c, pic, { image, sx: cut.sx, sy: cut.sy });
+        image.close();
+      }
+    } catch {} // Keep the preview if the full map is unavailable.
   };
 }
 
@@ -118,14 +131,14 @@ export function createRaceMenu({ list, best, medals, rewards = null, fmtTime, ba
     <div class="reward-collection"></div>
     <div class="rm-cards strip" role="listbox" aria-labelledby="rm-title"><div class="rm-row">${list.map((c, i) => `
       <button type="button" class="ch-item rm-card" role="option" data-i="${i}" data-kind="${raceKind(c)}" aria-describedby="rm-detail">
-        <canvas width="${PREVIEW_W}" height="${PREVIEW_H}" aria-hidden="true"></canvas><span class="rm-won" aria-hidden="true"></span>
+        <span class="rm-photo" aria-hidden="true" style="background-image:${esc(racePhoto(base, c))}"></span><span class="rm-won" aria-hidden="true"></span>
         <span class="rm-text"><b class="rm-name">${esc(c.name)}</b><span class="rm-best"></span></span>
       </button>`).join('')}<p class="rm-empty" hidden>No races here yet.</p></div></div>`;
   document.body.append(root);
   const cards = [...root.querySelectorAll('.rm-card')], tabs = [...root.querySelectorAll('.rm-tab')];
   const detail = root.querySelector('.rm-detail'), inviteBtn = root.querySelector('.rm-invite');
-  const paintBig = bigRoute(root.querySelector('.rm-map'), base), carRow = root.querySelector('.rm-car'); sideways(root.querySelector('.rm-cards'));
-  let open = false, sel = 0, filter = 'all', drawnRev = -1, shownRace = -1;
+  const paintBig = raceScene(root, base), carRow = root.querySelector('.rm-car'); sideways(root.querySelector('.rm-cards'));
+  let open = false, sel = 0, filter = 'all', shownRace = -1;
 
   const visible = () => filterRaces(list, filter);
   const timeOf = id => best()?.[id]?.time;
@@ -176,35 +189,6 @@ export function createRaceMenu({ list, best, medals, rewards = null, fmtTime, ba
   }
   carRow.querySelector('.rm-prev').addEventListener('click', () => stepCar(-1)); carRow.querySelector('.rm-next').addEventListener('click', () => stepCar(1));
 
-  // Short routes are closer than the ½ level is sharp: once the full picture is here their squares are cut from it, all
-  // in one go, and each card is painted for the last time (sharp).
-  let repaint = 0, cutting = false, cutTries = 3;
-  const sharp = new Set();
-  async function sharpenCards(pic) {
-    if (cutting || cutTries <= 0 || sharp.size) return;
-    const wanted = list.map((c, i) => ({ i, ...routeCut(c, pic.meta) })).filter(r => r.sw);
-    if (!wanted.length) return;
-    cutting = true;
-    try {
-      const images = await pic.cut(wanted.map(({ sx, sy, sw, sh }) => ({ sx, sy, sw, sh })));
-      images?.forEach((image, k) => {
-        const { i, sx, sy } = wanted[k];
-        drawRoutePreview(cards[i].querySelector('canvas'), list[i], pic, { image, sx, sy }); image.close(); sharp.add(i);
-      });
-    } catch { cutTries--; } finally { cutting = false; }
-  }
-  async function paintPreviews() {
-    const pic = await mapPicture(base);
-    if (!open) return;
-    const rev = pic ? pic.revision() : 0;
-    if (rev !== drawnRev) {
-      drawnRev = rev;
-      cards.forEach((card, i) => { if (!sharp.has(i)) try { drawRoutePreview(card.querySelector('canvas'), list[i], pic); } catch {} });
-    }
-    if (pic) { pic.sharpen(); sharpenCards(pic); }                   // the full picture, for short routes' close views
-    clearTimeout(repaint); repaint = setTimeout(() => { if (open) paintPreviews(); }, 900);    // redraw when it is there
-  }
-
   const focusSel = () => cards[sel]?.focus?.({ preventScroll: true });
   function select(i, { focus = true } = {}) {
     if (i == null || !list[i]) return;
@@ -230,7 +214,6 @@ export function createRaceMenu({ list, best, medals, rewards = null, fmtTime, ba
     if (!open) returnFocus = opts.from ? (opts.from.closest?.('#menu-panel') ? null : opts.from) : null;
     open = true; root.hidden = false; shownRace = -1; document.body.classList.add('room-open');
     refresh(); focusSel(); cards[sel]?.scrollIntoView?.({ block: 'nearest', inline: 'center', behavior: 'instant' });
-    paintPreviews();
   }
   // restore: the player dismissed it. Otherwise (a race starting, another panel opening) focus just leaves the menu, so
   // the next Space is the handbrake, not a button press.

@@ -61,7 +61,7 @@ import { createLastPlace, takePlace } from './lastplace.js';
 import { createLoadProgress } from './loadprogress.js';
 import { createStartScreen } from './startscreen.js';
 import { createFrontStage } from './frontstage.js';
-import { drawRoutePreview, mapPicture } from './racemenu.js';
+import { mapPicture } from './racemenu.js';
 import { createFirstDrive, isNewPlayer } from './firstdrive.js';
 import { typeInfo, typeWords, vehicleTypes } from './vehicletypes.js';
 import { makeRim } from './rim.js';
@@ -1155,12 +1155,12 @@ function stepVehicle(step) {
   const [k, id] = all[(all.findIndex(([a, b]) => a === kind && b === vehicles.getType(kind)) + step + all.length) % all.length];
   vehicles.setType(k, id); vehicles.switchTo(k, { place: false });
 }
-// the pictures on the start screen's plates: a race's route, two of the vehicles, the map
+// the pictures on the start screen's plates: a race, two of the vehicles, the map
 async function startTiles() {
   showVehicle();
   const count = VEHICLES.reduce((n, v) => n + vehicleTypes(v.kind).length, 0), races = challenges.list;
-  const pic = await mapPicture('./assets/'), featured = races.find(r => r.pace === 'top') || races[0];
-  startScreen.tile('races', `${races.length} races`, c => drawRoutePreview(c, featured, pic));
+  startScreen.tile('races', `${races.length} races`);
+  const pic = await mapPicture('./assets/');
   if (pic) startScreen.tile('map', '', (c, w, h) => { const g = c.getContext('2d'), [mw, mh] = pic.meta.size, s = Math.max(w / mw, h / mh) * 2.2; pic.draw(g, pic.img, w / 2 - mw * s * .5, h / 2 - mh * s * .5, s); });
   // the two below are pictures of the game's own vehicles (assets/ui/tile-*.webp): drawing them live would hold up the start
   for (const [what, text, colour] of [['garage', `${count} vehicles`, '#59626e'], ['online', '', '#8b3a22']]) {
