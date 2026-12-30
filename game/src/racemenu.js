@@ -60,27 +60,27 @@ export function routeCut(c, meta, W = PREVIEW_W, H = PREVIEW_H) {
 // one card's picture: the route over the map, start and finish marked. cut: { image, sx, sy } from routeCut, if ready
 export function drawRoutePreview(canvas, c, pic, cut = null) {
   const ctx = canvas.getContext('2d'), W = canvas.width, H = canvas.height, { pts, cx, cz, mpc } = routeView(W, H, c);
-  const at = (x, z) => [W / 2 + (x - cx) / mpc, H / 2 + (z - cz) / mpc];
-  ctx.fillStyle = '#21402f'; ctx.fillRect(0, 0, W, H);
+  const at = (x, z) => [W / 2 + (x - cx) / mpc, H / 2 + (z - cz) / mpc], k = Math.max(1.6, H / 110);       // k: how thick the lines are
+  ctx.fillStyle = '#2b323c'; ctx.fillRect(0, 0, W, H);
   if (pic) {
     const [ex0, ez0] = pic.meta.extent;
     const ox = W / 2 - (cx - ex0) / mpc, oy = H / 2 - (cz - ez0) / mpc, s = pic.meta.mpp / mpc;
     if (cut) ctx.drawImage(cut.image, ox + cut.sx * s, oy + cut.sy * s, cut.image.width * s, cut.image.height * s);
     else try { pic.draw(ctx, pic.img, ox, oy, s); } catch {}
-    ctx.fillStyle = '#08120e40'; ctx.fillRect(0, 0, W, H);                                 // a little darker: the line stands out
+    ctx.fillStyle = '#12151a59'; ctx.fillRect(0, 0, W, H);                                 // a little darker: the line stands out
   }
   ctx.lineJoin = ctx.lineCap = 'round';
   ctx.beginPath(); pts.forEach(([x, z], i) => { const [u, v] = at(x, z); i ? ctx.lineTo(u, v) : ctx.moveTo(u, v); });
-  ctx.strokeStyle = '#0b1712d0'; ctx.lineWidth = 7; ctx.stroke();
-  ctx.strokeStyle = raceKind(c) === 'jet' ? '#7fe3ff' : '#ffd23f'; ctx.lineWidth = 3.2; ctx.stroke();
-  const dot = (x, z, r, fill, ring = '#0b1712') => {
-    const [u, v] = at(x, z); ctx.beginPath(); ctx.arc(u, v, r, 0, Math.PI * 2);
-    ctx.fillStyle = fill; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = ring; ctx.stroke();
+  ctx.strokeStyle = '#12151ad0'; ctx.lineWidth = 3.4 * k; ctx.stroke();
+  ctx.strokeStyle = '#ffc914'; ctx.lineWidth = 1.7 * k; ctx.stroke();
+  const dot = (x, z, r, fill, ring = '#12151a') => {
+    const [u, v] = at(x, z); ctx.beginPath(); ctx.arc(u, v, r * k / 2, 0, Math.PI * 2);
+    ctx.fillStyle = fill; ctx.fill(); ctx.lineWidth = k; ctx.strokeStyle = ring; ctx.stroke();
   };
-  for (const r of c.ramps || []) dot(r.x, r.z, 3.2, '#ff9a2e');
+  for (const r of c.ramps || []) dot(r.x, r.z, 3.2, '#ff4716');
   if (raceKind(c) === 'jet') for (const g of c.gates.slice(1, -1)) dot(g.x, g.z, 3.2, '#ffffff00', '#ffffffcc');
   const [ex, ez] = pts[pts.length - 1], [sx, sz] = pts[0];
-  dot(ex, ez, 6, '#ffffff'); { const [u, v] = at(ex, ez); ctx.fillStyle = '#111'; ctx.fillRect(u - 3, v - 3, 3, 3); ctx.fillRect(u, v, 3, 3); }
+  dot(ex, ez, 6, '#ffffff'); { const [u, v] = at(ex, ez); const q = 1.5 * k; ctx.fillStyle = '#12151a'; ctx.fillRect(u - q, v - q, q, q); ctx.fillRect(u, v, q, q); }
   dot(sx, sz, 6, signal('start'), '#ffffff');
 }
 

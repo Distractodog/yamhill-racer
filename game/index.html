@@ -32,7 +32,7 @@ if (window === top && navigator.maxTouchPoints > 0 && Math.min(screen.width, scr
     set typing(on) { if (on !== typing) { typing = on; home(); layout(); } },                // the phone's keyboard comes up upright
     set side(to) { if (to === side) return; side = to; try { localStorage.setItem(STORE, side); } catch {} layout(); },
   };
-  root.style.cssText = 'background:#122b26'; stage.style.cssText = 'position:fixed;inset:0;overflow:hidden;touch-action:none';
+  root.style.cssText = 'background:#12151a'; stage.style.cssText = 'position:fixed;inset:0;overflow:hidden;touch-action:none';
   frame.style.cssText = 'position:absolute;left:0;top:0;border:0;transform-origin:0 0'; frame.title = 'Yamhill Racer';
   frame.allow = 'fullscreen; screen-wake-lock; accelerometer; gyroscope; gamepad; autoplay; clipboard-write; web-share';
   frame.src = location.href; stage.append(frame);
@@ -46,63 +46,8 @@ if (window === top && navigator.maxTouchPoints > 0 && Math.min(screen.width, scr
   document.write('<body style="margin:0;overflow:hidden"><plaintext hidden>'); document.body.prepend(edges, stage);
 })();
 </script>
-<style>
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #122b26; font-family: system-ui, sans-serif; }
-  canvas { display: block; }
-  /* the whole screen, behind the notch too, whatever size the browser last reported */
-  #view { position: fixed; inset: 0; width: 100% !important; height: 100% !important; }
-  #hud { position: fixed; left: 16px; bottom: 14px; color: #fff; text-shadow: 0 1px 3px #000a; pointer-events: none; }
-  #speed { font-size: 46px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; }
-  #speed-unit { display: inline-block; font: 600 16px system-ui, sans-serif; letter-spacing: .4px; white-space: nowrap; margin-left: 4px; color: inherit; text-shadow: inherit; vertical-align: 2px; }
-  #info { font-size: 13px; opacity: .9; margin-top: 4px; }
-  #menu-bar { position: fixed; top: 14px; left: 16px; display: flex; gap: 8px; z-index: 22; }
-  .menu-button { border: 1px solid #ffffff35; border-radius: 10px; padding: 9px 13px; background: #142016e8;
-    color: #fff; font: 600 13px system-ui, sans-serif; cursor: pointer; box-shadow: 0 3px 14px #0003; }
-  a.menu-button { text-decoration: none; display: inline-block; }
-  #menu-button { display: inline-flex; align-items: center; gap: 7px; }
-  .menu-icon { display: block; flex: none; fill: currentColor; }
-  .menu-button:hover, .menu-button[aria-expanded="true"] { background: #2f4133; border-color: #ffffff80; }
-  button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid #ffd23f; outline-offset: 3px; }
-  #settings-panel { position: fixed; top: 63px; left: 16px; width: min(480px, calc(100vw - 32px)); max-height: calc(100dvh - 85px);
-    box-sizing: border-box; overflow: auto; z-index: 23; color: #fff; background: #142016f5; border: 1px solid #ffffff25;
-    border-radius: 14px; box-shadow: 0 10px 40px #0007; padding: 18px; font-size: 13px; }
-  [hidden] { display: none !important; }
-  .panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
-  .panel-heading h2 { margin: 0; font-size: 21px; }
-  #settings-close, #settings-back { background: #ffffff12; border: 0; border-radius: 8px; color: white; font-size: 22px; cursor: pointer; width: 32px; height: 32px; }
-  #settings-panel h3 { margin: 20px 0 8px; font-size: 14px; color: #ffd76a; }
-  #settings-panel p { line-height: 1.5; color: #d1d8d2; }
-  #settings-panel dl { display: grid; grid-template-columns: minmax(95px, auto) 1fr; gap: 8px 14px; margin: 0; line-height: 1.45; }
-  #settings-panel dt { font-weight: 700; color: #fff; } #settings-panel dd { margin: 0; color: #d1d8d2; }
-  #settings-panel kbd { font: 600 12px system-ui, sans-serif; }
-  #settings-panel .lil-gui { width: 100%; --background-color: #1d2c20; --widget-color: #ffffff18; --hover-color: #ffffff25;
-    --focus-color: #ffffff30; --number-color: #ffd76a; --font-size: 12px; }
-  #settings-panel .lil-gui.root > .title { display: none; }
-  #settings-panel select { font: inherit; color: #fff; background: #1d2c20; border: 1px solid #ffffff35; border-radius: 8px; padding: 6px 8px; width: 100%; min-width: 0; }
-  .sound-row { display: grid; grid-template-columns: 70px 1fr 42px; align-items: center; gap: 10px; margin: 6px 0; }
-  .sound-row input { width: 100%; accent-color: #ffd76a; margin: 0; }
-  .sound-row output { text-align: right; color: #ffd76a; font-variant-numeric: tabular-nums; }
-  #credits { border-top: 1px solid #ffffff25; margin-top: 20px; padding-top: 12px; color: #aebcaf; font-size: 11px; line-height: 1.6; }
-  #credits a { color: inherit; }
-  @media (max-width: 600px) { #minimap { width: 140px !important; height: 140px !important; } #menu-bar { flex-direction: column; } #settings-panel { top: 104px; max-height: calc(100dvh - 120px); } }
-  #minimap { position: fixed; top: 14px; right: 14px; width: 210px; height: 210px; border-radius: 14px; overflow: hidden;
-             border: 2px solid #fffd; box-shadow: 0 3px 14px #0006; cursor: pointer; background: #3c5a32; }
-  #minimap.hidden { display: none; }
-  #minimap canvas, #fullmap canvas { display: block; width: 100%; height: 100%; }
-  #minimap button { position: absolute; top: 6px; right: 6px; width: 28px; height: 28px; border: 0; border-radius: 8px;
-                    background: #000a; color: #fff; font-size: 16px; line-height: 1; cursor: pointer; }
-  #minimap button:hover { background: #000d; }
-  #minimap .mm-n { position: absolute; top: 7px; left: 9px; color: #fff; font: 800 12px system-ui, sans-serif;
-                   text-shadow: 0 1px 3px #000; pointer-events: none; }
-  #fullmap { position: fixed; inset: 0; display: none; padding: 3vh 3vw; box-sizing: border-box; background: #0009;
-             cursor: pointer; }
-  #fullmap.open { display: block; }
-  #fullmap .fm-hint { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); color: #fff; font-size: 12px;
-                      text-shadow: 0 1px 3px #000; pointer-events: none; }
-  #loading { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; color: #fff; font-size: 20px;
-             background: #2d4a2f; z-index: 100; text-align: center; box-sizing: border-box; padding: 0 24px; }
-</style>
-<link rel="stylesheet" href="presentation.css">
+<link rel="preload" href="assets/ui/archivo-italic.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="ui.css">
 <script type="importmap">
 { "imports": {
   "three": "./vendor/three/three.module.js",
@@ -120,7 +65,7 @@ if (window === top && navigator.maxTouchPoints > 0 && Math.min(screen.width, scr
 <body>
 <div id="loading"><div id="boot-text" role="status">Loading the game…</div>
   <div id="boot-bar" class="load-bar" role="progressbar" aria-label="Loading the game" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
-  <button id="boot-retry" class="start-main" type="button" hidden>Try again</button></div>
+  <button id="boot-retry" class="go" type="button" hidden>Try again</button></div>
 <script>
   // Until main.js is running there is nothing else to say that the download failed. main.js calls yrBoot(0..1) at each
   // start-up step it has really finished, and removes #loading at the end.
@@ -166,31 +111,35 @@ if (window === top && navigator.maxTouchPoints > 0 && Math.min(screen.width, scr
   </div>
 </nav>
 <section id="start-screen" aria-labelledby="start-title" hidden>
-  <div class="start-landscape" aria-hidden="true"></div>
-  <h1 id="start-title">Yamhill Racer</h1>
+  <div id="start-turn" aria-hidden="true"></div>
+  <header class="front-top"><h1 id="start-title">Yamhill Racer</h1>
+    <div class="front-tools"><button id="start-help" type="button">Help</button><button id="start-settings" type="button">Settings</button></div></header>
   <div id="start-choose">
-    <div id="start-welcome">
-      <p>Drive the real Delphian School campus and the roads of Yamhill County and the Willamette Valley.</p>
-      <p>Go by car, dirt bike or plane. Explore, or pick a race. Short tips show the keys as you drive.</p>
+    <p id="start-welcome">Drive the roads of Yamhill County, Oregon, and the Delphian School campus.</p>
+    <div class="front-car"><button id="start-prev" type="button" aria-label="Previous vehicle"><svg class="ico" viewBox="0 0 20 20" aria-hidden="true"><path d="M13 3 6 10l7 7"/></svg></button>
+      <button id="start-next" type="button" aria-label="Next vehicle"><svg class="ico" viewBox="0 0 20 20" aria-hidden="true"><path d="m7 3 7 7-7 7"/></svg></button>
+      <div aria-live="polite"><h2 id="start-name"></h2><p id="start-kind"></p></div></div>
+    <div class="front-offers">
+      <p id="start-bad-link" role="status" hidden>That link does not lead to a spot on this map.</p>
+      <button id="start-shared" type="button" hidden><strong>Go to the shared spot</strong><span id="start-shared-place"></span></button>
+      <button id="start-continue" type="button" hidden><strong>Continue</strong><span id="start-place"></span></button>
     </div>
-    <p id="start-bad-link" role="status" hidden>That link does not lead to a spot on this map. Choose a start here.</p>
-    <button id="start-shared" class="start-main" type="button" hidden>Start at the shared spot</button>
-    <p id="start-shared-place" class="start-note" hidden></p>
-    <button id="start-drive" class="start-main" type="button">Drive</button>
-    <p id="start-car" class="start-note"></p>
-    <button id="start-continue" class="start-second" type="button" hidden>Continue where I left off</button>
-    <p id="start-place" class="start-note" hidden></p>
-    <p class="start-map">Or click any place on the map to start there.</p>
+    <div class="front-row">
+      <button id="start-races" class="tile" type="button" aria-haspopup="dialog"><canvas aria-hidden="true"></canvas><div><strong>Races</strong><span></span></div></button>
+      <button id="start-garage" class="tile" type="button" aria-haspopup="dialog"><canvas aria-hidden="true"></canvas><div><strong>Garage</strong><span></span></div></button>
+      <button id="start-online" class="tile" type="button" aria-haspopup="dialog"><canvas aria-hidden="true"></canvas><div><strong>Online</strong><span>Play together</span></div></button>
+      <button id="start-map" class="tile" type="button"><canvas aria-hidden="true"></canvas><div><strong>Map</strong><span>Pick a start</span></div></button>
+      <button id="start-drive" class="go" type="button"><strong>Drive</strong><span id="start-car"></span></button>
+    </div>
   </div>
   <div id="start-loading" hidden>
     <p id="start-what" role="status"></p>
     <div id="start-bar" class="load-bar" role="progressbar" tabindex="-1" aria-labelledby="start-what" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
-    <p id="start-detail" class="start-note"></p>
+    <p id="start-detail"></p>
   </div>
   <div id="start-error" hidden>
     <p id="start-problem" role="alert"></p>
-    <button id="start-retry" class="start-main" type="button">Try again</button>
-    <button id="start-other" class="start-second" type="button">Choose another start</button>
+    <button id="start-retry" class="go" type="button">Try again</button><button id="start-other" type="button">Choose another start</button>
   </div>
 </section>
 <section id="settings-panel" role="dialog" aria-labelledby="settings-title" hidden>

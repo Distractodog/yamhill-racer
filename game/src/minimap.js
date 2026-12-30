@@ -191,7 +191,7 @@ export async function createMinimap(base = './assets/', { lazyTabs = false } = {
   const goPin = searchHost.querySelector('[data-pin]');
   searchHost.querySelector('button').addEventListener('click', () => searchBegin?.());
   goPin.addEventListener('click', () => searchBegin?.(true));
-  let open = false, viewM = 600, spawnPicker = null, spawnSpacePicker = null, spawnHint = null;
+  let open = false, viewM = 600, spawnPicker = null, spawnSpacePicker = null, spawnHint = null, spawnBack = null;
   // key names in the hint and the button titles
   const named = [corner, ...full.querySelectorAll('[title*="{"]')].map(el => [el, el.title]), hintText = full.querySelector('.fm-hint').textContent;
   let normalHint = '';
@@ -396,16 +396,17 @@ export async function createMinimap(base = './assets/', { lazyTabs = false } = {
   });
   fc.addEventListener('pointercancel', endPointer);
   fc.addEventListener('lostpointercapture', e => { if (pointers.has(e.pointerId)) endPointer(e); });
+  const shut = () => { if (!spawnPicker) toggle(false); else spawnBack?.(); };      // ✕: back to the game, or to the start screen
   const ZOOM_STEP = 1.6;
   function zoomCmd(z) {
     if (spaceView) {
-      if (z === 'close') toggle(false);
+      if (z === 'close') shut();
       else if (z === 'in' || z === 'out') spaceMap.zoomBy(z === 'in' ? ZOOM_STEP : 1 / ZOOM_STEP);
       else if (z === 'fit') spaceMap.reset();
       return;
     }
     if (earthView) {                               // + − on the Earth map (its buttons are hidden; keys still work)
-      if (z === 'close') toggle(false);
+      if (z === 'close') shut();
       else if (z === 'in' || z === 'out') earthPicker.zoomBy(z === 'in' ? 2 : .5);
       return;
     }
@@ -415,7 +416,7 @@ export async function createMinimap(base = './assets/', { lazyTabs = false } = {
     else if (z === 'out') easeTo(1 / ZOOM_STEP);
     else if (z === 'fit') { goal = null; zoom = 1; clampView(); }
     else if (z === 'car') { goal = null; zoom = Math.max(zoom, 40); [vx, vy] = carPx; clampView(); }
-    else if (z === 'close') toggle(false);
+    else if (z === 'close') shut();
     else if (z === 'unpin' && !spawnPicker) setPin(null);
   }
   full.querySelectorAll('.fm-zoom button').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); zoomCmd(b.dataset.z); }));
@@ -678,12 +679,12 @@ export async function createMinimap(base = './assets/', { lazyTabs = false } = {
       full.querySelector('[data-z="directions"]').setAttribute('aria-pressed', String(value));
       if (!spawnPicker) full.querySelector('.fm-hint').textContent=value ? tapText('Click a road to get directions · scroll to zoom · drag to move') : normalHint;
     },
-    pickSpawn(callback, message = 'Where do you want to start? Click a point on the map · scroll to zoom · drag to move', spaceCallback = null) {
-      spawnPicker = callback; spawnSpacePicker = spaceCallback; spawnHint = message;
+    pickSpawn(callback, message = 'Where do you want to start? Click a point on the map · scroll to zoom · drag to move', spaceCallback = null, back = null) {
+      spawnPicker = callback; spawnSpacePicker = spaceCallback; spawnHint = message; spawnBack = back;
       refreshSpace(); selectSpace(false);
       full.classList.toggle('spawn-picker', !!callback);
       full.querySelector('.fm-hint').textContent = callback ? tapText(message) : normalHint;
-      for (const command of ['close', 'unpin', 'car', 'directions']) full.querySelector(`[data-z="${command}"]`).hidden = !!callback;
+      for (const command of ['unpin', 'car', 'directions']) full.querySelector(`[data-z="${command}"]`).hidden = !!callback;
       if (callback && !open) toggle(true);
     }, setOverlay: o => { overlay = o; earthLine(o?.route || directions); }, get open() { return open; },
     setExtraMarkers: f => { extraMarkers = f; },

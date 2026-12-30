@@ -44,6 +44,6 @@ export function createComfortSettings(root, body = document.body) {
   onComfort(c => {
     calm.checked = calmFlashes();
     clear.checked = c.clear; text.value = String(c.text); shake.value = Math.round(c.shake * 100); shake.nextElementSibling.textContent = c.shake ? `${Math.round(c.shake * 100)}%` : 'Off';
-    body.classList.toggle('clear-colours', c.clear); body.classList.toggle('big-text', c.text > 1); body.style.setProperty('--text', c.text);
+    body.classList.toggle('clear-colours', c.clear); body.classList.toggle('big-text', c.text > 1); document.documentElement.style.setProperty('--text', c.text);
   }, true);
 }

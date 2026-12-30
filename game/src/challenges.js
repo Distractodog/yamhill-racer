@@ -176,7 +176,7 @@ function makeRamp(world, r) {
 // Menu → Races, a start ring): main.js closes the other panels and drops held keys, as the V picker's onOpen does;
 // canAutoOpen(): false while a start ring must not pop the menu up by itself (Settings, How to play, the ☰ Menu, …)
 export async function createChallenges({ scene, world, car, minimap, vehicles = null, audio = null, base ='./assets/', onPlace = () => {},
-  canOpenMenu = () => true, onMenuOpen = () => {}, canAutoOpen = () => true, compileRace = () => null }) {
+  beforeStart = () => false, canOpenMenu = () => true, onMenuOpen = () => {}, canAutoOpen = () => true, compileRace = () => null }) {
   const homeWorld = world;
   let localMenu, dialog;
   const list = await fetch(base + 'challenges.json').then(r => r.json());
@@ -320,6 +320,7 @@ export async function createChallenges({ scene, world, car, minimap, vehicles = 
 
   async function start(i, opts = {}) {
     if (!!localMenu !== (typeof i === 'object')) return;
+    if (!opts.mp && beforeStart(localMenu ? i : list[i], () => start(i, opts))) return;
     if (!opts.mp) mpHook?.onLocalStart?.();
     loading?.cancel(); loadingView.hide(); world.setRaceLoadPoints?.([]);
     sync = opts.sync || null; opponent = opts.opponent;
