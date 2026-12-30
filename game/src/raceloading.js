@@ -1,5 +1,5 @@
 // Race preparation. Pure sampling/readiness functions also run in Node; the view shares the J menu's route picture.
-import { raceFacts, bigRoute } from './racemenu.js';
+import { raceFacts, raceScene } from './racemenu.js';
 import { MEDALS, MEDAL_ICON, MEDAL_NAME } from './medals.js';
 
 export function raceLoadPoints(race, start = race.start) {
@@ -67,8 +67,7 @@ export function createRaceLoadingView({ fmtTime, base, onCancel }) {
       root.querySelector('h2').textContent = race.name;
       root.querySelector('.rl-facts').textContent = [facts.vehicle, facts.dist, facts.extra].filter(Boolean).join(' · ');
       root.querySelector('.rl-targets').innerHTML = race.medals ? MEDALS.map(m => `<span class="rm-target" title="${MEDAL_NAME[m]}">${MEDAL_ICON[m]}${fmtTime(race.medals[m])}</span>`).join('') : '';
-      const canvas = root.querySelector('canvas');
-      try { big ||= bigRoute(canvas, base); big(race, true); } catch {} // Minimal DOM in headless physics tests.
+      if (root.querySelector('.rm-map')?.getContext) { big ||= raceScene(root, base); big(race); }
       this.update({ phase: 'loading', progress: 0 });
     },
     update(s) {
