@@ -1,30 +1,45 @@
 // Rain, snowflakes and lightning of the detailed look: drawn by the graphics chip from a few numbers a frame, lit by the sky and
 // by the headlights, so they are dim at night and bright in the beam. Used by weatherfx.js and lightning.js.
 import * as THREE from '../../vendor/three/three.module.js';
-import { LIT, lamp, light } from './fxlight.js';
+import { LIT, lamp, light, fxHost } from './fxlight.js';
 import { quality } from './surfaces.js';
 
 const BOX = [36, 24, 36], FALL = new THREE.Vector3(1.8, -13, .6), DROPS = { fine: 8300, plain: 1400 };
 const LAMP = `uniform vec3 fxLamp, fxLampAt, fxLampWay; uniform vec4 fxLampCone;
 float lampOn(vec3 at) { vec3 d = at - fxLampAt; float l = max(length(d), 0.001); return fxLampCone.w * smoothstep(fxLampCone.x, fxLampCone.y, dot(d, fxLampWay) / l) * pow(max(0.0, 1.0 - l / fxLampCone.z), 2.0); }`;
-const RAIN_VS = `attribute vec3 seed; uniform vec3 eye, blur; uniform float time, amount, shelter; ${LIT} ${LAMP} varying vec2 vAt; varying vec4 vC;
+const RAIN_VS = `attribute vec3 seed; uniform vec3 eye, blur, forward; uniform float time, amount, shelter, wipers; ${LIT} ${LAMP} varying vec2 vAt, vBead; varying vec4 vC;
 void main() {
   // Use a subset of the same quads for the wet lens in a closed cabin. Place
   // them behind the dash, mirrors and pillars so only the view outside gets wet.
-  if (shelter > 0.0 && seed.z < 0.12) {
-    float size = fract(seed.y * 37.0), period = 0.07 + 0.22 * seed.z + size * 0.14;
+  vBead = vec2(0.0);
+  if (shelter > 0.0 && seed.z < 0.21) {
+    float size = fract(seed.y * 37.0), period = 0.08 + 0.31 * seed.z + size * 0.14;
     float age = fract(time * period + seed.x * 17.0);
-    float run = smoothstep(0.76, 0.98, size) * smoothstep(0.24, 0.98, age);
+    float run = smoothstep(0.79, 0.97, size) * smoothstep(0.19, 0.98, age);
+    float phase = seed.x * 65.0;
     vec2 at = (seed.xy - 0.5) * 2.12;
-    at += vec2(0.024 * sin(run * 7.0 + seed.x * 50.0), -0.55) * run;
-    float tail = smoothstep(0.0, 0.14, run) * (1.0 - smoothstep(0.72, 1.0, run));
-    vec2 uv = vec2(position.x * 2.0, position.y * (2.0 + 10.0 * tail) - 1.0);
-    float radius = 0.0024 + size * size * 0.008;
-    at += uv * vec2(projectionMatrix[0][0] / projectionMatrix[1][1], 1.18) * radius;
+    at += vec2(0.011 * sin(run * 7.0 + phase) + at.x * 0.035, -0.62) * run;
+    float tail = smoothstep(0.0, 0.27, run) * (1.0 - smoothstep(0.72, 1.0, run));
+    vec2 uv = vec2(position.x * 2.0, position.y * (2.0 + 18.0 * tail) - 1.0);
+    float radius = 0.0037 + size * size * 0.012;
+    float aspect = projectionMatrix[1][1] / projectionMatrix[0][0];
+    float fade = smoothstep(0.0, 0.055, age) * (1.0 - smoothstep(0.79, 1.0, age));
+    if (wipers > 0.0) {
+      // One central blade on the race car, two overlapping arcs on the rally
+      // car. Leave a few fine beads inside the swept area between passes.
+      vec3 facing = mat3(viewMatrix) * forward;
+      vec2 pos = vec2(at.x * aspect, at.y) - facing.xy * projectionMatrix[1][1];
+      float x = wipers < 1.5 ? pos.x : abs(pos.x) - 0.39;
+      float r = length(vec2(x, pos.y + 0.25));
+      float arc = smoothstep(0.03, 0.10, pos.y + 0.25) * (1.0 - smoothstep(0.56, 0.61, r));
+      float clean = arc * smoothstep(0.64, 0.97, -facing.z);
+      fade *= 1.0 - clean * (0.64 + 0.36 * smoothstep(0.3, 0.8, size));
+    }
+    at += uv * vec2(1.0 / aspect, 1.14) * radius;
     vec4 plane = projectionMatrix * vec4(0.0, 0.0, -1.85, 1.0);
     gl_Position = vec4(at * plane.w, plane.zw);
-    float fade = smoothstep(0.0, 0.04, age) * (1.0 - smoothstep(0.7, 1.0, age));
-    vC = vec4(fxSky + fxSun * 0.15, -fade * amount * (0.42 + size * 0.44));
+    vC = vec4(fxSky + fxSun * 0.15, -fade * amount * (0.56 + size * 0.43));
+    vBead = vec2(phase, 1.0 + 18.0 * tail);
     vAt = uv; return;
   }
   vec3 box = vec3(${BOX.map(v => v.toFixed(1)).join(', ')});
@@ -56,15 +71,21 @@ void main() {
   float alpha = (0.22 + 0.32 * seed.y) * (1.0 - 0.55 * soft) * mix(1.0, 0.59, distant);
   vC = vec4(c, on * alpha * (0.22 + day * 0.78 + min(1.0, beam * 3.0)));
 }`;
-const RAIN_FS = `varying vec2 vAt; varying vec4 vC;
+const RAIN_FS = `varying vec2 vAt, vBead; varying vec4 vC;
 void main() {
-  if (vC.a < 0.0) {
-    float r = length(vAt), rim = smoothstep(0.56, 0.9, r);
-    float lens = (1.0 - smoothstep(0.7, 1.0, r)) * (0.34 + rim);
-    float trail = (1.0 - smoothstep(0.04, 0.34, abs(vAt.x))) * smoothstep(0.4, 1.1, vAt.y) * (1.0 - smoothstep(1.2, 11.0, vAt.y));
-    float glint = 1.0 - smoothstep(0.0, 0.42, distance(vAt, vec2(-0.22, 0.54)));
-    float sky = 1.0 - smoothstep(-0.64, 0.05, vAt.y);
-    gl_FragColor = vec4(vC.rgb * (0.035 + 1.7 * sky + 2.5 * glint + 0.23 * trail), -vC.a * (lens + glint * 0.5 + 0.23 * trail));
+  if (vBead.y > 0.0) {
+    float y = vAt.y, path = vBead.x - 0.64 * y;
+    float x = vAt.x - (sin(path) - sin(vBead.x)) * 0.19 * smoothstep(0.0, 2.0, y);
+    float r = length(vec2(x * (1.0 + y * 0.17), y));
+    float rim = smoothstep(0.48, 0.88, r);
+    float lens = (1.0 - smoothstep(0.69, 1.0, r)) * (0.33 + 0.55 * rim);
+    float width = 0.34 + 0.08 * sin(2.2 * path);
+    float trail = (1.0 - smoothstep(0.06, width, abs(x))) * smoothstep(0.46, 1.0, y)
+      * (1.0 - smoothstep(0.16, 1.0, y / vBead.y));
+    float glint = 1.0 - smoothstep(0.0, 0.39, distance(vAt, vec2(-0.28, 0.48)));
+    float sky = 1.0 - smoothstep(-0.54, -0.08, y);
+    vec3 water = vC.rgb * (0.015 + 1.94 * sky + 3.6 * glint + trail * smoothstep(-0.08, 0.13, x));
+    gl_FragColor = vec4(water, -vC.a * (lens + glint * 0.42 + 0.48 * trail));
   } else {
     float a = vC.a * exp(-2.75 * vAt.x * vAt.x) * smoothstep(0.0, 0.32, vAt.y) * (1.0 - smoothstep(0.38, 1.0, vAt.y));
     gl_FragColor = vec4(vC.rgb, a);
@@ -76,7 +97,7 @@ export function rain({ scene, count, shelter }) {
   const n = quality.tier === 'plain' ? DROPS.plain : DROPS.fine, geometry = new THREE.InstancedBufferGeometry(), seeds = new Float32Array(n * 3); let s = 419, time = 0, on = false, gone = false;
   for (let i = 0; i < seeds.length; i++) seeds[i] = (s = (s * 16807) % 2147483647) / 2147483647;
   geometry.setAttribute('position', new THREE.Float32BufferAttribute([-.5, 0, 0, .5, 0, 0, .5, 1, 0, -.5, 1, 0], 3)); geometry.setIndex([0, 1, 2, 0, 2, 3]); geometry.setAttribute('seed', new THREE.InstancedBufferAttribute(seeds, 3)); geometry.instanceCount = n;
-  const u = { eye: { value: new THREE.Vector3() }, blur: { value: new THREE.Vector3(0, -1, 0) }, time: { value: 0 }, amount: { value: 0 }, shelter };
+  const u = { forward: { value: new THREE.Vector3() }, wipers: { value: 0 }, eye: { value: new THREE.Vector3() }, blur: { value: new THREE.Vector3(0, -1, 0) }, time: { value: 0 }, amount: { value: 0 }, shelter };
   const material = new THREE.ShaderMaterial({ uniforms: { ...u, ...light, ...lamp }, vertexShader: RAIN_VS, fragmentShader: RAIN_FS, transparent: true, depthWrite: false, side: THREE.DoubleSide });
   material.forceSinglePass = true;
   const mesh = new THREE.Mesh(geometry, material); mesh.name = 'nearby-rain'; mesh.frustumCulled = mesh.visible = false; mesh.renderOrder = 4; scene.add(mesh);
@@ -86,6 +107,9 @@ export function rain({ scene, count, shelter }) {
     update(dt, camera) {
       if (!on || gone || !camera) return; const at = camera.position || camera; if (!Number.isFinite(at.x + at.y + at.z)) return;
       const step = Number.isFinite(dt) ? Math.max(0, Math.min(.1, dt)) : 0; time = (time + step) % 3600; u.time.value = time; u.eye.value.copy(at);
+      const model = fxHost.effects?.model, type = model?.userData?.cabinType;
+      u.wipers.value = type === 'race' ? 1 : type === 'rally' ? 2 : 0;
+      if (u.wipers.value) u.forward.value.setFromMatrixColumn(model.matrixWorld, 2).normalize();
       // streaks as an eye sees them: along the way the drop goes past it, longer the faster it drives
       if (step > 0) { way.copy(at).sub(was).divideScalar(step); if (way.length() > 400) way.set(0, 0, 0); way.clampLength(0, 85); way.subVectors(FALL, way).multiplyScalar(.016); u.blur.value.lerp(way, Math.min(1, step * 8)); } was.copy(at);
     },
