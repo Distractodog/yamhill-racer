@@ -1,0 +1,52 @@
+<!doctype html><meta charset="utf-8"><style>body{margin:0;background:#888}</style>
+<script type="importmap">{ "imports": { "three": "/game/vendor/three/three.module.js", "three/addons/": "/game/vendor/three/addons/" } }</script>
+<script type="module">
+// Aircraft exterior, gear and flight deck: no world, so a picture takes seconds.
+import * as THREE from 'three';
+const real = /look=real/.test(location.search), hooks = await import('/game/src/models/vehiclelook.js');
+if (real) hooks.useVehicleLook((await import('/game/src/look/vehicles.js')).vehicleLook);
+const { buildVehicleTypeModel, typeInfo, VEHICLE_TYPES } = await import('/game/src/vehicletypes.js'), { openCars } = await import('/game/src/models/picturecar.js'), { ensureGroundInterior } = await import('/game/src/models/interiors.js'), { paintedModel } = await import('/game/src/cosmetics.js'), { headPose } = await import('/game/src/insideview.js');
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; document.body.append(renderer.domElement);
+if (real) { renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .9; }
+const scene = new THREE.Scene(), sky = new THREE.HemisphereLight(0xdfefff, 0x4a5a3a, 1.4), sun = new THREE.DirectionalLight(0xfff1d6, 2.4), camera = new THREE.PerspectiveCamera(30, 1, .05, 400); sun.position.set(-18, 32, 24); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left:-12,right:12,top:12,bottom:-12,near:.2,far:80 }); sun.shadow.normalBias = .02; scene.add(sky, sun);
+const land = new THREE.Mesh(new THREE.PlaneGeometry(500, 500).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#9b9c98' })); land.receiveShadow = true; scene.add(land); for (let i = 0; i < 0; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(3, 5, 3), new THREE.MeshLambertMaterial({ color: '#4c6b3a' })); b.position.set(Math.sin(i * 1.7) * (25 + i), 2, Math.cos(i * 1.7) * (30 + i)); scene.add(b); }
+hooks.studio(renderer, scene); openCars('none');
+const {createCockpitView} = await import('/game/src/models/cockpit.js');
+const show = createCockpitView(camera), models = new Map();
+window.shoot = async ({type, view, w=1024, h=576, gear=1, pitch=-.16, turn=0, up=.27, roll=0, flap=0, colors={}}) => {
+  let m = models.get(type);
+  if (!m) {
+    m = paintedModel('jet',colors,type,true); models.set(type,m);
+    for (let i=0; real && i<300 && !m.getObjectByName('skin-body');i++) await new Promise(r=>setTimeout(r,25));
+    if (real && !m.getObjectByName('skin-body')) throw new Error(type+' missing');
+  }
+  for (const o of models.values()) o.removeFromParent();
+  scene.add(m);
+  const u=m.userData, span=Math.max(...u.blob), inside=view==='inside';
+  const v={type,kind:'jet',mesh:m,mode:'air',throttle:.67,gear:0,renderQuat:new THREE.Quaternion(),renderPos:new THREE.Vector3(0,1260,0),vel:new THREE.Vector3(0,4,type==='heli'?40:type==='fighter'?232:66),wheels:u.wheels.map(()=>({spin:0})),input:{jet:{roll,pitch:0,yaw:0}}};
+  u.setGear(inside?0:gear); u.setFlaps?.(flap);
+  if (u.flame) u.flame.visible=false;
+  if (u.aileronL) { u.aileronL.rotation.x=roll*.3; u.aileronR.rotation.x=-roll*.3; u.animate?.(v,0); }
+  if (type==='heli') u.syncMesh.call({...v,renderPos:new THREE.Vector3()},.03);
+  const ground={fighter:1.6,blackbird:1.8,airliner:3.2,prop:1.35,stunt:1.45,heli:1.6}[type];
+  const tail=type==='stunt' && gear && !inside;
+  m.rotation.x=tail?-.19:0; land.position.y=tail?-1.45*Math.cos(.19)+.9*Math.sin(.19):-ground;
+  land.visible=inside || !!gear; scene.background=new THREE.Color('#b6d7ed');
+  Object.assign(sun.shadow.camera,{left:-span,right:span,top:span,bottom:-span,far:160}); sun.shadow.camera.updateProjectionMatrix();
+  sun.position.set(-.8,1.35,1).multiplyScalar(span*1.3);
+  renderer.setSize(w,h);camera.aspect=w/h;
+  show(m,inside,v,{dt:.016,night:0});
+  if (inside) {
+    const c=u.cockpit; camera.position.copy(c.group.position); camera.fov=c.fov;
+    camera.lookAt(camera.position.clone().add(new THREE.Vector3(0,Math.sin(pitch),Math.cos(pitch))));
+    land.position.y=-2;
+  } else {
+    const at=new THREE.Vector3(0,span*.016,0);
+    camera.position.set(Math.sin(turn)*Math.cos(up),Math.sin(up),Math.cos(turn)*Math.cos(up)).multiplyScalar(span*(view || 1.72)).add(at);
+    camera.fov=24;camera.lookAt(at);
+  }
+  camera.updateProjectionMatrix();renderer.render(scene,camera);renderer.render(scene,camera);
+  return {type,draws:renderer.info.render.calls,triangles:renderer.info.render.triangles};
+};
+window.ready=true;
+</script>

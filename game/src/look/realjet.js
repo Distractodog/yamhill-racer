@@ -23,8 +23,8 @@ function pilot(k, lite) {
   k.ball([0, y - .235, z - .035], [.185, .125, .105], '#4b5443', 'cloth', { seg: m }); k.pipe([[0, y - .17, z - .02], [0, y - .06, z - .01]], .062, '#3a4236', 'cloth', { seg: m });
   for (const s of [1, -1]) { k.pipe([[s * .165, y - .20, z - .03], [s * .235, y - .37, z + .07], [s * .20, y - .40, z + .28]], [.056, .046, .036], '#4b5443', 'cloth', { smooth: 2, seg: lite ? 6 : 14 }); k.ball([s * .20, y - .395, z + .31], [.036, .034, .046], '#22252a', 'leather', { seg: m }); k.tube([s * .075, y - .14, z + .06], [s * .065, y - .34, z + .085], .018, '#8b8f7c', 'cloth', { seg: 6 }); }
 }
-function drawn(fill) { const k = new Parts(); fill(k); const g = geometryOf({ p: k.p.slice(), n: k.n.slice(), c: k.c.slice(), f: k.f.slice(), own: true }), n = g.attributes.position.count, one = new Uint8Array(n * 4); for (let i = 0; i < n; i++) one[i * 4] = 255; g.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint8Array(n * 4), 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(one, 4, true)); return g; }
-const alike = (a, b) => { for (const name of Object.keys(b.attributes)) if (!a.attributes[name]) b.deleteAttribute(name); return b; };
+export function drawn(fill) { const k = new Parts(); fill(k); const g = geometryOf({ p: k.p.slice(), n: k.n.slice(), c: k.c.slice(), f: k.f.slice(), own: true }), n = g.attributes.position.count, one = new Uint8Array(n * 4); for (let i = 0; i < n; i++) one[i * 4] = 255; g.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint8Array(n * 4), 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(one, 4, true)); return g; }
+export const alike = (a, b) => { for (const name of Object.keys(b.attributes)) if (!a.attributes[name]) b.deleteAttribute(name); return b; };
 
 export async function prepareJet(kit) {
   const { parts, spots } = kit; kit.nav = Object.fromEntries(Object.entries({ ...NAV, strobe: [0, spots.strobe[1], spots.strobe[2]] }).map(([k, p]) => [k, new THREE.Vector3(...p)]));

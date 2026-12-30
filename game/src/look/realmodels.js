@@ -5,8 +5,10 @@ import * as THREE from 'three';
 import { packed } from './packedmodel.js';
 import { SURFACE, finishBytes, REST } from './vehiclepaint.js';
 import { prepareJet, fitJet } from './realjet.js';
+import { preparePlane, fitPlane } from './airframe.js';
 
 const MODELS = { 'jet/stealth': { file: 'stealth.bin', prepare: prepareJet, fit: fitJet } };
+for (const type of ['fighter']) MODELS['jet/'+type] = { file:type+'.bin', prepare:preparePlane, fit:fitPlane };
 const kits = new Map(), waiting = new Map(), listeners = new Set();
 
 export const fitted = name => kits.has(name);
