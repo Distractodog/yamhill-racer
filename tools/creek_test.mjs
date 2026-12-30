@@ -38,9 +38,13 @@ function drive(world,street) {
   }
   assert.fail('car stopped before the far bank');
 }
-for (const style of process.argv.length>2 ? process.argv.slice(2) : ['a','b','c']) {
+{
   const td=load(), world=makeWorld(W), t=performance.now();
-  prepare(td,style).install(); const ms=performance.now()-t;
+  const build=prepare(td);
+  let result;
+  do { result=build.next(); } while (!result.done);
+  result.value.install();
+  const ms=performance.now()-t;
   world.add(td);
   let dry=0, up=0, last=Infinity, bump=0, depth=0;
   for (let i=-1650;i<=1650;i++) {
@@ -54,7 +58,7 @@ for (const style of process.argv.length>2 ? process.argv.slice(2) : ['a','b','c'
     assert.equal(td.waterLevelAt(x,z),-Infinity);
     bump=Math.max(bump,Math.abs(td.heightAt(x,z)-original.heightAt(x,z)));
   }
-  console.log(style,'build ms',ms.toFixed(1),'dry samples',dry,'max uphill',up.toFixed(4),'depth',depth.toFixed(2),'road delta',bump.toFixed(5));
+  console.log('build ms',ms.toFixed(1),'dry samples',dry,'max uphill',up.toFixed(4),'depth',depth.toFixed(2),'road delta',bump.toFixed(5));
   console.log('peak vertical m/s and step m, street',drive(world,true),'bank',drive(world,false));
   assert(bump<.001 && dry===0 && up<.001);
 }

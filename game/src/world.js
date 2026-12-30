@@ -58,7 +58,7 @@ export async function loadWorld(renderer, detailIn = {}) {
   // names, limits and routes for the road signs, and paint on the roads (signs.js); without the file there are none
   const signs = fetch(base + 'signs.json').then(r => r.ok ? r.json() : null).catch(() => null);
   const creek = new URLSearchParams(location.search).get('creek');
-  const sample = /^[abc]$/.test(creek) ? await import('./creek.js') : null;
+  const sample = creek === 'a' ? await import('./creek.js') : null;
   W.lite = !!detail.lite;                         // phones: smaller meshes (tilemeshes.js)
   const world = makeWorld(W), closeTown = REAL && !W.lite ? (await import('./look/closetown.js')).createCloseTown() : null, workers = createTileWorkers(W.lite ? 20000 : 0, closeTown?.connect);
   const T = W.tile, HS = W.hstep;
@@ -241,7 +241,7 @@ export async function loadWorld(renderer, detailIn = {}) {
     }
     const paced = job.previous && !job.groundFirst;    // (fast and low the roads must be there in time: no waiting for uploads)
     const focus = { x: view.aheadX ?? view.x, z: view.aheadZ ?? view.z };
-    const channel = sample && !job.simple && tx === -3 && tz === 0 ? sample.prepare(td, creek) : null;
+    const channel = sample && !job.simple && tx === -3 && tz === 0 ? (yield* sample.prepare(td)) : null;
     const request = !job.simple && workers.meshes(td, W, job, focus);
     const pack = job.simple ? raw.simple || (yield* simpleChunks(W, tx, tz, td.H.buffer))
       : (request && (yield request)) || (yield* tileMeshes(td, W, focus));

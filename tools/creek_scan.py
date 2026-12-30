@@ -6,19 +6,19 @@ import shapely as sh
 import rivers, tilefmt
 
 
-def streams(raw):
+def streams(raw, kinds=('stream',)):
     e = json.loads((raw / 'naip_info.json').read_text())['extent']
     cx, cy = [(e[k+'min'] + e[k+'max']) / 2 for k in 'xy']
     r = 6378137
     k = 1 / math.cosh(cy / r)
     for way in json.loads((raw / 'osm_region.json').read_text())['elements']:
         tags = way.get('tags', {})
-        if tags.get('waterway') != 'stream' or not way.get('geometry'):
+        if tags.get('waterway') not in kinds or not way.get('geometry'):
             continue
         lon, lat = np.radians([(q['lon'], q['lat']) for q in way['geometry']]).T
         p = np.stack([(r*lon-cx)*k, (cy-r*np.log(np.tan(np.pi/4+lat/2)))*k], 1)
         if len(p) > 1 and rivers.from_osm(tags, p):
-            yield way['id'], tags.get('name', ''), sh.LineString(p)
+            yield way['id'], tags.get('name', ''), sh.LineString(p), rivers.from_osm(tags,p)['w']
 
 
 def scan():
@@ -44,7 +44,7 @@ def scan():
         pools = np.frombuffer(read('ponds.bin'), '<u2').reshape(517, 517)
         ground = None
         for i in ids:
-            osm, name, line = ways[i]
+            osm, name, line, _ = ways[i]
             for j in tree.query(line, predicate='crosses'):
                 road = strips[j]
                 pt = road.intersection(line)

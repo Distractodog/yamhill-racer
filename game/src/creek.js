@@ -1,4 +1,4 @@
-// Tindle Creek trial (?creek=a/b/c). One full-detail tile. Coordinates in metres,
+// Tindle Creek trial (?creek=a). One full-detail tile. Coordinates in metres,
 // sampled along OSM way 563423443, with a straight reach normal to the street.
 // The stations at either end meet existing pools of the same height.
 import * as THREE from 'three';
@@ -33,7 +33,7 @@ function centre(s, k) {
 export function section(s) {
   const x = centre(s,1), z = centre(s,2), y = along(s,3);
   const u = centre(s+.1,1)-centre(s-.1,1), v = centre(s+.1,2)-centre(s-.1,2), l = Math.hypot(u,v);
-  return { s, x, z, y, point: (d,h) => [x-v/l*d, y+h, z+u/l*d] };
+  return { s, x, z, y, u:u/l, v:v/l, point: (d,h) => [x-v/l*d, y+h, z+u/l*d] };
 }
 
 // Triangle height lookup. One immutable local grid per surface; no raycasts
@@ -96,7 +96,7 @@ function stone(batch, [x,y,z], r, color, spin) {
   for (let i=0; i<stoneShape.count; i+=3) batch.tri(point(i),point(i+1),point(i+2),color);
 }
 function reeds(batch, [x,y,z], r, random) {
-  for (let k=0; k<16; k++) {
+  for (let k=0; k<13; k++) {
     const a=random()*6.28, h=r*(.48+.62*random()), l=.08+random()*.24;
     const u=Math.cos(a), v=Math.sin(a), bx=x+u*l*.42, bz=z+v*l*.42;
     batch.tri([bx-v*.025,y-.08,bz+u*.025],[bx+v*.025,y-.08,bz-u*.025],
@@ -125,12 +125,15 @@ function crossing(detail, random) {
       detail.quad(frame(i),frame(i+1),ring(i+1,1.19,0),ring(i,1.19,0),0x635841);
       for (let j=0; j<22; j++) {
         const a= .72-j*.08, b=a-.08, r=1.1+.034*(j%2), t=1.134-.034*(j%2);
-        const col=j<11 ? (j%2 ? 0x687579:0x99a4a4) : (j%2 ? 0x424d52:0x58666b);
+        const col=j<11 ? (j%2 ? 0x687579:0x99a4a4) : (j%2 ? 0x353e42:0x465256);
         detail.quad(ring(i,r,a),ring(i+1,r,a),ring(i+1,t,b),ring(i,t,b),col);
         if (j<10) detail.quad(ring(i,r+.064,a),ring(i+1,r+.064,a),ring(i+1,t+.064,b),ring(i,t+.064,b),col);
       }
       detail.quad(ring(i,1.085,.72),ring(i+1,1.085,.72),ring(i+1,1.19,.72),ring(i,1.19,.72),0xc2c9bf);
-      detail.quad(ring(i,1.1,-1.04),ring(i+1,1.1,-1.04),ring(i+1,1.1,-mouth),ring(i,1.1,-mouth),0x151d21);
+      const a=ring(i,1.1,-1.04), b=ring(i+1,1.1,-1.04), c=ring(i+1,1.1,-3.1), d=ring(i,1.1,-3.1);
+      detail.tri(a,b,c,[0x354043,0x354043,0x070d0f]);
+      detail.tri(a,c,d,[0x354043,0x070d0f,0x070d0f]);
+      detail.quad(d,c,ring(i+1,1.1,-mouth),ring(i,1.1,-mouth),0x070d0f);
     }
     for (let i=0; i<54; i++) {
       const t=i*.071-.33, r=1.45+random()*.32;
@@ -145,7 +148,7 @@ function crossing(detail, random) {
   }
 }
 
-export function prepare(td, style) {
+export function* prepare(td) {
   const ground=surface(), wet=surface(), land=batch(ground), water=batch(wet), detail=batch();
   const old=td.terrainAt, pool=td.waterLevelAt, kind=td.surfaceAt;
   const cut=new Map();
@@ -153,6 +156,7 @@ export function prepare(td, style) {
   const random=()=> (seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296;
   let prev, lastWater, lastTop;
   for (let s=-166; s<=166; s++) {
+    if (s%32===0) yield 'creek';
     const q=section(s), a=Math.abs(s), open=smooth((a-8)/7), end=smooth((a-157)/9);
     // Only replace pool ids within this stream. The original ground stays
     // available to the tree/road worker until it finishes building the tile.
@@ -165,24 +169,29 @@ export function prepare(td, style) {
     }
     const w=mix(.94,2.05+.19*Math.sin(.19*s)+.11*Math.sin(.073*s),open);
     const row=[];
+    function fill(p) {
+      const road=td.overlayAt(p[0],p[2]);
+      const orig=Number.isFinite(road)?road-.065:old(p[0],p[2]);
+      return mix(q.y+2.21,orig,smooth((8-a)/2.8));
+    }
     for (let b=-8;b<=8;b++) {
       const side=Math.sign(b), k=Math.abs(b), rough=.5+.5*Math.sin(s*.45+side*3.8);
-      const d=[0,w*.57,w,w+.29+rough*.13,w+.8+rough*.25,3.9,5.5,8.6,13.5][k];
+      const d=[0,w*.57,w,w+.29+rough*.13,mix(2.55,w+.8+rough*.25,open),3.9,5.5,8.6,13.5][k];
       const p=q.point(d*side,0), orig=old(p[0],p[2])-q.y;
       const lip=[-.42,-.25,0,.095,.24,.5,.75,1,1][k];
       const edge=q.point(8*side,0), rise=Math.max(.48,old(edge[0],edge[2])-q.y);
       const h=mix(lip, Math.max(lip,rise*(d-w)/(8-w)), smooth((d-2)/4));
       const top=mix(2.21,orig,smooth((d-2.55)/5));
-      const face=mix(lip,top,smooth((d-1.45)/3.35));
+      const face=mix(lip,top,smooth((d-1.45)/2.4));
       let y=mix(face,h,open);
       if (a<=mouth) {
         // Ground outside the headwall rises to the top of the road fill.
         // Keep the two central lanes of triangles below the open barrel.
-        if (k===4) { const rim=q.point(2.55*side,0); p[0]=rim[0]; p[2]=rim[2]; }
-        if (k>=4) y=top-.025;
+        if (k>=4) y=fill(p)-q.y;
         else y=k>=2 ? -.07:lip;
       }
-      y=mix(y,orig+(k===8?-.23:.12),smooth((d-5)/5));
+      if (a>mouth && k>=4) y=mix(top,y,smooth((a-mouth)/3.5));
+      y=mix(y,orig+open*(k===8?-.23:.12),smooth((d-5)/5));
       p[1]+=mix(y,orig-.18,end);
       p.tint=(1-smooth((d-3.2)/3.7))*(1-end);
       const colors=[0x51483a,0x655442,0x634932,0x7b6244,0x807447,0x75803c,0x838f43,0x84934d,0x899956];
@@ -195,8 +204,8 @@ export function prepare(td, style) {
     prev=row;
     if (a<=mouth) {
       const top=[-2.55,0,2.55].map(d=>{
-        const p=q.point(d,2.21), road=td.overlayAt(p[0],p[2]);
-        p[1]=mix(q.y+2.21,Number.isFinite(road)?road-.07:old(p[0],p[2])-.03,smooth((8-a)/2.8));
+        const p=q.point(d,2.21);
+        p[1]=fill(p);
         return p;
       });
       if (lastTop) for (let k=0;k<2;k++) land.quad(lastTop[k],lastTop[k+1],top[k+1],top[k],0x8b9846);
@@ -207,9 +216,10 @@ export function prepare(td, style) {
     if (lastWater) water.quad(lastWater[0],lastWater[1],sheet[1],sheet[0]);
     lastWater=sheet;
     if (a>10 && a<153) for (const side of [-1,1]) {
-      const count=random()<.33 ? 7:1;
+      const count=random()<.25 ? 5:1;
       for (let k=0;k<count;k++) {
-        const p=section(s-random()*.8).point(side*(w-.16+random()*.93),0);
+        const back=random()*.8, p=q.point(side*(w-.16+random()*.93),0);
+        p[0]-=back*q.u; p[2]-=back*q.v;
         p[1]=ground.at(p[0],p[2]);
         if (!Number.isFinite(p[1])) continue;
         if (k===0 && random()<.62) reeds(detail,p,.35+random()*.6,random);
@@ -217,18 +227,33 @@ export function prepare(td, style) {
       }
     }
   }
+  yield 'creek';
   crossing(detail,random);
+  // Small thrown stones, sedge and grass around the two stone aprons.
+  for (const sign of [-1,1]) for (const side of [-1,1]) {
+    for (let n=0;n<42;n++) {
+      const s=sign*(8.25+random()*3.7), r=random(), q=section(s);
+      const p=q.point(side*(1.12+r*1.38),0);
+      p[1]=ground.at(p[0],p[2]);
+      if (!Number.isFinite(p[1])) continue;
+      if (n%5===1) reeds(detail,p,.35+random()*.4,random);
+      else stone(detail,p,.06+random()*.18,[0x726657,0x857e73,0x63594f][n%3],n);
+    }
+  }
+  yield 'creek';
   function install() {
     for (const [k,h] of cut) td.H[k]=h;
-    td.terrainAt=(x,z)=>Math.max(old(x,z),ground.at(x,z));
+    const near=(x,z)=>x>-5490 && x<-5335 && z>-870 && z<-550;
+    td.terrainAt=(x,z)=>near(x,z) ? Math.max(old(x,z),ground.at(x,z)):old(x,z);
     td.heightAt=(x,z,y)=>Math.max(td.terrainAt(x,z),td.overlayAt(x,z,y));
     td.waterLevelAt=(x,z)=>{
+      if (!near(x,z)) return pool(x,z);
       const h=Math.max(wet.at(x,z),pool(x,z));
       return h>td.heightAt(x,z) ? h:-Infinity;
     };
     td.surfaceAt=(x,z,y)=>{
       const cls=kind(x,z,y);
-      if (ground.at(x,z)===-Infinity || td.overlayAt(x,z,y)>-Infinity) return cls;
+      if (!near(x,z) || ground.at(x,z)===-Infinity || td.overlayAt(x,z,y)>-Infinity) return cls;
       if (td.waterLevelAt(x,z)>-Infinity) return 5;
       return cls===5 ? 0:cls;
     };
@@ -259,7 +284,14 @@ export function prepare(td, style) {
     geo.setAttribute('edgeNormal',geo.attributes.normal);
     const mat=weathered(new THREE.MeshLambertMaterial({ vertexColors:true,side:THREE.DoubleSide,flatShading:true }), 'roof');
     const liquid=waterMat.clone();
-    liquid.onBeforeCompile=shader=>waterLook(shader);
+    liquid.onBeforeCompile=shader=>{
+      waterLook(shader);
+      // Skylight fades inside the barrel. Keep both ends at full brightness.
+      shader.vertexShader='varying vec2 vChannel;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\nvChannel=position.xz-vec2(-5405.73,-709.6);');
+      shader.fragmentShader='varying vec2 vChannel;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',
+        'outgoingLight*=mix(.035,1.,smoothstep(5.,9.2,length(vChannel)));\n#include <opaque_fragment>');
+    };
     const surface=water.mesh(liquid); surface.renderOrder=1;
     const objects=detail.mesh(mat); objects.castShadow=true;
     out.materials.push(mat,liquid,soil);
