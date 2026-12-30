@@ -28,8 +28,19 @@ const of = Uint32Array.from({ length: T }, (_, t) => top(corner(t, 0))), soup = 
 for (let i = 0; i < I.length; i++) for (let k = 0; k < 3; k++) { soup.p[i * 3 + k] = P[I[i] * 3 + k]; soup.n[i * 3 + k] = N[I[i] * 3 + k]; }
 const mid = simplify(soup, { target: 13500, charts: { of, corner: I } }).index;
 
-// far: by kind only
-const far = simplify({ ...soup, tag: kinds }, { target: 2600, hold: .6, crease: 50 }), spots = [0, 1, 2, 3, 4].map(k => {
+// far: by kind only, and only what can be seen from round about (frames, works and inner walls would use up the triangles)
+const seen = new Uint32Array(T), G = 260, near = new Float32Array(G * G), who = new Int32Array(G * G);
+for (const up of [-.08, .25, .6, 1.4]) for (let w = 0; w < (up > 1 ? 1 : 12); w++) {
+  const a = w / 12 * Math.PI * 2 + .1, c = Math.cos(up), d = [Math.sin(a) * c, Math.sin(up), Math.cos(a) * c], r = [Math.cos(a), 0, -Math.sin(a)], u = [d[1] * r[2] - d[2] * r[1], d[2] * r[0] - d[0] * r[2], d[0] * r[1] - d[1] * r[0]], K = G / 5.4, at = i => { const x = P[i * 3], y = P[i * 3 + 1] - .7, z = P[i * 3 + 2]; return [(x * r[0] + y * r[1] + z * r[2]) * K + G / 2, (x * u[0] + y * u[1] + z * u[2]) * K + G / 2, x * d[0] + y * d[1] + z * d[2]]; };
+  near.fill(-1e9); who.fill(-1); for (let t = 0; t < T; t++) { const A = at(corner(t, 0)), B = at(corner(t, 1)), C = at(corner(t, 2)), area = (B[0] - A[0]) * (C[1] - A[1]) - (B[1] - A[1]) * (C[0] - A[0]); if (Math.abs(area) < 1e-6) continue;
+    for (let y = Math.max(0, Math.floor(Math.min(A[1], B[1], C[1]))); y <= Math.min(G - 1, Math.max(A[1], B[1], C[1])); y++) for (let x = Math.max(0, Math.floor(Math.min(A[0], B[0], C[0]))); x <= Math.min(G - 1, Math.max(A[0], B[0], C[0])); x++) { const v = ((x + .5 - A[0]) * (C[1] - A[1]) - (y + .5 - A[1]) * (C[0] - A[0])) / area, q = ((B[0] - A[0]) * (y + .5 - A[1]) - (B[1] - A[1]) * (x + .5 - A[0])) / area; if (v < -.02 || q < -.02 || v + q > 1.02) continue; const z = A[2] + (B[2] - A[2]) * v + (C[2] - A[2]) * q; if (z > near[y * G + x]) { near[y * G + x] = z; who[y * G + x] = t; } } }
+  for (const t of who) if (t >= 0) seen[t]++;
+}
+// (with their neighbours, so that no pin holes open)
+const shown = new Uint8Array(n); for (let t = 0; t < T; t++) if (seen[t] > 1) for (let k = 0; k < 3; k++) shown[corner(t, k)] = 1;
+const keep = []; for (let t = 0; t < T; t++) if (seen[t] || shown[corner(t, 0)] && shown[corner(t, 1)] && shown[corner(t, 2)]) keep.push(t);
+const part = { p: Float32Array.from(keep.flatMap(t => [...soup.p.subarray(t * 9, t * 9 + 9)])), n: Float32Array.from(keep.flatMap(t => [...soup.n.subarray(t * 9, t * 9 + 9)])), tag: Uint8Array.from(keep, t => kinds[t]) };
+const far = simplify(part, { target: 2600, hold: .25, crease: 50, weight: k => k === 1 ? .3 : 3 }), spots = [0, 1, 2, 3, 4].map(k => {
   const list = []; for (let t = 0; t < T; t++) if (kinds[t] === k) { const c = uvAt(t, inside[0]), x = dot(...c); if (kind(x) === k) list.push([x[0] + x[1] + x[2], c]); } if (!list.length) return [0, 0]; list.sort((x, y) => x[0] - y[0]); return list[Math.floor(list.length * .6)][1].map(v => Math.round(v * 65535)); });
 const more = new Map(), extra = { q: [], uv: [], n: [] }, farIndex = [];
 for (let i = 0; i < far.tag.length * 3; i++) {
@@ -59,4 +70,4 @@ for (let i = 0; i < STATIONS; i++) {
   rows.push([+z.toFixed(3), row]);
 }
 const old = fs.existsSync(shapes) ? JSON.parse(fs.readFileSync(shapes)) : {}; old[id] = rows; fs.writeFileSync(shapes, JSON.stringify(old));
-console.log(id, 'triangles', index.length / 3, [I.length, mid.length, farIndex.length].map(v => v / 3).join(' / '), 'corners', all, 'bytes', fs.statSync(out).size, 'kinds', [0, 1, 2, 3, 4].map(k => kinds.filter(v => v === k).length).join());
+console.log(id, 'seen', keep.length, 'triangles', index.length / 3, [I.length, mid.length, farIndex.length].map(v => v / 3).join(' / '), 'corners', all, 'bytes', fs.statSync(out).size, 'kinds', [0, 1, 2, 3, 4].map(k => kinds.filter(v => v === k).length).join());

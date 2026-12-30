@@ -14,7 +14,7 @@ import { buildSportBikeInterior } from './sportbikeinterior.js';
 
 // types with a dashboard of their own (AGENTS.md "Fitting a vehicle"): builder(model.userData, body paint, model) → the parts below
 const OWN = { 'car/sports': buildSportsInterior, 'car/race': buildRaceInterior, 'car/rally': buildRallyInterior, 'car/hatch': buildHatchInterior, 'car/suv': buildSuvInterior,
-  'car/truck': buildTruckInterior, 'car/tank': buildTankInterior, 'bike/dirt': buildDirtInterior, 'bike/sport': buildSportBikeInterior };
+  'car/muscle': buildHatchInterior, 'car/truck': buildTruckInterior, 'car/tank': buildTankInterior, 'bike/dirt': buildDirtInterior, 'bike/sport': buildSportBikeInterior };
 
 // A type's own inside view: nothing of the body is cut away (its faces look outward, so the shell can't be seen from
 // inside); only the parts it names (the driver figure) are hidden while you sit there. An open car whose driver is part of

@@ -18,7 +18,7 @@ float yrBand(float d) { float w = max(fwidth(d), 0.0008); return smoothstep(w, -
   cPaint = smoothstep(0.22, 0.50, (c.g - mx) / max(c.g, 0.01)) * smoothstep(0.003, 0.015, c.g);
   float red = smoothstep(0.50, 0.75, (c.r - max(c.g, c.b)) / max(c.r, 0.02)) * smoothstep(0.03, 0.10, c.r) * step(p.z, uEnds.x + 0.75), white = (1.0 - cPaint) * smoothstep(0.22, 0.60, mn) * step(uEnds.y - 1.25, p.z);
   cGlass = (1.0 - cPaint) * (1.0 - red) * step(uGlass.x, p.y) * step(uGlass.y, p.z) * step(p.z, uGlass.z) * smoothstep(0.012, 0.028, mx); white *= 1.0 - cGlass;
-  float bar = 0.0; if (uStyle > 3.5) bar = step(p.z, uEnds.x + 0.35) * step(n.z, -0.3) * yrBand(abs(ax - 0.72) - 0.20) * yrBand(abs(p.y - 0.47) - 0.018);
+  float bar = 0.0; if (uStyle > 3.5) bar = step(p.z, uEnds.x + 0.75) * step(n.z, -0.05) * (1.0 - cPaint) * yrBand(abs(ax - 0.72) - 0.20) * yrBand(abs(p.y - 0.47) - 0.018);
   else if (uStyle > 0.5 && uStyle < 1.5) bar = (1.0 - cPaint) * step(p.z, uEnds.x + 0.4) * step(n.z, -0.2) * yrBand(max(abs(ax - 0.40) - 0.18, abs(p.y - 0.685) - 0.055)) * step(0.35, fract(p.y * 36.0));
   red = max(red, bar);
   float s = 0.0;                                                              // stripes

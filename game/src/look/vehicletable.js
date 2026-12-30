@@ -18,13 +18,6 @@ const HINGED = o => o.parent?.name === 'flap' || o.parent?.name === 'speed-brake
 export const VEHICLES = {
   'car/hatch': { ...ROAD, drop: HOUSE(1.04, .57, .655), surfaces: { ...SHAPED }, wheels: wheel({ style: 'five', spokes: 5, fat: .8 }, .68), details: (add, m) => roadDetails(add, m, { share: .68, exhaust: [[-.46, -.235, .036, -1.752]], mirrors: [1.04, .57, .655, .17, .105, .13], front: [[.55, .18, .050], [.72, .18, .050]], screen: [.455, .80, .915, .08] }) },
   'car/suv': { ...ROAD, drop: HOUSE(1.285, .63, .86), surfaces: { ...SHAPED, trim: 'satin' }, wheels: wheel({ style: 'twin', spokes: 6, tread: 'block', fat: 1.1 }, .62), details: (add, m) => roadDetails(add, m, { share: .62, exhaust: [[-.62, -.43, .040, -2.240]], colour: '#5a5e63', mirrors: [1.285, .63, .86, .21, .14, .15], front: [[.82, .29, .056], [.99, .29, .056]], screen: [.535, .98, 1.05, .40, .014] }) },
-  'car/rally': { ...ROAD, crease: 24, drop: HOUSE(1.04, .57, .655), surfaces: SHAPED, wheels: wheel({ style: 'multi', spokes: 10, tread: 'block' }, .66), details: (add, m) => roadDetails(add, m, { share: .66, exhaust: [[-.46, -.235, .036, -1.752]], mirrors: [1.04, .57, .655, .17, .105, .13], front: [[.55, .18, .050], [.72, .18, .050]], screen: [.455, .80, .915, .08], colour: '#c0261c', lamps: [-.435, -.145, .145, .435].map(x => [x, .39, 2.0165, .106]) }) },
-  'car/truck': {
-    crease: 34, bevel: .016, parts: 3, pieces: o => o.geometry.type === 'BufferGeometry' ? { crease: 40, bevel: .022, bulge: .8 } : null,
-    surfaces: { '#252b32': 'plastic', '#727e87': 'chrome', '#213744': ['glass', '#0f181e'], '#fff1cf': 'lamp', '#c52c35': 'red', '#eb9a28': 'amber', '#1d1e22': 'rubber' },
-    seams: [{ z: .72, y: [.02, .84], along: [.9, 1.2], wide: .003 }, { z: -.98, y: [.02, .85], along: [.9, 1.2], wide: .003 }],
-    wheels: w => ({ r: w.r, w: .48, rim: .37, tread: 'block', style: 'beadlock', both: true, spokes: 5, lugs: 24, disc: .8, deep: .14 }), gone: oldSpokes, details: truckDetails,
-  },
   'car/tank': {
     crease: 30, bevel: .014, parts: 2,
     surfaces: { body: 'armour', trim: 'armour', wheels: 'armour', '#242623': 'rubber', '#45483e': 'worn', '#233b3b': ['glass', '#101b1b'], '#fff1cf': 'lamp', '#a3221c': 'red' },
