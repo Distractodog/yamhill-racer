@@ -37,7 +37,15 @@ try {
       const PRE = 1.5, STEP = 1 / 60, effect = ['squeal', 'gravel', 'crash', 'knock', 'wind', 'all', 'all2'].includes(id), flat = id.startsWith('flatout-'), cruise = id.startsWith('cruise-'), clip = !effect && !id.includes('-'), type = id.includes('-') ? id.split('-')[1] : effect ? (id === 'wind' ? 'fighter' : id === 'all2' ? 'truck' : 'sports') : id;
       const kind = ['fighter', 'stealth', 'blackbird', 'airliner', 'prop', 'stunt', 'heli'].includes(type) ? 'jet' : ['sport', 'dirt'].includes(type) ? 'bike' : 'car', seconds = effect ? (id === 'wind' ? 8 : 7) : flat ? 60 : cruise ? 12 : clip && CLIPS[id] ? CLIPS[id].seconds : 15, p = ENGINES[type], T = p.gears ? gearTops(p, 1000) : [1, 1, 1, 1];
       const ctx = new OfflineAudioContext(1, Math.round((seconds + PRE) * 48000), 48000), voices = [], n = id.startsWith('all') ? 5 : 1;
-      for (let i = 0; i < n; i++) { const a = new CarAudio({ ctx, out: ctx.destination, remote: i > 0 }); a.start(); if (i) { const far = ctx.createGain(); far.gain.value = .4; far.connect(ctx.destination); a.master.disconnect(); a.engineOut.disconnect(); a.master.connect(far); a.engineOut.connect(far); } if (effect && !id.startsWith('all')) a.engineOut.gain.value = 0; if (!effect) a.master.gain.value = 0; voices.push(a); }
+      for (let i = 0; i < n; i++) {
+        const far = i ? ctx.createGain() : null;
+        if (far) { far.gain.value = .4; far.connect(voices[0].mixer.engines); }
+        const a = new CarAudio({ ctx, out: far, remote: i > 0 });
+        a.start();
+        if (effect && !id.startsWith('all')) a.engineOut.gain.value = 0;
+        if (!effect) a.master.gain.value = 0;
+        voices.push(a);
+      }
       const vs = voices.map((a, i) => { const [k, ty] = [[kind, type], ...(id === 'all2' ? [['car', 'rally'], ['bike', 'dirt'], ['jet', 'heli'], ['jet', 'blackbird']] : [['car', 'race'], ['bike', 'sport'], ['jet', 'fighter'], ['jet', 'stealth']])][i]; return { kind: k, type: ty, grounded: true, mode: 'ground', surface: 3, slip: 0, hit: 0, landing: 0, throttle: 0, t: { topSpeed: 1000 }, vel: { x: 0, length() { return Math.abs(this.x); } } }; });
       const speed = [[0, 0], [2, 0], [3.9, T[0]], [5.5, T[1]], [7.4, T[2]], [9.3, T[3]], [10.3, T[3] * .85], [12.75, T[1] * .75], [15, T[1] * .77]], th = [[0, 0], [1.98, 0], [2.02, 1], [9.3, 1], [9.33, 0], [12.75, 0], [12.8, .32], [15, .32]], log = [];
       const step = (v, a, t, first) => {

@@ -175,7 +175,7 @@ export class Squeal {
   constructor(rate, seed = 9) {
     const r = this.r = noise(seed); this.rate = rate; this.s = 0; this.i = 0; this.last = 0; this.pink = new Pink(r); this.gate = new Slow(r, 5, rate);
     this.scrub = new Filter(false, 700, .5, rate); this.scrub2 = new Filter(false, 2400, .6, rate);
-    this.tyres = [[640, 0, 1], [842, .16, .85], [505, .34, 1], [1130, .5, .5]].map(([f, on, g]) => ({ f, on, g, p: r(), slip: 1, wa: new Slow(r, 2.4, rate), wb: new Slow(r, 19, rate), wc: new Slow(r, 60, rate), am: new Slow(r, 6, rate),
+    this.tyres = [[575, .07, 1], [775, .29, .84], [465, .43, .8], [1020, .65, .43]].map(([f, on, g]) => ({ f, on, g, p: r(), slip: 1, wa: new Slow(r, 2.4, rate), wb: new Slow(r, 19, rate), wc: new Slow(r, 60, rate), am: new Slow(r, 6, rate),
       r: [[1, 5], [2, 5], [3, 4], [1.5, 4]].map(([k, q]) => new Filter(false, f * k, q, rate)) }));
     this.k = 1 - Math.exp(-1 / (rate * .025));
   }
@@ -184,13 +184,13 @@ export class Squeal {
     const r = this.r;
     for (let i = 0; i < out.length; i++) {
       const s = this.s += (slide - this.s) * this.k, n = this.pink.run(), w = r() * 2 - 1, move = !(this.i++ & 63);
-      let y = this.scrub.run(n) * s * (2.6 + .3 * this.gate.run()) * .8 + this.scrub2.run(w) * s * s * .2;
+      let y = this.scrub.run(n) * s * (3.7 + .8 * this.gate.run()) + this.scrub2.run(w) * s * s * .2;
       for (const t of this.tyres) {
         const e = s - t.on; if (e <= 0) continue;
-        const f = t.f * (.93 + .15 * s + .055 * t.wa.run() + .02 * t.wb.run() + .022 * t.wc.run()); t.p += f / this.rate; if (t.p >= 1) { t.p -= 1; t.slip = 1 + .28 * gauss(r); }
-        const src = ((t.p < .72 ? t.p / .72 : (1 - t.p) / .28) * 2 - 1) * t.slip + w * 1.7, [a, b, c, d] = t.r;      // stick, then let go
+        const f = t.f * (.87 + .24 * s + .035 * t.wa.run() + .02 * t.wb.run() + .022 * t.wc.run()); t.p += f / this.rate; if (t.p >= 1) { t.p -= 1; t.slip = 1 + .28 * gauss(r); }
+        const src = ((t.p < .72 ? t.p / .72 : (1 - t.p) / .28) * 2 - 1) * t.slip + w * 2.2, [a, b, c, d] = t.r;      // stick, then let go
         if (move) { a.set(f, 5); b.set(f * 2, 5); c.set(f * 3, 4); d.set(f * 1.5, 4); t.lvl = (e / (1 - t.on)) ** .8 * t.g * 1.1; }
-        y += (a.run(src) + .8 * b.run(src) + .55 * c.run(src) + .25 * d.run(w)) * Math.max(0, Math.min(1.2, .75 + .55 * t.am.run())) * (t.lvl || 0);
+        y += (a.run(src) + .62 * b.run(src) + .38 * c.run(src) + .25 * d.run(w)) * Math.max(0, Math.min(1.2, .75 + .55 * t.am.run())) * (t.lvl || 0);
       }
       out[i] += Math.tanh(y * 1.1) * level;
     }
@@ -218,9 +218,9 @@ export class Gravel {
         const size = Math.min(5, (1 - r()) ** -.42), a = .035 * size ** 1.5 * (.35 + .9 * v + .4 * sk) * (.4 + r());
         this.hit((2600 + 2600 * r()) / size ** 1.25 * (1 + .15 * v), (14 + 34 * r()) * size, a, .55 + .3 * r());
         if (r() < .010 + .012 * v) this.hit(330 + 620 * r(), 150 + 170 * r(), .06 + .20 * r() * v, .4);      // stones thrown up into the wheel arch
-        this.next = Math.max(1, -Math.log(1 - r()) / (60 + 1500 * v + 900 * sk) * this.rate);
+        this.next = Math.max(1, -Math.log(1 - r()) / (45 + 940 * v + 640 * sk) * this.rate);
       }
-      const j = this.i & 8191, n = this.pink.run(), y = this.ring[j] + this.lo.run(n) * (.04 + .22 * v) * (1 + .5 * this.am.run()) + this.sc.run(n) * (.10 + .75 * v + .6 * sk) * Math.max(.1, 1 + .7 * this.am2.run());
+      const j = this.i & 8191, n = this.pink.run(), y = this.ring[j] + this.lo.run(n) * (.08 + .52 * v) * (1 + .5 * this.am.run()) + this.sc.run(n) * (.12 + .86 * v + .76 * sk) * Math.max(.1, 1 + .7 * this.am2.run());
       this.ring[j] = 0; this.i++; out[i] += y * on;
     }
   }

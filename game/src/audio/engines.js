@@ -2,8 +2,8 @@
 // Every vehicle plays real recordings that follow the revs (banks.js, soundworklet.js). If those can't play (no
 // AudioWorklet, no download): engineloops.js (synthesis / original BMW set), loaded on first use and shared by every
 // voice; the two loops either side of the rpm play pitch-shifted and crossfaded. The rpm comes from the speed through
-// each type's gearbox (stepEngine). Only over the loops: shifts you hear (a short dip and a clunk), lift-off crackle
-// (sports car, race car, sport bike) and a turbo whistle (truck). Aircraft without their recordings: jets are a
+// each type's gearbox (stepEngine). The worklet adds pressure pulses and models boost release. Fallback loops
+// have their own shift clunks, lift-off crackle and turbo whistles. Aircraft without their recordings: jets are a
 // synthesised turbine (whine + roar, afterburner rumble and a boom when it lights); prop and stunt planes the piston
 // loops with the propeller's beat at the blade-pass rate; the helicopter a rotor chop and blade slap over a turbine whine.
 import { ENGINE_LOOPS } from './engineloops.js';

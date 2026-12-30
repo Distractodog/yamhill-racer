@@ -347,7 +347,7 @@ await check('squeal and gravel: silent at rest, grow with sliding and speed, no 
   for (const x of [s, g, k]) assert(x.every(v => Number.isFinite(v) && Math.abs(v) < 4));
 });
 await check('audio thread: an engine voice under 1.5 % of one core, tyres under 5 %', () => {
-  const e = new EngineSound(madeBank(), 48000, { level: [-11, -8, 8, 7] }, 1), o = new Float32Array(128), s = new Squeal(48000), g = new Gravel(48000), time = f => { for (let i = 0; i < 400; i++) f(i); const t = performance.now(); for (let i = 0; i < 1500; i++) f(i); return (performance.now() - t) / 40; };
+  const e = new EngineSound(madeBank(), 48000, { ...BANKED.rally.voice, motor: 'rally' }, 1), o = new Float32Array(128), s = new Squeal(48000), g = new Gravel(48000), time = f => { for (let i = 0; i < 400; i++) f(i); const t = performance.now(); for (let i = 0; i < 1500; i++) f(i); return (performance.now() - t) / 40; };
   const a = time(i => e.render(o, .5 + .5 * Math.sin(i / 60), i % 300 < 200 ? 1 : 0, 1, 0, 1)), b = time(() => s.add(o, .8, 1)), c = time(() => g.add(o, .9, .5, 1)); assert(a < 1.5 && b + c < 5, `${a} ${b} ${c}`);
   return `engine ${a.toFixed(2)} %, squeal ${b.toFixed(2)} %, gravel ${c.toFixed(2)} %`;
 });
@@ -372,7 +372,10 @@ await check('volume sliders: saved, sanitised, squared, buses in the right place
     const m = mixerFor(ctx);
     assert(Math.abs(m.master.gain.last - 0.64) < 1e-9 && Math.abs(m.engines.gain.last - 0.36) < 1e-9 && Math.abs(m.effects.gain.last - 0.16) < 1e-9, 'bus gains = slider²');
     assert(me.engineOut.outs.includes(m.engines) && me.master.outs.includes(m.effects), 'engine -> Engines bus, tyres/wind -> Effects bus');
-    assert(m.engines.outs.includes(m.master) && m.effects.outs.includes(m.master) && m.master.outs.includes(ctx.destination), 'both -> Master -> speakers');
+    const curve = m.limiter.curve;
+    assert.equal(curve[2048], 0); assert.equal(curve[2560], .25);
+    assert(curve.at(-1) < .94 && curve.every((v, i) => (!i || v >= curve[i - 1]) && v === -curve[curve.length - 1 - i]));
+    assert(m.engines.outs.includes(m.master) && m.effects.outs.includes(m.master) && m.master.outs.includes(m.limiter) && m.limiter.outs.includes(ctx.destination), 'both -> Master -> limiter -> speakers');
     assert.equal(me.engineBus, m.engines, 'other players\' voices play into the Engines bus');
     me.setVolumes({ engines: 0.5 });
     assert(Math.abs(m.engines.gain.last - 0.25) < 1e-9); assert.equal(JSON.parse(store.get(SOUND_KEY)).engines, 0.5, 'saved');
