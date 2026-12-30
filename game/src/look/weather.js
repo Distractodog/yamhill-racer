@@ -82,10 +82,15 @@ export function rain({ scene, count, shelter }) {
 export const flakes = (uniforms, box) => new THREE.ShaderMaterial({ uniforms: { ...uniforms, ...light, ...lamp }, transparent: true, depthWrite: false,
   vertexShader: `uniform vec3 eye; uniform float time, amount, shelter; ${LIT} ${LAMP} varying vec4 vC; varying vec3 vTurn;
 void main() {
-  float own = fract(position.x * 7.0); vec3 p = position + vec3(time * 1.4 + sin(time * 0.9 + position.y) * 0.7, -time * (2.6 + own * 1.6), time * 0.5 + cos(time * 0.7 + position.x) * 0.7);
-  p = mod(p - eye, ${box}.0) - ${box / 2}.0; float d = length(p), size = 0.7 + 0.9 * fract(position.y * 5.3);
-  float on = step(fract(position.z * 3.7), amount) * smoothstep(${box / 2}.0, 11.0, d) * smoothstep(0.8, 2.5, d); vec4 view = viewMatrix * vec4(p + eye, 1.0); if (length(view.xyz) < shelter) on = 0.0;
-  gl_Position = projectionMatrix * view; float px = projectionMatrix[1][1] * 33.0 * size / max(0.5, -view.z); gl_PointSize = on > 0.0 ? clamp(px, 2.2, 17.0) : 0.0; if (on <= 0.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+  // A shared gust passes through the loose flakes. Heavy flakes settle
+  // faster and wander less. Each seed keeps its path as the eye moves.
+  float own = fract(position.x * 7.0), flutter = time * (1.1 + own) + position.y;
+  float gust = sin(time * 0.62 + position.y * 0.12);
+  vec3 p = position + vec3(time * 1.3 + gust * 1.35 + sin(flutter) * (0.52 - 0.38 * own),
+    -time * (0.92 + own * 1.68) + 0.18 * cos(flutter), time * 0.46 + cos(flutter * 0.7 + position.x) * 0.46);
+  p = mod(p - eye, ${box}.0) - ${box / 2}.0; float d = length(p), size = 0.48 + 0.33 * own + 0.92 * pow(fract(position.y * 5.3), 3.0);
+  float on = step(fract(position.z * 3.7), amount) * (1.0 - smoothstep(14.0, ${box / 2}.0, d)) * smoothstep(0.8, 2.5, d); vec4 view = viewMatrix * vec4(p + eye, 1.0); if (length(view.xyz) < shelter) on = 0.0;
+  gl_Position = projectionMatrix * view; float px = projectionMatrix[1][1] * 39.0 * size / max(0.5, -view.z); gl_PointSize = on > 0.0 ? clamp(px, 1.65, 15.0) : 0.0; if (on <= 0.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
   vC = vec4(vec3(0.98, 1.0, 1.04) * (fxSky * 1.25 + fxLand * 0.35 + fxSun * (0.35 + 0.6 * pow(max(dot(normalize(p), fxSunDir), 0.0), 6.0)) + fxLamp * lampOn(p + eye) * 1.6), on * min(1.0, px / 1.9)); vTurn = vec3(position.y * 9.0 + time * (own - 0.5) * 3.0, 0.5 + 0.5 * own, smoothstep(5.0, 10.0, px));
 }`,
   fragmentShader: `varying vec4 vC; varying vec3 vTurn;

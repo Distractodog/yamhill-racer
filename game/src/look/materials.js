@@ -122,7 +122,11 @@ export function ground(shader, { season, snow, snowColor }) {
 	if (seasonOn > 0.0) diffuseColor.rgb = seasonGround(diffuseColor.rgb);
 	if (snowCover > 0.0) lkLies = ${snow};
 	lkGround(diffuseColor.rgb, lkUp, lkLies, camD, bump);
-	if (lkLies > 0.0) { diffuseColor.rgb = mix(diffuseColor.rgb, ${snowColor} * vec3(0.84, 0.875, 0.92), lkLies); lkSnow(lkLies, camD, bump); }
+	if (lkLies > 0.0) {
+    float drift = lkMark(vLk.xz / vec2(32.0, 16.0), 4.5).g;
+    vec3 powder = ${snowColor} * vec3(0.89, 0.91, 0.95) * (0.83 + 0.27 * drift);
+    diffuseColor.rgb = mix(diffuseColor.rgb, powder, lkLies); lkSnow(lkLies, camD, bump);
+  }
 	${BEND}`);
 }
 export function far(shader, { season, snow, snowColor }) {
@@ -145,7 +149,11 @@ vec3 woodColour() {
   vec3 leaf = woodRawLeafy * woodLeafy;
   if (seasonOn > 0.0) leaf = seasonTreeA.x > seasonTreeA.y && seasonTreeB.x < 0.3 ? woodTwig : mix(leaf, woodSeason() * woodAuto, 0.88);      // (bare in winter)
   vec3 c = mix(woodRaw * woodNeedle, leaf, woodLeaf); if (woodFarOff > 0.0) c *= mix(1.0, 0.5 + lkMark(vLk.xz / 128.0 + 0.31, 7.0).b, woodFarOff);
-  return mix(c, SNOW_COLOR, snowCover * mix(woodMore.x, woodMore.y, woodLeaf));
+  if (snowCover > 0.0) {
+    float flakes = lkMark(vLk.xz / 16.0, 4.0).g;
+    c = mix(c, SNOW_COLOR, snowCover * min(1.0, mix(woodMore.x, woodMore.y, woodLeaf) * (0.45 + 0.74 * flakes)));
+  }
+  return c;
 }
 vec3 woodSky() { return mix(lkBelow, lkAbove, 0.7); }`;
 
@@ -342,7 +350,13 @@ export function walls(shader, { snow, snowColor }) {
   shader.fragmentShader = shader.fragmentShader.replace('varying float vWallY;', '').replace('#include <normal_fragment_maps>', `
 	vec3 lkUp = inverseTransformDirection(normal, viewMatrix), bump = vec3(0.0); float up = lkUp.y;
 	lkWalls(diffuseColor.rgb, lkUp, length(vViewPosition), bump);
-	if (snowCover > 0.0) { float lies = ${snow}; diffuseColor.rgb = mix(diffuseColor.rgb, ${snowColor}, lies); bump *= 1.0 - lies; lkRough = mix(lkRough, 0.7, lies); lkShine *= 1.0 - 0.7 * lies; }
+	if (snowCover > 0.0 && up > 0.35) {
+    vec2 roof = vLk.xz / vec2(16.0, 8.0);
+    float drift = lkMark(roof, 3.5).g, lies = ${snow} * smoothstep(0.2, 0.72, up + (drift - 0.5) * 0.45);
+    vec3 frost = ${snowColor} * (0.79 + 0.32 * drift);
+    diffuseColor.rgb = mix(diffuseColor.rgb, frost, lies); bump *= 1.0 - lies;
+    lkRough = mix(lkRough, 0.7, lies); lkShine *= 1.0 - 0.7 * lies;
+  }
 	${BEND}`);
 }
 

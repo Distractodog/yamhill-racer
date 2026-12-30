@@ -73,7 +73,7 @@ vec3 leafLamps(float leafy) {
 }
 // the scanned leaves are paler than a wood is: deeper and a little less yellow, the light ones most; not under snow
 vec3 leafDeep(vec3 c, float leafy) { return c * mix(vec3(0.70, 0.76, 0.80) * (1.0 - 0.9 * min(dot(c, vec3(0.2126, 0.7152, 0.0722)), 0.3)), vec3(1.0), max(snowCover, 1.0 - smoothstep(0.0, 0.25, leafy))); }
-vec3 treeSnow(vec3 c, float leafy, float up) { return snowCover > 0.0 ? mix(c, ${SNOW_COLOR}, snowCover * smoothstep(0.08, 0.5, up) * (leafy > 0.5 ? 0.10 + 0.62 * smoothstep(0.015, 0.085, dot(c, vec3(0.3, 0.6, 0.1))) : 0.42)) : c; }
+vec3 treeSnow(vec3 c, float leafy, float up) { return snowCover > 0.0 ? mix(c, ${SNOW_COLOR}, snowCover * smoothstep(0.04, 0.64, up) * (leafy > 0.5 ? 0.16 + 0.81 * smoothstep(0.014, 0.083, dot(c, vec3(0.3, 0.6, 0.1))) : 0.54)) : c; }
 // c: its own colour; d: the sun on it (cosine); up: how level it is; a: how much of the pixel it covers
 vec4 leafColour(vec3 c, float leafy, float d, float up, float a) {
   vec3 sky = lkAbove, land = lkBelow, sun = directionalLights[0].color * lfSun.z * leafFront(d, lfSun.y, leafy) + ambientLightColor + leafLamps(leafy);

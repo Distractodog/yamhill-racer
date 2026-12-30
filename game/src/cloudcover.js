@@ -104,7 +104,7 @@ void main() {
 const PAINT = `
 uniform sampler2D turbulence;
 uniform vec2 origin, shift;
-uniform float rain, detailed, wetCloud, storm;
+uniform float rain, snow, detailed, wetCloud, storm;
 uniform vec3 source;
 float puff(vec2 p) { return texture2D(turbulence, p).r - 0.5; }
 uniform vec3 sky, haze, bellyLight, bellyDark, sunColor, sunDir, hemiColor; uniform float fogNear, fogFar, low, white, melt, flash, cover;
@@ -161,6 +161,12 @@ void main() {
     deck = mix(haze * (0.83 - 0.20 * curtain), deck, smoothstep(0.03, 0.46, ray.y));
     c = mix(c, deck, rain);
   }
+  if (snow > 0.0) {
+    vec2 bank = p * vec2(0.00013, 0.00017);
+    float high = puff(bank), scud = puff(bank.yx * 2.7 + high * 0.09);
+    vec3 frost = mix(bellyDark, bellyLight, clamp(0.45 + high + 0.48 * scud, 0.0, 1.0));
+    c = mix(c, mix(haze, frost, smoothstep(0.03, 0.54, ray.y)), snow);
+  }
   if (flash > 0.0) {
     vec3 fire = source - cameraPosition;
     float cone = max(0.0, dot(ray, normalize(fire)));
@@ -179,7 +185,7 @@ export function createCloudCover({ scene, sun, hemi, sunDirection }) {
   const texture = new THREE.DataTexture(NOISE, N, N); texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
   texture.minFilter = texture.magFilter = THREE.LinearFilter; texture.needsUpdate = true;
   const v = value => ({ value });
-  const uniforms = { noise: v(texture), turbulence: v(cloudTexture()), detailed: v(fxLook() ? 1 : 0), rain: v(0), wetCloud: v(0), storm: v(0), source: v(new THREE.Vector3()), origin: v(new THREE.Vector2()), shift: v(new THREE.Vector2()), grid: v(new THREE.Vector4()), cover: v(0), bumps: v(1), eyeY: v(0),
+  const uniforms = { noise: v(texture), turbulence: v(cloudTexture()), detailed: v(fxLook() ? 1 : 0), rain: v(0), snow: v(0), wetCloud: v(0), storm: v(0), source: v(new THREE.Vector3()), origin: v(new THREE.Vector2()), shift: v(new THREE.Vector2()), grid: v(new THREE.Vector4()), cover: v(0), bumps: v(1), eyeY: v(0),
     sky: v(scene.background), haze: v(scene.fog?.color || scene.background), bellyLight: v(new THREE.Color()), bellyDark: v(new THREE.Color()), sunColor: v(new THREE.Color()),
     sunDir: v(new THREE.Vector3(0, 1, 0)), hemiColor: v(new THREE.Color()), fogNear: v(1), fogFar: v(1000), low: v(0), white: v(0), melt: v(0), flash: v(0),
     glowColor: v(new THREE.Color()), glowDir: v(new THREE.Vector3(0, 1, 0)), glowPower: v(0) };
@@ -227,7 +233,7 @@ export function createCloudCover({ scene, sun, hemi, sunDirection }) {
       if (!on) { u.cover.value = 0; return; }
       const want = low ? 'low' : 'full';
       if (want !== grid) { grid = want; top.geometry = under.geometry = geometry(grid); u.bumps.value = low ? .5 : 1; }
-      u.rain.value = out.streaks; u.wetCloud.value = out.wetCloud; u.storm.value = out.thunder;
+      u.rain.value = out.streaks; u.snow.value = out.flakes; u.wetCloud.value = out.wetCloud; u.storm.value = out.thunder;
       if (source) u.source.value.copy(source);
       u.cover.value = cover; u.white.value = out.white; u.flash.value = flash;
       const lift = 1 + .5 * (1 - cover);          // broken clouds are thinner: lighter

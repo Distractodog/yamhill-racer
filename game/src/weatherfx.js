@@ -61,7 +61,7 @@ export function createRain({ scene, count = COUNT } = {}) {
 // Snowflakes: the same idea, but the graphics card moves them, so a frame only sets a few numbers.
 const FLAKES = 1500, BOX = 46;
 export function createSnowfall({ scene }) {
-  const seeds = new Float32Array(FLAKES * 3), geometry = new THREE.BufferGeometry();
+  const seeds = new Float32Array((fxLook() ? 4200 : FLAKES) * 3), geometry = new THREE.BufferGeometry();
   let seed = 733, time = 0;
   for (let i = 0; i < seeds.length; i++) seeds[i] = ((seed = (seed * 16807) % 2147483647) / 2147483647) * BOX;
   geometry.setAttribute('position', new THREE.BufferAttribute(seeds, 3));
@@ -72,7 +72,7 @@ export function createSnowfall({ scene }) {
         vec3 p = position + vec3(time * 1.4 + sin(time * 0.9 + position.y) * 0.7, -time * (2.6 + fract(position.x * 7.0) * 1.6), time * 0.5 + cos(time * 0.7 + position.x) * 0.7);
         p = mod(p - eye, ${BOX}.0) - ${BOX / 2}.0;            // stays put in the world while the box moves with the camera
         float d = length(p);
-        vAlpha = step(fract(position.z * 3.7), amount) * smoothstep(${BOX / 2}.0, 11.0, d) * smoothstep(0.8, 2.5, d);
+        vAlpha = step(fract(position.z * 3.7), amount) * (1.0 - smoothstep(11.0, ${BOX / 2}.0, d)) * smoothstep(0.8, 2.5, d);
         vec4 view = viewMatrix * vec4(p + eye, 1.0); if (length(view.xyz) < shelter) vAlpha = 0.0;
         gl_Position = projectionMatrix * view; gl_PointSize = clamp(55.0 / max(0.5, -view.z), 1.5, 9.0);
       }`,
