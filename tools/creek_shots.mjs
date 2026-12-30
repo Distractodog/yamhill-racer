@@ -6,7 +6,7 @@ const views = {
   bank: [-5424.1, 91.85, -768, -5429, 90.9, -784, 42],
   pipe: [-5417.6, 93.7, -716.85, -5413.9, 91.5, -712.9, 49],
   air: [-5480, 185, -669, -5416, 91, -731, 50],
-  street: [-5409.8, 94.3, -707, -5422, 91, -719, 61],
+  street: [-5409.5, 94.3, -712, -5424, 90, -722, 65],
 };
 const errors = [], wait = ms => new Promise(r => setTimeout(r, ms));
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
@@ -21,7 +21,7 @@ try {
     const page = await browser.newPage();
     await page.setViewport({ width: 1200, height: 750 });
     watchErrors(page, label, errors);
-    page.on('console', m => { if (m.type() === 'error') { errors.push(m.text()); console.log(m.text().slice(0, 240)); } });
+    page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|cloudflareinsights/i.test(m.text())) { errors.push(m.text()); console.log(m.text().slice(0, 240)); } });
     await startGame(page, { url: url.href, spawn: { x: -5406, z: -710 },
       storage: { 'yr-graphics-2': JSON.stringify({ mode: 'high', auto: null, autoResolution: false }) } });
     await page.waitForFunction(() => game.warmup.done, { timeout: 60000 });
@@ -46,7 +46,7 @@ try {
     });
     for (const [name, eye] of Object.entries(views)) {
       await page.evaluate(() => { game.eyeAt = null; game.vehicles.current.mesh.visible = true; });
-      await holdCar(page, { x: eye[0], z: eye[2], yaw: Math.atan2(eye[3]-eye[0], eye[5]-eye[2]) });
+      await holdCar(page, { x: eye[0], z: eye[2], yaw: name === "street" ? 3.0 : Math.atan2(eye[3]-eye[0], eye[5]-eye[2]) });
       await page.evaluate((q, seat) => { game.eyeAt = q; game.seat = seat; game.setCam(seat ? 2 : 0); }, eye, name === 'street');
       await wait(850);
       await page.waitForFunction(() => !game.world.pendingTiles(), { timeout: 45000 });
