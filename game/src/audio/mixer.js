@@ -21,14 +21,22 @@ export function saveSound(v, storage = globalThis.localStorage) {
 // slider position (0..1) -> gain: squared, so the slider feels even to the ear; 100% = the game's normal level
 export const sliderGain = v => Math.max(0, Math.min(1, v)) ** 2;
 
+// Unity below the knee, smoothly approaching the ceiling when engines,
+// thunder and impacts coincide. One stereo shaper after all volume controls.
+const curve = Float32Array.from({ length: 4097 }, (_, i) => {
+  const x = i / 2048 - 1, over = Math.abs(x) - .5;
+  return over <= 0 ? x : Math.sign(x) * (.5 + .46 * Math.tanh(over / .46));
+});
 const mixers = new WeakMap();
 export function mixerFor(ctx, out = ctx.destination) {
   let m = mixers.get(ctx);
   if (!m) {
     const bus = () => { const g = ctx.createGain(); g.gain.value = 1; return g; };
     const master = bus(), engines = bus(), effects = bus();
-    engines.connect(master); effects.connect(master); master.connect(out);
-    m = { master, engines, effects, values: { ...SOUND_DEFAULTS },
+    engines.connect(master); effects.connect(master);
+    const limiter = ctx.createWaveShaper();
+    limiter.curve = curve; master.connect(limiter).connect(out);
+    m = { master, engines, effects, limiter, values: { ...SOUND_DEFAULTS },
       set(v) {
         this.values = sanitizeSound({ ...this.values, ...v });
         for (const k of SOUND_CHANNELS) this[k].gain.setTargetAtTime(sliderGain(this.values[k]), ctx.currentTime, 0.03);

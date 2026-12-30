@@ -17,8 +17,8 @@ async function check(name, fn) {
   try { const note = await fn(); console.log(`ok   ${name}${note ? ` — ${note}` : ''}`); }
   catch (e) { failed++; console.log(`FAIL ${name}\n     ${e.message}`); }
 }
-const GROUND = ['race', 'sports', 'hatch', 'rally', 'tank', 'suv', 'truck', 'dirt', 'sport'];
-const TYPES = { car: ['race', 'sports', 'hatch', 'rally', 'tank', 'suv', 'truck'], bike: ['dirt', 'sport'], jet: ['fighter', 'stealth', 'blackbird', 'airliner', 'prop', 'stunt', 'heli'] };
+const GROUND = ['race', 'formula', 'sports', 'muscle', 'classic', 'rally', 'truck', 'tank', 'dirt', 'sport'];
+const TYPES = { car: ['race', 'formula', 'sports', 'muscle', 'classic', 'rally', 'truck', 'tank'], bike: ['dirt', 'sport'], jet: ['fighter', 'stealth', 'blackbird', 'airliner', 'prop', 'stunt', 'heli'] };
 
 // ---------------------------------------------------------------- fake Web Audio
 function fakeAudio() {
@@ -154,7 +154,7 @@ await check('revs: on the spot, in the air, wheelspin, past the top gear', () =>
     out.push(`${key} ${Math.round(p.idle)}–${p.redline}`);
   }
   assert(ENGINES.race.redline >= 12000, 'race car revs to ~12k');
-  assert(ENGINES.sport.redline > ENGINES.dirt.redline && ENGINES.truck.redline < ENGINES.suv.redline, 'sport bike screams highest, truck lowest');
+  assert(ENGINES.sport.redline > ENGINES.dirt.redline && ENGINES.truck.redline < ENGINES.muscle.redline, 'sport bike screams highest, truck lowest');
   return out.join(', ');
 });
 await check('loop crossfade: equal power, pitch = rpm / loop rpm, stays near the loops', () => {
@@ -308,7 +308,7 @@ await check('a bank that can\'t load: the loops take over, gear kept, not fetche
   globalThis.fetch = async url => /banks/.test(url) ? (asked++, { ok: false, status: 404 }) : online(url);
   try {
     const v = ground('car', 'sports'), { a, ctx } = await bankVoice(v); assert(!a.engine.part.node && a.engine.part.layers.length === ENGINE_LOOPS.sports.length);
-    a.update(ground('car', 'suv'), {}, 1 / 60); a.update(v, {}, 1 / 60); await tick(); await bankVoice(v, { ctx, stats: {} }); assert.equal(asked, 4, 'json and webm of both cars asked for once'); assert(bankLog.at(-1).error);
+    a.update(ground('car', 'muscle'), {}, 1 / 60); a.update(v, {}, 1 / 60); await tick(); await bankVoice(v, { ctx, stats: {} }); assert.equal(asked, 4, 'json and webm of both cars asked for once'); assert(bankLog.at(-1).error);
   } finally { globalThis.fetch = online; console.warn = warn; }
 });
 // a bank made here: pulses at a known, changing pitch, throttle open and shut told apart by their tone
@@ -347,7 +347,7 @@ await check('squeal and gravel: silent at rest, grow with sliding and speed, no 
   for (const x of [s, g, k]) assert(x.every(v => Number.isFinite(v) && Math.abs(v) < 4));
 });
 await check('audio thread: an engine voice under 1.5 % of one core, tyres under 5 %', () => {
-  const e = new EngineSound(madeBank(), 48000, { level: [-11, -8, 8, 7] }, 1), o = new Float32Array(128), s = new Squeal(48000), g = new Gravel(48000), time = f => { for (let i = 0; i < 400; i++) f(i); const t = performance.now(); for (let i = 0; i < 1500; i++) f(i); return (performance.now() - t) / 40; };
+  const e = new EngineSound(madeBank(), 48000, { ...BANKED.rally.voice, motor: 'rally' }, 1), o = new Float32Array(128), s = new Squeal(48000), g = new Gravel(48000), time = f => { for (let i = 0; i < 400; i++) f(i); const t = performance.now(); for (let i = 0; i < 1500; i++) f(i); return (performance.now() - t) / 40; };
   const a = time(i => e.render(o, .5 + .5 * Math.sin(i / 60), i % 300 < 200 ? 1 : 0, 1, 0, 1)), b = time(() => s.add(o, .8, 1)), c = time(() => g.add(o, .9, .5, 1)); assert(a < 1.5 && b + c < 5, `${a} ${b} ${c}`);
   return `engine ${a.toFixed(2)} %, squeal ${b.toFixed(2)} %, gravel ${c.toFixed(2)} %`;
 });
@@ -372,7 +372,10 @@ await check('volume sliders: saved, sanitised, squared, buses in the right place
     const m = mixerFor(ctx);
     assert(Math.abs(m.master.gain.last - 0.64) < 1e-9 && Math.abs(m.engines.gain.last - 0.36) < 1e-9 && Math.abs(m.effects.gain.last - 0.16) < 1e-9, 'bus gains = slider²');
     assert(me.engineOut.outs.includes(m.engines) && me.master.outs.includes(m.effects), 'engine -> Engines bus, tyres/wind -> Effects bus');
-    assert(m.engines.outs.includes(m.master) && m.effects.outs.includes(m.master) && m.master.outs.includes(ctx.destination), 'both -> Master -> speakers');
+    const curve = m.limiter.curve;
+    assert.equal(curve[2048], 0); assert.equal(curve[2560], .25);
+    assert(curve.at(-1) < .94 && curve.every((v, i) => (!i || v >= curve[i - 1]) && v === -curve[curve.length - 1 - i]));
+    assert(m.engines.outs.includes(m.master) && m.effects.outs.includes(m.master) && m.master.outs.includes(m.limiter) && m.limiter.outs.includes(ctx.destination), 'both -> Master -> limiter -> speakers');
     assert.equal(me.engineBus, m.engines, 'other players\' voices play into the Engines bus');
     me.setVolumes({ engines: 0.5 });
     assert(Math.abs(m.engines.gain.last - 0.25) < 1e-9); assert.equal(JSON.parse(store.get(SOUND_KEY)).engines, 0.5, 'saved');
@@ -409,16 +412,16 @@ await check('gear shifts: a clunk and a short dip in level, using each type\'s g
   }
   return out.join(', ');
 });
-await check('lift-off crackle: sports car pops, SUV doesn\'t; truck turbo whistles and blows off', async () => {
+await check('lift-off crackle: sports car pops, truck doesn\'t; truck turbo whistles and blows off', async () => {
   const pops = {};
-  for (const type of ['sports', 'suv']) {
+  for (const type of ['sports', 'truck']) {
     const v = ground('car', type, { vel: vec(150) }), { a, ctx, stats } = await voice(v);
     for (let i = 0; i < 120; i++) { ctx.currentTime += 1 / 60; a.update(v, { throttle: 1 }, 1 / 60); }
     const before = stats.list.length;
     for (let i = 0; i < 60; i++) { ctx.currentTime += 1 / 60; a.update(v, { throttle: 0 }, 1 / 60); }
     pops[type] = stats.shots(before, 0.06);
   }
-  assert(pops.sports >= 5 && pops.suv === 0, `pops in 1 s after lifting: sports ${pops.sports}, suv ${pops.suv}`);
+  assert(pops.sports >= 5 && pops.truck === 0, `pops in 1 s after lifting: sports ${pops.sports}, truck ${pops.truck}`);
   const v = ground('car', 'truck', { vel: vec(90) }), { a, ctx } = await voice(v), part = a.engine.part;
   for (let i = 0; i < 180; i++) { ctx.currentTime += 1 / 60; a.update(v, { throttle: 1 }, 1 / 60); }
   const whistle = [part.whistle.gain.last, part.whistleOsc.frequency.last];

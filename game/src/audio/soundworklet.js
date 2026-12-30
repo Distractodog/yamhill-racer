@@ -4,6 +4,8 @@
 // when that no longer fits (revs, throttle, end of the stretch, or simply after a while) it picks another fitting one,
 // partly at random, lines it up with the old one and crossfades. Squeal and Gravel are computer-made: rubber sticking and
 // slipping, and single stones knocking. tools/engine_sound_test.mjs runs the same classes in Node.
+import { Motor } from './motors.js';
+
 const BANK_RATE = 48000, TAU = 2 * Math.PI;
 
 // small fast random generator, 0..1
@@ -56,7 +58,7 @@ export class GrainEngine {
     const { at, seg, lf, slope: sl, segs, hop, tone } = this.b, tw = this.cur && this.cur.want === load ? this.tw : 0, was = this.tone, far = .15 * BANK_RATE, want = Math.log(fc), top = this.top, cost = this.cost, near = .22 * BANK_RATE / hop, r = this.r;
     cost.fill(1e9); top.fill(0);
     for (let c = 0; c < at.length; c++) {
-      const miss = Math.abs(want - lf[c]); let q = miss * (miss > this.max ? 2.2 : 1) + Math.abs(segs[seg[c]].load - load) * .55 + Math.min(3 * this.sw, Math.abs(sl[c] - slope) * this.sw) + .035 * r();
+      const miss = Math.abs(want - lf[c]); let q = miss * (miss > this.max ? 4 : 1) + Math.abs(segs[seg[c]].load - load) * .55 + Math.min(3 * this.sw, Math.abs(sl[c] - slope) * this.sw) + .035 * r();
       if (tw) q += Math.min(.15, tw * Math.abs(tone[c] - was));
       if (q >= cost[5]) continue;
       if (this.apart) { const x = segs[seg[c]].start + at[c] * hop; if (close(this.cur, x, far) || this.pal && (close(this.pal.cur, x, far) || this.pal.fade > 0 && close(this.pal.old, x, far))) q += .5; }
@@ -97,9 +99,11 @@ export class GrainEngine {
       const end = this.smooth ? .55 * BANK_RATE : 2600;
       if (!v || v.p > v.len - end || v.age > v.life || v.age > .09 * this.rate && (Math.abs(Math.log(fc / this.pitch(v))) > this.max * v.slack || Math.abs(v.load - load) > .45 && Math.abs(v.want - load) > .3)) { this.next(fc, load, slope); v = this.cur; }
     }
-    let y = this.read(v); v.p = Math.min(v.len - 4, v.p + this.dt * fc / this.pitch(v)); v.age++;
+    // A rapid launch can cross a gap in the samples during a single
+    // crossfade. Keep the texture near its native rate through that gap.
+    let y = this.read(v); v.p = Math.min(v.len - 4, v.p + this.dt * Math.max(.72, Math.min(1.4, fc / this.pitch(v)))); v.age++;
     if (this.fade > 0) {
-      const o = this.old, w = .5 - .5 * Math.cos(Math.PI * this.fade / this.F), z = this.read(o); o.p = Math.min(o.len - 4, o.p + this.dt * fc / this.pitch(o));
+      const o = this.old, w = .5 - .5 * Math.cos(Math.PI * this.fade / this.F), z = this.read(o); o.p = Math.min(o.len - 4, o.p + this.dt * Math.max(.72, Math.min(1.4, fc / this.pitch(o))));
       y = (y * (1 - w) + z * w) / Math.sqrt(1 - 2 * w * (1 - w) * (1 - this.corr)); this.fade--;
     }
     return y;
@@ -121,24 +125,45 @@ export class EngineSound {
       if (voice.double) this.wet2 = make(wet, seed + 23); if (voice.double > 1) this.dry2 = make(dry, seed + 31, { maxRatio: 1.05, slopeWeight: .05 });
       for (const [a, b] of [[this.wet, this.wet2], [this.dry, this.dry2]]) if (b) { a.pal = b; b.pal = a; }
     } else this.dry = new GrainEngine(bank, rate, { seed, ...voice.grains });
-    this.g1 = 1 - Math.exp(-1 / (rate * (voice.jet ? .052 : .0174))); this.g2 = 1 - Math.exp(-1 / (rate * .0035)); this.g3 = 1 - Math.exp(-1 / (rate * .2)); this.lagK = 1 - Math.exp(-1 / (rate * .06));
+    this.motor = voice.motor && new Motor(voice.motor, rate, noise(seed + 91));
+    this.tone = this.open = 0;
+    // Let the exhaust ring through a short ignition cut. Jumping to a
+    // coasting take and back twice in 60 ms gives every upshift a rattle.
+    this.shiftHold = 0;
+    this.g1 = 1 - Math.exp(-1 / (rate * (voice.jet ? .052 : .0174))); this.g2 = 1 - Math.exp(-1 / (rate * .009)); this.g3 = 1 - Math.exp(-1 / (rate * .2)); this.lagK = 1 - Math.exp(-1 / (rate * .06));
   }
   render(out, revs, th, cut, burner, on) {
     const { b, v } = this, N = out.length, n0 = this.n, dn = (revs - n0) / N, L = v.level;
     // light throttle: the recorded cruise where there is one. A little stickiness keeps a half-held trigger from flapping
     const edge = this.load === 1 ? .45 : .5, light = this.load === (v.shut ?? 0) ? .22 : .18;
     this.load = revs < .012 && !(th > .5) ? .3 : th > edge ? 1 : th > light ? v.cruise ?? .3 : v.shut ?? 0;
-    const db = v.jet ? L[1] + L[2] * revs + L[3] * burner : revs < .02 ? L[0] : L[1] + L[2] * revs - L[3] * (1 - Math.min(1, th * 1.3)), goal = on * 10 ** (db / 20) * (v.gain ?? 1), burn = burner * Math.PI / 2;
-    const w0 = this.sw || 1, w1 = this.sw = 1 + .004 * Math.max(-1.5, Math.min(1.5, this.sway.run()));
+    if (cut < .97) this.shiftHold = .09 * this.rate;
+    if (this.shiftHold > 0) {
+      this.shiftHold -= N;
+      this.load = 1;
+    }
+    const idle = Math.max(0, 1 - revs * 8) * (1 - th);
+    const running = L[1] + L[2] * revs - L[3] * (1 - Math.min(1, th * 1.3));
+    const db = v.jet ? L[1] + L[2] * revs + L[3] * burner : running + idle * (L[0] - running);
+    const goal = on * 10 ** (db / 20) * (v.gain ?? 1), burn = burner * Math.PI / 2;
+    const bandwidth = (v.hz || 6000) * (v.jet ? .8 + .2 * revs : .28 + .47 * th + .25 * revs);
+    const open = 1 - Math.exp(-TAU * bandwidth / this.rate);
+    const w0 = this.sw || 1, w1 = this.sw = 1 + (.001 + .003 * idle) * Math.max(-1.5, Math.min(1.5, this.sway.run()));
+    const release = goal < this.gain && !v.jet && v.motor !== 'prop' ? this.g1 * .42 : this.g1;
     for (let i = 0; i < N; i++) {
-      const f = (b.f0 + (b.f1 - b.f0) * (n0 + dn * i)) * (w0 + (w1 - w0) * i / N), l = Math.log(f); this.lag += (l - this.lag) * this.lagK;
-      const slope = (l - this.lag) / .06; this.gain += (goal - this.gain) * this.g1; this.dip += (cut - this.dip) * this.g2;
+      const n = n0 + dn * i, f = (b.f0 + (b.f1 - b.f0) * n * (v.range ?? 1)) * (w0 + (w1 - w0) * i / N), l = Math.log(f); this.lag += (l - this.lag) * this.lagK;
+      const slope = (l - this.lag) / .06; this.gain += (goal - this.gain) * release; this.dip += (cut - this.dip) * this.g2;
       let y;
       if (v.jet) {
         this.burn += (burn - this.burn) * this.g3; y = 0;
         if (this.burn < 1.5688) y = (this.dry2 ? (this.dry.step(f, 0, slope) + this.dry2.step(f, 0, slope)) * Math.SQRT1_2 : this.dry.step(f, 0, slope)) * Math.cos(this.burn);
         if (this.burn > .002) y += (this.wet2 ? (this.wet.step(b.f1, 1, 0) + this.wet2.step(b.f1, 1, 0)) * Math.SQRT1_2 : this.wet.step(b.f1, 1, 0)) * Math.sin(this.burn);
       } else y = this.dry.step(f, this.load, slope);
+      if (this.motor) {
+        this.open += (open - this.open) * this.g1;
+        this.tone += this.open * (y - this.tone);
+        y = this.tone * (v.mix ?? 1) + this.motor.step(n, th, burner, cut);
+      }
       out[i] = y * this.gain * this.dip;
     }
     this.n = revs;
@@ -159,7 +184,7 @@ export class Squeal {
   constructor(rate, seed = 9) {
     const r = this.r = noise(seed); this.rate = rate; this.s = 0; this.i = 0; this.last = 0; this.pink = new Pink(r); this.gate = new Slow(r, 5, rate);
     this.scrub = new Filter(false, 700, .5, rate); this.scrub2 = new Filter(false, 2400, .6, rate);
-    this.tyres = [[640, 0, 1], [842, .16, .85], [505, .34, 1], [1130, .5, .5]].map(([f, on, g]) => ({ f, on, g, p: r(), slip: 1, wa: new Slow(r, 2.4, rate), wb: new Slow(r, 19, rate), wc: new Slow(r, 60, rate), am: new Slow(r, 6, rate),
+    this.tyres = [[690, .08, 1], [820, .34, .64], [570, .45, .54], [1010, .68, .38]].map(([f, on, g]) => ({ f, on, g, p: r(), slip: 1, wa: new Slow(r, 2.4, rate), wb: new Slow(r, 19, rate), wc: new Slow(r, 60, rate), am: new Slow(r, 6, rate),
       r: [[1, 5], [2, 5], [3, 4], [1.5, 4]].map(([k, q]) => new Filter(false, f * k, q, rate)) }));
     this.k = 1 - Math.exp(-1 / (rate * .025));
   }
@@ -168,13 +193,13 @@ export class Squeal {
     const r = this.r;
     for (let i = 0; i < out.length; i++) {
       const s = this.s += (slide - this.s) * this.k, n = this.pink.run(), w = r() * 2 - 1, move = !(this.i++ & 63);
-      let y = this.scrub.run(n) * s * (2.6 + .3 * this.gate.run()) * .8 + this.scrub2.run(w) * s * s * .2;
+      let y = this.scrub.run(n) * s * (2.48 + .68 * this.gate.run()) + this.scrub2.run(w) * s * s * .2;
       for (const t of this.tyres) {
         const e = s - t.on; if (e <= 0) continue;
-        const f = t.f * (.93 + .15 * s + .055 * t.wa.run() + .02 * t.wb.run() + .022 * t.wc.run()); t.p += f / this.rate; if (t.p >= 1) { t.p -= 1; t.slip = 1 + .28 * gauss(r); }
-        const src = ((t.p < .72 ? t.p / .72 : (1 - t.p) / .28) * 2 - 1) * t.slip + w * 1.7, [a, b, c, d] = t.r;      // stick, then let go
-        if (move) { a.set(f, 5); b.set(f * 2, 5); c.set(f * 3, 4); d.set(f * 1.5, 4); t.lvl = (e / (1 - t.on)) ** .8 * t.g * 1.1; }
-        y += (a.run(src) + .8 * b.run(src) + .55 * c.run(src) + .25 * d.run(w)) * Math.max(0, Math.min(1.2, .75 + .55 * t.am.run())) * (t.lvl || 0);
+        const f = t.f * (.82 + .35 * s + .06 * t.wa.run() + .02 * t.wb.run() + .022 * t.wc.run()); t.p += f / this.rate; if (t.p >= 1) { t.p -= 1; t.slip = 1 + .28 * gauss(r); }
+        const src = ((t.p < .72 ? t.p / .72 : (1 - t.p) / .28) * 2 - 1) * t.slip + w * 1.36, [a, b, c, d] = t.r;      // stick, then let go
+        if (move) { a.set(f, 5); b.set(f * 2, 5); c.set(f * 3, 4); d.set(f * 1.5, 4); t.lvl = (e / (1 - t.on)) ** .8 * t.g * 1.24; }
+        y += (a.run(src) + .62 * b.run(src) + .38 * c.run(src) + .25 * d.run(w)) * Math.max(0, Math.min(1.2, .75 + .55 * t.am.run())) * (t.lvl || 0);
       }
       out[i] += Math.tanh(y * 1.1) * level;
     }
@@ -185,7 +210,7 @@ export class Squeal {
 export class Gravel {
   constructor(rate, seed = 21) {
     const r = this.r = noise(seed); this.rate = rate; this.v = this.sk = this.on = 0; this.next = 0; this.ring = new Float32Array(8192); this.i = 0;
-    this.pink = new Pink(r); this.lo = new Filter(true, 260, .7, rate); this.sc = new Filter(false, 850, .5, rate); this.am = new Slow(r, 14, rate); this.am2 = new Slow(r, 30, rate);
+    this.pink = new Pink(r); this.lo = new Filter(true, 260, .7, rate); this.sc = new Filter(false, 680, .63, rate); this.am = new Slow(r, 14, rate); this.am2 = new Slow(r, 30, rate);
     this.k = 1 - Math.exp(-1 / (rate * .05));
   }
   hit(f, d, a, n) {                                      // rings into the next few hundredths of a second
@@ -199,12 +224,12 @@ export class Gravel {
     for (let i = 0; i < out.length; i++) {
       const on = this.on += (level - this.on) * this.k, v = this.v += (speed - this.v) * this.k, sk = this.sk += (skid - this.sk) * this.k;
       if (--this.next <= 0) {
-        const size = Math.min(5, (1 - r()) ** -.42), a = .035 * size ** 1.5 * (.35 + .9 * v + .4 * sk) * (.4 + r());
-        this.hit((2600 + 2600 * r()) / size ** 1.25 * (1 + .15 * v), (14 + 34 * r()) * size, a, .55 + .3 * r());
-        if (r() < .010 + .012 * v) this.hit(330 + 620 * r(), 150 + 170 * r(), .06 + .20 * r() * v, .4);      // stones thrown up into the wheel arch
-        this.next = Math.max(1, -Math.log(1 - r()) / (60 + 1500 * v + 900 * sk) * this.rate);
+        const size = Math.min(5, (1 - r()) ** -.42), a = .017 * size ** 1.5 * (.35 + .9 * v + .4 * sk) * (.4 + r());
+        this.hit((1800 + 1950 * r()) / size ** 1.25 * (1 + .15 * v), (14 + 34 * r()) * size, a, .55 + .3 * r());
+        if (r() < .010 + .012 * v) this.hit(500 + 800 * r(), 150 + 170 * r(), .04 + .14 * r() * v, .4);      // stones thrown up into the wheel arch
+        this.next = Math.max(1, -Math.log(1 - r()) / (49 + 610 * v + 430 * sk) * this.rate);
       }
-      const j = this.i & 8191, n = this.pink.run(), y = this.ring[j] + this.lo.run(n) * (.04 + .22 * v) * (1 + .5 * this.am.run()) + this.sc.run(n) * (.10 + .75 * v + .6 * sk) * Math.max(.1, 1 + .7 * this.am2.run());
+      const j = this.i & 8191, n = this.pink.run(), y = this.ring[j] + this.lo.run(n) * (.1 + 1.1 * v + .69 * sk) * (1 + .5 * this.am.run()) + this.sc.run(n) * (.1 + .62 * v + .65 * sk) * Math.max(.1, 1 + .7 * this.am2.run());
       this.ring[j] = 0; this.i++; out[i] += y * on;
     }
   }

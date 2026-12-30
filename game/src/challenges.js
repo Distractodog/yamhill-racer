@@ -193,17 +193,9 @@ export async function createChallenges({ scene, world, car, minimap, vehicles = 
   const lastPos = new THREE.Vector2(), curPos = new THREE.Vector2();
   let lastY = 0, curY = 0;
 
-  // ---- sound blips (the game's shared audio context, through the Master volume; silent until the first input starts it)
-  function blip(freq, dur = 0.12, vol = 0.18) {
-    try {
-      audio?.start();
-      const ac = audio?.ctx, out = audio?.mixer?.master;
-      if (!ac || !out) return;
-      const o = ac.createOscillator(), g = ac.createGain(), now = ac.currentTime;
-      o.type = 'square'; o.frequency.value = freq;
-      g.gain.setValueAtTime(vol, now); g.gain.exponentialRampToValueAtTime(0.001, now + dur);
-      o.connect(g).connect(out); o.start(now); o.stop(now + dur);
-    } catch {}
+  function blip(name) {
+    audio?.start();
+    audio?.raceCue?.(name);
   }
 
   let track = null, bounds = null, barrierModel = null, barrierTick = 0;
@@ -360,7 +352,7 @@ export async function createChallenges({ scene, world, car, minimap, vehicles = 
       else if (swapped) { split.textContent = swapped; split.style.opacity = 1; splitT = 6; }
       if (opts.mp && sync) car.ghostUntil = Math.max(car.ghostUntil || 0, sync.at + 3000);
       state = 'countdown'; cd = sync ? (sync.at - sync.now()) / 1000 : COUNTDOWN; styleArches();
-      count.style.display = 'block'; count.textContent = String(sync ? Math.max(1, Math.ceil(cd)) : 3); blip(440, 0.15);
+      count.style.display = 'block'; count.textContent = String(sync ? Math.max(1, Math.ceil(cd)) : 3); blip('count');
       departure = null; world.setRaceReturnPoint?.(null);
     } catch (error) {
       quit();
@@ -427,7 +419,7 @@ export async function createChallenges({ scene, world, car, minimap, vehicles = 
     if (!localMenu) recordPlayEvent('race-finish', won.medal);
     result = { time: t, prev: prev?.time, isBest, medal: won.medal };
     const unlocked = localMenu ? [] : rewards.complete(ch, t);
-    blip(880, 0.12); setTimeout(() => blip(1320, 0.3), 130);
+    blip('finish'); setTimeout(() => blip('result'), 130);
     beam.visible = false; minimap.setOverlay?.(null); split.style.opacity = 0; splitT = 0;
     done.innerHTML = `<div class="ch-one"><h2>${ch.name}</h2>
       ${medalHtml(won, t)}
@@ -482,7 +474,7 @@ export async function createChallenges({ scene, world, car, minimap, vehicles = 
       const b = best[ch.id]?.splits?.[splits.length - 1];
       split.innerHTML = `${fmtTime(t)}${b != null ? ` <span class="${t <= b ? 'ahead' : 'behind'}">${fmtDelta(t - b)}</span>` : ''}`;
       split.style.opacity = 1; splitT = 2.5;
-      blip(990, 0.09);
+      blip('gate');
     }
     next++;
     mpHook?.onGate?.(next);
@@ -600,8 +592,8 @@ export async function createChallenges({ scene, world, car, minimap, vehicles = 
       }
       if (state === 'countdown') {
         const before = Math.ceil(cd); if (sync) cd = (sync.at - sync.now()) / 1000; else cd -= dt; const now = Math.ceil(cd);
-        if (cd <= 0) { state = 'running'; if (!localMenu) recordPlayEvent('race-start'); t = sync ? -cd : 0; ghost.start(ch, car, opponent); opponent = null; count.textContent = 'GO!'; blip(880, 0.35); setTimeout(() => { if (count.textContent === 'GO!') count.style.display = 'none'; }, 700); }
-        else if (now !== before) { count.textContent = String(now); blip(440, 0.15); }
+        if (cd <= 0) { state = 'running'; if (!localMenu) recordPlayEvent('race-start'); t = sync ? -cd : 0; ghost.start(ch, car, opponent); opponent = null; count.textContent = 'GO!'; blip('go'); setTimeout(() => { if (count.textContent === 'GO!') count.style.display = 'none'; }, 700); }
+        else if (now !== before) { count.textContent = String(now); blip('count'); }
       } else if (state === 'running') {
         if (sync) t = Math.max(0, (sync.now() - sync.at) / 1000); else t += dt;
         ghost.update(t, car);
