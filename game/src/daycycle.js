@@ -12,7 +12,7 @@ export const ATMOSPHERE_PRESETS = [
 // Rain's two harder brothers, laid over the time of day the same way
 const WEATHER_LOOKS = [
   { id: 'snow', sky: '#b9c4cd', fog: '#ccd5db', zenith: '#a3b0bb', glow: '#ffffff', shine: 0, near: 120, far: 1800, sun: '#eef2f8', power: .9, hemi: '#e6edf5', ground: '#8a929a', ambient: 1.6, night: 0, wetness: 0 },
-  { id: 'storm', sky: '#5d6d76', fog: '#76878d', zenith: '#404e58', glow: '#dfe8e8', shine: 0, near: 70, far: 900, sun: '#cbd8de', power: .5, hemi: '#aebfc6', ground: '#39443e', ambient: 1.3, night: 0, wetness: .8 },
+  { id: 'storm', sky: '#788795', fog: '#829096', zenith: '#263341', glow: '#dfe8e8', shine: 0, near: 32, far: 680, sun: '#cbd8de', power: .26, hemi: '#aebfc6', ground: '#39443e', ambient: 1.3, night: 0, wetness: .8 },
   { id: 'cloudy', sky: '#b3bdc6', fog: '#c1cad1', zenith: '#8b98a4', glow: '#ffffff', shine: 0, near: 200, far: 1500, sun: '#eef1f4', power: .9, hemi: '#dde5ec', ground: '#4b5641', ambient: 1.5, night: 0, wetness: 0 },
   // a misty morning seen from over the clouds: the mist stays below
   { id: 'over', sky: '#a9c6e2', fog: '#f1d6be', zenith: '#5686bd', glow: '#ffd79c', shine: .85, near: 250, far: 1500, sun: '#ffdcae', power: 2.6, hemi: '#dce6f2', ground: '#5b5f5c', ambient: 1.2, night: 0, wetness: 0 },
@@ -210,7 +210,7 @@ export function createDayCycle({ settings = DEFAULT_SETTINGS, seed = 1, speed = 
   // What the camera sees. rain, kind: the weather on the ground; look, stars, sunUp, moonUp, streaks and flakes (what falls
   // around the camera), thunder: from where the camera is (view()). cover: 0..1 how far the sky is closed (cloudcover.js), overcast
   // the same for clouds.js; belly, bellyDark: colours of its underside; mist: misty-morning share of the look.
-  const out = { cover: 0, above: 0, white: 0, sheet: true, belly: [0, 0, 0], bellyDark: [0, 0, 0], streaks: 0, flakes: 0, thunder: 0,
+  const out = { cover: 0, above: 0, white: 0, sheet: true, belly: [0, 0, 0], bellyDark: [0, 0, 0], wetCloud: 0, streaks: 0, flakes: 0, thunder: 0,
     look: makeLook(), light: [0, 0, 0], sun: [0, 0, 0], moon: [0, 0, 0], sunUp: 0, moonUp: 0, stars: 0, rain: 0, kind: 'rain', mist: 0, overcast: 0, discs: false, glow: [0, 1, 0], glowUp: 1 };   // glow: where the sky glows (sun or moon) and how much
   const current = () => host || own;
   // what falls: chosen, or by season and count for a random shower; it keeps its kind until it has faded out
@@ -267,7 +267,7 @@ export function createDayCycle({ settings = DEFAULT_SETTINGS, seed = 1, speed = 
     const L = o.look;
     blendLook(clear, clear, 0, L); o.cover = o.overcast = cover;
     o.above = above; o.white = white; o.sheet = sheet;
-    o.streaks = o.flakes = o.thunder = 0;
+    o.wetCloud = o.streaks = o.flakes = o.thunder = 0;
     if (cover <= 0) return o;
     rainOver(clear, 1, under, 'cloudy');
     const steady = rainLook() && !(falls() && level > 0);
@@ -282,6 +282,7 @@ export function createDayCycle({ settings = DEFAULT_SETTINGS, seed = 1, speed = 
     // out in the open sky the sun, moon and stars are back, and nothing falls
     const hidden = smooth(clamp01((cover - .5) / .3)) * (1 - above), seen = (1 - hidden) * (1 - white), low = smooth(clamp01((cover - .45) / .35)) * (1 - above);
     o.sunUp *= seen; o.moonUp *= seen; o.stars *= seen;
+    o.wetCloud = (wet + storm + snow) * smooth(clamp01((cover - .45) / .35));
     o.streaks = (wet + storm) * low; o.flakes = snow * low; o.thunder = storm * smooth(clamp01((cover - .45) / .35));
     if (above > 0) blendLook(L, o.mist > 0 ? blendLook(clear, LOOKS.over, o.mist * smooth(clamp01((cover - .2) / .7)), other) : clear, above, L);
     if (white > 0) {

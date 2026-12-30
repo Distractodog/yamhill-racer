@@ -134,7 +134,7 @@ export function createAtmosphere({ scene, sun, sunDirection, world, storage = br
       rain.update(dt, camera); if (snow.active) snow.update(dt, at, hemi?.color && _light.copy(hemi.color).multiplyScalar(Math.min(1, .15 + .6 * hemi.intensity * _lum(hemi.color))));
       const O = cycle.out, layer = here && !earth;
       lightning.update(dt || 0, camera, away ? 0 : O.thunder, layer ? MIDDLE - 40 : null, O.above);
-      sheet.update(O, at.y, layer, low, lightning.glow);
+      sheet.update(O, at.y, layer, low, lightning.glow, lightning.source);
     },
     dispose() {
       if (disposed) return; disposed = true; listeners.clear();

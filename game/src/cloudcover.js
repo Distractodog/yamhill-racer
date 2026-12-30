@@ -13,6 +13,7 @@ import { GLOW, MELT, airClear, hazeTop } from './skyglow.js';
 // hill's worth of air to spare the lowest cloud stays clear of all of it.
 export const MIDDLE = 1380, BELOW = [50, 50], ABOVE = [95, 105];      // m from the middle: at least, and up to this much more
 export const LOWEST = MIDDLE - BELOW[0] - BELOW[1], HIGHEST = MIDDLE + ABOVE[0] + ABOVE[1];
+const TOWER = 440;                 // m of extra headroom in a thunderstorm
 const MIST = 80, DEEP = 20;          // m: the white closes in over MIST outside the layer, complete DEEP before it
 export const CLOSED = .8;            // from this cover up there are no holes
 const N = 128;
@@ -26,10 +27,11 @@ function noise(x, z, channel) {
   return ((at(a, b) * (1 - f) + at(a + 1, b) * f) * (1 - g) + (at(a, b + 1) * (1 - f) + at(a + 1, b + 1) * f) * g) / 255;
 }
 // The layer over one spot (x, z in the drifting frame of the clouds): solid 0..1, and its bottom and top. As in SHAPE.
-export function shapeAt(x, z, cover, bumps = 1) {
+export function shapeAt(x, z, cover, bumps = 1, storm = 0) {
   const u = .8 * x + .6 * z, v = -.6 * x + .8 * z, wide = noise(x / 2100, z / 2100, 2), small = noise(u / 620, v / 620, 3);
   const solid = smooth(.45 * wide + .55 * small - (1 - 1.3 * cover), 0, .28), heap = Math.abs(2 * noise(u / 480, v / 480, 0) - 1), dome = heap * (2 - heap);
-  return { solid, bottom: MIDDLE - solid * (BELOW[0] + BELOW[1] * small), top: MIDDLE + solid * (ABOVE[0] + ABOVE[1] * bumps * (.6 * dome + .4 * wide)) };
+  const head = storm * TOWER * smooth(.68 * wide + .32 * small, .42, .8) * (.76 + .24 * dome);
+  return { solid, bottom: MIDDLE - solid * (BELOW[0] + BELOW[1] * small), top: MIDDLE + solid * (ABOVE[0] + ABOVE[1] * bumps * (.6 * dome + .4 * wide) + head) };
 }
 // How the camera stands to the layer: above 0..1 (0 under it, 1 over it: changes only inside), white 0..1 (in cloud)
 export function standing(y, shape, out = {}) {
@@ -66,7 +68,7 @@ export function gridGeometry(cell, half, rings) {
 export const GRIDS = { full: { cell: 160, half: 32, rings: 4 }, low: { cell: 440, half: 12, rings: 4 } };
 
 const n1 = v => v.toFixed(1), SHAPE = `
-uniform sampler2D noise; uniform vec2 origin, shift; uniform vec4 grid; uniform float cover, bumps, eyeY;
+uniform sampler2D noise; uniform vec2 origin, shift; uniform vec4 grid; uniform float cover, bumps, eyeY, storm;
 attribute vec2 pair; varying vec3 vRel;
 #ifdef TOP
 varying vec2 vSlope;
@@ -81,7 +83,8 @@ vec3 shape(vec2 p) {
   float wide = look(p / 2100.0).b, small = look(q / 620.0).a, left = 0.45 * wide + 0.55 * small - (1.0 - 1.3 * cover), solid = smoothstep(0.0, 0.28, left);
 #ifdef TOP
   float heap = abs(2.0 * look(q / 480.0).r - 1.0), up = 0.6 * heap * (2.0 - heap) + 0.4 * wide;      // round heaps with creases between
-  return vec3(left, ${n1(MIDDLE)} + solid * (${n1(ABOVE[0])} + ${n1(ABOVE[1])} * bumps * up), up);
+  float head = storm * ${n1(TOWER)} * smoothstep(0.42, 0.8, 0.68 * wide + 0.32 * small) * (0.76 + 0.24 * heap * (2.0 - heap));
+  return vec3(left, ${n1(MIDDLE)} + solid * (${n1(ABOVE[0])} + ${n1(ABOVE[1])} * bumps * up + head), up);
 #else
   return vec3(left, ${n1(MIDDLE)} - solid * (${n1(BELOW[0])} + ${n1(BELOW[1])} * small), 0.35 * wide + 0.4 * small + 0.25 * look(q / 420.0).g);
 #endif
@@ -101,7 +104,8 @@ void main() {
 const PAINT = `
 uniform sampler2D turbulence;
 uniform vec2 origin, shift;
-uniform float rain, detailed;
+uniform float rain, detailed, wetCloud, storm;
+uniform vec3 source;
 float puff(vec2 p) { return texture2D(turbulence, p).r - 0.5; }
 uniform vec3 sky, haze, bellyLight, bellyDark, sunColor, sunDir, hemiColor; uniform float fogNear, fogFar, low, white, melt, flash, cover;
 varying vec3 vRel; varying float vSolid, vTone;
@@ -120,6 +124,18 @@ void main() {
   vec2 slope = 2.6 * mix(n.xz / n.y, -vSlope, 0.65); n = normalize(vec3(slope.x, 1.0, slope.y));
   float sun = max(0.0, (dot(n, sunDir) + 0.5) / 1.5);
   c = (sunColor * sun + hemiColor * (0.6 + 0.3 * n.y)) * 0.29 * mix(0.74, 1.08, smoothstep(0.15, 0.8, vTone)) * vec3(0.975, 0.99, 1.035);
+  if (wetCloud > 0.0) {
+    // The detailed renderer boosts the direct light for scenery. Keep white
+    // cloud in range, with blue fill on the side turned away from the sun.
+    vec2 uv = p * 0.00044;
+    float small = puff(uv.yx * 3.7), lobes = puff(uv + small * 0.04);
+    float light = smoothstep(-0.24, 0.3, lobes + small * 0.39 + vTone * 0.3 - 0.15);
+    float relief = clamp(0.5 + 0.5 * dot(normalize(vec3(-vSlope.x, 1.0, -vSlope.y)), sunDir), 0.0, 1.0);
+    vec3 fill = hemiColor * vec3(0.55, 0.62, 0.73);
+    vec3 direct = sunColor * mix(0.21, 0.10, detailed) * (0.17 + 0.83 * relief);
+    vec3 whiteTop = (fill + direct) * (0.405 + 0.31 * light + 0.20 * relief);
+    c = mix(c, whiteTop, wetCloud);
+  }
   c = mix(c, withGlow(haze, ray), max(smoothstep(fogNear, fogFar, d), 0.85 * smoothstep(-0.06, -0.008, ray.y)));
 #else
   float t = smoothstep(0.2, 0.75, vTone) * 1.15 + 1.6 * (n.x * 0.7 + n.z * 0.5);
@@ -145,7 +161,12 @@ void main() {
     deck = mix(haze * (0.83 - 0.20 * curtain), deck, smoothstep(0.03, 0.46, ray.y));
     c = mix(c, deck, rain);
   }
-  c = mix(c, vec3(1.0), 0.35 * flash);
+  if (flash > 0.0) {
+    vec3 fire = source - cameraPosition;
+    float cone = max(0.0, dot(ray, normalize(fire)));
+    float radiance = 0.042 + 0.37 * pow(cone, 8.0) + 1.1 * pow(cone, 55.0);
+    c += vec3(0.72, 0.81, 1.0) * flash * radiance * (0.62 + vTone * 0.65);
+  }
   c = mix(withGlow(haze, ray), c, smoothstep(min(low, 0.08) * (1.0 - rain), min(low, 0.08) + 0.26 - rain * 0.11, ray.y));
 #endif
   gl_FragColor = vec4(mix(c, haze, white), 1.0);
@@ -158,7 +179,7 @@ export function createCloudCover({ scene, sun, hemi, sunDirection }) {
   const texture = new THREE.DataTexture(NOISE, N, N); texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
   texture.minFilter = texture.magFilter = THREE.LinearFilter; texture.needsUpdate = true;
   const v = value => ({ value });
-  const uniforms = { noise: v(texture), turbulence: v(cloudTexture()), detailed: v(fxLook() ? 1 : 0), rain: v(0), origin: v(new THREE.Vector2()), shift: v(new THREE.Vector2()), grid: v(new THREE.Vector4()), cover: v(0), bumps: v(1), eyeY: v(0),
+  const uniforms = { noise: v(texture), turbulence: v(cloudTexture()), detailed: v(fxLook() ? 1 : 0), rain: v(0), wetCloud: v(0), storm: v(0), source: v(new THREE.Vector3()), origin: v(new THREE.Vector2()), shift: v(new THREE.Vector2()), grid: v(new THREE.Vector4()), cover: v(0), bumps: v(1), eyeY: v(0),
     sky: v(scene.background), haze: v(scene.fog?.color || scene.background), bellyLight: v(new THREE.Color()), bellyDark: v(new THREE.Color()), sunColor: v(new THREE.Color()),
     sunDir: v(new THREE.Vector3(0, 1, 0)), hemiColor: v(new THREE.Color()), fogNear: v(1), fogFar: v(1000), low: v(0), white: v(0), melt: v(0), flash: v(0),
     glowColor: v(new THREE.Color()), glowDir: v(new THREE.Vector3(0, 1, 0)), glowPower: v(0) };
@@ -193,10 +214,10 @@ export function createCloudCover({ scene, sun, hemi, sunDirection }) {
     // carried along by the wind (clouds.js)
     move(dx, dz) { driftX += dx; driftZ += dz; },
     // where a camera at (x, y, z) stands: { above, white }
-    stand(x, y, z, amount) { return standing(y, shapeAt(x - driftX, z - driftZ, amount, u.bumps.value), stand); },
+    stand(x, y, z, amount) { return standing(y, shapeAt(x - driftX, z - driftZ, amount, u.bumps.value, u.storm.value), stand); },
     // no part of the ground can be seen from height y
     hides: y => !disposed && top.visible && cover >= CLOSED && y > HIGHEST + DEEP && y < MELT[1],
-    update(out, y, shown, low, flash) {
+    update(out, y, shown, low, flash, source) {
       if (disposed) return;
       cover = out.cover; look = out.look;
       const on = shown && cover > .005 && y < MELT[1];
@@ -206,7 +227,8 @@ export function createCloudCover({ scene, sun, hemi, sunDirection }) {
       if (!on) { u.cover.value = 0; return; }
       const want = low ? 'low' : 'full';
       if (want !== grid) { grid = want; top.geometry = under.geometry = geometry(grid); u.bumps.value = low ? .5 : 1; }
-      u.rain.value = out.streaks;
+      u.rain.value = out.streaks; u.wetCloud.value = out.wetCloud; u.storm.value = out.thunder;
+      if (source) u.source.value.copy(source);
       u.cover.value = cover; u.white.value = out.white; u.flash.value = flash;
       const lift = 1 + .5 * (1 - cover);          // broken clouds are thinner: lighter
       u.bellyLight.value.setRGB(...out.belly).multiplyScalar(1.08 * lift); u.bellyDark.value.setRGB(...out.bellyDark).multiplyScalar(lift);
