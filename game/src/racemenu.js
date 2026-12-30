@@ -4,7 +4,7 @@
 // challenges.js owns it and passes keys in while it's open. Keys: ←/→/↑/↓ choose · 1–4 filter · Enter start · Esc (or J,
 // in challenges.js) close. Mouse: click a card to select it, click it again (or Start) to race.
 import { fmtDist } from './units.js';
-import { CLOSE, sideways } from './vehiclepicker.js';
+import { CLOSE, sideways, factoryPicture } from './vehiclepicker.js';
 import { signal } from './comfort.js';
 import { MEDALS, MEDAL_ICON, MEDAL_NAME } from './medals.js';
 
@@ -181,6 +181,7 @@ export function createRaceMenu({ list, best, medals, rewards = null, fmtTime, ba
     const kind = c && raceKind(c), id = garage?.type(kind); carRow.hidden = !garage || !c || !!no || allowed(c).length < 2; if (carRow.hidden) return;
     carRow.querySelector('b').textContent = allowed(c).find(t => t.id === id)?.name || '';
     const canvas = carRow.querySelector('canvas'), ctx = canvas.getContext('2d'), img = garage.thumb(kind, id);
+    factoryPicture(canvas, id, img);
     ctx?.clearRect(0, 0, canvas.width, canvas.height); if (img) ctx.drawImage(img, 0, 0, canvas.width, canvas.height); else garage.want([[kind, id]]);
   }
   function stepCar(step) {

@@ -18,6 +18,14 @@ export const CLOSE = '<svg class="ico" viewBox="0 0 20 20" aria-hidden="true"><p
 export const sideways = el => el.addEventListener('wheel', e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && el.scrollWidth > el.clientWidth) { el.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
+// First paint while the personalised 3D thumbnails are compiling. Each row of grid.webp
+// is the corresponding factory model, independent of picker order or unlocked types.
+const portraits = 'airliner blackbird classic dirt fighter formula heli muscle prop race rally sport sports stealth stunt tank truck'.split(' ');
+export function factoryPicture(canvas, id, ready) {
+  const row = portraits.indexOf(id);
+  canvas.style.background = ready || row < 0 ? '' : `url(./assets/ui/grid.webp) center ${100 * row / (portraits.length - 1)}% / 100% ${100 * portraits.length}% no-repeat`;
+}
+
 function statsHTML(kind, id) {
   const s = typeStats(kind, id);
   return `<span class="vp-stats" aria-hidden="true">${[s.top, s.handling, s.offroad].map((n, i) =>
@@ -68,6 +76,7 @@ export function createVehiclePicker({ vehicles, thumbs, onOpen = () => {}, onClo
 
   function paint(canvas, kind, id) {
     const img = thumbs?.get(kind, id);
+    factoryPicture(canvas, id, img);
     if (!img) return;
     const ctx = canvas.getContext('2d');
     ctx.clearRect(0, 0, canvas.width, canvas.height); ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
