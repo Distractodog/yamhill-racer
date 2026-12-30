@@ -1,11 +1,20 @@
-"""Contact sheets from creek_shots.mjs. Pass its output directory."""
+"""Pair the fixed-camera shots from creek_shots.mjs. Pass the folder of shots."""
 from pathlib import Path
 import sys
 from PIL import Image, ImageDraw, ImageFont
 
 out = Path(sys.argv[1])
-names = [('bank', 'Creek bank'), ('pipe', 'Upstream at the street'), ('air', 'Street crossing from above'), ('street', 'View from the car')]
-paper, ink, green = '#F5F5EF', '#183630', '#34695B'
+views = [
+    ('bank','Tindle Creek'), ('pipe','Culvert inlet'),
+    ('air','Road crossing from above'), ('road','View along the road'),
+    ('river','South Yamhill River'), ('bridge','Sheridan truss bridge'),
+    ('mill','Mill Creek joins the river'), ('fork','North and South Yamhill'),
+    ('town','Highway bridge'), ('salem','Central Salem'),
+    ('seam','Tile boundary in the hills'), ('wide','Wide river and islands'),
+    ('campus','Campus ponds'), ('plain-bridge','Plain look  /  Sheridan'),
+    ('plain-bank','Plain look  /  Creek bank'), ('plain-pipe','Plain look  /  Culvert'),
+]
+paper, ink, green = '#f3f4ed', '#163831', '#276d58'
 
 
 def font(n, bold=False):
@@ -17,35 +26,21 @@ def font(n, bold=False):
     return ImageFont.load_default(size=n)
 
 
-def sheet(look, single=False):
-    cols, w, h = (2, 1200, 750) if single else (4, 1040, 650)
-    gap, pad = 18, 40
-    label = 0 if single else 210
-    width = pad*2+label+w*cols+gap*(cols-1)
-    top, band = 140, 74
-    img = Image.new('RGB', (width, top+2*(band+h)+gap+pad), paper)
-    draw = ImageDraw.Draw(img)
-    draw.rectangle((0, 0, width, top), fill=ink)
-    title = 'Tindle Creek today' if single else 'Tindle Creek   /   Natural banks and a corrugated steel culvert'
-    draw.text((pad, top/2), title, fill=paper, font=font(53, True), anchor='lm')
-    tag = 'DETAILED LOOK' if look == 'real' else 'PLAIN LOOK'
-    draw.text((width-pad, top/2), tag, fill='#C4DFAD', font=font(30, True), anchor='rm')
-    for row in range(2):
-        variant = 'now' if single or not row else 'a'
-        y = top+band+row*(h+band+gap)
-        if not single:
-            draw.text((pad, y+10), 'NOW' if row == 0 else 'A', fill=ink, font=font(46,True))
-            draw.text((pad, y+77), 'Existing' if row == 0 else 'Natural', fill=green, font=font(32))
-        for col in range(cols):
-            key, name = names[row*cols+col if single else col]
-            x = pad+label+col*(w+gap)
-            draw.text((x, y-band/2), name, fill=ink, font=font(34,True), anchor='lm')
-            with Image.open(out/f'{look}-{variant}-{key}.jpg') as src:
-                img.paste(src.resize((w,h), Image.Resampling.LANCZOS), (x,y))
-    suffix = 'now' if single else ('styles' if look == 'real' else 'plain')
-    img.save(out/f'rivers-{suffix}.jpg',quality=95,subsampling=0)
-
-
-sheet('real', True)
-sheet('real')
-sheet('plain')
+w, h, pad, space, gap = 704, 440, 48, 44, 10
+top, band = 142, 68
+width = pad*2+w*4+gap*2+space
+img = Image.new('RGB', (width,top+(band+h)*8+pad),paper)
+draw = ImageDraw.Draw(img)
+draw.rectangle((0,0,width,top),fill=ink)
+draw.text((pad,top/2),'Yamhill Racer   /   Rivers and crossings',font=font(54,True),fill=paper,anchor='lm')
+draw.text((width-pad,top/2),'Before and after   ·   Same cameras and daylight',font=font(32),fill='#cee5be',anchor='rm')
+for i,(key,label) in enumerate(views):
+    x, y = pad+(2*w+gap+space)*(i%2), top+(band+h)*(i//2)
+    look = 'plain' if key.startswith('plain-') else 'real'
+    draw.text((x,y+band*.55),label,font=font(30,True),fill=ink,anchor='lm')
+    for j,(variant,name) in enumerate([('now','Before'),('a','After')]):
+        left=x+j*(w+gap)
+        draw.text((left+w,y+band*.55),name,font=font(26,True),fill=green if j else '#65716a',anchor='rm')
+        with Image.open(out/f"{look}-{variant}-{key.removeprefix('plain-')}.jpg") as src:
+            img.paste(src.resize((w,h),Image.Resampling.LANCZOS),(left,y+band))
+img.save(out.parent/'sheet.jpg',quality=94,subsampling=0)
