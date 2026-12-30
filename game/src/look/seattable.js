@@ -5,8 +5,7 @@ const row = (of, more = {}) => ({ ...more, surfaces: Object.fromEntries(Object.e
 const PILOT = { rubber: '#1c2024', plastic: '#0f1114>#191b1e #d9d5c2', steel: '#a3abb1', painted: '#c23a2b #e0ac24', armour: '#454c3c', cloth: '#6b7253>#5d6449 #6d7850 #818c60 #3c4430 #b5ad8c', leather: '#1d1a17', matt: '#ece6d2' };
 const crew = (of, more) => row(Object.fromEntries([...new Set([...Object.keys(PILOT), ...Object.keys(of)])].map(k => [k, [PILOT[k], of[k]].filter(Boolean).join(' ')])), more);
 export const SEATS = {
-  'car/sports': row({ cloth: '#465a72 #a8322c #3d74ad', leather: '#1b1d20 #4a4e56 #2b2e33>#26282c #c3c8ce>#b9b3a8', suede: '#8d929b #8c2f29', felt: '#a3a8ae', dash: '#43484f>#3f4349', plastic: '#6a6f78>#62676f #30343a', gloss: '#0c0e11', steel: '#8d949c', painted: '#b3342a' },
-    { thread: '#c23b30', room: { x: .83, sill: .43, roof: .70, over: [.60, -.62, -.10], lamp: [.34, .44, .30] } }),
+  'car/sports': row({ cloth: '#46525f #566473 #8c2a1e', leather: '#1a1b1e #33363b', plastic: '#24272b #5b2018', gloss: '#0e0f12', steel: '#b0b5b9' }, { thread: '#4a4d52', deep: .9, room: { x: .66, sill: .76, roof: 1.11, over: [.50, -.60, .34], lamp: [.32, .74, .30] } }),
   'car/race': row({ carbon: '#3a3d43>#2c2f34 #565a61>#3d4147', painted: '#4a4e55 #e0392c #f2c41a #3fae5a #3b7fd0 #eef0f2', suede: '#26282d', gloss: '#0d0f12', leather: '#33373e #23262b #f1f0ea', steel: '#a4abb2', cloth: '#e3e6ea>#d5d9de #c9342a' },
     { thread: '#d8d8d4', room: { x: .27, sill: .40, roof: .5, open: true, lamp: [0, .33, .34] } }),
   'car/muscle': row({ cloth: '#23262b #2d3138 #8b1f1c', leather: '#d9a27e>#c98d68 #c48c69>#b87a57 #1b1c1f', plastic: '#17181b', gloss: '#0f1012', steel: '#b2b8bc' }, { thread: '#9a9da1', deep: .9, room: { x: .80, sill: .95, roof: 1.33, over: [.62, -1.55, .10], lamp: [.39, .92, .42] } }),

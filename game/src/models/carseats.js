@@ -14,7 +14,7 @@ const SEATS = {
   classic: { own: true },
   muscle: { own: true },
   truck: { at: [0, -.48, .30], size: [1, 1, 1], apron: [[.862, .84], [1.03, 1.08], .97] },
-  sports: { at: [0, .175, .27], size: [.93, 1, 1], tub: CABIN_FIT },
+  sports: { own: true },
 };
 // Cross sections of the glasshouse the Rally car's and the Vandal's cabins are lined with (carcabin.js shell): z, then half
 // width and height of the belt, the glass's top, the roof's edge, and the height of the roof's middle

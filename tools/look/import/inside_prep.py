@@ -33,6 +33,11 @@ INSIDE = {
             after=lambda *a: dials(*a, [[.52, .71], [.255, .71]], .057, 1.30), side=2048, count=11500, quality=76),
         wheel=dict(src='m-swheel', turn=True, wide=.37, level=True, centre=[0, .185], after=lambda *a: dials(*a, [], 0, 1.28), side=1024, count=5600, quality=84),
         seat=dict(src='m-seat', turn=False, wide=.56, side=1024, count=4300, after=lambda *a: dials(*a, [], 0, 1.28), quality=82)),
+    'sports': dict(body='comet', lining=dict(z=[-.66, .92], thick=.018, belt=.78, axis=.60, over=[-.02, .03]),
+        dash=dict(src='s-dash', turn=True, wide=1.5, x=[[-.75, -.70], [0, 0], [.295, .315], [.75, .70]], y=[[0, .145], [.39, .465], [.76, .765], [.82, .820]], z=[[0, .08], [.45, .455], [1.6, .90]], drop=[[-.12, .12, -.01, .47, .62, 9]], back=[[0, .90], [.25, .87], [.45, .77], [.64, .58]], keep=.012, sane=[.66, .4],
+            after=lambda *a: dials(*a, [], 0, 1.25), side=2048, count=12500, quality=76),
+        wheel=dict(src='s-swheel', turn=True, wide=.350, level=True, centre=[0, .163], after=lambda *a: dials(*a, [], 0, 1.25), side=1024, count=5600, quality=84),
+        seat=dict(src='s-seat', turn=False, wide=.48, side=1024, count=4300, after=lambda *a: dials(*a, [], 0, 1.28), quality=82)),
 }
 
 
@@ -101,7 +106,7 @@ def place(c, parts, larger, limits):
         slope = np.ones_like(P); Q = P.copy()
         for j, a in enumerate('xyz'): Q[:, j], slope[:, j] = knots(P[:, j], c[a])
         N = N / slope; ax = np.abs(Q[:, 0]); z0 = c.get('from', .5); far = max(b for _, b in c['back']); lim = np.interp(ax, *zip(*c['back'])); t = Q[:, 2] > z0; Q[t, 2] = z0 + (Q[t, 2] - z0) * ((lim - z0) / (far - z0))[t]
-        top, wide = limits; at = lambda M, a, b: nd.map_coordinates(M, [a - .5, b - .5], order=1, mode='nearest'); h = at(top, Q[:, 2] * 100 + 260, Q[:, 0] * 100 + 110) - c['keep']; w = at(wide, Q[:, 1] * 100, Q[:, 2] * 100 + 260) - c['keep']; over = (h > .85) & (Q[:, 1] > h); aside = (w > .6) & (ax > w); print('  under the skin:', int(over.sum()), 'beside:', int(aside.sum()), 'of', len(Q)); Q[over, 1] = h[over]; Q[aside, 0] = np.sign(Q[aside, 0]) * w[aside]; P = Q
+        top, wide = limits; at = lambda M, a, b: nd.map_coordinates(M, [a - .5, b - .5], order=1, mode='nearest'); h = at(top, Q[:, 2] * 100 + 260, Q[:, 0] * 100 + 110) - c['keep']; w = at(wide, Q[:, 1] * 100, Q[:, 2] * 100 + 260) - c['keep']; over = (h > c.get('sane', [.85, .6])[0]) & (Q[:, 1] > h); aside = (w > c.get('sane', [.85, .6])[1]) & (ax > w); print('  under the skin:', int(over.sum()), 'beside:', int(aside.sum()), 'of', len(Q)); Q[over, 1] = h[over]; Q[aside, 0] = np.sign(Q[aside, 0]) * w[aside]; P = Q
         I = unseen(P, N, I, ((.45, 1.32, -.35), (-.45, 1.32, -.35), (.4, .8, -.3), (-.4, .8, -.3), (0, 1.0, -.5)))
     if c['src'].endswith('seat'): I = unseen(P, N, I, [(x, y, z) for x in (-.8, 0, .8) for y in (.72, .95) for z in (.25, .6)])
     N = N / np.maximum(1e-9, np.linalg.norm(N, axis=1))[:, None]; use = np.unique(I); new = np.zeros(len(P), int); new[use] = np.arange(len(use)); return P[use], N[use], m['uv'][use], new[I], pic

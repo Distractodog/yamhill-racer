@@ -22,7 +22,7 @@ import { addModelSource, carSkin, lightNow } from './vehiclelook.js';
 import { soilModel } from './dirt.js';
 
 export const CARS = {
-  sports: { file: 'comet', style: 2, wheels: [.765, 1.165, -1.24, .31, .28], front: [.695, .84], tyre: [.97, .96], lift: .022, mirror: { x: [.738, .852], y: [.768, .868], z: .437, lean: -.43 }, ends: [-2.1, 2.1], glass: [.78, -.50, 1.02], door: [.12, .54, .50], bonnet: [1.42, .52],
+  sports: { file: 'comet', style: 2, wheels: [.765, 1.165, -1.24, .31, .28], front: [.695, .84], tyre: [.97, .96], lift: .022, mirror: { x: [.742, .846], y: [.776, .864], z: .437, lean: -.43, taper: [.008, .016] }, ends: [-2.1, 2.1], glass: [.78, -.50, 1.02], door: [.12, .54, .50], bonnet: [1.42, .52],
     rim: { style: 'y', spokes: 7, share: .78, fat: .8 }, caliper: '#d9a300', head: [[.50, .50, 1.83]], tail: [[.50, .72, -1.93]], reverse: [[.34, .57, -2.0]], turn: [[.60, .56, 1.70], [.69, .72, -1.88]], exhaust: [[0, .35, -2.02]] },
   race: { file: 'halcyon', style: 4, wheels: [.83, 1.415, -1.515, .35, .32], tyre: [.985, .95], lift: .010, ends: [-2.4, 2.4], glass: [.60, -.27, 1.12], door: [-2.25, .91, .40], bonnet: [1.62, .40], behind: .06, aside: .56,
     rim: { style: 'twin', spokes: 10, share: .74, fat: .8 }, caliper: '#3a3d42', head: [[.82, .53, 1.99]], tail: [[.72, .47, -2.40]], reverse: [[.34, .40, -2.40]], turn: [[.74, .70, 1.70], [.93, .47, -2.38]], exhaust: [[.12, .40, -2.36], [-.12, .40, -2.36]] },

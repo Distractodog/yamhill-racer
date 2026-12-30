@@ -28,6 +28,16 @@ CARS = {
         side=[[[.33, .93], [.33, 1.07], [.10, 1.20], [-.10, 1.25], [-.42, 1.265], [-.80, 1.23], [-1.10, 1.15], [-1.23, 1.12], [-1.0, 1.03], [-.55, .955]]],
         front=[[0, 1.30], [.45, 1.292], [.68, 1.262], [.815, .985], [.42, 1.035], [.30, 1.0], [0, .998]], rear=[[0, 1.295], [.60, 1.265], [.595, 1.09], [.55, 1.07], [0, 1.065]], ends=[-1.0, .25],
         blank=[[.7, 1.1, .665, .735, .77, 1.09, 'paint'], [0, .06, .54, .62, 2.1, 9, (20, 21, 22)], [0, .05, .87, .94, -9, -1.9, 'paint'], [0, .27, .21, .345, -9, -1.9, (22, 23, 24)]]),
+    # already packed (assets/cars): only their windows, for the cabins (inside_prep.py)
+    'comet': dict(sidex=.45, sidemax=.70, nose=1.0, tail=-1.32,
+        side=[[[.60, .762], [.255, .985], [.14, 1.018], [-.20, 1.012], [-.345, .985], [-.29, .800], [0, .757], [.38, .745]]],
+        front=[[0, 1.082], [.20, 1.080], [.452, 1.052], [.545, .900], [.622, .780], [.35, .752], [0, .744]], rear=[[0, 1.045], [.19, 1.045], [.19, .915], [0, .910]], ends=[-.60, .30]),
+    'nomad': dict(sidex=.5, sidemax=.86, nose=1.12, tail=-.34,
+        side=[[[.545, 1.080], [.485, 1.385], [.42, 1.462], [.30, 1.488], [-.02, 1.492], [-.205, 1.500], [-.165, 1.135], [.10, 1.130], [.36, 1.082]]],
+        front=[[0, 1.528], [.30, 1.525], [.553, 1.510], [.668, 1.175], [.35, 1.213], [0, 1.216]], rear=[[0, 1.490], [.40, 1.480], [.44, 1.240], [0, 1.230]], ends=[-.26, .40]),
+    'halcyon': dict(sidex=.25, sidemax=.62, nose=1.25, tail=-.9,
+        side=[[[.400, .655], [.318, .868], [-.190, .876], [-.228, .800], [-.205, .690], [0, .668]]],
+        front=[[0, .880], [.335, .876], [.405, .760], [.435, .668], [.25, .642], [0, .636]], rear=[[0, .80], [.10, .80], [.10, .72], [0, .72]], ends=[-.50, .50]),
 }
 
 
@@ -122,6 +132,20 @@ def curve(P, step=.02):
     return np.stack([np.interp(s, way, Q[:, k]) for k in range(P.shape[1])], 1)
 
 
+def outlines(c, m):
+    """the windows' outlines on the body: from straight ahead of each window, at the depth of the skin"""
+    K = 500; P = m['P']; both = lambda h: h + [[-a, b] for a, b in h[-2:0:-1]]; F, R = both(c['front']), both(c['rear']); look = dict(left=(-2, 1, 0, 1), right=(2, 1, 0, -1), front=(0, 1, 2, 1), back=(0, 1, 2, -1))
+    def depth(view, L):
+        k0, k1, kd, sg = look[view]; s0 = -1 if view == 'left' else 1; a0 = P[:, abs(k0)] * s0 * (-1 if view == 'back' else 1); at = np.stack([a0 * K + 1500, 900 - P[:, k1] * K, P[:, kd] * sg], 1)
+        keep = np.linalg.norm(np.cross(P[m['I'][:, 1]] - P[m['I'][:, 0]], P[m['I'][:, 2]] - P[m['I'][:, 0]]), axis=1) > 0; I = m['I'][keep]; mid = P[I].mean(1); I = I[(np.abs(mid[:, 0]) < c.get('sidemax', .80)) & (mid[:, 2] < c.get('nose', 1.1)) & (mid[:, 2] > c.get('tail', -9))]
+        _, _, zz = raster(at, I, 3000, 1000); zz[zz < -8] = np.nan; res = []
+        for u, v in L:
+            px = u * s0 * (-1 if view == 'back' else 1) * K + 1500; py = 900 - v * K; box = zz[int(py) - 2:int(py) + 3, int(px) - 2:int(px) + 3]; d = np.nanmedian(box) * sg; res.append([d, v, u] if view in ('left', 'right') else [u, v, d])
+        res = np.array(res); k = 0 if view in ('left', 'right') else 2; d = res[:, k]; bad = np.isnan(d); d[bad] = np.interp(np.nonzero(bad)[0], np.nonzero(~bad)[0], d[~bad]) if bad.any() else 0
+        d = nd.median_filter(d, 7, mode='wrap'); res[:, k] = nd.gaussian_filter1d(d, 2, mode='wrap'); return [[round(float(q), 4) for q in p] for p in res]
+    return dict(side=[[depth(s, curve(p)) for p in c['side']] for s in ('left', 'right')], front=depth('front', curve(F)), rear=depth('back', curve(R)))
+
+
 def prepare(name, src, out, larger=None):
     c = CARS[name]; m = load(src)
     if larger: m['img'] = Image.open(larger).convert('RGB')
@@ -167,17 +191,7 @@ def prepare(name, src, out, larger=None):
     rgb[glass] = (30, 34, 38); a = np.where(glass, 0, 255).astype(np.uint8); far = ~on; near = nd.distance_transform_edt(far, return_distances=False, return_indices=True); rgb = rgb[near[0], near[1]]; a = a[near[0], near[1]]; rgb = np.clip(rgb, 0, 255).astype(np.uint8)
     pic = Image.fromarray(np.dstack([rgb, a]), 'RGBA'); pic.save(f'{out}/{name}.png'); subprocess.run(['cwebp', '-quiet', '-q', str(c.get('quality', 80)), '-alpha_q', '60', '-exact', '-m', '6', f'{out}/{name}.png', '-o', f'{out}/{name}.webp'], check=True)
     gzip.open(f'{out}/{name}.rgb.gz', 'wb').write(rgb.tobytes()); save(m, name, f'{out}/{name}.js')
-    # the outlines on the body: from straight ahead of each window, at the depth of the skin
-    K = 500; P = m['P']; look = dict(left=(-2, 1, 0, 1), right=(2, 1, 0, -1), front=(0, 1, 2, 1), back=(0, 1, 2, -1))
-    def depth(view, L):
-        k0, k1, kd, sg = look[view]; s0 = -1 if view == 'left' else 1; a0 = P[:, abs(k0)] * s0 * (-1 if view == 'back' else 1); at = np.stack([a0 * K + 1500, 900 - P[:, k1] * K, P[:, kd] * sg], 1)
-        keep = np.linalg.norm(np.cross(P[m['I'][:, 1]] - P[m['I'][:, 0]], P[m['I'][:, 2]] - P[m['I'][:, 0]]), axis=1) > 0; I = m['I'][keep]; mid = P[I].mean(1); I = I[(np.abs(mid[:, 0]) < c.get('sidemax', .80)) & (mid[:, 2] < c.get('nose', 1.1)) & (mid[:, 2] > c.get('tail', -9))]
-        _, _, zz = raster(at, I, 3000, 1000); zz[zz < -8] = np.nan; res = []
-        for u, v in L:
-            px = u * s0 * (-1 if view == 'back' else 1) * K + 1500; py = 900 - v * K; box = zz[int(py) - 2:int(py) + 3, int(px) - 2:int(px) + 3]; d = np.nanmedian(box) * sg; res.append([d, v, u] if view in ('left', 'right') else [u, v, d])
-        res = np.array(res); k = 0 if view in ('left', 'right') else 2; d = res[:, k]; bad = np.isnan(d); d[bad] = np.interp(np.nonzero(bad)[0], np.nonzero(~bad)[0], d[~bad]) if bad.any() else 0
-        d = nd.median_filter(d, 7, mode='wrap'); res[:, k] = nd.gaussian_filter1d(d, 2, mode='wrap'); return [[round(float(q), 4) for q in p] for p in res]
-    frames = dict(side=[[depth(s, curve(p)) for p in c['side']] for s in ('left', 'right')], front=depth('front', curve(F)), rear=depth('back', curve(R)))
+    frames = outlines(c, m)
     json.dump(frames, open(f'{out}/{name}.frames.json', 'w'))
     print(name, 'cut', int(go.sum()), 'specks', specks, 'size', np.round(P.max(0) - P.min(0), 3), 'low', round(float(P[:, 1].min()), 3), 'glass dots', int(glass.sum()))
 
