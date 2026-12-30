@@ -40,6 +40,8 @@ void main() {
   // A drop reflects the sky and brightens in the headlights. Broad, soft
   // distant streaks carry less light than a sharply focused drop.
   vec3 c = fxSky * 1.15 + fxLand * 0.25 + fxSun * (0.10 + 1.1 * pow(max(dot(-view, fxSunDir), 0.0), 8.0)) + fxLamp * lampOn(a) * 3.1;
+  // A little reflected sky keeps even unlit drops visible on a dark street.
+  c += vec3(0.06, 0.08, 0.11) * (1.0 - smoothstep(0.04, 0.42, fxSky.g));
   vC = vec4(c, on * (0.30 + 0.54 * radius / wide) * (0.74 + 0.26 * seed.y));
 }`;
 const RAIN_FS = `varying vec2 vAt; varying vec4 vC;
