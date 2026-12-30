@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import { Jet, JET, FIGHTER_AIRFRAME } from '../game/src/jet.js';
 import { VEHICLE_TYPES, applyVehicleType, typeInfo } from '../game/src/vehicletypes.js';
 import { disposeCosmeticPreview, paintedModel } from '../game/src/cosmetics.js';
-import { bakeParts } from '../game/src/mp/remotes.js';
+import { bakeParts, followWreck } from '../game/src/mp/remotes.js';
 import { makeWorld, makeTileData } from '../game/src/data.js';
 import { readTileData } from '../game/src/tilepack.js';
 
@@ -121,7 +121,7 @@ function flatTests(type) {
     for (let i = 0; i < 4; i++) j.syncMesh(1 / 60);
     check(hub.rotation.z !== r0 && ud.propeller.disc.visible, 'propeller spins with the throttle (blurred disc at full power)');
     j.crash('impact'); for (let i = 0; i < 300; i++) { j.step(DT, { jet: {} }); j.syncMesh(DT); }
-    check(j.mode === 'crashed' && j.crashReason === 'impact' && !ud.propeller.disc.visible && j.mesh.scale.y < 1, 'wreck: impact recorded, crumpled, propeller stopped');
+    check(j.mode === 'crashed' && j.crashReason === 'impact' && !ud.propeller.disc.visible && j.wreck?.body, 'wreck: impact recorded, body created, propeller stopped');
     j.reset(0, 0, 0); j.syncMesh(DT);
     check(j.crashReason === null && j.mesh.scale.y === 1 && ud.canopy.visible, 'reset: crash reason cleared, wreck look removed');
     sane(st, 'run-up');
@@ -136,7 +136,9 @@ function flatTests(type) {
     let meshes = 0; model.traverse(o => { if (o.isMesh) meshes++; });
     check(model.name === `jet-${type}` && ud.propeller.disc.visible && ud.aileronL.rotation.x > 0.3 && meshes < 40,
       `other players see the ${type}: propeller spinning, ailerons moving (${meshes} meshes after merging)`);
-    ud.wreck(true); check(!ud.canopy.visible && model.scale.y < 1, "other players' copy: wreck look");
+    pz.type = type; pz.mode = 'crashed';
+    const wreck = followWreck({ pz }, [42, 'impact', 0, 5, 0, 0, 0, 0, 1, 0, -15, 0, 0, 0, 0], flat(), pz.renderPos, 1 / 60);
+    check(wreck?.body && ud.breakup?.ready, "other players' copy: wreck look");
   }
   // sitting pose: every wheel on the ground (tail wheel too)
   {
@@ -354,7 +356,7 @@ function mapTests(type, { W, CH, R0 }) {
   }
   {
     const j = make(type, W); j.reset(...FIELD, 0); j.safe = [[...FIELD, 0]]; j.placeInAir(FIELD[0], W.heightAt(...FIELD) + 120, FIELD[1], Math.PI / 2, 220);
-    const st = fly(j, 10, (t, J) => { J.thr = 1; J.pitch = -1; });
+    const st = fly(j, 11, (t, J) => { J.thr = 1; J.pitch = -1; });
     console.log(`   dive into the field: ${summary(st)}`);
     check(st.crashes.length === 1 && st.respawned && st.end.mode === 'ground', 'dive into the field: crash, then back on the ground');
     sane(st, 'map dive');

@@ -7,7 +7,7 @@
 // start-up (saved type), V switch, Garage type change (first time and back again: models are reused now), R reset,
 // flip, crash + automatic respawn (all five aircraft), a held respawn on ground that loads later (respawnhold.js),
 // a repaint in the Garage while the wreck tumbles (the wreck used to put back the paint it had at the crash), a type
-// change while wrecked, and another player's copy (mp remotes paintedModel). While wrecked the wreck colour shows.
+// change while wrecked, and another player's copy (mp remotes paintedModel). Only burnt pieces darken.
 // (grace = 0 before each forced crash: right after a respawn jet.js would turn the crash into a reset, airrespawn.js)
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
@@ -26,6 +26,16 @@ const input = { throttle: 0, brake: 0, steer: 0, handbrake: false, jet: { thr: 0
 // Garage-painted colours by role; the race car paints vertex colours instead (cosmetics.js bindModel): there a vertex
 // still in the factory red counts as body e8402f, a black one as 000000
 const FACTORY_RED = new THREE.Color('#e8402f');
+// Check the saved paint with the actual accumulated impact scuffs and dust
+// (cosmetics.js applyBinding). Washing would mask a stale first frame.
+function worn(hex, role, wear, mesh) {
+  const dirt = mesh.userData.soil ? 0 : wear.dirt;
+  return new THREE.Color('#'+hex).lerp(new THREE.Color('#66523b'), dirt*(role === 'body' ? .55 : .18))
+    .lerp(new THREE.Color('#aeb2b3'), role === 'body' ? wear.scuff*.12 : 0).multiplyScalar(1-wear.wet*.12).getHexString();
+}
+// The colour round trip through the model can round by one sRGB byte.
+const matches = (colors, hex, tolerance = 1) => colors.size > 0 && [...colors].every(got =>
+  [0, 2, 4].every(i => Math.abs(parseInt(got.slice(i, i+2), 16) - parseInt(hex.slice(i, i+2), 16)) <= tolerance));
 const paintOf = (mesh, car = false) => {
   const out = { body: new Set(), trim: new Set() };
   mesh.traverse(o => {
@@ -53,9 +63,13 @@ function game(types = {}) {
   const drawn = (what, { body = BLACK, trim = TRIM } = {}) => {
     cosmetics.update(1 / 60, vehicles.current);          // what runs before this frame is drawn
     const v = vehicles.current, p = paintOf(v.mesh, v.kind === 'car');
+    if (v.kind === 'jet') {
+      const wear = cosmetics.getWear('jet');
+      body = worn(body, 'body', wear, v.mesh); trim = worn(trim, 'trim', wear, v.mesh);
+    }
     assert(p.body.size, `${what}: ${v.type} has Garage-painted body parts`);
-    assert.deepEqual([...p.body], [body], `${what} (${v.kind} ${v.type}): body ${[...p.body]} on the first frame (want ${body})`);
-    if (p.trim.size && trim) assert.deepEqual([...p.trim], [trim], `${what} (${v.kind} ${v.type}): trim ${[...p.trim]} (want ${trim})`);
+    assert(matches(p.body, body, v.kind === 'jet' ? 1 : 0), `${what} (${v.kind} ${v.type}): body ${[...p.body]} on the first frame (want ${body})`);
+    if (p.trim.size && trim) assert(matches(p.trim, trim, v.kind === 'jet' ? 1 : 0), `${what} (${v.kind} ${v.type}): trim ${[...p.trim]} (want ${trim})`);
     checks++;
   };
   const holds = (what, secs = 5) => { for (let i = 0; i < secs * 60; i++) { frame(); if (vehicles.current.mode === 'crashed') break; } drawn(`${what}, ${secs} s later`); };
@@ -80,10 +94,12 @@ for (const kind of ['car', 'bike', 'jet']) {
     (v.flipUpright || (() => v.reset(v.pos.x, v.pos.z, 0))).call(v); g.drawn(`F in ${id}`);
     if (kind === 'jet') {
       v.placeInAir(0, 300, 0, 0, 400); g.drawn(`air start ${id}`);
-      v.grace = 0; v.crash('impact'); const wreck = new THREE.Color(v.mesh.userData.wreckColor ?? 0x3a3a3a).getHexString();
+      const before = paintOf(v.mesh); v.grace = 0; v.crash('impact');
       for (let i = 0; i < 60; i++) g.frame();
-      assert([...paintOf(v.mesh).body].every(h => h === wreck), `${id}: the wreck colour holds while it tumbles (wear isn't painted over it)`);
-      let f = 0; while (v.mode === 'crashed' && f++ < 600) g.frame();
+      assert.equal(v.mode, 'crashed');
+      assert(v.wreck?.body, `${id}: wreck at impact`);
+      if (!v.wreck.body.burnt) assert.deepEqual(paintOf(v.mesh), before, `${id}: paint holds while tumbling`);
+      let f = 0; while (v.mode === 'crashed' && f++ < 9 * 60) g.frame();
       assert.notEqual(v.mode, 'crashed', `${id} respawned`);
       g.drawn(`crash respawn ${id}`); g.holds(`crash respawn ${id}`);
     }
@@ -95,7 +111,7 @@ for (const id of types('jet')) {
   s.cosmetics.set('jet', { body: '#ffffff' }); v.placeInAir(0, 300, 0, 0, 400); v.grace = 0; v.crash('impact');
   for (let i = 0; i < 30; i++) s.frame();
   s.cosmetics.set('jet', { body: '#000000' });
-  let f = 0; while (v.mode === 'crashed' && f++ < 600) s.frame();
+  let f = 0; while (v.mode === 'crashed' && f++ < 9 * 60) s.frame();
   s.drawn(`${id}: repainted black during the wreck, respawn`); s.holds(`${id} repainted during the wreck`);
   // a type change while wrecked
   v.placeInAir(0, 300, 0, 0, 400); v.grace = 0; v.crash('impact'); for (let i = 0; i < 30; i++) s.frame();
@@ -106,7 +122,7 @@ for (const id of types('jet')) {
 {
   const s = game(); s.vehicles.switchTo('jet'); const v = s.vehicles.current;
   v.safe = [[3000, 0, 0]]; v.placeInAir(0, 300, 0, 0, 400); v.grace = 0; v.crash('impact');
-  loaded = false; let f = 0; while (v.mode === 'crashed' && f++ < 600) s.frame();
+  loaded = false; let f = 0; while (v.mode === 'crashed' && f++ < 9 * 60) s.frame();
   assert(s.hold.blocked, 'respawn held on unloaded ground'); s.drawn('held respawn (waiting for the ground)');
   for (let i = 0; i < 30; i++) s.frame(); loaded = true; s.frame();
   assert(!s.hold.blocked && v.mode === 'ground', 'placed once loaded'); s.drawn('held respawn placed'); s.holds('held respawn placed');
@@ -114,6 +130,6 @@ for (const id of types('jet')) {
 // another player's black jet of every type (mp/remotes.js)
 for (const id of types('jet')) {
   const p = paintOf(paintedModel('jet', { body: '#000000', trim: '#ff0000' }, id));
-  assert(p.body.size === 0 || [...p.body].every(h => h === BLACK), `remote ${id}: ${[...p.body]}`); checks++;
+  assert(p.body.size === 0 || matches(p.body, BLACK), `remote ${id}: ${[...p.body]}`); checks++;
 }
 console.log(`PASS paint on every spawn path: ${checks} checks (start-up, V, every Garage type twice, R, F, crash respawns, held respawn, repaint during a wreck, type change while wrecked, remote copies)`);

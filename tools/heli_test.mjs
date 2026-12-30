@@ -154,7 +154,7 @@ check('crash: coming down too hard (12 m/s sink)', () => {
   h.vel.y = -12; h.rotor = 0.2;
   const st = fly(h, inp, 3);
   assert(st.crashed?.mode === 'crashed', JSON.stringify(st));
-  assert.equal(h.mesh.scale.y, 0.7); assert(!h.mesh.userData.canopy.visible);
+  assert(h.wreck?.body, "impact created a wreck");
   return st.modes.join(' → ');
 });
 check('crash: flying into the ground at speed', () => {
@@ -200,7 +200,7 @@ check('wreck: tumbles with its momentum, bounces, then back at the last safe spo
   fly(h, inp, 6, (t, J) => { J.pitch = -1; });
   const start = h.pos.clone(); h.vel.y = -14; h.rotor = 0.1;
   let bounces = 0, prev = 0, crashedAt = null;
-  fly(h, inp, 7, (t, J, k) => { if (k.mode === 'crashed') { if (crashedAt === null) crashedAt = t; if (prev < 0 && k.vel.y > 0) bounces++; prev = k.vel.y; } });
+  fly(h, inp, 9.5, (t, J, k) => { if (k.mode === 'crashed') { if (crashedAt === null) crashedAt = t; if (prev < 0 && k.vel.y > 0) bounces++; prev = k.vel.y; } });
   assert(crashedAt !== null && bounces >= 1, `crash ${crashedAt} bounces ${bounces}`);
   assert.equal(h.mode, 'ground'); assert.equal(h.mesh.scale.y, 1); assert(h.mesh.userData.canopy.visible);
   assert(Math.hypot(h.pos.x, h.pos.z) < 10, `respawned at ${h.pos.x.toFixed(1)}, ${h.pos.z.toFixed(1)}`);
@@ -209,7 +209,7 @@ check('wreck: tumbles with its momentum, bounces, then back at the last safe spo
 check('race respawn: a crash puts it back in the air at the last ring', () => {
   const h = new Heli(flat()), inp = input(); airborne(h, inp, 10);
   let calls = 0; h.respawn = () => { calls++; return [500, 200, 300, 1, 450]; };
-  h.crash('impact'); fly(h, inp, 5);
+  h.crash('impact'); fly(h, inp, 7.6);
   assert.equal(calls, 1); assert.equal(h.mode, 'air'); assert(Math.abs(h.pos.y - 200) < 2 && Math.abs(h.pos.x - 500) < 20);
   assert(kmh(h) <= 151, `respawn speed ${kmh(h).toFixed(0)}`);
   return `respawned flying at ${kmh(h).toFixed(0)} km/h`;
@@ -314,7 +314,7 @@ check('mesh: rotors spin with power; wreck stops them; F levels it', () => {
     assert(protectedBy(h, a => a.resetToSafe()), 'helicopter: R');
     assert(protectedBy(h, a => a.placeInAir(0, 200, 0, 0, 450)), 'helicopter: race air respawn');
     assert(protectedBy(h, a => a.flipUpright()), 'helicopter: F');
-    assert(protectedBy(h, a => { a.crash('impact'); fly(a, input(), 5); }), 'helicopter: automatic respawn after a crash');
+    assert(protectedBy(h, a => { a.crash('impact'); fly(a, input(), 7.6); }), 'helicopter: automatic respawn after a crash');
     // the swap itself places the new aircraft through reset / placeInAir: protected too
     h.ghostUntil = 0; jet.ghostUntil = 0; v.setType('jet', 'fighter'); assert(jet.ghostUntil > now, 'swap to the fighter');
     v.setType('jet', 'heli'); assert(h.ghostUntil > now, 'swap to the helicopter');
@@ -374,7 +374,7 @@ check('mesh: rotors spin with power; wreck stops them; F levels it', () => {
     const ls = new Map(); let now = 50000;
     const mp = { me: { id: 'me', code: 'ABCDE', name: 'Me' }, inGame: true, isHost: false, players: new Map(), now: () => now,
       on(t, f) { if (!ls.has(t)) ls.set(t, new Set()); ls.get(t).add(f); }, off(t, f) { ls.get(t)?.delete(f); }, emit(t, m) { for (const f of ls.get(t) || []) f(m); }, send() {} };
-    const camera = new THREE.PerspectiveCamera(70, 16 / 9, 0.3, 2200), R = makeRemotes({ scene: new THREE.Scene(), camera, mp, world: { heightAt: () => 0 }, fx: false });
+    const camera = new THREE.PerspectiveCamera(70, 16 / 9, 0.3, 2200), R = makeRemotes({ scene: new THREE.Scene(), camera, mp, world: flat(), fx: false });
     mp.emit('roster', { t: 'roster', players: [{ id: 'g', name: 'Gus', skin: { vehicle: 'jet', type: 'heli', colors: {} } }] });
     const h = new Heli(flat()), inp = input(); h.reset(0, 0, 0); h.input = inp;
     let sendT = 0, spins = [];
@@ -391,7 +391,7 @@ check('mesh: rotors spin with power; wreck stops them; F levels it', () => {
     assert(a !== null && turn > 0.5 && turn < 3, `remote rotor ${a} → ${b}`);
     h.crash('impact'); frames(30);
     const m = R.model('g');
-    assert(m.scale.y < 0.8 && !m.userData.canopy.visible, 'remote wreck look');
+    assert(m.userData.breakup?.ready, 'remote wreck look');
     R.dispose();
     return `remote model "${r.model}", rotor turning ${(turn * 10).toFixed(1)} rad/s, wreck look on a crash`;
   });
