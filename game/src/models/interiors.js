@@ -4,6 +4,7 @@ import { insideLook } from './vehiclelook.js';
 import { buildSportsInterior } from './sportsinterior.js';
 import { seatIn } from './carseats.js';
 import { insideFile } from './carinside.js';
+import { buildFormulaInterior } from './formulainterior.js';
 import { buildRaceInterior } from './raceinterior.js';
 import { buildRallyInterior } from './rallyinterior.js';
 import { buildMuscleInterior } from './muscleinterior.js';
@@ -14,7 +15,7 @@ import { buildDirtInterior } from './dirtinterior.js';
 import { buildSportBikeInterior } from './sportbikeinterior.js';
 
 // types with a dashboard of their own (AGENTS.md "Fitting a vehicle"): builder(model.userData, body paint, model) → the parts below
-const OWN = { 'car/sports': buildSportsInterior, 'car/race': buildRaceInterior, 'car/rally': buildRallyInterior,
+const OWN = { 'car/sports': buildSportsInterior, 'car/race': buildRaceInterior, 'car/formula': buildFormulaInterior, 'car/rally': buildRallyInterior,
   'car/muscle': buildMuscleInterior, 'car/classic': buildClassicInterior, 'car/truck': buildTruckInterior, 'car/tank': buildTankInterior, 'bike/dirt': buildDirtInterior, 'bike/sport': buildSportBikeInterior };
 
 // A type's own inside view: nothing of the body is cut away (its faces look outward, so the shell can't be seen from

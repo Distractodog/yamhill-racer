@@ -121,7 +121,9 @@ function join(a, e) {
 // the cars of models/picturecar.js bring their own shape and wheels: only what they are made of is ours
 const carSkin = { Skin: PicturePaint, metal: (color, vertexColors = false) => new VehiclePaint({ color, vertexColors }), rubber: color => new VehicleRubber({ color }) };
 
+import { carLook } from './formula.js';
 export const vehicleLook = {
+  formula: carLook,
   carSkin,
   want, onFitted, fitted, inside, seatForm, seatMerge, warmSeats: [['car', 'tank'], ['jet', 'prop'], ['bike', 'sport']],
   build(kind, type, make) {

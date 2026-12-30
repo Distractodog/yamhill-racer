@@ -13,6 +13,7 @@ export const wantModel = (kind, type) => { each(s => s.want(`${kind}/${type}`));
 export const onModel = fn => { each(s => s.onFitted(fn)); };
 export const modelReady = (kind, type) => { let ready = false; each(s => { ready ||= s.fitted(`${kind}/${type}`); }); return ready; };
 // the materials of those cars in the detailed look (look/carskin.js), or null
+export const formulaLook = () => light ? null : look?.formula;
 export const carSkin = () => look?.carSkin || null;
 // a driver behind glass: how many times finer the helmet is (0: the old one, flat faces)
 export const roundHead = () => look?.round?.() || 0;

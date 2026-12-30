@@ -37,6 +37,7 @@ BY_KIND.jet.push('airliner');
 
 // which engine a vehicle (yours, or another player's puppet) has
 export function engineKey(v) {
+  if (v.kind === 'car' && v.type === 'formula') return 'race';
   const list = BY_KIND[v.kind] || BY_KIND.car;
   if (v.kind === 'jet') {
     if (v.type === 'heli' || v.mesh?.userData?.mainRotor) return 'heli';

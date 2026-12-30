@@ -16,12 +16,16 @@ import { typeNow } from './oldtypes.js';
 import { primeWheelArch } from './wheeltravel.js';
 import { buildTankModel } from './models/tank.js';
 import { CARS, buildPictureCar } from './models/picturecar.js';
-import { dressed, wantModel } from './models/vehiclelook.js';
+import { WHEEL_POS } from './wheelplaces.js';
+import { buildFormula } from './models/formula.js';
+import { dressed, wantModel, formulaLook } from './models/vehiclelook.js';
 
 export const VEHICLE_TYPE_KEY = 'yr-vtype-1';
 const TYPE_CATALOG = {
   car: [
     { id: 'race', name: 'Halcyon LM', description: 'Le Mans style race car. Very fast and stays flat in corners.', tuning: {}, colors: { body: '#1450d0', trim: '#ffffff', wheels: '#c9a24a' } },
+    { id: 'formula', name: 'Formula', description: 'Open wheels, slick tyres and a single seat. Very fast and low to the ground.', tuning: {},
+      colors: { body: '#e8402f', trim: '#ffffff', wheels: '#d9dce2' } },
     { id: 'sports', name: 'Comet S', description: 'Light sports car. Very fast, strong grip on asphalt, weak off the road.',
       tuning: { accel: 40, topSpeed: 1100, cornerGrip: 36, gripAlign: 19, restLength: .30, springK: 68000, damping: 5900 },
       physics: { mass: 1000, width: 1.1, length: 1, radius: .38, lean: .65, grip: [.52,.45,.60,1.12,.58,.9,1.1,1], drive: [.65,.55,.70,1,.68,1,1,1] },
@@ -120,6 +124,7 @@ export function buildVehicleTypeModel(kind, id, storage = browserStorage()) {
   return dressed(kind, type, () => plainTypeModel(kind, type, storage));      // (the detailed look, look/vehicles.js)
 }
 function plainTypeModel(kind, type, storage) {
+  if (kind === 'car' && type === 'formula') return buildFormula(WHEEL_POS, formulaLook());
   if (kind === 'car' && CARS[type]) { const t = typeInfo(kind, type, storage); return buildPictureCar(type, t.physics, { ...TUNING_DEFAULTS, ...t.tuning }); }
   if (kind === 'car' && type === 'tank') return buildTankModel(type, typeInfo(kind, type, storage).physics, typeInfo(kind, type, storage).tuning);
   if (kind === 'bike') return type === 'dirt' ? buildBikeModel() : buildSportBikeModel();

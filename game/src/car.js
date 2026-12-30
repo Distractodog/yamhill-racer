@@ -595,6 +595,7 @@ export class Car extends Vehicle {
       g.holder.position.y = drawnWheelY(m, i, g.restY + 0.3 - drop - (RADIUS - g.r));
       g.spin.rotation.x = wh.spin;
     });
+    ud.formulaArms?.update();
     this.damage?.setDrawOffset(m.position, this.renderPos, this.renderQuat);
   }
 }
