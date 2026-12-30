@@ -9,6 +9,8 @@ import { readTileData } from '../game/src/tilepack.js';
 import { Car, TUNING_DEFAULTS } from '../game/src/car.js';
 import { prepare, section } from '../game/src/creek.js';
 
+const timeout = setTimeout(() => { throw new Error('Creek test timed out'); }, 30000);
+timeout.unref();
 const W = JSON.parse(fs.readFileSync('game/assets/world.json'));
 const data = await readTileData(async f => {
   const b = fs.readFileSync('game/assets/tiles/-3_0/'+f);
@@ -18,7 +20,8 @@ const load = () => makeTileData(W,-3,0,structuredClone(data));
 const original=load();
 function drive(world,street) {
   const car=new Car(world,{...TUNING_DEFAULTS});
-  const point = street ? d=>section(0).point(d,0) : d=>section(-67).point(d,0);
+  const cross = section(street ? 0 : -67);
+  const point = d => cross.point(d,0);
   const [x,,z]=point(-14), end=point(14), yaw=Math.atan2(end[0]-x,end[2]-z);
   car.reset(x,z,yaw);
   const input={throttle:.32,brake:0,steer:0,handbrake:false,lean:false};
@@ -26,9 +29,16 @@ function drive(world,street) {
     const [x,,z]=point(n-14);
     return world.heightAt(x,z).toFixed(2);
   }).join(' '));
-  let entered=false, left=false, vy=0, step=0, before=car.pos.y;
+  let entered=false, left=false, vy=0, step=0, before=car.pos.y, gap=0, maxGap=0, speed=0;
   for (let i=0;i<1200;i++) {
+    // Keep a modest crossing speed even on the downhill approach.
+    if (!street) input.throttle=Math.min(.32,Math.max(0,(6-car.vel.length())*.25));
     car.step(1/120,input);
+    if (i>90) {
+      gap=car.grounded ? 0 : gap+1;
+      maxGap=Math.max(maxGap,gap);
+      speed=Math.max(speed,car.vel.length()*3.6);
+    }
     const {x:px,y,z:pz}=car.pos;
     assert(Number.isFinite(px+y+pz+car.vel.length()));
     const wet=world.waterLevelAt(px,pz)>-Infinity;
@@ -39,7 +49,7 @@ function drive(world,street) {
     if ((px-x)*Math.sin(yaw)+(pz-z)*Math.cos(yaw)>28) {
       assert(street ? !entered && vy<.7 : entered && left && !wet);
       assert(step<.12);
-      return [vy.toFixed(3),step.toFixed(3)];
+      return { peakKmh:+speed.toFixed(1), vertical:+vy.toFixed(3), step:+step.toFixed(3), airborneMs:Math.round(1000*maxGap/120) };
     }
   }
   assert.fail('car stopped before the far bank');
@@ -105,6 +115,10 @@ function drive(world,street) {
     bump=Math.max(bump,Math.abs(td.heightAt(x,z)-original.heightAt(x,z)));
   }
   console.log('build ms',ms.toFixed(1),'dry samples',dry,'max uphill',up.toFixed(4),'depth',depth.toFixed(2),'road delta',bump.toFixed(5));
-  console.log('peak vertical m/s and step m, street',drive(world,true),'bank',drive(world,false));
+  const base=makeWorld(W);
+  base.add(original);
+  const street=drive(world,true);
+  assert.deepEqual(street,drive(base,true),'road crossing should drive exactly as before');
+  console.log('street',street,'bank',drive(world,false));
   assert(bump<.001 && dry===0 && up<.001);
 }

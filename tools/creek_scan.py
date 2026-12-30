@@ -1,5 +1,5 @@
 """Rank broken stream crossings around Sheridan. YR_RAW points to the source OSM and NAIP metadata."""
-import json, math, os
+import json, math, os, signal
 from pathlib import Path
 import numpy as np
 import shapely as sh
@@ -17,8 +17,9 @@ def streams(raw, kinds=('stream',)):
             continue
         lon, lat = np.radians([(q['lon'], q['lat']) for q in way['geometry']]).T
         p = np.stack([(r*lon-cx)*k, (cy-r*np.log(np.tan(np.pi/4+lat/2)))*k], 1)
-        if len(p) > 1 and rivers.from_osm(tags, p):
-            yield way['id'], tags.get('name', ''), sh.LineString(p), rivers.from_osm(tags,p)['w']
+        channel = rivers.from_osm(tags, p)
+        if len(p) > 1 and channel:
+            yield way['id'], tags.get('name', ''), sh.LineString(p), channel['w']
 
 
 def scan():
@@ -80,4 +81,5 @@ def scan():
 
 
 if __name__ == '__main__':
+    signal.alarm(90)
     scan()
