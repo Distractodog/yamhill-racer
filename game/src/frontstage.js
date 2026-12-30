@@ -84,7 +84,7 @@ void main() {
     const ease = calm?.matches || dt === 0 ? 1 : 1 - Math.exp(-dt * 7);
     for (const key of ['turn', 'up', 'near', 'x', 'y']) view[key] += (want[key] - view[key]) * ease;
     time += dt; const sway = calm?.matches || drag ? 0 : Math.sin(time * .22) * 5;
-    const a = ROAD + (view.turn + sway) * Math.PI / 180 + spin, tall = camera.aspect < 1.5 ? 1.5 / camera.aspect : 1, d = length * view.near * zoom * tall / Math.tan(camera.fov * Math.PI / 360) * .5 + wide * .4;
+    const a = ROAD + (view.turn + sway) * Math.PI / 180 + spin, tall = camera.aspect < 1.5 ? 1.5 / camera.aspect : 1, d = length * view.near * (shownKind === 'jet' ? .86 : 1) * zoom * tall / Math.tan(camera.fov * Math.PI / 360) * .5 + wide * .4;
     camera.position.set(Math.sin(a) * d, Math.max(.35, height * .5 + d * Math.max(.02, view.up + lift)), Math.cos(a) * d);
     camera.lookAt(0, height * .46, 0); camera.near = d / 60; camera.far = 420; camera.updateMatrixWorld();
     // shift the picture, not the camera: the vehicle keeps its shape wherever it stands in the window
