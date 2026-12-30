@@ -4,7 +4,7 @@ import sys
 from PIL import Image, ImageDraw, ImageFont
 
 out = Path(sys.argv[1])
-names = [('bank', 'Creek bank'), ('pipe', 'Upstream pipe entrance'), ('air', 'Street crossing from above'), ('street', 'View from the car')]
+names = [('bank', 'Creek bank'), ('pipe', 'Upstream at the street'), ('air', 'Street crossing from above'), ('street', 'View from the car')]
 paper, ink, green = '#F5F5EF', '#183630', '#34695B'
 
 
@@ -26,7 +26,7 @@ def sheet(look, single=False):
     img = Image.new('RGB', (width, top+2*(band+h)+gap+pad), paper)
     draw = ImageDraw.Draw(img)
     draw.rectangle((0, 0, width, top), fill=ink)
-    title = 'Tindle Creek today' if single else 'Tindle Creek   /   Natural banks and a stone-lined culvert'
+    title = 'Tindle Creek today' if single else 'Tindle Creek   /   Natural banks and a corrugated steel culvert'
     draw.text((pad, top/2), title, fill=paper, font=font(53, True), anchor='lm')
     tag = 'DETAILED LOOK' if look == 'real' else 'PLAIN LOOK'
     draw.text((width-pad, top/2), tag, fill='#C4DFAD', font=font(30, True), anchor='rm')

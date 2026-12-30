@@ -2,6 +2,7 @@
 // sampled along OSM way 563423443, with a straight reach normal to the street.
 // The stations at either end meet existing pools of the same height.
 import * as THREE from 'three';
+import { meshGround } from './meshground.js';
 import { waterLook, weathered } from './groundlook.js';
 
 const line = [
@@ -128,6 +129,9 @@ function crossing(detail, random) {
       return pt(r*Math.cos(t),.55+r*Math.sin(t)+along(sign*(mouth+a),3)-q.y,a);
     };
     const frame = i => {
+      // Snap four rays to the corners so the square fill has no pinholes.
+      if (i===4 || i===20) return pt(i===4 ? 2.55:-2.55,2.21);
+      if (i===27 || i===45) return pt(i===45 ? 2.55:-2.55,-.65);
       const t=i*Math.PI/24, x=Math.cos(t), y=Math.sin(t);
       const r=Math.min(2.55/Math.abs(x),(y>0?1.66:1.2)/Math.abs(y));
       return pt(x*r,.55+y*r);
@@ -182,6 +186,7 @@ function clearBarrel(road, x, y, z) {
 
 export function* prepare(td) {
   const ground=surface(), wet=surface(), land=batch(ground), water=batch(wet), detail=batch();
+  const fringe=Array.from({length:5},()=>batch());
   const old=td.terrainAt, pool=td.waterLevelAt, kind=td.surfaceAt;
   const cut=new Map();
   let seed=782;
@@ -248,14 +253,15 @@ export function* prepare(td) {
     if (lastWater) water.quad(lastWater[0],lastWater[1],sheet[1],sheet[0]);
     lastWater=sheet;
     if (a>10 && a<153) for (const side of [-1,1]) {
+      const margin=fringe[Math.floor((s+165)/66)];
       const count=random()<.25 ? 5:1;
       for (let k=0;k<count;k++) {
         const back=random()*.8, p=q.point(side*(w-.16+random()*.93),0);
         p[0]-=back*q.u; p[2]-=back*q.v;
         p[1]=ground.at(p[0],p[2]);
         if (!Number.isFinite(p[1])) continue;
-        if (k===0 && random()<.62) reeds(detail,p,.35+random()*.6,random);
-        else stone(detail,p,.06+random()*.24,[0x726a5a,0x857969,0xaaa08a][k%3],s+k);
+        if (k===0 && random()<.62) reeds(margin,p,.35+random()*.6,random);
+        else stone(margin,p,.06+random()*.24,[0x726a5a,0x857969,0xaaa08a][k%3],s+k);
       }
     }
   }
@@ -274,6 +280,19 @@ export function* prepare(td) {
   }
   yield 'creek';
   function install() {
+    // normalAt normally samples terrain two metres to either side of an
+    // asphalt contact. Preserve that exact gradient over the crossing even
+    // though the invisible fill beneath the asphalt now has a tunnel.
+    const gx0=-5436, gz0=-740, NN=17, H=new Float32Array(NN*NN);
+    for (let i=0; i<NN; i++) for (let j=0; j<NN; j++) H[i*NN+j]=old(gx0+j*4,gz0+i*4);
+    const before=meshGround({ H, NN, gx0, gz0, hs:4 }), deck=td.deckNormal;
+    td.deckNormal=(x,z,y,out)=>{
+      if (deck(x,z,y,out)) return true;
+      if (Math.abs(x+5406)>16 || Math.abs(z+710)>24 || td.overlayAt(x,z,y)===-Infinity) return false;
+      out.set(before(x-2,z)-before(x+2,z),4,before(x,z-2)-before(x,z+2));
+      out.multiplyScalar(.25);
+      return true;
+    };
     for (const [k,h] of cut) td.H[k]=h;
     const near=(x,z)=>x>-5490 && x<-5335 && z>-870 && z<-550;
     td.terrainAt=(x,z)=>near(x,z) ? Math.max(old(x,z),ground.at(x,z)):old(x,z);
@@ -330,6 +349,16 @@ export function* prepare(td) {
     const objects=detail.mesh(mat); objects.castShadow=true;
     out.materials.push(mat,liquid,soil);
     out.group.add(banks,objects,surface);
+    // A piece at a time, like the road blocks. No tiny grass blades or
+    // pebble shadows submitted from the air or across the valley.
+    fringe.forEach((batch,i)=>{
+      const q=section((i-2)*66), lod=new THREE.LOD(), close=batch.mesh(mat);
+      lod.position.set(q.x,q.y,q.z);
+      close.position.copy(lod.position).negate();
+      lod.addLevel(close,0);
+      lod.addLevel(new THREE.Object3D(),100,.08);
+      out.group.add(lod);
+    });
   }
   return { attach };
 }
