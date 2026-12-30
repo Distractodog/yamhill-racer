@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { insideLook } from './vehiclelook.js';
 import { buildSportsInterior } from './sportsinterior.js';
 import { seatIn } from './carseats.js';
+import { insideFile } from './carinside.js';
 import { buildRaceInterior } from './raceinterior.js';
 import { buildRallyInterior } from './rallyinterior.js';
 import { buildMuscleInterior } from './muscleinterior.js';
@@ -69,5 +70,7 @@ function faceMasks(parent, frame, remove) {
 export function ensureGroundInterior(model, kind, type) {
   if (kind !== 'car' && kind !== 'bike') return null;
   const own = OWN[`${kind}/${type}`]; if (!own) return null;
-  return model.userData.interior ||= ownInterior(model, own, `${kind}/${type}`);
+  if (model.userData.interior) return model.userData.interior;
+  const file = own.file ? insideFile(own.file) : null; if (own.file && !file) return null;      // (asked for; the caller tries again next frame)
+  return model.userData.interior = ownInterior(model, file ? (ud, paint, m) => own(ud, paint, m, file) : own, `${kind}/${type}`);
 }

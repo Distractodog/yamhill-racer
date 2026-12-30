@@ -30,7 +30,7 @@ function grainPicture() {
 // uSeat: view → cabin directions, uEye: the eye in the cabin. One picture is read once per pixel, whatever the surface:
 // reads or slopes inside the branches below would all be paid by every pixel.
 const PARS = `
-varying vec4 vFin; varying vec3 vOwn, vOwnUp, vCab; uniform sampler2D uGrain; uniform mat3 normalMatrix, uSeat; uniform vec4 uRoom, uRoof; uniform vec3 uLamp, uEye; uniform float uGlow, uBounce;
+varying vec4 vFin; varying vec3 vOwn, vOwnUp, vCab; uniform sampler2D uGrain; uniform vec2 uShiny; uniform mat3 normalMatrix, uSeat; uniform vec4 uRoom, uRoof; uniform vec3 uLamp, uEye; uniform float uGlow, uBounce;
 float sKind, sHard, sGloss, sShade; vec3 sF0, sShine;
 // is the way from here to the light free? room: half width, sill, roof, 1 / soft edge; roof: half width, back, front, how closed
 float sOpen(vec3 view) {
@@ -51,6 +51,9 @@ const COLOUR = `#include <color_fragment>
 float sCode = vFin.w * 15.9375 + 0.001; sKind = floor(sCode); sShade = min((sCode - sKind) * 1.0667, 1.0); vec3 sUp = abs(vOwnUp), sSlope = vec3(0.0); float sFlat = step(max(sUp.x, sUp.z), sUp.y), sSide = step(sUp.z, sUp.x) * (1.0 - sFlat);
 vec2 sAt = mix(mix(vOwn.xy, vOwn.zy, sSide), vOwn.xz, sFlat), sWide = sKind > 9.5 ? vec2(8.0) : sKind > 8.5 ? vec2(1.6) : sKind > 5.5 && sKind < 6.5 ? vec2(2.0, 60.0) : sKind > 2.5 ? vec2(26.0) : vec2(34.0);
 vec4 sPic = texture2D(uGrain, sAt * sWide); float sRough = vFin.x, sMetal = vFin.y; sGloss = vFin.z;
+#ifdef USE_MAP
+{ float hi = max(sampledDiffuseColor.r, max(sampledDiffuseColor.g, sampledDiffuseColor.b)), lo = min(sampledDiffuseColor.r, min(sampledDiffuseColor.g, sampledDiffuseColor.b)), bare = uShiny.y * smoothstep(uShiny.x * 0.75, uShiny.x * 1.15, hi) * smoothstep(0.62, 0.78, lo / max(hi, 0.001)); sMetal = max(sMetal, bare); sRough = mix(sRough, 0.26, bare); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62) + 0.3 * diffuseColor.rgb, bare * 0.7); }
+#endif
 if (sKind < 2.5) { vec2 g = (sPic.rg - 0.502) * (sKind < 0.5 ? 0.0 : 0.46); sSlope = mix(mix(vec3(g, 0.0), vec3(0.0, g.y, g.x), sSide), vec3(g.x, 0.0, g.y), sFlat); }
 else if (sKind < 3.5) diffuseColor.rgb *= 0.55 + 0.62 * sPic.b;
 else if (sKind > 4.5 && sKind < 5.5) { vec2 q = floor(sAt * 330.0); float f = saturate(1.35 - 0.55 * vViewPosition.z), a = step(0.5, fract((q.x + q.y) * 0.25)); diffuseColor.rgb *= mix(1.0, 0.62 + 0.80 * a, f); sGloss *= mix(1.0, 0.75 + 0.5 * a, f); }
@@ -74,7 +77,7 @@ export function paintSeat(mat, room, glow = 26) {
   if (mat.userData.seat) return mat; mat.userData.seat = true; mat.flatShading = false; const was = mat.onBeforeCompile, key = mat.customProgramCacheKey();
   const old = was.toString() === THREE.Material.prototype.onBeforeCompile.toString() ? null : was;
   mat.onBeforeCompile = (s, r) => {
-    old?.call(mat, s, r); Object.assign(s.uniforms, room.uniforms); s.uniforms.uGrain = { value: grainPicture() }; s.uniforms.uGlow = { value: glow };
+    old?.call(mat, s, r); Object.assign(s.uniforms, room.uniforms); s.uniforms.uGrain = { value: grainPicture() }; s.uniforms.uGlow = { value: glow }; s.uniforms.uShiny = { value: new THREE.Vector2(...(mat.userData.shiny || [1, 0])) };
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 finish; uniform mat4 uCabin; varying vec4 vFin; varying vec3 vOwn, vOwnUp, vCab;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvFin = finish; vOwn = position; vOwnUp = normal; vCab = (uCabin * (modelMatrix * vec4(position, 1.0))).xyz;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>${PARS}`).replace('#include <lights_lambert_pars_fragment>', `#include <lights_lambert_pars_fragment>${LIGHT}`).replace('#include <color_fragment>', COLOUR)
@@ -84,6 +87,7 @@ export function paintSeat(mat, room, glow = 26) {
   };
   mat.customProgramCacheKey = () => `seat-look ${old ? key : ''}`; mat.needsUpdate = true; return mat;
 }
+// (a part with a picture of its own: its bright grey dots are bare metal, material.userData.shiny = [how bright, how much], carinside.js)
 // room: { x: half width at the sill, sill, roof: height, over: [half width, back, front], open: no roof, lamp: middle of the dials }; group: the cabin
 export function cabinRoom(group, { x = .8, sill = .4, roof = .9, over = [.6, -1, .1], open = false, lamp = [0, 0, 0], soft = .035, bounce = .28, mid = 0 } = {}) {
   const uCabin = { value: new THREE.Matrix4() }, uSeat = { value: new THREE.Matrix3() }, uEye = { value: new THREE.Vector3() }, m = new THREE.Matrix4(); let frame = -1;

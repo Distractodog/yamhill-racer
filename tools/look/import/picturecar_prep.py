@@ -27,7 +27,7 @@ def load(path):
     n, i, w = int(m[1]), int(m[2]), int(m[3]); lo, hi = np.array(json.loads(m[4])), np.array(json.loads(m[5])); b = base64.b64decode(m[6])
     q = np.frombuffer(b, '<u2', n * 3).reshape(-1, 3); uv = np.frombuffer(b, '<u2', n * 2, n * 6).reshape(-1, 2) / 65535.
     N = np.frombuffer(b, 'i1', n * 4, n * 10).reshape(-1, 4)[:, :3] / 127.; I = np.frombuffer(b, '<u4' if w == 4 else '<u2', i, n * 14).reshape(-1, 3).astype(int)
-    img = Image.open(io.BytesIO(base64.b64decode(re.search(r"image/webp;base64,([^']+)'", s)[1]))).convert('RGB')
+    pic = re.search(r"image/webp;base64,([^']+)'", s); img = Image.open(io.BytesIO(base64.b64decode(pic[1]))).convert('RGB') if pic else None
     return dict(P=lo + (hi - lo) * q / 65535., N=N, uv=uv, I=I, img=img)
 
 

@@ -1,6 +1,6 @@
 // Pictures of cars in an empty place (car_studio.html), in seconds: shapes, wheels and cabins while they are being made.
 //   python3 tools/serve.py 8197 . &   YR_STUDIO=http://127.0.0.1:8197 node tools/look/car_studio.mjs out.jpg [--plain] '<json list of shots>' [columns]
-// a shot: { type, view: [turn, height (rad), distance] | 'inside', yaw, pitch, steer, night, w, h, at, fov, colors }
+// a shot: { type, view: [turn, height (rad), distance] | 'inside', yaw, pitch, steer, night, w, h, at, fov, colors, pick: [0..1 across, 0..1 down] → what is seen there }
 import puppeteer from 'puppeteer-core'; import fs from 'node:fs'; import { execFileSync } from 'node:child_process';
 const args = process.argv.slice(2), plain = args.includes('--plain'), [out, list, cols = '2'] = args.filter(a => a !== '--plain'), errors = [];
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, args: ['--enable-gpu', '--ignore-gpu-blocklist', '--use-angle=metal'] }), stop = setTimeout(() => { console.log('TIME LIMIT'); browser.process()?.kill('SIGKILL'); }, 60000);

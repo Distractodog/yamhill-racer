@@ -135,11 +135,14 @@ const GEARS = [' ', '1', '2', '3', '4', '5', '6', '7', '8', '9'], idle = {};
 //   fixed, roof, soft (lights that come up in the dark), column { at, tilt }, controls (turns), hands, lock (rad)
 //   d: Display; panel: { parent, at, tilt }; speed: [digits]; gear: digit; words: unitWords(); revs: [{ h, on, off }]
 //   needles: [{ mesh, show: 'speed'|'revs', full }]; arrows: { 1, -1 } and lamp: handles; extra(v, env, d): more read-outs
-//   skin(x, y, z): does this inside point follow a dent?
+//   skin(x, y, z): does this inside point follow a dent? glow: how strong the night light is (1) ready / turning: finished meshes for the cabin / for the wheel (carinside.js)
 export function seatView(o) {
   const { ud, model, d, fixed, roof, soft, column, controls, hands, lock } = o, group = new THREE.Group(); group.add(fixed, column);
   batch(fixed); batch(controls); const solids = [...fixed.children, ...controls.children].filter(c => c.isMesh && !c.material.userData.cosmeticRole).map(c => c.material), skins = fixed.children.slice();
   const warm = new THREE.Color(); let lining = null; if (roof) { batch(roof); lining = roof.children[0]; seatForm('roof', lining); lining.material.emissive = new THREE.Color(); warm.copy(o.roofColour); fixed.add(lining); skins.push(lining); }
+  if (o.lining) { lining = o.lining; lining.userData.roof = true; warm.set(o.roofColour); fixed.add(lining); skins.push(lining); }
+  // finished pieces (carinside.js): the cabin's own, and what turns with the wheel
+  for (const c of o.ready || []) { fixed.add(c); skins.push(c); solids.push(c.material); } for (const c of o.turning || []) { controls.add(c); solids.push(c.material); }
   if (hands) column.add(hands.group);
   const glow = new THREE.MeshBasicMaterial({ vertexColors: true }), panel = d.build(glow); panel.position.set(...o.panel.at); panel.rotation.x = o.panel.tilt || 0; (o.panel.parent || group).add(panel);
   if (o.words) { o.words.mesh.material = glow; panel.add(o.words.mesh); } for (const n of o.needles || []) (n.parent || panel).add(n.mesh);
@@ -177,7 +180,7 @@ export function seatView(o) {
       const want = beams ? Math.min(1, .35 + night) : 0;
       if (want !== dark) {
         dark = dark < 0 || !dt ? want : Math.abs(want - dark) < .01 ? want : dark + (want - dark) * Math.min(1, dt * 5);
-        glow.color.setScalar(1 - .22 * dark); backlight?.color.setScalar(.34 + .66 * dark); for (const s of solids) s.emissive.setRGB(.014 * dark, .012 * dark, .012 * dark);
+        glow.color.setScalar(1 - .22 * dark); backlight?.color.setScalar(.34 + .66 * dark); { const k = dark * (o.glow ?? 1); for (const s of solids) s.emissive.setRGB(.014 * k, .012 * k, .012 * k); }
       }
       lining?.material.emissive.copy(warm).multiplyScalar(.36 * (1 - .85 * night));            // the roof looks down and gets no sky light: it glows a little
     },
