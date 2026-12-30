@@ -75,7 +75,7 @@ sends `Cache-Control: no-store` so edits always load.
 | `python tools/footprints_test.py` / `python tools/fetch_buildings_test.py` | no | Supplementary footprint merge and clipping/provenance checks; requires numpy, shapely, pillow. |
 | `node tools/wheel_colour_test.mjs` | no | Clean saved Garage wheel colour on every car/bike type: load, warm-up, cached type changes, vehicle switches, resets, previews and remote models; checks rims, spokes, spare wheels, every wheel-style disc and spinning-rim blur (local and batched remote paint, wet/wash, mixed players). `tools/wheel_colour_preview.html[?speed=0][&remote]`: offline visual sheet plus the real speed-unit CSS. |
 | `node tools/wheel_blur_test.mjs` / `node tools/wheel_blur_shots.mjs --out <dir>` | shots only | Fast-wheel pictures (`wheelblur.js`) of every type, wheel style and remote copy: same light sharp and smeared, no spokes left at speed, spokes restored. Shots: one wheel at chosen speeds with its measured brightness, `--night`, `--snow`, `--mud`, `--wheels`, `--bench`. |
-| `node tools/mirror_angle_test.mjs` | no | Every car's inside mirror and both bikes' mirrors point halfway between straight back and the driver's eye, worked out from its corners; side mirrors not turned away; glass in front of its frame. |
+| `node tools/mirror_angle_test.mjs` | no | Every car's inside mirror and both bikes' mirrors point halfway between straight back and the driver's eye, worked out from its outline; left shows left; side mirrors not turned away; glass in front of its frame. |
 | `node tools/vehicle_types_test.mjs` | no | Car/bike type acceleration and top speed, campus/gravel routes, finite states and zero flips; model, paint, tuning and storage checks. |
 | `node tools/road_spawn_test.mjs` | no | Real-tile road placement for ground vehicle switches, right lane and heading, stationary settling, Garage changes and unloaded-road hold. Use the heavy gate. |
 | `node tools/vehicle_switch_test.mjs` / `node tools/vehicle_switch_matrix.mjs` | matrix only | Fast Node regressions for Garage activation, picker policy and V during H loading; browser switch matrix across saved aircraft, respawns, races, menu, roofs, water and multiplayer (requires a game server and relay; run through the heavy gate). |
@@ -340,7 +340,7 @@ The sports car (`models/sportscar.js`) is the worked example. Each part is separ
   body open under the glass, draw the panes with `glassMaterial()`, set `userData.cabin`. Near model only.
 - **Dirt** (`models/dirt.js`): call `soilModel(root)` last. `cosmetics.js` feeds it; snow comes from `atmosphere.snowCover`.
 - **Inside view**: a builder like `models/sportsinterior.js`, listed in `OWN` in `models/interiors.js`. Made from `Display`, `setNumber`,
-  `createGearbox` (`dashdisplay.js`) and `createHands` (`hands.js`). List what to hide while seated in `hidden`; never cut the body.
+  `createGearbox` (`dashdisplay.js`) and `createHands` (`hands.js`): `createHands({ rim: rimOn(wheelMesh, WHEEL), ...armsAt(WHEEL, driverX, elbow, shoulder), colors })`, `update(turn, dt)` every frame; the hands travel with the rim and take new grips, `grips: true` for a wheel with handles). List what to hide while seated in `hidden`; never cut the body.
 - **Car insides** (`models/raceinterior.js`, `rallyinterior.js`, `hatchinterior.js`, `suvinterior.js`): one file per car, on `models/carcabin.js`.
   `shell()` lines the outside body from its own sections (`userData.section`, set by the type's model file), `seatView()` moves wheel, hands,
   gauges, lamps, night light and dents. The open race car returns `open: true` (rain falls in) and `cut(point)`: outside faces left out while you
@@ -370,7 +370,7 @@ The sports car (`models/sportscar.js`) is the worked example. Each part is separ
   (`buildYoke`, `ramsHorn`). A seat off the middle: `eye = [height, forward, metres left]`; the camera reads the third number too. Lamps for slow
   aircraft: `SMALL_LAMPS`. Body class `seat-inside` (every inside view but the tank) moves the replay button to the top left, clear of the instruments.
   Tests: `cockpit_test`, `cabin_closed_test`, `steering_side_test`; pictures `tools/cockpit_shots.mjs --types <id>`, a real flight `tools/cockpit_flight.mjs --type <id>`.
-- **Mirrors** (`models/mirrors.js`): put `mirrorGlass([...])` in the inside view and return `mirrorAt`. One shared picture, High/Ultra only.
+- **Mirrors** (`models/mirrors.js`): put `mirrorGlass([{ ring, at, half }], eye)` in the inside view and return `mirrorAt`; `framedMirror` (carcabin.js) builds a round housing and returns its `ring`. The door mirrors of the picture cars: outline and plane of the housing's own glass in `mirrorshapes.js` (a new body needs its own). One shared picture, High/Ultra only.
 - Then run `vehicle_parts_test`, `interiors_test`, the type's model test and `vehicle_parts_shots --type <type>`, and look at the pictures.
 
 ## 5. Rules for agents

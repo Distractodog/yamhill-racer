@@ -3,8 +3,8 @@
 // Reduced on purpose: no shadow pass, short sight that ends in the fog, no far landscape, not your own car.
 import * as THREE from 'three';
 
-export const MIRROR_W = 768, MIRROR_H = 128, RATE = 12, SIGHT = 230, WIDE = 74;          // px, px, 1/s, m, degrees across
-const _sky = new THREE.Color(), HALF = Math.tan(THREE.MathUtils.degToRad(WIDE / 2));
+export const MIRROR_W = 640, MIRROR_H = 152, RATE = 12, SIGHT = 230, WIDE = 66;          // px, px, 1/s, m, degrees across
+const _sky = new THREE.Color(), HALF = Math.tan(THREE.MathUtils.degToRad(WIDE / 2)), HIGH = HALF * MIRROR_H / MIRROR_W;
 // the surface: that picture (already in screen colours), or `plain` where mirrors are off
 const uniforms = { map: { value: null }, on: { value: 0 }, plain: { value: new THREE.Color('#8b9aa5') } };
 let shared = null;
@@ -13,24 +13,30 @@ export function mirrorMaterial() {
     vertexShader: 'varying vec2 vAt; void main() { vAt = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
     fragmentShader: 'uniform sampler2D map; uniform float on; uniform vec3 plain; varying vec2 vAt; void main() { gl_FragColor = vec4(mix(plain * (.8 + .35 * vAt.y), texture2D(map, vAt).rgb, on), 1.); }' });
 }
-// one mirror glass: corners [top left, top right, bottom right, bottom left] as the driver sees it, and the part of the
-// picture in it: middle and half width in degrees (+ = the car's right), vertical middle / half height 0..1
-export function mirrorGlass(list) {
-  const p = [], uv = [], u = d => .5 - Math.tan(THREE.MathUtils.degToRad(d)) / HALF / 2;    // the rear view, left and right swapped
-  for (const { corners: c, at, half, v = [.12, .9] } of list) for (const i of [0, 2, 1, 0, 3, 2]) {
-    p.push(...c[i]); uv.push(u(at + (i === 0 || i === 3 ? -half : half)), i < 2 ? v[1] : v[0]);
+// Every mirror glass of a view in one mesh. list: [{ ring: the glass's outline, points in order round it; at, half: the middle
+// and half width of what it shows, in degrees from straight behind (+ = the car's right) }]; eye: the driver's.
+// What you see across the glass is laid out by the angle from your eye, the same scale both ways, left and right as in a
+// mirror; half is made less where the glass is too tall for the picture. mesh.userData.parts: each one's first corner.
+export function mirrorGlass(list, eye) {
+  const p = [], uv = [], parts = [], V = a => new THREE.Vector3(...a), E = V(eye), rad = THREE.MathUtils.DEG2RAD;
+  for (const { ring, at, half } of list) {
+    const P = ring.map(V), mid = P.reduce((m, q) => m.add(q), V([0, 0, 0])).divideScalar(P.length), f = mid.clone().sub(E).normalize(), r = f.clone().cross(V([0, 1, 0])).normalize(), u = r.clone().cross(f), d = new THREE.Vector3();
+    const seen = q => { d.subVectors(q, E); const l = d.dot(f); return [d.dot(r) / l, d.dot(u) / l]; }, all = P.map(seen), k = Math.min(half * rad / Math.max(...all.map(q => Math.abs(q[0]))), HIGH * .96 * Math.cos((Math.abs(at) + half) * rad) / Math.max(...all.map(q => Math.abs(q[1]))));
+    const put = (q, [a, b]) => { const t = at * rad + a * k; p.push(q.x, q.y, q.z); uv.push(.5 - Math.tan(t) / HALF / 2, .5 + b * k / Math.cos(t) / HIGH / 2); };     // the rear view, left and right swapped
+    let area = 0; all.forEach(([a, b], i) => { const [c, e] = all[(i + 1) % all.length]; area += a * e - b * c; }); parts.push(p.length / 3);
+    P.forEach((q, i) => { const j = (i + 1) % P.length, [m, n] = area > 0 ? [i, j] : [j, i]; put(mid, [0, 0]); put(P[m], all[m]); put(P[n], all[n]); });
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals();
-  const m = new THREE.Mesh(g, mirrorMaterial()); m.name = 'mirror-glass'; return m;
+  const m = new THREE.Mesh(g, mirrorMaterial()); m.name = 'mirror-glass'; m.userData.parts = parts; return m;
 }
 
 // clouds: the closed cloud layer (cloudcover.js). The mirrors see it only low over the land, where it is all haze: that
 // colour stands in for it, so the picture costs no more than under a clear sky.
 export function createMirrors({ renderer, scene, clouds = null }) {
   let target = null, wait = 0, model = null, seat = null;
-  const camera = new THREE.PerspectiveCamera(2 * THREE.MathUtils.radToDeg(Math.atan(HALF * MIRROR_H / MIRROR_W)), MIRROR_W / MIRROR_H, .5, SIGHT);
+  const camera = new THREE.PerspectiveCamera(2 * THREE.MathUtils.radToDeg(Math.atan(HIGH)), MIRROR_W / MIRROR_H, .5, SIGHT);
   camera.zoom = .02;                                                     // never put in the projection: THREE.LOD divides distances by it, so roads use their light far mesh here
-  const turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), .035);      // a little down, at the road
+  const turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -.035);      // a little down, at the road
   const api = {
     enabled: true, draws: 0, triangles: 0, pictures: 0, get target() { return target; }, camera,
     // interior: the view the driver sits in, if it has mirrors (interior.mirrorAt), else null

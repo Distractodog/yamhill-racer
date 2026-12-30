@@ -77,7 +77,7 @@ export function buildTruckInterior(ud, paint, model, file) {
   const dark = C('#101719'), lamp = d.poly([[.004, -.0350], [-.004, -.0350], [-.004, -.0310], [.004, -.0310]], dark);
   return seatView({ ud, model, eye: EYE, pitch: .105, head: HEAD, fov: 60, fixed, soft, column, controls, hands, lock: 2.0, d, panel: PANEL, speed, gear, words, revs, rim: WHEEL, lamp,
     lining, roofColour: '#4a4945', glow: .6, ready: [dash, seats, kit.mesh()], turning: [wheel],
-    mirrorAt: [0, 1.45, -1.3], mirrors: [{ corners: framedMirror(fixed, m.black, EYE, [.075, 1.432, .455], .200, .052, [.075, 1.505, .440]), at: 0, half: 15, v: [.16, .86] }, { corners: mirrorOf(ud, 1), at: -22, half: 7, v: [.02, .98] }, { corners: mirrorOf(ud, -1), at: 22, half: 7, v: [.02, .98] }],
+    mirrorAt: [0, 1.45, -1.3], mirrors: [{ ring: framedMirror(fixed, m.black, EYE, [.075, 1.432, .455], .200, .052, [.075, 1.505, .440]), at: 0, half: 15 }, { ring: mirrorOf(ud, 1), at: -15, half: 11 }, { ring: mirrorOf(ud, -1), at: 15, half: 11 }],
     skin: (x, y, z) => Math.abs(x) > .62 || y > 1.45 || z > .82 });
 }
 buildTruckInterior.file = 'truck';

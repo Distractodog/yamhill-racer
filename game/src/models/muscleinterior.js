@@ -98,7 +98,7 @@ export function buildMuscleInterior(ud, paint, model, file) {
   return seatView({ ud, model, eye: EYE, pitch: .09, head: HEAD, fov: 60, fixed, soft, column, controls, hands, lock: 1.72, d, panel: PANEL, speed, gear, words, rim: WHEEL, lamp, arrows: { 1: arrow(1), [-1]: arrow(-1) },
     needles: [{ mesh: needleMesh(-SX, 0, R, '#ff4a34'), show: 'speed', full: 900 }, { mesh: needleMesh(SX, 0, R, '#ff4a34'), show: 'revs' }],
     lining, roofColour: '#2a2c30', ready: [dash, seats, kit.mesh()], turning: [wheel],
-    mirrorAt: [0, 1.2, -.9], mirrors: [{ corners: framedMirror(fixed, m.black, EYE, [0, 1.215, .105], .235, .056, [0, 1.262, .150]), at: 0, half: 15, v: [.16, .86] }, { corners: mirrorOf(ud, 1), at: -25, half: 10 }, { corners: mirrorOf(ud, -1), at: 25, half: 10 }],
+    mirrorAt: [0, 1.2, -.9], mirrors: [{ ring: framedMirror(fixed, m.black, EYE, [0, 1.215, .105], .235, .056, [0, 1.262, .150]), at: 0, half: 15 }, { ring: mirrorOf(ud, 1), at: -16, half: 11 }, { ring: mirrorOf(ud, -1), at: 16, half: 11 }],
     skin: (x, y, z) => Math.abs(x) > .66 || y > 1.18 || z > .58 });
 }
 buildMuscleInterior.file = 'muscle';

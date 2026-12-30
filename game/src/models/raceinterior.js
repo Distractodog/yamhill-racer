@@ -44,7 +44,7 @@ function shell(kit, frames) {
   // steering column, wiper in front of the windscreen, bracket of the screen under the roof with its cable
   kit.paint('#16171a', 'carbon').tube([[0, .614, .525], [0, .578, .66]], [.024, .026], { seg: 16 }); kit.paint('#b48a35', 'steel').tube([[0, .6085, .538], [0, .6063, .543]], [.0265, .0265], { seg: 16, ends: false });
   kit.paint('#0c0d0e', 'rubber').tube([[0, .652, 1.085], [.004, .760, .955], [.008, .880, .750]], [[.007, .005], [.006, .004], [.003, .003]], { wide: [1, 0, 0], seg: 6 });
-  kit.paint('#17181a', 'plastic').block([.120, .010, .050], [-.205, .9075, .545], { r: .003 }); kit.block([.012, .040, .030], [-.255, .890, .548], { r: .003 }); kit.block([.012, .040, .030], [-.155, .890, .548], { r: .003 }); kit.paint('#0e0f11', 'rubber').pipe([[-.285, .850, .560], [-.315, .870, .555], [-.325, .895, .520], [-.300, .930, .430]], .0045, { seg: 6 });
+  kit.paint('#17181a', 'plastic').block([.120, .010, .050], [-.205, .9095, .572], { r: .003 }); kit.block([.012, .040, .030], [-.255, .894, .580], { r: .003 }); kit.block([.012, .040, .030], [-.155, .894, .580], { r: .003 }); kit.paint('#0e0f11', 'rubber').pipe([[-.285, .850, .560], [-.315, .870, .555], [-.325, .895, .520], [-.300, .930, .430]], .0045, { seg: 6 });
   // hatch in the roof with its seam and handle
   kit.paint(DARK, 'carbon').block([.24, .010, .22], [0, .985, .05], { r: .004 }); kit.paint('#a5251d', 'gloss').tube([[-.05, .968, -.01], [-.03, .955, -.01], [.03, .955, -.01], [.05, .968, -.01]], [.005, .005, .005, .005], { seg: 8 });
 }
@@ -66,10 +66,10 @@ export function buildRaceInterior(ud, paint, model, file) {
   for (const [x0, x1, y, c] of [[.0435, .0230, -.0220, '#2a6fb0'], [.0210, .0010, -.0220, '#c99a1c'], [-.0010, -.0310, -.0220, '#2f8f4a']]) d.poly([[x0, y], [x1, y], [x1, y + .0050], [x0, y + .0050]], C(c));
   const stair = Array.from({ length: 6 }, (_, i) => { const y = -.0140 + i * .0062; return d.poly([[-.0350, y], [-.0435, y], [-.0435, y + .0046], [-.0350, y + .0046]], C('#142028')); });
   let steps = -1;
-  const small = s => ({ corners: framedMirror(fixed, m.black, EYE, [s * .338, .712, .580], .092, .050, [s * .350, .670, .590]), at: s * -20, half: 11, v: [.12, .90] });
+  const small = s => ({ ring: framedMirror(fixed, m.black, EYE, [s * .338, .712, .580], .092, .050, [s * .350, .670, .590]), at: s * -20, half: 11 });
   return seatView({ ud, model, eye: EYE, pitch: .060, head: HEAD, fov: 62, fixed, soft, column, controls, hands, lock: 1.2, d, panel: { parent: controls, at: [0, .026, -.0098] }, speed, gear, words, revs, rim: WHEEL, lamp, mirrorAt: [0, 1.0, -1.2],
     lining, roofColour: '#1f2123', ready: [dash, seat, kit.mesh()], turning: [wheel],
-    mirrors: [{ corners: framedMirror(fixed, m.black, EYE, [-.205, .848, .555], .135, .062, [-.205, .895, .550], m.black), at: 0, half: 15, v: [.16, .86] }, small(1), small(-1)], still: 3, skin: (x, y, z) => Math.abs(x) > .40 || y > .92 || z > .9,
+    mirrors: [{ ring: framedMirror(fixed, m.black, EYE, [-.205, .848, .555], .135, .062, [-.205, .902, .585], m.black), at: 0, half: 15 }, small(1), small(-1)], still: 3, skin: (x, y, z) => Math.abs(x) > .40 || y > .92 || z > .9,
     extra(v, env, d) { let n = 0; for (const r of revs) if (r.lit) n++; n = Math.round(n / lit * 6); if (n !== steps) { steps = n; for (let i = 0; i < 6; i++) d.paint(stair[i], i < n ? green : off); } } });
 }
 buildRaceInterior.file = 'race';

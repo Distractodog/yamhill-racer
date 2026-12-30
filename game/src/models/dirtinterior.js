@@ -42,7 +42,7 @@ export function buildDirtInterior(ud, paint, model) {
   // meter on the bar clamp
   box(frame, m.black, .124, .074, .026, METER.at[0], METER.at[1] - .008, METER.at[2] + .012, METER.tilt); box(frame, m.steel, .03, .05, .02, 0, .770, .530);
   // two small mirrors on stalks, turned to your eye
-  const mirrors = [1, -1].map(s => ({ corners: framedMirror(frame, m.black, EYE, [s * .345, .925, .485], .104, .056, [s * .262, .822, .512], m.dark), at: s * -14, half: 13, v: [.16, .86] })), glass = mirrorGlass(mirrors); frame.updateMatrix();
+  const mirrors = [1, -1].map(s => ({ ring: framedMirror(frame, m.black, EYE, [s * .345, .925, .485], .104, .056, [s * .262, .822, .512], m.dark), at: s * -14, half: 13 })), glass = mirrorGlass(mirrors, EYE); frame.updateMatrix();
   // you: knees out round the tank, tall boots on the pegs
   const arms = riderArms(fixed, frame, bars, { grip: [.348, .8053, .4375], axis: [-1, .05, .30], elbow: [.430, .700, .165], shoulder: [.205, .840, -.150] }, { sleeve: wear.jacket, glove: wear.gloves, pad: m.knuckle, cuff: m.red }, .0175);
   seatedBody(fixed, { suit: m.suit, dark: m.dark, boot: m.boot, belt: m.black }, { hip: [.115, .47, -.34], knee: [.255, .40, .135], ankle: [.235, -.05, -.10], toe: [.235, -.13, .07], chest: [.84, -.20], width: .185 });

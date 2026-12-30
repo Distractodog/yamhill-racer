@@ -80,7 +80,7 @@ export function buildRallyInterior(ud, paint, model, file) {
   const lamp = d.poly([[-.0575, -.0310], [-.0515, -.0310], [-.0515, -.0275], [-.0575, -.0275]], faint);
   const view = seatView({ ud, model, eye: EYE, pitch: .10, head: HEAD, fov: 60, fixed, soft, column, controls, hands, lock: 1.72, d, panel: PANEL, speed, gear, words, revs, rim: WHEEL, lamp,
     glow: .45, lining, roofColour: '#6f7371', ready: [dash, seats, kit.mesh()], turning: [wheel, hub.mesh('inside-hub')],
-    mirrorAt: [0, 1.2, -.9], mirrors: [{ corners: framedMirror(fixed, m.black, EYE, [0, 1.212, .205], .200, .056, [0, 1.285, .200], m.black), at: 0, half: 15, v: [.16, .86] }, { corners: mirrorOf(ud, 1), at: -25, half: 10 }, { corners: mirrorOf(ud, -1), at: 25, half: 10 }],
+    mirrorAt: [0, 1.2, -.9], mirrors: [{ ring: framedMirror(fixed, m.black, EYE, [0, 1.212, .205], .200, .056, [0, 1.285, .200], m.black), at: 0, half: 15 }, { ring: mirrorOf(ud, 1), at: -16, half: 11 }, { ring: mirrorOf(ud, -1), at: 16, half: 11 }],
     skin: (x, y, z) => Math.abs(x) > .60 || y > 1.15 || z > .62 });
   return view;
 }

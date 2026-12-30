@@ -7,13 +7,22 @@ import { Display } from './dashdisplay.js';
 import { armsAt, createHands, rimOn } from './hands.js';
 import { seatedBody } from './cabinkit.js';
 import { C, dialFace, framedMirror, mirrorOf, needleMesh, palette, seatView, unitWords } from './carcabin.js';
+import { doorGlass } from './mirrorshapes.js';
 import { Kit, beltOf, liningOf, pair, partOf, pedal, pleats, rolls, seals, sill, tub } from './carinside.js';
 
 const EYE = [.37, 1.195, -.17], HEAD = { yaw: 2.3, up: .8, down: .96, lean: .10, forward: .07 };
 const WHEEL = { at: [.37, .895, .385], tilt: .36, a: .182, b: .189, n: 2, tube: .0118 }, GAUGES = [.4512, .3158, .5866, .1805], PANEL = { at: [.3835, .9216, .5585], tilt: 0 };
 const VINYL = '#25272a', X = .748, FLOOR = .245;
 
+// a chrome door mirror: a lip round the glass, a rounded shell, a foot on the door's edge
+function doorMirror(kit, s) {
+  const line = doorGlass('classic', s), n = line.length, mid = [0, 1, 2].map(k => line.reduce((a, p) => a + p[k], 0) / n);
+  const row = ([out, z]) => line.map(([x, y, q]) => { const u = x - mid[0], v = y - mid[1], l = Math.hypot(u, v); return [x + u / l * out, y + v / l * out, q + z]; });
+  kit.paint('#d5d8da', 'chrome').skin([[-.0006, .002], [.0008, -.0045], [.0036, -.0060], [.0068, -.0035], [.0078, .004], [.0074, .016], [.0030, .030], [-.0100, .041], [-.0260, .046]].map(row).concat([line.map(() => [mid[0], mid[1], mid[2] + .047])]));
+  kit.tube([[mid[0] - s * .004, mid[1] - .030, mid[2] + .022], [mid[0] - s * .018, .925, mid[2] + .030], [mid[0] - s * .070, .895, mid[2] + .040]], [.0085, .0075, .0095], { seg: 12 }); kit.knob([mid[0] - s * .072, .888, mid[2] + .040], [0, 1, 0], [[.019, -.004], [.019, .004], [.012, .010], [0, .012]], 16);
+}
 function shell(kit, frames) {
+  for (const s of [1, -1]) doorMirror(kit, s);
   const belt = beltOf(frames), zs = [.545, .4, .25, .1, -.1, -.3, -.5, -.65, -.80, -.93];
   seals(kit, frames, { colour: '#0d0e10', r: .010 });
   for (const s of [1, -1]) {
@@ -68,7 +77,7 @@ export function buildClassicInterior(ud, paint, model, file) {
   const view = seatView({ ud, model, eye: EYE, pitch: .10, head: HEAD, fov: 60, fixed, soft, column, controls, hands, lock: 1.72, d, panel: PANEL, speed, gear, words, rim: WHEEL, lamp, arrows: { 1: arrow(1), [-1]: arrow(-1) },
     needles: [{ mesh: needleMesh(at[0], 0, R, '#d9562a'), show: 'speed', full: 900 }, { mesh: needleMesh(at[1], 0, R, '#d9562a'), show: 'revs' }],
     lining, roofColour: '#26282b', ready: [dash, seats, kit.mesh()], turning: [wheel, hub.mesh('inside-hub')],
-    mirrorAt: [0, 1.2, -.9], mirrors: [{ corners: framedMirror(fixed, m.black, EYE, [0, 1.248, .365], .235, .055, [0, 1.325, .405]), at: 0, half: 15, v: [.16, .86] }, { corners: mirrorOf(ud, 1), at: -25, half: 10 }, { corners: mirrorOf(ud, -1), at: 25, half: 10 }],
+    mirrorAt: [0, 1.2, -.9], mirrors: [{ ring: framedMirror(fixed, m.black, EYE, [0, 1.248, .365], .235, .055, [0, 1.325, .405]), at: 0, half: 15 }, { ring: mirrorOf(ud, 1), at: -16, half: 11 }, { ring: mirrorOf(ud, -1), at: 16, half: 11 }],
     skin: (x, y, z) => Math.abs(x) > .64 || y > 1.22 || z > .70 });
   d.mesh.add(...idle); return view;
 }
