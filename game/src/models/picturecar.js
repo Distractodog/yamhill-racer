@@ -28,7 +28,7 @@ export const CARS = {
     rim: { style: 'twin', spokes: 10, share: .74, fat: .8 }, caliper: '#3a3d42', head: [[.82, .53, 1.99]], tail: [[.72, .47, -2.40]], reverse: [[.34, .40, -2.40]], turn: [[.74, .70, 1.70], [.93, .47, -2.38]], exhaust: [[.12, .40, -2.36], [-.12, .40, -2.36]] },
   rally: { file: 'yarrow', style: -1, wheels: [.785, 1.135, -1.33, .335, .235], tyre: [1, 1], lift: 0, ends: [-2.05, 2.05], clear: true, glass: [.90, -1.90, .97], door: [.10, .62, .50], bonnet: [1.25, .50], mirror: { x: [.805, .92], y: [.908, .990], z: .345, lean: -.10, taper: [.030, .012] },
     rim: { style: 'star', spokes: 10, share: .78, fat: 1.05, tread: 'road', metal: 'enamel' }, caliper: '#1c1d20', head: [[.58, .67, 1.62]], tail: [[.62, .83, -1.83]], reverse: [[.60, .75, -1.86]], turn: [[.66, .70, 1.50], [.66, .92, -1.80]], high: [0, 1.30, -1.66], exhaust: [[-.36, .17, -2.0]] },
-  truck: { file: 'nomad', style: 3, wheels: [.77, 1.35, -1.21, .42, .30], tyre: [.98, .97], lift: .02, ends: [-2.246, 2.249], glass: [1.02, -.27, 1.02], door: [.34, .80, .62], bonnet: [1.42, .50], behind: .02, mirror: { x: [.792, .945], y: [1.075, 1.235], z: .578, lean: -.29 },
+  truck: { file: 'nomad', style: 3, wheels: [.77, 1.35, -1.21, .42, .30], tyre: [.98, .97], lift: .02, ends: [-2.246, 2.249], glass: [1.02, -.27, 1.02], door: [.34, .80, .62], bonnet: [1.42, .50], behind: .035, room: [.69, .3, 1.15, -.31, .96], mirror: { x: [.794, .940], y: [1.096, 1.234], z: .578, lean: -.29, taper: [.006, .020] },
     rim: { style: 'beadlock', spokes: 8, share: .56, tread: 'block', lugs: 24, fat: .8 }, head: [[.65, .91, 1.99]], tail: [[.65, .90, -2.12]], reverse: [[.62, .78, -2.17]], turn: [[.80, .90, 1.82], [.66, 1.03, -2.14]], exhaust: [[.45, .52, -2.18]] },
   classic: { file: 'drifter', style: -1, wheels: [.785, 1.59, -1.37, .302, .235], tyre: [1, 1], lift: 0, ends: [-2.5, 2.5], clear: true, chrome: [.47, .70, .610, .088], glass: [.92, -1.66, .90], door: [.02, .62, .55], bonnet: [1.45, .50], mirror: { x: [.87, .975], y: [.943, 1.03], z: .46, lean: -.1 },
     rim: { style: 'magnum', spokes: 5, share: .66, tread: 'road' }, caliper: '#2a2b2d', head: [[.70, .61, 2.36], [.47, .61, 2.38]], tail: [[.69, .745, -2.43]], reverse: [[.60, .685, -2.43]], turn: [[.88, .585, 2.36], [.78, .745, -2.42]], exhaust: [[.54, .325, -2.42], [-.54, .325, -2.42]] },
@@ -125,8 +125,9 @@ export function seatedIn(model, eye) {
       for (let i = 0; i < a; i += 3) {
         for (let j = 0; j < 3; j++) { const o = index[i + j] * 4; p[j].set(P[o] * k, P[o + 1] * k, P[o + 2] * k).applyMatrix4(seat.from); } m.copy(p[0]).add(p[1]).add(p[2]).divideScalar(3); const x = Math.abs(m.x);
         const mirror = M && p.every(q => Math.abs(q.x) > M.x[0] - .05) && m.y > M.y[0] - .11 && Math.abs(m.z - M.z) < .2, behind = row.behind ?? .30, house = m.y > row.glass[0] - .05 && x < .74 && m.z > row.glass[1] - behind && m.z < row.glass[2] - .35, near = m.y > .3 && x < (row.aside ?? 9) && m.z > row.glass[1] - behind - .1 && m.z < row.glass[2] + .06;
-        n.crossVectors(p[1].clone().sub(p[0]), p[2].clone().sub(p[0])).normalize();
-        if (!mirror && (house || near && n.y < .35 && n.dot(m.sub(e)) < 0)) continue; keep.push(index[i], index[i + 1], index[i + 2]);
+        n.crossVectors(p[1].clone().sub(p[0]), p[2].clone().sub(p[0])); const long = Math.max(p[0].distanceToSquared(p[1]), p[1].distanceToSquared(p[2]), p[2].distanceToSquared(p[0])), sliver = row.room && n.length() < long * .12 && long > .01 && x < .74 && m.y > row.glass[0] && m.z > row.glass[1] - .10 && m.z < 0; n.normalize();
+        const room = row.room && x < row.room[0] && m.y > row.room[1] && m.y < row.room[2] && m.z > row.room[3] && m.z < row.room[4];
+        if (!mirror && (house || room || sliver || near && n.y < .35 && n.dot(m.sub(e)) < 0)) continue; keep.push(index[i], index[i + 1], index[i + 2]);
       }
       const all = index.constructor.from([...keep, ...index.subarray(a + b, a + b + c)]); return { index: new THREE.BufferAttribute(all, 1), parts: [[0, keep.length], [0, keep.length], [keep.length, c]] };
     })();

@@ -13,7 +13,7 @@ const SEATS = {
   rally: { own: true },
   classic: { own: true },
   muscle: { own: true },
-  truck: { at: [0, -.48, .30], size: [1, 1, 1], apron: [[.862, .84], [1.03, 1.08], .97] },
+  truck: { own: true },
   sports: { own: true },
 };
 // Cross sections of the glasshouse the Rally car's and the Vandal's cabins are lined with (carcabin.js shell): z, then half
