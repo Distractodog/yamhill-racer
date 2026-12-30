@@ -85,7 +85,7 @@ export function createGarage({ cosmetics, vehicles, gliderColors = null, onOpen 
     dialog.querySelectorAll('[data-kind]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.kind===kind)));
     for(const [name,value] of Object.entries(config)){const field=dialog.querySelector(`[name="${name}"]`);if(field)field.value=value;}
     for(const role of ['jacket','gloves'])dialog.querySelector(`[data-role="${role}"]`).hidden=!RIDERS.includes(kind);
-    dialog.querySelector('[data-role="helmet"]').hidden=kind==='jet'||(kind==='car'&&(vehicles.getType?.(kind)||'race')!=='race');
+    dialog.querySelector('[data-role="helmet"]').hidden=kind!=='bike';
     dialog.querySelector('[name="wheelStyle"]').closest('label').hidden=NO_WHEELS.includes(kind);
     dialog.querySelector('[data-role="wheels"]').hidden=NO_WHEELS.includes(kind);
     const list=dialog.querySelector('.garage-liveries');list.replaceChildren();

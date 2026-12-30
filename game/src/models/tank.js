@@ -1,8 +1,8 @@
 // Tracked armour on the car's four suspension contacts. No weapons logic lives here.
 import * as THREE from 'three';
-import { WHEEL_POS } from '../carmodel.js';
+import { WHEEL_POS } from '../wheelplaces.js';
 import { measureWheelArch } from '../wheeltravel.js';
-import { buildWheels } from './shapedbody.js';
+import { buildWheels } from './tankwheels.js';
 import { material, mesh, box, rod, hull, lod, batch } from './truckbikeparts.js';
 
 export function buildTankModel(type, p, suspension) {

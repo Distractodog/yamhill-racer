@@ -61,7 +61,7 @@ function bindModel(model, kind) {
     if (!o.isMesh) return;
     const role = o.material?.userData?.cosmeticRole;
     if (role) materials.set(o.material, role);
-    if (kind === 'car' && o.geometry?.attributes.color) {
+    if (kind === 'car' && !role && o.geometry?.attributes.color) {
       const a = o.geometry.attributes.color, mask = new Uint8Array(a.count);
       const palette = [null, new THREE.Color('#e8402f'), new THREE.Color('#ffffff'), new THREE.Color('#ffd23a')];
       for (let i = 0; i < a.count; i++) for (let j = 1; j < palette.length; j++) {
@@ -135,6 +135,7 @@ function applyBinding(binding, config, wear) {
   for (const m of binding.tyres) m.color.set('#1d1e22').lerp(mudColor, dirt * .7).multiplyScalar(1 - wear.wet * .15);
   trim.color.copy(tint('wheels'));
   hubs.forEach(h => { h.visible = config.wheelStyle !== 'factory'; h.scale.set(1, config.wheelStyle === 'sport' ? .72 : 1, config.wheelStyle === 'sport' ? .72 : 1); });
+  if (binding.model.userData.paintJob) { binding.model.userData.paintJob({ livery: config.livery, number: config.number, trim: tint('trim') }, wear); return; }      // stripes and number are in its skin (models/picturecar.js)
   const signature = [config.livery, config.trim, config.number].join('/');
   if (signature === binding.signature) return;
   binding.signature = signature;

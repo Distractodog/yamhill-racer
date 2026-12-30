@@ -1,6 +1,6 @@
 // Vehicles whose shape comes from a file (made by tools/look/import): fetched when the vehicle is first wanted, never at
 // the start. Until it is there the old model shows; then every model of that vehicle, driven or in the Garage, is fitted
-// in place, so whoever holds it keeps it. For the next vehicle: a row in MODELS (a car: realcar.js tells what it needs).
+// in place, so whoever holds it keeps it. For the next vehicle: a row in MODELS. The cars: models/picturecar.js.
 import * as THREE from 'three';
 import { packed } from './packedmodel.js';
 import { SURFACE, finishBytes, REST } from './vehiclepaint.js';

@@ -6,13 +6,19 @@ export const useVehicleLook = l => { look = l; };
 export const dressed = (kind, type, build) => look ? look.build(kind, type, build) : build();
 // a vehicle whose shape comes from a file of its own (look/realmodels.js): ask for it, and be told (kind/type, model; then
 // once more without a model) when the models that are already there have been changed
-export const wantModel = (kind, type) => { look?.want?.(`${kind}/${type}`); };
-export const onModel = fn => { look?.onFitted?.(fn); };
-export const modelReady = (kind, type) => !!look?.fitted?.(`${kind}/${type}`);
+// sources: the look's aircraft, and the cars of both looks (picturecar.js) → { want(name), onFitted(fn), fitted(name) }
+const sources = []; export const addModelSource = s => { sources.push(s); };
+const each = fn => { for (const s of sources) fn(s); if (look?.want) fn(look); };
+export const wantModel = (kind, type) => { each(s => s.want(`${kind}/${type}`)); };
+export const onModel = fn => { each(s => s.onFitted(fn)); };
+export const modelReady = (kind, type) => { let ready = false; each(s => { ready ||= s.fitted(`${kind}/${type}`); }); return ready; };
+// the materials of those cars in the detailed look (look/carskin.js), or null
+export const carSkin = () => look?.carSkin || null;
 // a driver behind glass: how many times finer the helmet is (0: the old one, flat faces)
 export const roundHead = () => look?.round?.() || 0;
 // other players' vehicles: a lighter copy, whose parts can be merged (mp/remotes.js)
-export const lightCopy = build => look ? look.light(build) : build();
+let light = false; export const lightNow = () => light;
+export const lightCopy = build => { const was = light; light = true; try { return look ? look.light(build) : build(); } finally { light = was; } };
 // near parts just before they are merged (truckbikeparts.js batch)
 export const fineParts = group => { look?.fine(group); };
 // aircraft: the smooth form of a skin part while a dressed aircraft is being built, or null (look/aircraft.js)

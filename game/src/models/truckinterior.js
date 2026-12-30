@@ -1,12 +1,12 @@
 // The big truck from the driver's seat: you sit high, the wide hood runs out far below you. A square dash with bolted
 // plates, one huge speedometer, a slope-and-lean meter, a radio, a big thin wheel, a tall bent lever, handles on the pillars
-// and tall towing mirrors.
+// and the body's own mirrors.
 import * as THREE from 'three';
 import { mesh, box, rod } from './truckbikeparts.js';
 import { Display } from './dashdisplay.js';
 import { createHands } from './hands.js';
 import { limb, linings, seatedBody } from './cabinkit.js';
-import { C, dialFace, disc, doorMirror, framedMirror, needleMesh, onPanel, palette, rimMesh, rimOf, seat, seatView, shell, slab, unitWords, upperArms } from './carcabin.js';
+import { C, dialFace, disc, mirrorOf, framedMirror, needleMesh, onPanel, palette, rimMesh, rimOf, seat, seatView, shell, slab, unitWords, upperArms } from './carcabin.js';
 
 const EYE = [.48, 1.365, -.06], HEAD = { yaw: 2.3, up: .8, down: .96, lean: .14, forward: .07 };
 const WHEEL = { at: [.48, 1.020, .385], tilt: .56, a: .196, b: .196, n: 2, tube: .0115 }, PANEL = { at: [.48, 1.035, .625], tilt: .34 };
@@ -17,13 +17,6 @@ function section(z) {
   const front = z > ZS.top, t = Math.min(1, Math.max(0, front ? (ZS.cowl - z) / .5 : z < ZS.roofEnd ? (z + 1.04) / .14 : 1)), mix = (a, b) => a + (b - a) * t;
   return { xB: 1.018, yB: .848, xG: mix(front ? .985 : .995, .905), yG: mix(front ? .858 : .88, 1.575), xR: mix(front ? .925 : .93, .852), yR: mix(front ? .866 : .915, 1.655), yC: mix(front ? .870 : .918, 1.672) };
 }
-// taken away while you sit in it: the painted lid under the dark glass, the roof's underside, the pillars and mirrors made anew here
-function cut(p, o) {
-  const x = Math.abs(p.x); if (p.z < -1.12 || p.z > .92) return false;
-  if (o.material.userData.cosmeticRole === 'body') return x < 1.06 && p.y > .842 && p.y < .858 || x < 1.09 && p.y > .858 && p.y < 1.625 || x < 1 && p.y > 1.56 && p.y < 1.63;
-  return !o.material.userData.cosmeticRole && (x > 1.01 && p.y > .92 && p.y < 1.15 && p.z > .45 || x < 1 && p.y > .838 && p.y < .842);
-}
-
 export function buildTruckInterior(ud, paint, model) {
   const fixed = new THREE.Group(), roof = new THREE.Group(), soft = new THREE.Group(), column = new THREE.Group(), controls = new THREE.Group();
   const m = palette({ roof: '#cfd1cc', rail: '#a4a8a6', post: '#8d9396', pad: '#2f3337', face: '#a3aaad', lower: '#6d757a', door: '#7f878b', floor: '#34373a', trunk: '#50565b', cloth: '#59626b', insert: '#8794a0', dark: '#24272a', black: '#0f1113', metal: '#c2c7ca', bolt: '#51575b',
@@ -60,8 +53,6 @@ export function buildTruckInterior(ud, paint, model) {
     const on = (z, up) => { const a = inn(z, 'G', s), b = inn(z, 'R', s); return [(a[0] + b[0]) / 2 - s * .050 * up, (a[1] + b[1]) / 2 - .046 * up, z]; }; limb(fixed, m.black, on(.70, 1), on(.50, 1), .0165, .0165, 7); for (const z of [.70, .50]) limb(fixed, m.metal, on(z, 1), on(z, 0), .016, .020, 6);
     box(roof, m.rail, .40, .014, .16, s * .45, 1.612, .22, .04); rod(fixed, m.dark, [s * .815, 1.545, -.04], [s * .815, 1.545, -.24], .014, 6); for (const z of [-.04, -.24]) box(fixed, m.metal, .024, .060, .022, s * .820, 1.565, z);
     box(fixed, m.belt, .050, .52, .006, s * .885, 1.22, -.345); seat(fixed, { cloth: m.cloth, insert: m.insert, dark: m.dark }, [s * .48, .500, -.46], { w: .54, tall: .66, base: .30 });
-    // towing mirror: a tall housing on two arms
-    box(fixed, m.pad, .236, .400, .060, s * 1.195, 1.125, .963); box(fixed, m.metal, .222, .386, .006, s * 1.195, 1.125, .932); for (const y of [.990, 1.235]) limb(fixed, m.pad, [s * 1.022, y > 1.1 ? .98 : .885, .875], [s * 1.10, y, .965], .014, .014, 5);
   }
   box(fixed, m.cloth, 1.66, .13, .20, 0, .46, -.87); box(fixed, m.cloth, 1.66, .50, .09, 0, .75, -.935);                                                                                                       // back bench
   box(roof, m.post, .46, .055, .20, 0, 1.612, .12); for (const x of [-.13, .13]) box(roof, m.roof, .09, .010, .10, x, 1.582, .12);
@@ -96,9 +87,9 @@ export function buildTruckInterior(ud, paint, model) {
   // the radio's channel
   const line = palette({ a: '#ffb04a' }); for (const y of [.836, .850]) box(soft, line.a, .040, .0030, .003, .040, y, .5265); box(soft, line.a, 1.90, .003, .003, 0, .9425, .5445); for (const s of [1, -1]) box(soft, line.a, .003, .004, .50, s * (X - .003), .612, .06);
   const heatNeedle = needleMesh(-SX, -.012, r, '#ff8a3a'), f = new THREE.Vector3(), side = new THREE.Vector3(); let heat = .25;
-  const view = seatView({ ud, model, eye: EYE, pitch: .125, head: HEAD, fov: 60, pane, cut, fixed, roof, roofColour: m.roof.color, soft, column, controls, hands, lock: 2.0, d, panel: { at: PANEL.at, tilt: PANEL.tilt }, speed, gear, words, rim: WHEEL,
+  const view = seatView({ ud, model, eye: EYE, pitch: .125, head: HEAD, fov: 60, pane, fixed, roof, roofColour: m.roof.color, soft, column, controls, hands, lock: 2.0, d, panel: { at: PANEL.at, tilt: PANEL.tilt }, speed, gear, words, rim: WHEEL,
     needles: [{ mesh: needleMesh(0, 0, R, '#ff8a3a'), show: 'speed', full: 500 }, { mesh: needleMesh(SX, -.012, r, '#ff8a3a'), show: 'revs' }], arrows: { 1: arrow(1), [-1]: arrow(-1) }, lamp,
-    mirrorAt: [0, 1.45, -1.3], mirrors: [{ corners: framedMirror(fixed, m.black, EYE, [.269, 1.430, .455], .180, .052, [.247, 1.64, .345]), at: 0, half: 15, v: [.16, .86] }, { corners: doorMirror(1, 1.092, 1.298, .940, 1.310, .9275), at: -22, half: 7, v: [.02, .98] }, { corners: doorMirror(-1, 1.092, 1.298, .940, 1.310, .9275), at: 22, half: 7, v: [.02, .98] }],
+    mirrorAt: [0, 1.45, -1.3], mirrors: [{ corners: framedMirror(fixed, m.black, EYE, [.269, 1.430, .455], .180, .052, [.247, 1.64, .345]), at: 0, half: 15, v: [.16, .86] }, { corners: mirrorOf(ud, 1, 1.092, 1.298, .940, 1.310, .9275), at: -22, half: 7, v: [.02, .98] }, { corners: mirrorOf(ud, -1, 1.092, 1.298, .940, 1.310, .9275), at: 22, half: 7, v: [.02, .98] }],
     skin: (x, y, z) => Math.abs(x) > .93 || y > 1.60 || z > .74 && y > .5,
     extra(v, env, _, dt) {
       heat += ((.35 + .3 * (env.input?.throttle || 0)) - heat) * Math.min(1, dt * .15); heatNeedle.rotation.z = (heat - .5) * Math.PI * 1.5;

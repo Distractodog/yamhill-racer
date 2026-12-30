@@ -115,9 +115,9 @@ const preview=cosmetics.createPreview('car');assert.equal(preview.name,'car-truc
   assert.deepEqual(blobOf(),car.mesh.userData.blob.map(x=>+x.toFixed(4)),'truck blob');
   assert.equal(lights.lenses.group.parent,car.mesh.userData.lightMount);
   const old=car.mesh,truckBlob=blobOf();
-  assert(types.setType('car','hatch'));frame();
+  assert(types.setType('car','rally'));frame();
   assert.notEqual(car.mesh,old);assert.equal(glider.parent,car.mesh,'glider carried over to the new model');
-  assert.deepEqual(blobOf(),car.mesh.userData.blob.map(x=>+x.toFixed(4)),'hatch blob after a same-kind type change');
+  assert.deepEqual(blobOf(),car.mesh.userData.blob.map(x=>+x.toFixed(4)),'rally blob after a same-kind type change');
   assert.notDeepEqual(blobOf(),truckBlob);
   assert.equal(lights.lenses.group.parent,car.mesh.userData.lightMount,'lenses rebuilt on the new model');
   assert.equal(old.getObjectsByProperty('name','vehicle-lenses').length,1,'the replaced model keeps its lenses for when it is used again');

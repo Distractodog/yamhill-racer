@@ -44,7 +44,7 @@ export function createWarmup({ renderer, scene, camera, vehicles, cosmetics, lig
   // a model that got its shape from a file later: its lamps, its dents' groundwork and its fast wheels
   onModel((name, model) => {
     const [kind, type] = name.split('/'), vehicle = model && vehicles.vehicleFor(kind, type); if (!vehicle?._typeModels || ![...vehicle._typeModels.values()].includes(model)) return;
-    lights?.renew(model, kind); if (kind === 'car' && vehicle.damage) vehicle.damage.applied = -1;
+    if (!model.userData.picture) lights?.renew(model, kind); if (kind === 'car' && vehicle.damage) vehicle.damage.applied = -1;
     const steps = [() => { if (kind === 'car') vehicle.damage?.prepare(model); }, ...(kind === 'jet' ? [] : model.userData.wheels || []).map(w => () => wheelLook(w))], next = () => { steps.shift()(); if (steps.length) later(next); }, later = fn => typeof requestIdleCallback === 'function' ? requestIdleCallback(fn, { timeout: 400 }) : setTimeout(fn, 20); later(next);      // (one in each quiet moment: no frame waits for all of them)
   });
   let busy = false;

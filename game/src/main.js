@@ -43,6 +43,7 @@ import { createAutolandUI } from './autolandui.js';
 import { Glider, BIKE_GLIDER } from './glider.js';
 import { createGliderColors } from './glidercolors.js';
 import { createVehicles } from './vehicles.js';
+import { openCars } from './models/picturecar.js';
 import { createVehiclePicker } from './vehiclepicker.js';
 import { createVehicleThumbs } from './vehiclethumbs.js';
 import { BIKE } from './bike.js';
@@ -57,7 +58,7 @@ import { createLastPlace, takePlace } from './lastplace.js';
 import { createLoadProgress } from './loadprogress.js';
 import { createStartScreen } from './startscreen.js';
 import { createFirstDrive, isNewPlayer } from './firstdrive.js';
-import { typeInfo, vehicleTypes } from './vehicletypes.js';
+import { typeInfo, typeWords, vehicleTypes } from './vehicletypes.js';
 import { makeRim } from './rim.js';
 import { createCrashView, keepSeatClear } from './crashview.js';
 import { toggleUnits, onUnits, fmtDist, speedUnit, speedValue, aircraftSpeed, fmtKmh } from './units.js';
@@ -1073,7 +1074,7 @@ window.game.earth = { go: (lat, lon, name) => goEarth({ lat, lon, name }), home:
 window.game.audio = audio;              // tools/sound_check.mjs
 // Every fresh load starts in the car; V still switches vehicles during play.
 
-const vehicleLabel = kind => typeInfo(kind, vehicles.getType(kind)).name.replace(/^[A-Z](?=[a-z])/, c => c.toLowerCase());
+const vehicleLabel = kind => typeWords(typeInfo(kind, vehicles.getType(kind)));
 // A shared link: its spot is offered on the start screen and never starts by itself. A link that makes no sense is the
 // normal start screen with a line that says so.
 const spotLink = location.hash.startsWith('#spot=');
@@ -1104,6 +1105,7 @@ sessionSpawn.start({ world, car, minimap, challenges, clearKeys, rim, vehicles, 
   // The streaming focus had no ground height. Start the chase view at the actual destination.
   onPlaced() { camY = camYaw = null; camPitch = 0; camCeiling = Infinity; jFollowing = false; },
 });
+openCars(vehicles.getType('car'));           // the start map is up: the car's own shape may be fetched now
 window.game.sessionSpawn = sessionSpawn; window.game.firstDrive = firstDrive; window.game.lastPlace = lastPlace;
 
 Object.assign(window.game, { weapons, combat, graphics, builder, wind, windView, clouds, farShadows, garage, cosmetics, atmosphere, drivingFX, vehicleLights, respawnHold, warmup, vehicleThumbs });

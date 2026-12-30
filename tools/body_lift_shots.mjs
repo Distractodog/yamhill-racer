@@ -16,7 +16,7 @@ import net from 'node:net';
 import { spawn } from 'node:child_process';
 import puppeteer from 'puppeteer-core';
 import { GAME_URL, startGame, holdCar, watchErrors } from './lib/startgame.mjs';
-import { ARM_SWING, ARM_STRETCH } from '../game/src/models/racecar.js';
+const ARM_SWING = 0.6, ARM_STRETCH = 1.2;
 
 const args = process.argv.slice(2), arg = (k, d) => args.includes(k) ? args[args.indexOf(k) + 1] : d;
 const OUT = arg('--out', '/tmp/yr-body-lift'), BEFORE = arg('--before', null);

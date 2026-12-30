@@ -15,11 +15,9 @@ import { BANKED, loadBank } from './banks.js';
 export const ENGINES = {
   race: { loops: 'race', idle: 4000, redline: 12500, gears: 8, spread: 2.9, gearTop: 400, shift: 0.05, dip: 0.55, clunk: 0.25, crackle: 0.45, gain: 1, bright: 1.7 },
   sports: { loops: 'sports', idle: 1000, redline: 8500, gears: 7, spread: 3.4, gearTop: 360, shift: 0.09, dip: 0.45, clunk: 0.3, crackle: 1, gain: 1, bright: 1.25 },
-  // pitch: game rpm -> the BMW recordings' rpm
-  hatch: { loops: 'hatch', idle: 900, redline: 6500, gears: 5, spread: 4, gearTop: 210, shift: 0.22, dip: 0.35, clunk: 0.45, gain: 0.9, bright: 1,
-    pitch: [[900, 840], [2600, 1470], [4400, 2040], [6000, 2550]] },
+  // pitch: game rpm -> the recordings' rpm
   rally: { loops: 'hatch', idle: 1100, redline: 7600, gears: 6, spread: 3.8, gearTop: 260, shift: .08, dip: .4, clunk: .5, crackle: .7, turbo: .85, gain: 1.05, bright: 1.45, pitch: [[1100, 840], [3000, 1470], [5200, 2040], [7600, 2550]] },
-  suv: { loops: 'suv', idle: 750, redline: 6200, gears: 6, spread: 4, gearTop: 230, shift: 0.18, dip: 0.55, clunk: 0.25, gain: 0.95, bright: 0.75 },
+  muscle: { loops: 'suv', idle: 750, redline: 6200, gears: 5, spread: 3.8, gearTop: 300, shift: 0.16, dip: 0.45, clunk: 0.45, crackle: 0.6, gain: 1.05, bright: 0.9 },
   truck: { loops: 'truck', idle: 650, redline: 3800, gears: 6, spread: 4.5, gearTop: 170, shift: 0.3, dip: 0.4, clunk: 0.6, turbo: 1, gain: 1.15, bright: 0.6 },
   tank: { loops: 'truck', idle: 550, redline: 2800, gears: 5, spread: 4, gearTop: 70, shift: .35, dip: .35, clunk: .7, turbo: .5, gain: 1.2, bright: .45, pitch: [[550, 450], [2800, 2400]] },
   dirt: { loops: 'dirt', idle: 1600, redline: 11000, gears: 5, spread: 3.3, gearTop: 160, shift: 0.07, dip: 0.4, clunk: 0.3, crackle: 0.15, gain: 0.85, bright: 1.4 },
@@ -32,7 +30,7 @@ export const ENGINES = {
   stunt: { loops: 'stunt', idle: 850, redline: 2700, blades: 3, piston: true, gain: 1.1, bright: 1.3 },
   heli: { rotor: true },
 };
-const BY_KIND = { car: ['race', 'sports', 'hatch', 'suv', 'truck'], bike: ['dirt', 'sport'], jet: ['fighter', 'stealth', 'blackbird', 'prop', 'stunt', 'heli'] };
+const BY_KIND = { car: ['race', 'sports', 'muscle', 'truck'], bike: ['dirt', 'sport'], jet: ['fighter', 'stealth', 'blackbird', 'prop', 'stunt', 'heli'] };
 BY_KIND.car.push('rally', 'tank');
 BY_KIND.jet.push('airliner');
 
@@ -111,7 +109,7 @@ export function loopMix(loops, rpm) {
 export const soundLog = [];                              // every loop fetched: { type, file, bytes, seconds, rate, ms } or error
 const decoded = new WeakMap();                           // ctx -> Map(type -> Promise<[{ buf, rpm }]>)
 // Cache by sample set. Attribute each download to the first vehicle that requested it
-// (rally shares hatch samples, tank shares truck). Decoding detaches the byte buffer.
+// (tank shares truck). Decoding detaches the byte buffer.
 export function loadLoops(ctx, type, vehicle = type) {
   let m = decoded.get(ctx); if (!m) decoded.set(ctx, m = new Map());
   const loadSet = specs => Promise.all(specs.map(async l => {
@@ -165,15 +163,15 @@ const kick = (param, peak, t, tau) => { param._v = undefined; param.cancelSchedu
 // Output trims measured over idle, acceleration, lift and reapplication of power.
 // Keep headroom for shifts, tyres, music and nearby players.
 const TRIM = {
-  race: .58, sports: .81, hatch: .75, rally: .65, suv: .7, truck: .81, tank: .8,
+  race: .58, sports: .81, rally: .65, muscle: .7, truck: .81, tank: .8,
   dirt: .8, sport: .9, prop: .68, stunt: .79, heli: 1.22,
   fighter: 1.3, stealth: 1.28, blackbird: 1.3, airliner: 2.1,
 };
 // Firing pulses per revolution, intake level, transmission order and level.
 // The tank's slow sprocket and the rally car's close-cut gears sit over shared base loops.
 const DRIVE = {
-  race: [4, .07, 9, .023], sports: [5, .09, 8, .013], hatch: [2, .055, 6, .006],
-  rally: [2, .12, 14, .038], suv: [2.5, .085, 7, .006], truck: [3, .12, 10, .018],
+  race: [4, .07, 9, .023], sports: [5, .09, 8, .013],
+  rally: [2, .12, 14, .038], muscle: [2.5, .10, 7, .008], truck: [3, .12, 10, .018],
   tank: [6, .16, 2, .11], dirt: [.5, .14, 5, .012], sport: [2, .075, 7, .023],
 };
 

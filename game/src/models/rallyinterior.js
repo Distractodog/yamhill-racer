@@ -6,7 +6,7 @@ import { mesh, box, rod } from './truckbikeparts.js';
 import { Display, setNumber } from './dashdisplay.js';
 import { createHands } from './hands.js';
 import { limb, linings, seatedBody } from './cabinkit.js';
-import { C, disc, doorMirror, framedMirror, onPanel, palette, rimMesh, rimOf, seat, seatView, shell, slab, unitWords, upperArms } from './carcabin.js';
+import { C, disc, mirrorOf, framedMirror, onPanel, palette, rimMesh, rimOf, seat, seatView, shell, slab, unitWords, upperArms } from './carcabin.js';
 
 const EYE = [.39, .795, -.26], HEAD = { yaw: 2.3, up: .8, down: .96, lean: .10, forward: .07 };
 const WHEEL = { at: [.39, .535, .245], tilt: .30, a: .152, n: 2, tube: .0135 }, PANEL = { at: [.39, .540, .455], tilt: .26 };
@@ -95,7 +95,7 @@ export function buildRallyInterior(ud, paint, model) {
   const line = palette({ a: '#ff5a3a', b: '#ffd27a' }); for (let i = 0; i < 6; i++) box(soft, line.a, .014, .003, .002, .115 - i * .042, .4075, .372); box(soft, line.b, .24, .003, .003, -.47, .613, .455);
   let way = 0, time = 0, shownWay = -1, shownTime = -1, shownRpm = -1;
   return seatView({ ud, model, eye: EYE, pitch: .075, head: HEAD, fov: 60, pane, fixed, roof, roofColour: m.roof.color, soft, column, controls, hands, lock: 1.72, d, panel: PANEL, speed, gear, words, revs, rim: WHEEL, arrows: { 1: arrow(1), [-1]: arrow(-1) }, lamp,
-    mirrorAt: [0, .84, -1.0], mirrors: [{ corners: framedMirror(fixed, m.black, EYE, [.085, .800, .215], .175, .048, [.085, .862, .205]), at: 0, half: 15, v: [.16, .86] }, { corners: doorMirror(1, .968, 1.112, .531, .609, .586), at: -25, half: 10 }, { corners: doorMirror(-1, .968, 1.112, .531, .609, .586), at: 25, half: 10 }],
+    mirrorAt: [0, .84, -1.0], mirrors: [{ corners: framedMirror(fixed, m.black, EYE, [.085, .800, .215], .175, .048, [.085, .862, .205]), at: 0, half: 15, v: [.16, .86] }, { corners: mirrorOf(ud, 1, .968, 1.112, .531, .609, .586), at: -25, half: 10 }, { corners: mirrorOf(ud, -1, .968, 1.112, .531, .609, .586), at: 25, half: 10 }],
     skin: (x, y, z) => Math.abs(x) > .755 || z > .60 && y > .2,
     extra(v, env, d, dt) {
       way += v.vel.length() * dt / 1000; time += dt; const w = Math.floor(way * 100) % 10000, t = Math.floor(time) % 6000, r = Math.min(99, Math.round((env.engine?.rpm || 0) / 100));

@@ -23,6 +23,7 @@ import { dressAir, airForm, airParts } from './aircraft.js';
 import { dressGlider } from './gliderlook.js';
 import { inside, seatForm, seatMerge } from './seats.js';
 import { dressReal, fitted, onFitted, want } from './realmodels.js';
+import { PicturePaint } from './carskin.js';
 
 const V3 = THREE.Vector3, kept = new Map(), code = (r, g, b) => (Math.round(r * 4000) * 4096 + Math.round(g * 4000)) * 4096 + Math.round(b * 4000);
 let making = null, busy = null, lite = false; const mergedMaterials = new Map();
@@ -117,8 +118,12 @@ function join(a, e) {
   return geometryOf({ p: glue(a.p, e.p, Float32Array, n), n: glue(a.n, e.n, Float32Array, n), c: a.c && glue(a.c, e.c, Float32Array, n), f: glue(a.f, e.f, Uint8Array, n / 3 * 4) });
 }
 
+// the cars of models/picturecar.js bring their own shape and wheels: only what they are made of is ours
+const carSkin = { Skin: PicturePaint, metal: (color, vertexColors = false) => new VehiclePaint({ color, vertexColors }), rubber: color => new VehicleRubber({ color }) };
+
 export const vehicleLook = {
-  want, onFitted, fitted, inside, seatForm, seatMerge, warmSeats: [['car', 'hatch'], ['jet', 'prop'], ['bike', 'sport']],
+  carSkin,
+  want, onFitted, fitted, inside, seatForm, seatMerge, warmSeats: [['car', 'muscle'], ['jet', 'prop'], ['bike', 'sport']],
   build(kind, type, make) {
     const spec = VEHICLES[`${kind}/${type}`], name = `${kind}/${type}`; if (!spec || busy === name) return make(); const k = `${kind}/${type}/${lite}`, was = making; let entry = kept.get(k);
     making = entry || spec.shell ? null : spec; let model; busy = name; try { model = make(); } finally { making = was; busy = null; }

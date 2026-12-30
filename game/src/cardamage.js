@@ -268,7 +268,7 @@ function deformModel(model, sites) {
 // one cross/normalization per face instead of clearing and normalizing every duplicate.
 // Indexed lamp/attachment geometry keeps three's shared-vertex implementation.
 function updateNormals(g) {
-  if (g.userData.smooth) { g.userData.smooth(g); return; }      // the detailed look's rounded bodies (look/racecar.js)
+  if (g.userData.smooth) { g.userData.smooth(g); return; }      // the detailed look's rounded bodies and the picture cars
   if (g.index || !g.attributes.normal) { g.computeVertexNormals(); return; }
   const p = g.attributes.position.array, n = g.attributes.normal.array;
   for (let i = 0; i < p.length; i += 9) {
@@ -332,6 +332,12 @@ export function deformCarPoint(model, p) {
   const state = models.get(model);
   if (state?.sites.length) { prepareWheelFrame(model); p.copy(deformSkin(model, p, state.sites)); }
   return p;
+}
+
+// The same for a point of a cabin that stands in the body moved and narrowed (models/carseats.js): p is in the cabin's space.
+export function deformCabinPoint(model, p) {
+  const at = model.userData.cabinAt; if (!at) return deformCarPoint(model, p);
+  return deformCarPoint(model, p.applyMatrix4(at.to)).applyMatrix4(at.from);
 }
 
 // On-demand diagnostics for profiling/attachment lifetime tests; no traversal in steady frames.

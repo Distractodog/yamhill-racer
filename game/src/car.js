@@ -19,30 +19,7 @@ import { collideBuilding } from './roofs.js';
 import { CarDamage } from './cardamage.js';
 import { planeHold, planeGrip, planeDamp, skimRelief, floodRate, bedGrip, nearestBank, UNDER_SECS, BOG_SECS } from './water.js';
 
-export const TUNING_DEFAULTS = {
-  accel: 30,              // m/s² from standstill (was 17 before 2026-11-11)
-  topSpeed: 1000,         // km/h, real flat-out top on asphalt (was ~232, then 600, on 2026-11-11 – for fun)
-  brakeDecel: 60,         // m/s² (was 32 before 2026-11-11)
-  steerLock: 0.6,         // rad, low-speed wheel angle
-  steerRate: 7,           // how fast steering winds on (1/s)
-  cornerGrip: 30,         // m/s² of sideways grip (≈3 g) – sets how tight you turn at speed
-  turnResponse: 18,       // how quickly the car's rotation follows the steering (1/s)
-  gripAlign: 16,          // how quickly the car stops sliding when not drifting (1/s)
-  driftAlign: 2.4,        // the same while drifting – lower = wider drifts
-  driftTurn: 1.0,         // how fast the car rotates while drifting (rad/s at full steer)
-  driftMaxAngle: 50,      // degrees – the slide never gets wider than this
-  driftSpeedLoss: 0.22,   // speed scrubbed per second at full sideways
-  driftBoost: 3,          // m/s² extra push while drifting on throttle
-  springK: 60000,
-  damping: 5600,
-  restLength: 0.42,
-  snap: 70,               // m/s² pull back to the ground when a crest would lift you off
-  downforce: 0.004,       // extra load per (m/s)²
-  gravity: 24,
-  airControl: 2.6,
-  airStabilize: 2.5,
-  skimSpeed: 85,          // km/h – faster than this you skip across water, slower you sink in
-};
+export { TUNING_DEFAULTS } from './cartuning.js';
 const GRIP = [0.86, 0.8, 0.93, 1.0, 0.9, 0.45, 0.97, 0.98];      // per surface class
 const TOP_DRAG = 5.6;        // m/s² of drag at top speed (measured flat out on asphalt; see CLAUDE.md gotchas)
 const DRAG = [0.25, 0.35, 0.1, 0.0, 0.12, 5.0, 0.0, 0.0];        // extra rolling drag, m/s²
@@ -307,7 +284,9 @@ export class Car extends Vehicle {
       this.slipSigned = beta; this.slip = Math.abs(beta);
 
       // drift state
-      if (!this.drifting && vf > 12 && ((input.handbrake && Math.abs(this.steer) > 0.2) || this.slip > 0.42 * rainGrip)) {
+      // a type that likes to slide on power (vehicletypes.js physics.powerSlide: seconds of full throttle in a bend until the back comes round)
+      const power = this.typePhysics?.powerSlide; if (power) this.powerT = input.throttle > .7 && Math.abs(this.steer) > .4 && vf > 12 && vf < 65 ? (this.powerT || 0) + dt : 0;
+      if (!this.drifting && vf > 12 && ((input.handbrake && Math.abs(this.steer) > 0.2) || power && this.powerT > power || this.slip > 0.42 * rainGrip)) {
         this.drifting = true; this.driftDir = Math.sign(this.steer) || -Math.sign(beta) || 1;
       }
       if (this.drifting) {
@@ -614,7 +593,6 @@ export class Car extends Vehicle {
       g.spin.rotation.x = wh.spin;
     });
     this.damage?.setDrawOffset(m.position, this.renderPos, this.renderQuat);
-    ud.linkage?.update();      // a model's suspension arms follow its wheels (models/racecar.js)
   }
 }
 

@@ -25,8 +25,10 @@ class Heap {
   pop() { const out = [this.c[0], this.v[0], this.v[1], this.v[2]], n = --this.n; if (n) { const c = this.c[n], a = this.v[n * 3], b = this.v[n * 3 + 1], s = this.v[n * 3 + 2]; let i = 0; for (;;) { let k = i * 2 + 1; if (k >= n) break; if (k + 1 < n && this.c[k + 1] < this.c[k]) k++; if (this.c[k] >= c) break; this.move(k, i); i = k; } this.set(i, c, a, b, s); } return out; }
 }
 
+// charts: { of: a number per triangle (its piece of the picture), corner: the source's corner number for each corner } keeps the
+// picture where it is: a corner only goes where its piece has one too; the result is then an index into the source's corners
 // target: triangles wanted; most: m, no corner moves the shape further than about this; weight(tag): how much a surface counts
-export function simplify(soup, { target, most = Infinity, weight = () => 1, hold = 12, crease = 38 }) {
+export function simplify(soup, { target, most = Infinity, weight = () => 1, hold = 12, crease = 38, charts = null }) {
   const { p, n, tag } = soup, { id, pos } = weld(p), T = tag.length, V = pos.length / 3;
   const tri = Uint32Array.from(id), alive = new Uint8Array(T).fill(1), Q = new Float64Array(V * 10), W = new Float64Array(V), stamp = new Uint32Array(V), gone = new Uint8Array(V);
   const near = Array.from({ length: V }, () => []), face = new Float64Array(T * 3); let left = 0;
@@ -52,10 +54,11 @@ export function simplify(soup, { target, most = Infinity, weight = () => 1, hold
   const heap = new Heap(V * 8), cost = (a, b) => error(a, b) + 1e-7 * length2(a, b) * (W[a] + 1e-9), offer = (a, b) => { const x = cost(a, b), y = cost(b, a); if (x <= y) heap.put(x, a, b, stamp[a] + stamp[b]); else heap.put(y, b, a, stamp[a] + stamp[b]); };
   const around = v => { const s = new Set(); for (const t of near[v]) if (alive[t]) for (let k = 0; k < 3; k++) if (tri[t * 3 + k] !== v) s.add(tri[t * 3 + k]); return s; };
   for (let v = 0; v < V; v++) for (const u of around(v)) if (u > v) offer(v, u);
+  const has = charts && Array.from({ length: V }, () => new Set()); if (has) for (let i = 0; i < id.length; i++) has[id[i]].add(charts.of[i / 3 | 0]);
   const allowed = (a, b) => {                                    // a goes onto b: no face may turn over, no two sheets may be sewn together
     const na = around(a), nb = around(b); let shared = 0, faces = 0; for (const v of na) if (nb.has(v)) shared++; for (const t of near[a]) if (alive[t] && (tri[t * 3] === b || tri[t * 3 + 1] === b || tri[t * 3 + 2] === b)) faces++;
     if (shared > faces || !faces) return false; if (tied[a] && !tied[b]) return false;
-    for (const t of near[a]) { if (!alive[t]) continue; const c = [tri[t * 3], tri[t * 3 + 1], tri[t * 3 + 2]]; if (c.includes(b)) continue; const m = normal(...c.map(v => v === a ? b : v)), l = Math.hypot(...m), o = t * 3; if (l < 1e-12 || (m[0] * face[o] + m[1] * face[o + 1] + m[2] * face[o + 2]) / l < .5) return false; }
+    for (const t of near[a]) { if (!alive[t]) continue; const c = [tri[t * 3], tri[t * 3 + 1], tri[t * 3 + 2]]; if (c.includes(b)) continue; if (has && !has[b].has(charts.of[t])) return false; const m = normal(...c.map(v => v === a ? b : v)), l = Math.hypot(...m), o = t * 3; if (l < 1e-12 || (m[0] * face[o] + m[1] * face[o + 1] + m[2] * face[o + 2]) / l < .5) return false; }
     return true;
   };
   const limit = most * most;
@@ -69,6 +72,10 @@ export function simplify(soup, { target, most = Infinity, weight = () => 1, hold
   // and the source's own direction there if it says nearly the same. Without the first, the corners on a panel's narrow
   // rounded rim would give their slant to the whole panel.
   const first = new Int32Array(V).fill(-1), next = new Int32Array(id.length).fill(-1); for (let i = 0; i < id.length; i++) { next[i] = first[id[i]]; first[id[i]] = i; }
+  if (charts) {
+    const index = []; for (let t = 0; t < T; t++) if (alive[t]) for (let k = 0; k < 3; k++) { let best = -9, from = -1; for (let i = first[tri[t * 3 + k]]; i >= 0; i = next[i]) { if (charts.of[i / 3 | 0] !== charts.of[t]) continue; const own = i === t * 3 + k ? 1 : 0, dot = own + n[i * 3] * face[t * 3] + n[i * 3 + 1] * face[t * 3 + 1] + n[i * 3 + 2] * face[t * 3 + 2]; if (dot > best) { best = dot; from = i; } } index.push(charts.corner[from]); }
+    return { index };
+  }
   const area = new Float64Array(T); for (let t = 0; t < T; t++) if (alive[t]) { const m = normal(tri[t * 3], tri[t * 3 + 1], tri[t * 3 + 2]), l = Math.hypot(...m) || 1; area[t] = l; for (let k = 0; k < 3; k++) face[t * 3 + k] = m[k] / l; }
   const P = new Float32Array(left * 9), N = new Float32Array(left * 9), G = new Uint8Array(left), BEND = Math.cos(crease * Math.PI / 180), NEAR = Math.cos(8 * Math.PI / 180); let at = 0;
   for (let t = 0; t < T; t++) {

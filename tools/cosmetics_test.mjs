@@ -13,8 +13,8 @@ assert.equal(sanitizeCosmetics({body:'red',number:'<img>',livery:'campus'},'car'
 assert.equal(sanitizeCosmetics({livery:'campus'},'car').livery,'classic');
 assert.equal(cosmetics.set('car',{body:'#123456',wheels:'#ffd000',number:'42',wheelStyle:'rally'}),true,'saved status reflects successful storage');
 assert.equal(cosmetics.get('car').body,'#123456');assert.equal(JSON.parse(saved.get(COSMETIC_KEY)).car.number,'42');
-const body=vehicles.all.car.mesh.getObjectByName('body-near').children[0],color=body.geometry.attributes.color,expected=new THREE.Color('#123456');
-assert(Math.abs(color.getX(0)-expected.r)<1e-6,'merged car vertex colors update');
+for(const name of ['car-stand-in','car-body'])assert.equal(vehicles.all.car.mesh.getObjectByName(name).material.color.getHexString(),'123456','the stand-in and the skin take the paint');
+const skin=vehicles.all.car.mesh.getObjectByName('car-body').material.skin;cosmetics.set('car',{trim:'#aa5500'});assert.equal(skin.uTrim.value.getHexString(),'aa5500');cosmetics.set('car',{livery:'number'});assert.equal(skin.uMark.value,1);cosmetics.set('car',{livery:'classic'});assert.equal(skin.uStripes.value,1);
 assert.equal(vehicles.all.car.mesh.userData.wheels[0].spin.children.at(-1).visible,true);
 cosmetics.set('bike',{helmet:'#00ff00',body:'#ff0000',jacket:'#0000ff',gloves:'#ff00ff'});
 const roles={};vehicles.all.bike.mesh.traverse(o=>{if(o.material?.userData.cosmeticRole)roles[o.material.userData.cosmeticRole]=o.material.color.getHexString();});
@@ -25,4 +25,4 @@ cosmetics.setWetness(.75);cosmetics.update(.2);assert.equal(cosmetics.getWear('c
 const original=cosmetics.get('car').body,preview=cosmetics.createPreview('car');disposeCosmeticPreview(preview);assert.equal(cosmetics.get('car').body,original);
 const safe=createCosmetics({all:{car:{mesh:buildCarModel()},bike:{mesh:buildBikeModel()},jet:{mesh:buildJetModel()}},current:{kind:'car'}},{storage:{getItem(){throw Error('blocked')},setItem(){throw Error('blocked')}}});assert.equal(safe.set('car',{body:'#aabbcc'}),false,'blocked storage is reported to the garage');assert.equal(safe.get('car').body,'#aabbcc');
 for(const vehicle of Object.values(vehicles.all))disposeCosmeticPreview(vehicle.mesh);
-console.log('PASS cosmetics: validated storage, independent rider colors, live vertex paint, wheel styles, locked rewards, dirt/wash/wetness, independent preview');
+console.log('PASS cosmetics: validated storage, independent rider colors, live paint, stripes and number, wheel styles, locked rewards, dirt/wash/wetness, independent preview');

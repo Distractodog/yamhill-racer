@@ -119,6 +119,8 @@ export function createVehicleLightLenses(mesh, kind = 'car') {
     (role === 'head' ? headGroup : group).add(lens); lamps.push({ lens, material, role, color: new THREE.Color(color) });
     return lens;
   }
+  // a car whose lamps are in its picture lights them itself (models/picturecar.js): its lenses only carry the glows
+  const own = mesh.userData.lampLight; if (own) for (const c of [HEAD_LENS, TAIL_LENS]) materialFor(c).visible = false;
   const heads = (anchors.head || []).map((p, i) => add(p, HEAD_LENS, 'head', anchors.lens?.head?.[i]));
   (anchors.tail || []).forEach((p, i) => add(p, TAIL_LENS, 'tail', anchors.lens?.tail?.[i]));
   for (const [role, p] of Object.entries(anchors.nav || {})) {
@@ -154,6 +156,7 @@ export function createVehicleLightLenses(mesh, kind = 'car') {
     update({ night = 0, on = night > 0, brake = 0, time = 0, distance = 0, drive = null, dt = 0 } = {}) {
       group.visible = headGroup.visible = distance <= 400;
       if (signals) { signals.update(drive, dt); brake = signals.braking ? 1 : 0; }
+      own?.(on, on, brake > 0);
       for (const { lens, material, role, color } of lamps) {
         const stopping = role === 'tail' && brake > 0;
         lens.visible = on || stopping;
