@@ -9,7 +9,7 @@ import { seatedIn } from './picturecar.js';
 import { CABIN_FIT } from './sportscabin.js';
 
 const SEATS = {
-  race: { at: [0, 0, 0], size: [1, 1, 1] },
+  race: { own: true },
   rally: { own: true },
   classic: { own: true },
   muscle: { own: true },

@@ -43,6 +43,11 @@ INSIDE = {
             after=lambda *a: dials(*a, [], 0, 1.15), side=2048, count=11000, quality=78),
         wheel=dict(src='n-swheel', turn=True, wide=.360, level=True, centre=[0, .180], after=lambda *a: dials(*a, [], 0, 1.28), side=1024, count=5600, quality=84),
         seat=dict(src='seat', turn=False, wide=.56, side=1024, count=4300, calm=[[-1, 1, -1, 1, -1, 1], 1.35], tone=[1, .88], quality=80)),
+    'race': dict(body='halcyon', lining=dict(z=[-.52, 1.06], thick=.016, belt=.655, axis=.52, over=[-.02, .03]),
+        dash=dict(src='h-dash', turn=True, wide=1.5, x=[[-.75, -.452], [.75, .452]], y=[[0, .432], [.27, .622], [.385, .695]], z=[[0, .50], [.2, .62], [.81, 1.04]], drop=[[-.48, -.13, .272, .6, .2, 9]], back=[[0, 1.04], [.2, .97], [.34, .80], [.42, .62], [.46, .56]], keep=.010, sane=[.56, .30], **{'from': .63},
+            after=lambda *a: dials(*a, [], 0, 1.20), side=2048, count=11000, quality=74),
+        wheel=dict(src='h-swheel', turn=True, wide=.285, centre=[0, .083], after=lambda *a: dials(*a, [], 0, 1.10), side=1024, count=8500, quality=86),
+        seat=dict(src='h-seat', turn=False, wide=.50, side=1024, count=4300, after=lambda *a: dials(*a, [], 0, 1.28), quality=82)),
 }
 
 
