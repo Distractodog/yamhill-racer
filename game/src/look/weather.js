@@ -110,8 +110,8 @@ export const flakes = (uniforms, box) => new THREE.ShaderMaterial({
       float blur = 1.0 - smoothstep(0.85, 5.0, d);
       float diam = clamp(scale * (11.0 + 43.0 * seed * seed * seed) + 9.0 * blur, 1.96, 37.0);
       vec3 dv = mat3(viewMatrix) * (fall - velocity);
-      vec2 movement = (dv.xy - dv.z * v.xy / v.z) * vec2(1.0, -1.0) * scale * 3.8;
-      float trail = min(length(movement), 25.0);
+      vec2 movement = (dv.xy - dv.z * v.xy / v.z) * vec2(1.0, -1.0) * scale * 2.6;
+      float trail = min(length(movement), 18.0);
       gl_PointSize = diam + trail;
       vPath = vec4(movement / max(length(movement), 0.0001), trail / diam, gl_PointSize / diam);
       vShape = vec2(spin, blur);
@@ -129,7 +129,9 @@ export const flakes = (uniforms, box) => new THREE.ShaderMaterial({
       p -= vPath.xy * clamp(along, -vPath.z, vPath.z);
       vec2 axis = vec2(sin(vShape.x), cos(vShape.x));
       float lobe = dot(p, axis);
-      float r2 = dot(p, p) + (0.65 + 0.43 * lobe) * lobe * lobe;
+      // Outside the flake an elongated sprite can reach many radii.
+      // Bound the distortion so the squared distance cannot turn negative.
+      float r2 = dot(p, p) + (0.65 + 0.43 * clamp(lobe, -1.0, 1.0)) * lobe * lobe;
       float soft = mix(2.9, 4.5, vShape.y);
       float alpha = exp(-soft * r2) * (1.0 - smoothstep(0.52, 1.0, r2));
       gl_FragColor = vec4(vC.rgb, alpha * vC.a);
