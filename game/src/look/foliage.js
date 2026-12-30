@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import { lookUniforms } from '../groundlook.js';
 import { FRAGMENT, VERTEX, leafUniforms } from './leaflight.js';
 
+import { picture, replaceTexture } from './pictures.js';
+
 const N = 512, BARKS = 5, DIR = 'assets/look/';
 export const CARDS = 14;                                 // pictures of leaves in the stack; the bark's follow
 export const windTime = { value: 0 };
@@ -12,26 +14,41 @@ export const fade = { value: new THREE.Vector2(52, 62) };      // m from the cam
 export const bare = { value: 0 };
 export const followSeason = () => { const a = lookUniforms.seasonTreeA.value, b = lookUniforms.seasonTreeB.value; return bare.value = lookUniforms.seasonOn.value > 0 && a.x > a.y && b.x < .3 ? 1 : 0; };
 
-export const maps = {};
+export const maps = { leaf: { value: null }, leafBend: { value: null }, leafMean: { value: [] } };
 async function pixels(name, layers) {
-  const bitmap = await createImageBitmap(await (await fetch(`${DIR}${name}.webp`)).blob(), { colorSpaceConversion: 'none' });
-  const c = new OffscreenCanvas(N, N * layers), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(bitmap, 0, 0); bitmap.close();
-  return g.getImageData(0, 0, N, N * layers).data;
+  const image = await picture(DIR + name + '.webp', N, N * layers);
+  if (image) return image.data;
+  const data = new Uint8Array(N * N * layers * 4);
+  if (name === 'leaves-a') data.fill(255);
+  else if (name.endsWith('-n')) data.fill(128);
+  else {
+    const rgb = name === 'bark' ? [103,82,59,255] : [100,131,65,255];
+    for (let i = 0; i < data.length; i += 4) data.set(rgb, i);
+  }
+  return data;
 }
-function stack(data, layers, srgb, format = THREE.RGBAFormat) {
-  const t = new THREE.DataArrayTexture(data, N, N, layers); t.format = format; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+function stack(data, layers, srgb, format = THREE.RGBAFormat, size = N) {
+  const t = new THREE.DataArrayTexture(data, size, size, layers); t.format = format; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; t.needsUpdate = true; return t;
 }
-export async function loadMaps() {
+export function neutralMaps(renderer) {
+  const count = CARDS + BARKS, rgba = new Uint8Array(4 * count);
+  for (let i = 0; i < count; i++) rgba.set(i < CARDS ? [100,131,65,255] : [103,82,59,255], i * 4);
+  maps.leafMean.value = Array.from({ length: CARDS }, () => new THREE.Vector3(.13, .23, .053));
+  replaceTexture(renderer, maps.leaf, stack(rgba, count, true, THREE.RGBAFormat, 1));
+  replaceTexture(renderer, maps.leafBend, stack(new Uint8Array(2 * count).fill(128), count, false, THREE.RGFormat, 1));
+}
+export async function loadMaps(renderer) {
   const [leaf, cover, bend, bark, rough] = await Promise.all([pixels('leaves', CARDS), pixels('leaves-a', CARDS), pixels('leaves-n', CARDS), pixels('bark', BARKS), pixels('bark-n', BARKS)]);
   const two = d => { const o = new Uint8Array(d.length / 2); for (let i = 0, k = 0; i < d.length; i += 4) { o[k++] = d[i]; o[k++] = d[i + 1]; } return o; };
   for (let i = 0; i < leaf.length; i += 4) leaf[i + 3] = cover[i];
   // the mean colour of each picture's leaves: the picture itself is brown where it is see-through
-  maps.leafMean = { value: Array.from({ length: CARDS }, (_, l) => { const sum = [0, 0, 0, 1e-6], c = new THREE.Color(); for (let i = l * N * N * 4; i < (l + 1) * N * N * 4; i += 28) { const a = leaf[i + 3]; if (a < 128) continue; c.setRGB(leaf[i] / 255, leaf[i + 1] / 255, leaf[i + 2] / 255, THREE.SRGBColorSpace); sum[0] += c.r; sum[1] += c.g; sum[2] += c.b; sum[3]++; } return new THREE.Vector3(...sum.slice(0, 3)).divideScalar(sum[3]); }) };
+  maps.leafMean.value = Array.from({ length: CARDS }, (_, l) => { const sum = [0, 0, 0, 1e-6], c = new THREE.Color(); for (let i = l * N * N * 4; i < (l + 1) * N * N * 4; i += 28) { const a = leaf[i + 3]; if (a < 128) continue; c.setRGB(leaf[i] / 255, leaf[i + 1] / 255, leaf[i + 2] / 255, THREE.SRGBColorSpace); sum[0] += c.r; sum[1] += c.g; sum[2] += c.b; sum[3]++; } return new THREE.Vector3(...sum.slice(0, 3)).divideScalar(sum[3]); });
   // leaves and bark in one stack: a tree's pixel then takes one look-up without asking which it is. Bark: whole everywhere
   for (let i = 3; i < bark.length; i += 4) bark[i] = 255;
   const both = (a, b) => { const o = new Uint8Array(a.length + b.length); o.set(a); o.set(b, a.length); return o; };
-  maps.leaf = { value: stack(both(leaf, bark), CARDS + BARKS, true) }; maps.leafBend = { value: stack(both(two(bend), two(rough)), CARDS + BARKS, false, THREE.RGFormat) }; return maps;
+  replaceTexture(renderer, maps.leaf, stack(both(leaf, bark), CARDS + BARKS, true));
+  replaceTexture(renderer, maps.leafBend, stack(both(two(bend), two(rough)), CARDS + BARKS, false, THREE.RGFormat));
 }
 
 // a fine noise without a pattern, per pixel: which pixels change first when one level gives way to the next

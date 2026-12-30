@@ -3,6 +3,8 @@
 // the map already has: near and far keep agreeing. tools/build_look.py makes the files.
 import * as THREE from '../../vendor/three/three.module.js';
 
+import { picture, replaceTexture } from './pictures.js';
+
 export const LAYERS = ['grass', 'dry', 'soil', 'forest', 'gravel', 'rock', 'asphalt', 'dirt', 'concrete', 'brick', 'stucco', 'shingle'];
 const N = 1024, BASE = new URL('../../assets/look/', import.meta.url).href;
 
@@ -18,36 +20,41 @@ export const U = {
 };
 export const ANCHOR = 1024;                        // every surface's tile size divides this
 
-async function pixels(name) {
-  const r = await fetch(BASE + name); if (!r.ok) throw Error(`${name}: ${r.status}`);
-  const bitmap = await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
-  const canvas = new OffscreenCanvas(bitmap.width, bitmap.height), ctx = canvas.getContext('2d', { willReadFrequently: true });
-  ctx.drawImage(bitmap, 0, 0); bitmap.close();
-  return ctx.getImageData(0, 0, canvas.width, canvas.height);
+function upload(renderer, uniform, texture, srgb = false) {
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.minFilter = THREE.LinearMipmapLinearFilter; texture.magFilter = THREE.LinearFilter;
+  texture.generateMipmaps = true; texture.anisotropy = 8;
+  texture.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  texture.needsUpdate = true;
+  replaceTexture(renderer, uniform, texture);
 }
-
+function layers(renderer, colour, shape, size) {
+  const c = new THREE.DataArrayTexture(colour, size, size, LAYERS.length);
+  const s = new THREE.DataArrayTexture(shape, size, size, LAYERS.length); s.format = THREE.RGFormat;
+  upload(renderer, U.lkColor, c, true); upload(renderer, U.lkShape, s);
+}
+export function neutralSurfaces(renderer) {
+  // 137 sRGB is .25 linear: neutral after the material's 4x multiplier.
+  layers(renderer, new Uint8Array(4 * LAYERS.length).fill(137), new Uint8Array(2 * LAYERS.length).fill(128), 1);
+  upload(renderer, U.lkMarks, new THREE.DataTexture(new Uint8Array([128,128,128,255]), 1, 1));
+}
 export async function loadSurfaces(renderer) {
   const n = N * N, count = LAYERS.length, colour = new Uint8Array(n * 4 * count), shape = new Uint8Array(n * 2 * count);
-  const marks = pixels('marks.webp');
+  const marks = picture(BASE + 'marks.webp');
   await Promise.all(LAYERS.map(async (_, layer) => {
-    const [c, s] = await Promise.all([pixels(`${layer}c.webp`), pixels(`${layer}n.webp`)]);
-    const from = c.data, at = s.data, a = layer * n * 4, b = layer * n * 2;
+    const [c, s] = await Promise.all([picture(BASE + `${layer}c.webp`, N, N), picture(BASE + `${layer}n.webp`, N, 3 * N)]);
+    const a = layer * n * 4, b = layer * n * 2;
+    if (!c || !s) { colour.fill(137, a, a + n * 4); shape.fill(128, b, b + n * 2); return; }
+    const from = c.data, at = s.data;
     for (let i = 0; i < n; i++) {
       const k = i * 4;
       colour[a + k] = from[k]; colour[a + k + 1] = from[k + 1]; colour[a + k + 2] = from[k + 2]; colour[a + k + 3] = at[(i + 2 * n) * 4];
       shape[b + i * 2] = at[k]; shape[b + i * 2 + 1] = 255 - at[(i + n) * 4];      // y along v, which counts downwards
     }
   }));
-  const finish = (t, space) => {
-    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
-    t.generateMipmaps = true; t.anisotropy = 8; t.colorSpace = space; t.needsUpdate = true;
-    renderer.initTexture(t); t.onUpdate = null; return t;
-  };
-  const c = new THREE.DataArrayTexture(colour, N, N, count); c.format = THREE.RGBAFormat;
-  const s = new THREE.DataArrayTexture(shape, N, N, count); s.format = THREE.RGFormat;
-  U.lkColor.value = finish(c, THREE.SRGBColorSpace); U.lkShape.value = finish(s, THREE.NoColorSpace);
+  layers(renderer, colour, shape, N);
   const m = await marks;
-  U.lkMarks.value = finish(new THREE.DataTexture(m.data, m.width, m.height), THREE.NoColorSpace);
+  if (m) upload(renderer, U.lkMarks, new THREE.DataTexture(m.data, m.width, m.height));
 }
 
 // ---- the sky as a colour for any direction: what the backdrop draws (farterrain.js), with soft clouds, and land below it

@@ -271,7 +271,8 @@ const farShadows = createFarShadows({ renderer, world });
 const pinGuide = createPinGuide({ scene, world, car, minimap, challenges });
 
 booted(.85);
-await world.treeFX.warmup(renderer, camera, scene);
+let picturesReady = !realLook;
+if (picturesReady) await world.treeFX.warmup(renderer, camera, scene);
 booted(1);
 document.getElementById('loading').remove();
 const cosmetics = createCosmetics(vehicles, { isUnlocked: id => challenges.rewards.has(id) });
@@ -346,7 +347,8 @@ async function goEarth({ lat, lon, name, edge }, joining = false) {
   const request = ++earthRequest;
   await ensureEarth();
   if (request !== earthRequest) return false;
-  if (sessionSpawn.blocked && !sessionSpawn.chooseEarth()) return Promise.resolve(false);
+  if (sessionSpawn.blocked && !await sessionSpawn.chooseEarth()) return false;
+  if (request !== earthRequest) return false;
   autoland.off(); challenges.quit(); respawnHold.cancel();
   if (minimap.open) minimap.toggle(false);
   return edge ? earth.cross() : earth.go(lat, lon, name);
@@ -1010,12 +1012,12 @@ function frame(now) {
   remotes.update(dt);
   // vehicle shader warm-up / pictures: not while the full map is open (a shader compile is a long frame), except while
   // the chosen start point loads. Race loading owns scene compilation; defer unrelated vehicle warm-up.
-  const holdWarmup = raceLoading || (minimap.open && !(sessionSpawn.loading && !mapBusy));
+  const holdWarmup = !picturesReady || raceLoading || (minimap.open && !(sessionSpawn.loading && !mapBusy));
   if (!holdWarmup) warmup.step();
   if (!holdWarmup && warmup.done && !vehicleThumbs.started) vehicleThumbs.start(['car', 'bike', 'jet'].map(k => [k, vehicles.getType(k)]));
   // the full map (M, or the spawn map) covers the screen: the 3D view, dimmed behind it, holds its last frame (one is
   // drawn if there is none yet: the spawn map opens before the first frame); in multiplayer ~4 times a second (mapview.js)
-  if (raceLoading || draw3D({ open: minimap.open, drawn: drawn3D, multiplayer: mp.inGame, spawn: sessionSpawn.blocked, busy: mapBusy, now, last: last3D })) {
+  if (picturesReady && (raceLoading || draw3D({ open: minimap.open, drawn: drawn3D, multiplayer: mp.inGame, spawn: sessionSpawn.blocked, busy: mapBusy, now, last: last3D }))) {
     mirrors.frame(dt, vehicles.current.mesh, camMode === 2 && !builder.open && !stage && !space.away ? vehicles.current.mesh.userData.interior : null, graphics.level);
     drawView(() => { if (distant && horizon) horizon(camera, graphics, atmosphere, space); else space.render(camera); });
     drawn3D = true; last3D = now;
@@ -1092,7 +1094,14 @@ if (spotLink) try {
 const nearTown = ({ x, z }) => minimap.towns.reduce((a, b) => (Math.hypot(b.x - x, b.z - z) < Math.hypot(a.x - x, a.z - z) ? b : a)).name;
 const sharedType = sharedSpot && typeInfo(sharedSpot.kind, sharedSpot.type).name;
 addEventListener('hashchange', () => { if (/^#(spot|join)=/.test(location.hash)) location.reload(); });      // a link opened in this same tab
-sessionSpawn.start({ world, car, minimap, challenges, clearKeys, rim, vehicles, space,
+// The map gets one paint before the large textures compete for the network.
+// The spawn screen stays up through the last GPU upload and tree photograph.
+const pictures = realLook && new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+  .then(() => Promise.all([realLook.loadSurfaces(renderer), world.woods.loadPictures()]))
+  .then(() => world.treeFX.warmup(renderer, camera, scene))
+  .catch(error => console.warn('Detailed look preparation', error))
+  .then(() => { picturesReady = true; });
+sessionSpawn.start({ world, car, minimap, challenges, clearKeys, rim, vehicles, space, pictures,
   screen: createStartScreen({ welcome: newPlayer }), progress: loadProgress,
   carName: vehicleLabel('car'), place: lastPlace.saved, placeName: lastPlace.saved && `In your ${vehicleLabel(lastPlace.saved.kind)}.`,
   shared: sharedSpot, sharedName: sharedSpot && `Near ${nearTown(sharedSpot)}. Vehicle: ${sharedType}.`, badLink: spotLink && !sharedSpot,

@@ -38,6 +38,7 @@ export function createSpawn() {
         if (state.problem) throw new Error(state.problem);
         await new Promise(resolve => setTimeout(resolve, 100));
       }
+      if (api.pictures) await api.pictures;
       if (stop() || refuse()) return false;
       if (spot) {
         const at = spot(); if (!at) return false;
@@ -131,14 +132,23 @@ export function createSpawn() {
     back(); api.say?.(problem);
     return 'failed';
   }
-  function chooseSpace(bodyId) {
+  // Space and Earth bypass move(). Use the same loading screen if either is
+  // picked before the scenery is ready, and keep other start buttons locked.
+  async function waitForPictures() {
+    loading = true;
+    api.screen.loading('Loading scenery');
+    try { await api.pictures; } finally { loading = false; }
+  }
+  async function chooseSpace(bodyId) {
     if (!choosing || loading || !api.space?.unlock.unlocked) return false;
-    if (!api.space.startAt(bodyId)) return false;
+    if (api.pictures) await waitForPictures();
+    if (!api.space.startAt(bodyId)) { api.screen.choose(); return false; }
     return startElsewhere();
   }
   // the Earth tab starts the session somewhere on Earth: earth/earthmode.js loads the area and places the vehicle
-  function chooseEarth() {
+  async function chooseEarth() {
     if (!choosing || loading) return false;
+    if (api.pictures) await waitForPictures();
     return startElsewhere();
   }
   function startElsewhere() {
@@ -157,6 +167,7 @@ export function createSpawn() {
     // deps.screen: startscreen.js · deps.progress: loadprogress.js · deps.place: the saved place or null
     start(deps) {
       api = deps;
+      deps.pictures?.then(() => { deps.pictures = null; });
       deps.screen.set({ car: deps.carName, place: deps.placeName, onDrive: drive, onContinue: () => continueFrom(deps.place),
         shared: deps.sharedName, badLink: deps.badLink, onShared: () => startShared(deps.shared) });
       deps.screen.choose();                 // first: it makes room beside the map

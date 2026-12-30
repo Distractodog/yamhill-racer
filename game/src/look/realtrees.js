@@ -4,7 +4,7 @@
 // own distance, pixel by pixel.
 import * as THREE from 'three';
 import { SHAPE_STEP } from '../treeshapes.js';
-import { bare, fade, followSeason, SWAP, loadMaps, swapTime, treeMaterial, windTime } from './foliage.js';
+import { bare, fade, followSeason, SWAP, neutralMaps, loadMaps, swapTime, treeMaterial, windTime } from './foliage.js';
 import { SORTED, createImpostors } from './impostors.js';
 import { ROLE, SEEN_FROM, WIDTH, solid, treeModel } from './treemodels.js';
 import { treeBounds } from '../tilerest.js';
@@ -29,13 +29,13 @@ const geometry = g => { const o = new THREE.BufferGeometry(); o.setAttribute('po
 // the same trees one by one, for the builder's pieces (racepieces.js)
 export const grown = { whole: null, top() { const m = treeMaterial({ alone: true }); m.clone = () => { const c = grown.top(); c.opacity = m.opacity; return c; }; return m; } };
 export async function createRealTrees(old, renderer) {
-  await loadMaps(); followSeason();
+  neutralMaps(renderer); followSeason();
   const all = Array.from({ length: SHAPES }, (_, n) => n), raw = all.map(n => treeModel(n)), whole = raw.map(geometry);
   // where each tree's part of the table begins; a table that does not fit these trees is not used
   let bits = null, end = 0; const starts = raw.map(g => { const at = end; end += g.leaves.length * SEEN_FROM; return at; });
   try { const answer = await fetch('assets/look/sides.bin'), b = answer.ok && new Uint8Array(await answer.arrayBuffer()); if (b.length === Math.ceil(end / 8)) bits = b; else console.warn('sides.bin does not fit the trees: tools/look/bake_sides.mjs'); } catch (e) { console.warn('sides.bin', e.message); }
   grown.whole = whole;
-  const far = createImpostors(renderer, whole); far.takeAll();
+  const far = createImpostors(renderer, whole); let photographed = false;
   const material = treeMaterial(), closed = treeMaterial({ body: true }), ghost = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide, alphaTest: .5 });
   const group = new THREE.Group(); group.name = 'real-trees';
   const pool = (geo, material, cap, order) => { const m = new THREE.InstancedMesh(geo, material, cap); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.instanceColor.setUsage(THREE.DynamicDrawUsage); m.geometry.setAttribute('swap', m.userData.swap = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1)); m.userData.swap.setUsage(THREE.DynamicDrawUsage); m.count = 0; m.frustumCulled = false; m.receiveShadow = true; m.renderOrder = order; m.matrixAutoUpdate = false; group.add(m); return m; };
@@ -168,6 +168,12 @@ export async function createRealTrees(old, renderer) {
   return {
     ...old, geometries: [...old.geometries, far.geometry, far.plain], real: true, view: null,      // view: the camera the trees near by are picked for; null: all round (a mirror looks back)
     group, stats, pools, far, whole, windTime,
+    async loadPictures() {
+      await loadMaps(renderer);
+      far.bare = followSeason();
+      far.takeAll();
+      photographed = true;
+    },
     get dropped() { return dropped; },
     // one of each kind, compiled before the start
     standing: () => [[whole[0], material], [whole[0], closed], [far.geometry, far.once]].map(([g, m]) => { const o = new THREE.InstancedMesh(g, m, 1); o.setColorAt(0, new THREE.Color(1, 1, 1)); o.receiveShadow = true; return o; }),
@@ -197,6 +203,7 @@ export async function createRealTrees(old, renderer) {
       const until = (nearR < 280 ? 15 : nearR < 360 ? 32 : nearR < 600 ? 62 : 155) * (this.size || 1) * calm; fade.value.set(until * .84, until);
     },
     update(views, cam, version) {
+      if (!photographed) return;
       swapTime.value = performance.now() / 1000 - began; pace(cam); const busy = calm < .5;
       const was = far.bare; far.bare = followSeason(); if (was !== undefined && was !== far.bare) { far.retake(); dirty = true; } far.work();
       if (!busy) if (waiting || dirty || at.version !== version || Math.hypot(cam.x - at.x, cam.z - at.z) >= STEP) join(views, cam);
