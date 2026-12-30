@@ -17,6 +17,20 @@ function session(options={}) {
   return {spawn,state,car};
 }
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
+// Fast tiles (or a space/Earth start without tiles) cannot uncover unfinished scenery.
+for (const destination of ['drive', 'space', 'earth']) {
+  let ready;
+  const pictures = new Promise(resolve => { ready = resolve; });
+  const space = { unlock: { unlocked: true }, startAt: () => true };
+  const { spawn, state } = session({ deps: { pictures, space } });
+  const action = destination === 'drive' ? state.drive() : destination === 'space' ? spawn.chooseSpace('mars') : spawn.chooseEarth();
+  await Promise.resolve();
+  assert(spawn.blocked && spawn.loading && state.screen, destination);
+  assert.equal(state.resets.length, 0);
+  ready(); await action;
+  assert(!spawn.blocked && !spawn.loading && state.screen === null, destination);
+  assert.equal(state.resets.length, destination === 'drive' ? 1 : 0);
+}
 { // a click on the map: refused outside, then waits for the ground
   const {spawn,state}=session({loaded:false});
   assert.equal(state.screen,'choose');assert.equal(state.label,undefined);

@@ -10,6 +10,7 @@ import { createVehiclePicker } from '../game/src/vehiclepicker.js';
 const world = { heightAt: () => 0, terrainAt: () => 0, surfaceAt: () => 3,
   normalAt: (_x, _z, n) => n.set(0, 1, 0), waterLevelAt: () => -Infinity,
   treesNear() {}, buildingsNear: () => [], loadedAt: () => true,
+  spawnProgress: () => ({ done: world.loadedAt() ? 1 : 0, total: 1 }),
   mapContains: () => true, extent: [-10000, -10000, 10000, 10000], pendingTiles: () => 0 };
 let allowed = true, calls = 0;
 const saved = new Map();
@@ -64,7 +65,9 @@ let handler, choose;
 globalThis.addEventListener = (_name, fn) => { handler = fn; };
 const spawn = createSpawn();
 let pickerOpen = false;
-spawn.start({ world, vehicles: { get open() { return pickerOpen; } }, car: vs.player, clearKeys() {}, challenges: { quit() {} }, settings: { closeWelcome() {}, showWelcome() {} },
+spawn.start({ world, vehicles: { get open() { return pickerOpen; } }, car: vs.player, clearKeys() {}, challenges: { quit() {} },
+  screen: { set() {}, choose() {}, loading() {}, progress() {}, close() {}, error(message) { assert.fail(message); } },
+  progress: { start() {}, stop() {}, read: tiles => ({ fraction: tiles.done }) },
   minimap: { pickSpawn(fn) { choose = fn; }, toggle() {} } });
 const stopped = code => { let stop = false; handler({ code, preventDefault() {}, stopImmediatePropagation() { stop = true; } }); return stop; };
 assert(stopped('KeyV'), 'initial spawn still blocks V');

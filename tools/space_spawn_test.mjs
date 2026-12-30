@@ -36,13 +36,13 @@ const minimap = { pickSpawn(ground, hint, spacePick) { pickSpace = spacePick; },
 session.start({ world, car: vehicles.player, vehicles, space, minimap, clearKeys() {}, progress: { start() {}, stop() {}, read: () => ({}) },
   screen: { set() {}, choose() {}, close() { closed++; } }, challenges: { quit() {} } });
 values.delete('yr-space');
-assert.equal(pickSpace('mars'), false, 'locked start refused');
+assert.equal(await pickSpace('mars'), false, 'locked start refused');
 assert(session.blocked);
 space.unlock.update({ kind: 'jet', type: 'blackbird', pos: { y: 25000 }, vel: { length: () => 1000 }, say() {} }, 1);
 assert(space.unlock.unlocked);
 vehicles.car.grounded = false; // No ground streaming/settling prerequisite.
-assert.equal(pickSpace('invalid'), false);
-assert(pickSpace('mars'));
+assert.equal(await pickSpace('invalid'), false);
+assert(await pickSpace('mars'));
 assert.equal(vehicles.current, ship); assert.equal(vehicles.getType('jet'), 'ship');
 assert(ship.inSpace); assert.equal(ship.mode, 'space');
 assert.equal(space.targetId, 'mars'); assert.equal(ship.autopilot.target, 'mars');
@@ -53,7 +53,7 @@ const facing = new THREE.Vector3(0, 0, 1).applyQuaternion(ship.quat);
 assert(facing.dot(new THREE.Vector3().subVectors(mars.pos, ship.spacePos).normalize()) > .999999);
 assert.deepEqual(session.point, world.spawn); assert(!session.blocked); assert.equal(closed, 1);
 assert.equal(groundRequests, 0, 'space spawn does not request home terrain');
-assert.equal(session.chooseSpace('moon'), false, 'start path is session-only');
+assert.equal(await session.chooseSpace('moon'), false, 'start path is session-only');
 assert.equal(vehicles.choose('car'), false, 'switching in space stays refused');
 for (let i = 0; i < 120; i++) ship.step(1 / 120, { jet: {} });
 assert.equal(ship.spaceVel.length(), 0, 'parked ship stays stopped');
