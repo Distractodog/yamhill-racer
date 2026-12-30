@@ -167,6 +167,9 @@ export async function loadWorld(renderer, detailIn = {}) {
   }
   const view = { x: 0, z: 0 };                    // the camera, for the levels an upgrade will show first
   const levelAt = c => {
+    // A phone can be standing on the corner of a 500 m chunk while its
+    // centre is beyond the fine level. Keep the contact mesh underfoot.
+    if (c.channel && detail.terrain<1 && Math.abs(c.cx-view.x)<276 && Math.abs(c.cz-view.z)<276) return 0;
     const d = Math.hypot(c.cx - view.x, c.cz - view.z) / detail.terrain;
     return d < 420 ? 0 : d < 850 ? 1 : d < 1500 ? 2 : 3;
   };
@@ -251,8 +254,9 @@ export async function loadWorld(renderer, detailIn = {}) {
         const m = new THREE.Mesh(restoreGeometry(geo, W.lite), quarterMats[chunk.quarter]); if (REAL) m.renderOrder = .5;
         m.receiveShadow = true; m.visible = false; out.group.add(m); levels.push(m);
       }
+      chunk.channel = td.channel && levels[0].geometry.attributes.position.count > (TERRAIN_CHUNK+1)**2;
       if (paced) yield* upload(levels[levelAt(chunk)]);
-      out.chunks.push({ levels, cx: chunk.cx, cz: chunk.cz, lv: -1 });
+      out.chunks.push({ levels, cx: chunk.cx, cz: chunk.cz, channel:chunk.channel, lv: -1 });
       yield 'terrain';
     }
     if (job.simple) { out.treeSlots = []; return out; }
