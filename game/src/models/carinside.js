@@ -36,7 +36,9 @@ export function insideFile(name) {
 
 // ---- parts of the file as meshes
 // surface: seatpaint.js FINISH; shiny: [how bright a plain grey dot must be to be bare metal (0..1), how much of a metal it is]
-const made = (geometry, more) => { const m = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ vertexColors: true, ...more })); return m; };
+// (the night light in the cabin, seatView's emissive, falls on the colours that are there: black stays black)
+const lamplit = m => shader => { if (m.userData.seat) return; shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance *= .15 + diffuseColor.rgb * 9.;'); };
+const made = (geometry, more) => { const m = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ vertexColors: true, ...more })); m.material.onBeforeCompile = lamplit(m.material); return m; };
 export function partOf(file, name, { surface = 'plastic', shiny = [1, 0], colour = '#ffffff', flip = false } = {}) {
   const p = file.parts[name], n = p.corners, P = new Float32Array(n * 3), N = new Float32Array(n * 3), C = new Float32Array(n * 3), F = new Uint8Array(n * 4), f = bytes(FINISH[surface]), c = new THREE.Color(colour).toArray(), g = new THREE.BufferGeometry();
   for (let i = 0; i < n; i++) { for (let k = 0; k < 3; k++) { P[i * 3 + k] = p.lo[k] + (p.hi[k] - p.lo[k]) * p.q[i * 3 + k] / 65535; N[i * 3 + k] = p.light[i * 4 + k] / 127; C[i * 3 + k] = c[k]; } F.set(f, i * 4); }
@@ -93,4 +95,29 @@ export function beltOf(frames) {
 // the top of a door from its glass to the card at x = X, for z from … to
 export function sill(kit, belt, s, zs, X, { drop = .05, back = .016, up = .004, shape = null } = {}) {
   return kit.sheet(zs.map(z => { const [w, y] = belt(z), a = w - back, x = typeof X === 'function' ? X(z) : X; return (shape || [[0, 0], [.18, .006], [.55, .004], [.86, -.004], [1, -.020]]).map(([t, h]) => [s * (a + (x - a) * t), y + up + h - .006, z]).concat([[s * x, y - drop, z]]); }), [0, 1.2, zs[zs.length >> 1]]);
+}
+
+// ---- what every road car has in here
+// carpeted floor over the tunnel, up the front wall and, behind the seats, up to the shelf. low: height of the floor; front, back: z where it bends up
+//   tunnel: [[half width, height], …] from the floor inwards; wide: half width; shelf: [height, z] of its front edge, [height, z] of its rear edge
+export function tub(kit, { low, front, back, wide, tunnel, shelf, colour = '#141517', surface = 'carpet', from = [0, .9, 0] }) {
+  const xs = [wide, wide * .72, wide * .4, ...tunnel.map(t => t[0])], x = [...xs, ...xs.slice().reverse().map(v => -v)], over = v => { const a = Math.abs(v); if (a >= tunnel[0][0]) return low; for (let i = 1; i < tunnel.length; i++) if (a >= tunnel[i][0]) { const [p, q] = [tunnel[i - 1], tunnel[i]], t = (p[0] - a) / (p[0] - q[0] || 1); return p[1] + (q[1] - p[1]) * t; } return tunnel.at(-1)[1]; };
+  kit.paint(colour, surface); const row = (z, lift = 0) => x.map(v => [v, Math.max(over(v), low + lift), z]);
+  kit.sheet([.30, .22, .14, .07, 0].map((d, i) => row(front + [.20, .165, .11, .05, 0][i], [.62, .40, .20, .06, 0][i])).concat([.5, .5, .5].map((_, i) => row(front + (back - front) * (i + 1) / 3))), from);
+  kit.sheet([row(back), row(back - .02, .12), row(back - .05, .30)].concat([row(back - .40, .30), x.map(v => [v, shelf[0][0] - .02, shelf[0][1]]), x.map(v => [v, shelf[0][0], shelf[0][1] - .01]), x.map(v => [v, shelf[1][0], shelf[1][1]])]), from);
+}
+// a leather side made of lying rolls: [z from, z to, y from, y to], n rolls, facing the cabin at half width X
+export function rolls(kit, s, X, [z0, z1, y0, y1], n, deep = .012) {
+  const h = (y1 - y0) / n, rows = [[y0 - .004, -deep]]; for (let i = 0; i < n; i++) for (const [t, d] of [[.02, 0], [.16, .72], [.5, 1], [.84, .72], [.98, 0]]) rows.push([y0 + h * (i + t), deep * d]); rows.push([y1 + .004, -deep]);
+  return kit.sheet(rows.map(([y, d]) => [z0, (z0 + z1) / 2, z1].map(z => [s * (X - d), y, z])), [0, (y0 + y1) / 2, (z0 + z1) / 2]);
+}
+// a pleated cushion: rows of [y, z, how thick the pleats are there] from its front foot over the top to behind the back; n pleats over the half width w
+export function pleats(kit, line, w, n, x0 = 0) {
+  const X = []; for (let i = 0; i < n; i++) for (const [t, d] of [[.03, 0], [.25, .85], [.5, 1], [.75, .85], [.97, 0]]) X.push([x0 - w + 2 * w * (i + t) / n, d]);
+  const dirs = line.map((p, i) => { const a = line[Math.max(0, i - 1)], b = line[Math.min(line.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; });
+  return kit.sheet(line.map(([y, z, d], i) => [[x0 - w - .012, y - dirs[i][0] * .05, z - dirs[i][1] * .05], ...X.map(([x, k]) => [x, y + dirs[i][0] * d * k, z + dirs[i][1] * d * k]), [x0 + w + .012, y - dirs[i][0] * .05, z - dirs[i][1] * .05]]), [x0, 1.4, line[0][1] + .6]);
+}
+export function pedal(kit, [x, y, z], [w, h], { lean = .4, arm = [.72, .70], pad = '#1a1b1d', trim = '#b8bcc0' } = {}) {
+  kit.paint('#1d1e21', 'steel').tube([[x, arm[0], z + .09], [x, (arm[0] + y) / 2, z + .06], [x, y, z + .012]], [.008, .008, .008], { seg: 7 }); kit.paint(trim, 'chrome').block([w + .008, h + .008, .010], [x, y, z], { turn: [lean, 0, 0], r: .004 }); kit.paint(pad, 'rubber').block([w, h, .012], [x, y + .002, z - .004], { turn: [lean, 0, 0], r: .004 });
+  for (let i = 0; i < 5; i++) { const t = (i - 2) * h * .17; kit.block([w * .82, h * .06, .005], [x, y + .002 + t * Math.cos(lean), z - .0105 + t * Math.sin(lean)], { turn: [lean, 0, 0], r: 0 }); }
 }

@@ -9,8 +9,8 @@ export const PICTURE = {
   vertexHead: 'attribute vec4 rest; uniform mat4 uHis; varying vec3 vHis, vRest, vUpOwn; varying vec2 vPic;',
   vertex: 'vRest = rest.xyz * 8.0; vHis = (uHis * vec4(vRest, 1.0)).xyz; vUpOwn = normal; vPic = uv;',
   head: /* glsl */`
-varying vec3 vHis; varying vec2 vPic; uniform sampler2D tCar, tMark; uniform vec3 uTrim, uDoor, uGlass, uBonnet; uniform vec2 uEnds; uniform vec4 uLamp; uniform float uStyle, uStripes, uMark, uScuff;
-float cPaint = 0.0, cGlass = 0.0, cLamp = 0.0, cBlack = 0.0; vec3 cGlow = vec3(0.0);
+varying vec3 vHis; varying vec2 vPic; uniform sampler2D tCar, tMark; uniform vec3 uTrim, uDoor, uGlass, uBonnet; uniform vec2 uEnds; uniform vec4 uLamp, uChrome; uniform float uStyle, uStripes, uMark, uScuff;
+float cPaint = 0.0, cGlass = 0.0, cLamp = 0.0, cChrome = 0.0, cBlack = 0.0; vec3 cGlow = vec3(0.0);
 float yrBand(float d) { float w = max(fwidth(d), 0.0008); return smoothstep(w, -w, d); }`,
   // diffuseColor.rgb is the body colour when this begins
   colour: /* glsl */`{
@@ -18,6 +18,7 @@ float yrBand(float d) { float w = max(fwidth(d), 0.0008); return smoothstep(w, -
   float shut = c4.a; cPaint = smoothstep(0.22, 0.50, (c.g - mx) / max(c.g, 0.01)) * smoothstep(0.003, 0.015, c.g) * step(0.5, shut);
   float red = smoothstep(0.50, 0.75, (c.r - max(c.g, c.b)) / max(c.r, 0.02)) * smoothstep(0.03, 0.10, c.r) * step(p.z, uEnds.x + 0.75), white = (1.0 - cPaint) * smoothstep(0.22, 0.60, mn) * step(uEnds.y - 1.25, p.z);
   cGlass = (1.0 - cPaint) * (1.0 - red) * step(uGlass.x, p.y) * step(uGlass.y, p.z) * step(p.z, uGlass.z) * smoothstep(0.012, 0.028, mx); cGlass = max(cGlass, step(shut, 0.5)); white *= 1.0 - cGlass;
+  if (uChrome.w > 0.0) { white *= step(length(vec2(min(abs(ax - uChrome.x), abs(ax - uChrome.y)), p.y - uChrome.z)), uChrome.w); cChrome = (1.0 - cPaint) * (1.0 - cGlass) * (1.0 - red) * (1.0 - smoothstep(0.0, 0.2, white)) * smoothstep(0.16, 0.42, mn); }
   float bar = 0.0; if (uStyle > 3.5) bar = step(p.z, uEnds.x + 0.75) * step(n.z, -0.05) * (1.0 - cPaint) * yrBand(abs(ax - 0.72) - 0.20) * yrBand(abs(p.y - 0.47) - 0.018);
   else if (uStyle > 0.5 && uStyle < 1.5) bar = (1.0 - cPaint) * step(p.z, uEnds.x + 0.4) * step(n.z, -0.2) * yrBand(max(abs(ax - 0.40) - 0.18, abs(p.y - 0.685) - 0.055)) * step(0.35, fract(p.y * 36.0));
   red = max(red, bar);
@@ -36,7 +37,8 @@ float yrBand(float d) { float w = max(fwidth(d), 0.0008); return smoothstep(w, -
   if (uMark > 0.5 && n.y > 0.5 && p.z > 0.0) { q = vec2(p.x, uBonnet.x - p.z) / uBonnet.y; on = 1.0; }
   if (abs(q.x) < 0.5 && abs(q.y) < 0.5) { vec4 m = texture2D(tMark, q + 0.5); col = mix(col, m.rgb, m.a * on); }
   float shade = clamp(c.g / 0.62, 0.0, 1.12);
-  diffuseColor.rgb = mix(c * mix(1.2, 0.1, cGlass) + 0.002, col * mix(0.30, 1.0, shade), cPaint); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.008, 0.011, 0.014), cGlass * 0.8);
+  diffuseColor.rgb = mix(vec3(c.r, min(c.g, mx * 1.04), c.b) * mix(1.2, 0.1, cGlass) + 0.002, col * mix(0.30, 1.0, shade), cPaint); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.008, 0.011, 0.014), cGlass * 0.8);
+  diffuseColor.rgb = mix(diffuseColor.rgb, clamp(c, 0.0, 1.0) * 0.86, cChrome);
   if (uScuff > 0.01) { float k = soilNoise(vec3(p.x * 9.0, p.y * 42.0, p.z * 7.0)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.44, 0.44), smoothstep(0.80 - 0.18 * uScuff, 0.86, k) * uScuff * 0.75 * cPaint); }
   cBlack = (1.0 - cPaint) * (1.0 - cGlass); cLamp = max(red, white);
   cGlow = vec3(1.0, 0.03, 0.012) * red * max(smoothstep(0.02, 0.35, c.r), step(0.01, bar)) * (0.05 + uLamp.y * 0.55 + uLamp.z * 3.2) + vec3(1.0, 0.95, 0.86) * white * white * (0.10 + uLamp.x * 1.3);
@@ -49,7 +51,7 @@ let none = null; const marks = new Map();
 export function skinUniforms(row, picture, his) {
   none ||= blank();
   return { tCar: picture, tMark: { value: none }, uHis: { value: his }, uTrim: { value: new THREE.Color('#ffffff') }, uDoor: { value: new THREE.Vector3(...row.door) }, uGlass: { value: row.clear ? new THREE.Vector3(9, 0, 0) : new THREE.Vector3(...row.glass) }, uBonnet: { value: new THREE.Vector3(...row.bonnet, 0) },
-    uEnds: { value: new THREE.Vector2(...row.ends) }, uLamp: { value: new THREE.Vector4() }, uStyle: { value: row.style }, uStripes: { value: 1 }, uMark: { value: 0 }, uScuff: { value: 0 }, uSoil: { value: new THREE.Vector3() } };
+    uEnds: { value: new THREE.Vector2(...row.ends) }, uLamp: { value: new THREE.Vector4() }, uChrome: { value: new THREE.Vector4(...(row.chrome || [0, 0, 0, 0])) }, uStyle: { value: row.style }, uStripes: { value: 1 }, uMark: { value: 0 }, uScuff: { value: 0 }, uSoil: { value: new THREE.Vector3() } };
 }
 // the Garage's choice, on the skin. trim: a colour already dimmed by dirt and rain
 export function paintSkin(u, { livery, number, trim }) {
@@ -78,7 +80,7 @@ export class PictureLambert extends THREE.MeshLambertMaterial {
       .replace('#include <opaque_fragment>', `{
   vec3 eye = normalize(vEyeAt), r = inverseTransformDirection(reflect(-eye, normal), viewMatrix); float gloss = max(cPaint * 0.55, max(cGlass, cLamp * 0.7)) * (1.0 - yrDirty), f = 0.05 + 0.75 * pow(1.0 - max(dot(eye, normal), 0.0), 4.0);
   #if NUM_HEMI_LIGHTS > 0
-  vec3 up = hemisphereLights[0].skyColor, low = hemisphereLights[0].groundColor; outgoingLight += mix(low * 0.35, mix(up * 0.75, up * 0.42, clamp(r.y, 0.0, 1.0)), smoothstep(-0.06, 0.06, r.y)) * f * gloss;
+  vec3 up = hemisphereLights[0].skyColor, low = hemisphereLights[0].groundColor; vec3 sky = mix(low * 0.35, mix(up * 0.75, up * 0.42, clamp(r.y, 0.0, 1.0)), smoothstep(-0.06, 0.06, r.y)); outgoingLight += sky * f * gloss; outgoingLight = mix(outgoingLight, outgoingLight * 0.25 + sky * diffuseColor.rgb * 1.25, cChrome * (1.0 - yrDirty));
   #endif
   #if NUM_DIR_LIGHTS > 0
   outgoingLight += directionalLights[0].color * pow(max(dot(reflect(-directionalLights[0].direction, normal), eye), 0.0), 90.0) * 0.22 * gloss;

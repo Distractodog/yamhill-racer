@@ -1,92 +1,73 @@
-// The Vandal from the driver's seat: a plain road car. Soft charcoal dash top over a pale lower half, a
-// band in the car's own colour, two round dials, a small screen on the dash, light cloth seats and a rear bench.
+// The Talon V8 from the driver's seat (carinside.js): black dash with a brushed metal band, two deep round gauges with a
+// small screen between them, leather wheel and seats from the car's file; round them stitched door sides with metal
+// handles, speakers, carpet, console with a short gear lever, pedals and rear seats.
+// In the car's own space: metres, +x its left, +z forward, the road at y = 0.
 import * as THREE from 'three';
-import { mesh, box, rod } from './truckbikeparts.js';
 import { Display } from './dashdisplay.js';
 import { createHands } from './hands.js';
-import { limb, seatedBody } from './cabinkit.js';
-import { seatForm } from './vehiclelook.js';
-import { C, dialFace, disc, mirrorOf, framedMirror, needleMesh, onPanel, palette, rimMesh, rimOf, seat, seatView, shell, slab, unitWords, upperArms } from './carcabin.js';
+import { seatedBody } from './cabinkit.js';
+import { C, dialFace, framedMirror, mirrorOf, needleMesh, palette, rimOf, seatView, unitWords, upperArms } from './carcabin.js';
+import { Kit, beltOf, liningOf, pair, partOf, pedal, pleats, seals, sill, tub } from './carinside.js';
 
-const EYE = [.39, .795, -.24], HEAD = { yaw: 2.3, up: .8, down: .96, lean: .12, forward: .07 };
-const WHEEL = { at: [.39, .520, .285], tilt: .36, a: .160, b: .152, n: 2.2, tube: .0125 }, PANEL = { at: [.39, .555, .475], tilt: .30 };
-const SCREEN = [-.345, .030, -.040];                                       // the small screen's middle, on the dials' panel
-const ZS = { cowl: .80, top: .08, posts: [[-.25, -.33]], glassEnd: -1.02, roofEnd: -1.44, tail: -1.60 }, X = .815, FLOOR = -.27;
+const EYE = [.39, 1.165, -.27], HEAD = { yaw: 2.3, up: .8, down: .96, lean: .10, forward: .07 };
+const WHEEL = { at: [.395, .850, .255], tilt: .38, a: .168, n: 2, tube: .0165 }, PANEL = { at: [.395, .880, .4695], tilt: 0 };
+const LEATHER = '#26282c', X = .775, FLOOR = .215, METAL = '#aab0b5';
 
-export function buildMuscleInterior(ud, paint, model) {
-  const fixed = new THREE.Group(), roof = new THREE.Group(), soft = new THREE.Group(), column = new THREE.Group(), controls = new THREE.Group();
-  const m = palette({ roof: '#c9c6bd', rail: '#a9a69e', post: '#bdb9b0', pad: '#454a51', lower: '#b9b5aa', trunk: '#5d6066', floor: '#4a4c50', cloth: '#8f9aa5', insert: '#d3d6d4', dark: '#2c3036', black: '#101316', metal: '#a9b0b7',
-    suit: '#5a6f86', boot: '#e4e1d8', belt: '#3a3e44', leather: '#33373d', cream: '#dcd8cc' });
-  const { pane } = shell(fixed, roof, m, { at: ud.section, eye: EYE, zs: ZS, X, floor: FLOOR, foot: .72, well: { z: -.70, x: .585, y: .335 }, dash: [.66, .478], bands: [[.27, m.lower], [.10, m.cloth], [FLOOR, m.lower]] });
-  // dash: a soft rounded top, the painted band, the pale lower half with a shelf
-  slab(fixed, m.pad, [[.67, .478], [.52, .505], [.40, .500], [.362, .490], [.362, .478], [.67, .44]], -X, X);
-  slab(fixed, m.lower, [[.67, .44], [.374, .440], [.386, .33], [.46, .16], [.67, .16]], -X, X);
-  box(fixed, paint, X * 2, .050, .02, 0, .452, .372, 0); box(fixed, m.metal, X * 2, .005, .012, 0, .425, .366);
-  for (const x of [.735, .115, -.115, -.735]) { disc(fixed, m.metal, .040, [x, .446, .360], 0, 14); disc(fixed, m.black, .032, [x, .446, .356], 0, 14); box(fixed, m.metal, .056, .006, .006, x, .446, .349); box(fixed, m.metal, .006, .056, .006, x, .446, .349); }
-  slab(fixed, m.dark, [[.60, .335], [.379, .345], [.384, .325], [.60, .315]], -.72, -.20);                                    // glove shelf
-  box(fixed, m.cream, .15, .010, .075, -.50, .351, .43);                                                                   // a folded map on it
-  // binnacle: a soft eyebrow over the two dials
-  const [px, py, pz] = PANEL.at;
-  slab(fixed, m.pad, [[pz + .14, py - .03], [pz + .05, py + .070], [pz - .035, py + .076], [pz - .060, py + .066], [pz + .03, py + .060], [pz + .06, py - .06]], px - .165, px + .165);
-  for (const s of [1, -1]) slab(fixed, m.pad, [[pz + .12, py - .05], [pz + .05, py + .066], [pz - .045, py + .070], [pz + .00, py - .07]], px + s * .165 - .007, px + s * .165 + .007);
-  box(fixed, m.black, .33, .135, .012, px, py, pz + .016, PANEL.tilt);
-  // small screen standing on the dash's middle
-  box(fixed, m.black, .216, .130, .016, ...onPanel(PANEL, SCREEN[0], SCREEN[1], SCREEN[2] + .012), PANEL.tilt); box(fixed, m.dark, .08, .06, .04, PANEL.at[0] + SCREEN[0], .510, .470);
-  // knobs for the heating, gear lever with a round knob, handbrake, cup holders
-  for (const x of [-.075, 0, .075]) { disc(fixed, m.dark, .024, [x, .315, .374], -.28, 10, .03); box(fixed, m.cream, .004, .018, .004, x, .322, .357); }
-  slab(fixed, m.lower, [[.46, .20], [.40, .19], [.16, .02], [-.52, .02], [-.52, FLOOR], [.46, FLOOR]], -.115, .115);
-  limb(fixed, m.dark, [0, .03, .06], [0, .075, .06], .055, .030, 8); rod(fixed, m.metal, [0, .06, .06], [0, .175, .035], .008, 6); mesh(fixed, new THREE.IcosahedronGeometry(.028, 1), m.cream, 0, .195, .032);
-  rod(fixed, m.dark, [-.055, .04, -.36], [-.055, .125, -.13], .016, 6); for (const z of [-.10, -.19]) { disc(fixed, m.black, .036, [.045, .024, z], Math.PI / 2, 10); }
-  box(fixed, m.cloth, .20, .06, .26, 0, .075, -.42);
-  // doors: armrest, handle, window switches, pocket, loudspeaker
+function shell(kit, frames) {
+  const belt = beltOf(frames), zs = [.31, .18, .05, -.1, -.3, -.5, -.7, -.9, -1.08, -1.21], up = [0, 0, 1];
+  seals(kit, frames, { colour: '#0c0d0f', r: .010 });
   for (const s of [1, -1]) {
-    box(fixed, m.pad, .075, .045, .46, s * (X - .035), .235, .02); box(fixed, m.metal, .016, .024, .10, s * (X - .010), .325, .30); box(fixed, m.dark, .03, .012, .09, s * (X - .045), .262, .14);
-    box(fixed, m.pad, .03, .13, .46, s * (X - .015), -.10, .10); const q = disc(fixed, m.dark, .062, [s * (X - .004), .00, .46], 0, 12); q.rotation.set(0, Math.PI / 2, 0);
-    box(fixed, m.dark, .016, .012, .13, s * .735, .868, -.40);
-    seat(fixed, { cloth: m.cloth, insert: m.insert, dark: m.dark }, [s * .39, .09, -.62], { base: .16, tall: .58 });
-    box(roof, m.post, .30, .008, .13, s * .39, .893, -.02, .05);                                                           // sun visors
-    box(fixed, m.belt, .045, .42, .006, s * .765, .62, -.29); limb(fixed, m.metal, [s * .76, .815, -.29], [s * .745, .815, -.29], .022, .022, 8);
+    const P = (x, y, z) => [s * x, y, z];
+    // the door: soft top falling in to the card, a second roll below, speaker, handle in its bowl, switches, arm rest with a grip
+    kit.paint('#292b2f', 'dash'); sill(kit, belt, s, zs, X, { drop: .11, shape: [[0, 0], [.18, .008], [.55, .006], [.85, -.010], [1, -.050]] });
+    kit.paint(LEATHER, 'leather').board([[.62, .86], [-.66, .875], [-.66, .27], [.62, .27]], s * X, s * (X + .012), .003); kit.board([[-.67, .90], [-1.45, .99], [-1.45, .27], [-.67, .27]], s * X, s * (X + .012), .003); kit.board([[1.0, .95], [.30, .93], [.30, .20], [1.0, .20]], s * (X - .002), s * (X + .015), .003);
+    kit.block([.030, .110, .84], P(X - .002, .762, -.10), { turn: [.05, 0, 0], r: .014, seg: 2 }); kit.sewn([.30, .2, .1, 0, -.1, -.2, -.3, -.4, -.5].map(z => P(X - .0185, .712 - .05 * (z + .10), z)), [-s, 0, 0], '#8d9094', .017); kit.sewn([.30, .2, .1, 0, -.1, -.2, -.3, -.4, -.5].map(z => P(X - .0185, .803 - .05 * (z + .10), z)), [-s, 0, 0], '#8d9094', .017);
+    kit.paint('#212327', 'leather').tube([P(X - .004, .560, .42), P(X - .024, .578, .30), P(X - .046, .592, .10), P(X - .052, .598, -.10), P(X - .052, .598, -.34), P(X - .030, .590, -.46)], [[.020, .030], [.032, .034], [.046, .036], [.052, .036], [.052, .034], [.030, .030]], { wide: [1, 0, 0], seg: 14 });
+    kit.paint(METAL, 'alloy').tube([P(X - .070, .612, .235), P(X - .098, .640, .16), P(X - .103, .645, .04), P(X - .092, .628, -.05)], [[.011, .008], [.013, .009], [.013, .009], [.010, .008]], { wide: [0, 1, 0], seg: 10 });
+    kit.paint('#0d0e10', 'gloss').block([.050, .006, .115], P(X - .052, .6335, -.17), { r: .003 }); kit.paint('#26282c', 'plastic'); for (const z of [-.135, -.175]) for (const x of [.036, .066]) kit.block([.018, .008, .026], P(X - x, .638, z), { r: .003 });
+    kit.paint('#101114', 'plastic').block([.016, .070, .165], P(X - .012, .765, .135), { turn: [.05, 0, 0], r: .007, seg: 2 }); kit.paint('#050607', 'gloss').block([.004, .048, .105], P(X - .0215, .765, .125), { turn: [.05, 0, 0], r: .002 }); kit.paint(METAL, 'chrome').block([.012, .024, .092], P(X - .026, .769, .122), { turn: [.05, 0, 0], r: .005, seg: 2 });
+    for (const [y, z, r] of [[.790, .275, .040], [.420, .330, .078]]) { kit.paint(METAL, 'chrome').knob(P(X - .002, y, z), [-s, 0, 0], [[r + .005, 0], [r + .004, .005], [r, .006]], 26); kit.paint('#0c0d0f', 'cloth').knob(P(X - .002, y, z), [-s, 0, 0], [[r, .0045], [r * .6, .0065], [0, .007]], 26); }
+    kit.paint('#1e2023', 'plastic').block([.018, .15, .70], P(X - .004, .345, -.20), { r: .008, seg: 2 }); kit.paint(METAL, 'alloy').block([.050, .006, 1.05], P(.755, FLOOR + .045, -.10), { r: .002 });
+    // speaker in the windscreen post, visor, vents by the dash
+    kit.paint('#34363a', 'felt').block([.46, .016, .110], P(.335, 1.287, .070), { turn: [.14, 0, 0], r: .009, seg: 2 });
   }
-  // rear bench with three headrests, the parcel shelf behind it
-  box(fixed, m.cloth, 1.14, .15, .46, 0, .06, -.98, -.08); box(fixed, m.cloth, 1.14, .52, .12, 0, .32, -1.25, -.22);
-  for (const x of [-.36, 0, .36]) { box(fixed, m.insert, .27, .02, .38, x, .142, -.97, -.08); box(fixed, m.insert, .27, .40, .02, x, .33, -1.185, -.22); box(fixed, m.cloth, .22, .12, .08, x, .62, -1.31, -.18); }
-  box(fixed, m.pad, 1.52, .02, .24, 0, .485, -1.425);
-  for (const z of [-.06, -.62]) box(roof, m.rail, 1.42, .008, .012, 0, z > -.3 ? .899 : .890, z);
-  box(fixed, m.dark, .11, .012, .08, 0, .902, -.20); box(fixed, m.cream, .06, .006, .05, 0, .895, -.20);
-  // you
-  seatedBody(fixed, { suit: m.suit, dark: m.dark, boot: m.boot, belt: m.belt }, { x: EYE[0], hip: [.10, .15, -.45], knee: [.13, .235, .06], ankle: [.095, -.115, .47], toe: [.085, -.11, .60], chest: [.54, -.44], width: .175 });
-  upperArms(fixed, m.suit, EYE[0], [.235, .365, -.155], [.185, .545, -.41]);
-  rod(fixed, m.dark, [WHEEL.at[0], WHEEL.at[1] - .012, WHEEL.at[2] + .02], [px, py - .12, pz + .04], .030, 6);
-  for (const s of [1, -1]) box(fixed, m.dark, .11, .012, .014, WHEEL.at[0] + s * .10, WHEEL.at[1] - .004, WHEEL.at[2] + .055).rotation.z = s * .12;       // stalks
-  for (const [x, w] of [[.29, .05], [.40, .07], [.50, .05]]) box(fixed, m.metal, w, .07, .012, x, -.10, .66, -.4);
-
-  // wheel: round, three spokes and a friendly fat centre
-  column.position.set(...WHEEL.at); column.rotation.x = WHEEL.tilt; column.add(controls); rimMesh(controls, m.leather, WHEEL);
-  if (!seatForm('centre', controls, { rim: rimOf(WHEEL), hub: [.062, .054], y: -.004, spokes: [-.20, Math.PI + .20, -Math.PI / 2], wide: .016, pad: m.dark, metal: m.metal, dark: m.black, keys: [[-.20, .092, [m.dark, m.metal]], [Math.PI + .20, .092, [m.dark, m.metal]]] })) {
-  for (const s of [1, -1]) { const q = box(controls, m.dark, .12, .034, .016, s * .092, -.030, .006); q.rotation.z = -s * .32; const k = box(controls, m.metal, .030, .016, .006, s * .088, -.028, -.005); k.rotation.z = -s * .32; }
-  box(controls, m.dark, .040, .11, .014, 0, -.090, .008); const hub = mesh(controls, new THREE.CylinderGeometry(.056, .062, .030, 10).rotateX(Math.PI / 2), m.dark, 0, 0, -.002); hub.scale.y = .86;
-  mesh(controls, new THREE.CylinderGeometry(.018, .018, .006, 8).rotateX(Math.PI / 2), m.metal, 0, 0, -.020);
-  }
-  const hands = createHands({ rim: rimOf(WHEEL), elbows: [[.235, -.27, -.33], [-.235, -.27, -.33]], thick: WHEEL.tube, colors: { glove: '#d9a27e', pad: '#c48c69', sleeve: '#5a6f86', cuff: '#e4e1d8' } });
-
-  // dials: speed (hundreds) on the left as read, revs on the right, gear and the lamps between them
-  const d = new Display(), white = C('#f1f5fb'), off = C('#141c22'), amber = C('#ffc36a'), dull = C('#8b98a5'), R = .050, DX = .083;
-  dialFace(d, DX, 0, R, { n: 5, sub: 2 }); dialFace(d, -DX, 0, R, { n: 7, sub: 1, red: 6 });
-  const speed = [0, 1, 2].map(i => d.digit(DX + .0112 - i * .0112, -.041, .0152, amber, C('#0b0f13'), -.004)), gear = d.digit(0, .010, .026, white, off, -.003);
-  const arrow = s => d.poly([[s * .019, -.030], [s * .007, -.022], [s * .007, -.038]], off, -.003), lamp = d.poly([[-.009, -.050], [.009, -.050], [.009, -.043], [-.009, -.043]], off, -.003);
-  // the small screen: a map, north up, with an arrow the way you drive
-  const S = SCREEN, scr = (pts, c, z = 0) => d.poly(pts.map(([x, y]) => [S[0] + x, S[1] + y]), C(c), S[2] - z);
-  scr([[-.098, -.055], [.098, -.055], [.098, .055], [-.098, .055]], '#1d3a33'); scr([[-.030, -.055], [.004, -.055], [-.004, .055], [-.034, .055]], '#2d5a49', .001);
-  for (const [x, w] of [[.078, .030], [.040, .030]]) scr([[x - w / 2, .034], [x + w / 2, .034], [x + w / 2, .048], [x - w / 2, .048]], x > .05 ? '#ffb14d' : '#6fb9d8', .002);
-  scr([[-.088, -.047], [-.060, -.047], [-.060, -.037], [-.088, -.037]], '#d9e4e8', .002);
-  const words = unitWords(DX + .013, -.024, .0075, dull, -.004, .002);
-  const road = (a, b, w) => d.bar(S[0] + a[0], S[1] + a[1], S[0] + b[0], S[1] + b[1], w, C('#d8d3b8'), S[2] - .0015); road([.090, -.030], [-.004, .002], .008); road([-.004, .002], [-.092, .022], .008); road([-.004, .002], [.012, -.052], .005);
-  const mark = new Display(); mark.poly([[0, .021], [.013, -.013], [0, -.006], [-.013, -.013]], C('#ff6a3a')); const arrow3 = mark.build(new THREE.MeshBasicMaterial({ vertexColors: true })); arrow3.name = 'map-arrow'; arrow3.position.set(S[0] - .004, S[1] + .002, S[2] - .004);
-  const f = new THREE.Vector3(), view = seatView({ ud, model, eye: EYE, pitch: .075, head: HEAD, fov: 60, pane, fixed, roof, roofColour: m.roof.color, soft: lights(soft), column, controls, hands, lock: 1.72, d, panel: { at: [PANEL.at[0], PANEL.at[1] - .005, PANEL.at[2]], tilt: PANEL.tilt }, speed, gear, words, rim: WHEEL,
-    needles: [{ mesh: needleMesh(DX, 0, R), show: 'speed', full: 500 }, { mesh: needleMesh(-DX, 0, R), show: 'revs' }], arrows: { 1: arrow(1), [-1]: arrow(-1) }, lamp,
-    mirrorAt: [0, .84, -1.0], mirrors: [{ corners: framedMirror(fixed, m.black, EYE, [.110, .800, .215], .165, .050, [.110, .862, .205]), at: 0, half: 15, v: [.16, .86] }, { corners: mirrorOf(ud, 1, .968, 1.112, .531, .609, .586), at: -25, half: 10 }, { corners: mirrorOf(ud, -1, .968, 1.112, .531, .609, .586), at: 25, half: 10 }],
-    skin: (x, y, z) => Math.abs(x) > .755 || y > .84 || z > .60 && y > .2,
-    extra(v) { if (v.renderQuat) { f.set(0, 0, 1).applyQuaternion(v.renderQuat); arrow3.rotation.z = -Math.atan2(f.x, -f.z); } } });
-  view.display.mesh.add(arrow3); return view;
-  function lights(g) { const line = palette({ a: '#ffcf8a', b: '#9fd0e6' }); for (const x of [-.075, 0, .075]) box(g, line.b, .012, .003, .002, x, .350, .374); for (const s of [1, -1]) box(g, line.a, .003, .003, .50, s * (X - .003), .268, .06); return g; }
+  tub(kit, { low: FLOOR, front: .60, back: -.92, wide: X + .01, tunnel: [[.19, FLOOR], [.165, .33], [.145, .36], [.05, .365], [0, .366]], shelf: [[1.02, -1.36], [1.10, -1.84]], colour: '#1e2023' });
+  // console: arm rest with its seams, sides, cup holders are in the dash's own part; short lever in a stitched boot
+  kit.paint('#26282c', 'plastic').block([.285, .19, .52], [0, .352, -.36], { r: .014, seg: 2 }); kit.paint(LEATHER, 'leather').block([.250, .050, .33], [0, .462, -.42], { r: .018, seg: 3 }); for (const e of [-.104, .104]) kit.sewn([-.27, -.32, -.37, -.42, -.47, -.52, -.565].map(z => [e, .4875, z]), [0, 1, 0], '#8d9094', .017);
+  const G = [0, .462, .285]; kit.paint(METAL, 'chrome').knob([0, G[1] - .008, G[2]], [0, 1, -.35], [[.066, 0], [.066, .008], [.060, .011], [.056, .008]], 30); kit.paint('#121315', 'leather').knob([0, G[1] - .006, G[2]], [0, 1, -.25], [[.057, 0], [.052, .012], [.040, .028], [.026, .056], [.019, .084], [.016, .090], [0, .091]], 14);
+  for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + .78, q = t => [Math.cos(a) * t, 0, Math.sin(a) * t]; kit.sewn([[.053, .012], [.041, .030], [.027, .058], [.020, .084]].map(([r, h]) => [q(r)[0], G[1] - .006 + h, G[2] + q(r)[2] - h * .25]), [Math.cos(a), .3, Math.sin(a)], '#8d9094', .010); }
+  kit.paint(METAL, 'chrome').tube([[0, G[1] + .075, G[2] - .021], [0, G[1] + .150, G[2] - .040]], [.0085, .0075], { seg: 14 }); kit.paint('#0f1012', 'gloss').knob([0, G[1] + .128, G[2] - .034], [0, 1, -.25], [[.013, 0], [.020, .010], [.0265, .028], [.0265, .044], [.022, .056]], 24); kit.paint(METAL, 'chrome').knob([0, G[1] + .182, G[2] - .048], [0, 1, -.25], [[.0225, 0], [.018, .006], [.010, .009], [0, .010]], 24);
+  kit.paint('#1c1d20', 'leather').tube([[.095, .452, .10], [.095, .492, .00], [.095, .506, -.06]], [.013, .015, .012], { seg: 12 });       // hand brake
+  // pedals: metal faces with rubber bars; foot rest
+  for (const [x, w, h] of [[.500, .058, .055], [.385, .062, .055], [.270, .046, .115]]) pedal(kit, [x, .365, .585], [w, h], { pad: '#9fa5a9', trim: '#6e7478' }); kit.paint('#17181a', 'rubber').block([.070, .19, .010], [.655, .355, .60], { turn: [.50, 0, 0], r: .004 }); for (let i = 0; i < 6; i++) kit.block([.056, .009, .006], [.655, .355 + (i - 2.5) * .026, .5925 + (i - 2.5) * .0142], { turn: [.50, 0, 0], r: 0 });
+  // stalks on the column, sensor box behind the mirror
+  kit.paint('#121316', 'plastic'); for (const s of [1, -1]) kit.tube([[WHEEL.at[0] + s * .045, .858, .345], [WHEEL.at[0] + s * .115, .868, .335], [WHEEL.at[0] + s * .150, .872, .330]], [[.010, .006], [.011, .007], [.008, .006]], { wide: [0, 1, 0], seg: 10 });
+  kit.block([.10, .030, .10], [0, 1.268, .150], { turn: [.45, 0, 0], r: .012, seg: 2 });
+  // rear seats
+  kit.paint(LEATHER, 'leather'); for (const s of [1, -1]) pleats(kit, [[.34, -.90, .004], [.50, -.89, .012], [.535, -.94, .022], [.505, -1.12, .022], [.485, -1.29, .012], [.53, -1.32, .012], [.72, -1.36, .022], [.90, -1.41, .022], [.985, -1.45, .012], [.97, -1.52, .004]], .285, 3, s * .32);
 }
+
+export function buildMuscleInterior(ud, paint, model, file) {
+  const fixed = new THREE.Group(), soft = new THREE.Group(), column = new THREE.Group(), controls = new THREE.Group(), kit = new Kit();
+  const m = palette({ suit: '#23262b', dark: '#1b1c1f', boot: '#17181b', belt: '#8b1f1c', black: '#0f1012', metal: '#b2b8bc' });
+  shell(kit, file.frames); const lining = liningOf(file, [['#34363a', 'felt'], ['#2d2f33', 'felt'], ['#232529', 'plastic']]);
+  const dash = partOf(file, 'dash', { surface: 'dash', shiny: [.50, .55] }), seats = pair(partOf(file, 'seat', { surface: 'leather' }), [1, -1].map(s => new THREE.Matrix4().makeTranslation(s * EYE[0], .235, -.79)));
+  seatedBody(fixed, { suit: m.suit, dark: m.dark, boot: m.boot, belt: m.belt }, { x: EYE[0], hip: [.095, .535, -.37], knee: [.140, .650, .060], ankle: [.090, .315, .450], toe: [.080, .365, .560], chest: [.945, -.370], width: .175 });
+  upperArms(fixed, m.suit, EYE[0], [.235, .740, -.150], [.185, .950, -.370]);
+  column.position.set(...WHEEL.at); column.rotation.x = WHEEL.tilt; column.add(controls);
+  const wheel = partOf(file, 'wheel', { surface: 'leather', shiny: [.42, .9] }), hands = createHands({ rim: rimOf(WHEEL), elbows: [[.235, -.24, -.33], [-.235, -.24, -.33]], thick: WHEEL.tube, colors: { glove: '#d9a27e', pad: '#c48c69', sleeve: '#23262b', cuff: '#2d3138' } });
+
+  // engine speed left, road speed right (hundreds), as in the real one; between them a screen with the exact speed and the gear
+  const d = new Display({ weight: .13 }), ink = C('#f1f4f6'), dull = C('#8f989f'), face = C('#07080a'), R = .0545, ring = C('#15171a'), SX = .135, blue = C('#7fc4e8'), dark = C('#101316');
+  dialFace(d, SX, 0, R, { n: 7, sub: 2, red: 6, ink, ring, face }); dialFace(d, -SX, 0, R, { n: 9, sub: 2, ink, ring, face });
+  const S = .0135; d.poly([[-.058, -.020], [.058, -.020], [.058, .040], [-.058, .040]], C('#050709'), S);
+  const speed = [0, 1, 2].map(i => d.digit((1 - i) * .0215 + .0135, -.0045, .0290, ink, C('#0a0d10'), S - .002)), gear = d.digit(-.0405, -.0045, .0290, blue, C('#0a0d10'), S - .002), words = unitWords(.0230, -.0145, .0060, dull, S - .002, .0035);
+  d.word('GEAR', -.0315, -.0145, .0050, dull, S - .002); d.poly([[-.0265, -.0145], [-.0275, -.0145], [-.0275, .0270], [-.0265, .0270]], C('#2a3036'), S - .002);
+  const lamp = d.poly([[-.004, .0365], [.004, .0365], [.004, .0320], [-.004, .0320]], dark, S - .002), arrow = s => d.poly([[s * .052, .0342], [s * .044, .0385], [s * .044, .0300]], dark, S - .002);
+  return seatView({ ud, model, eye: EYE, pitch: .09, head: HEAD, fov: 60, fixed, soft, column, controls, hands, lock: 1.72, d, panel: PANEL, speed, gear, words, rim: WHEEL, lamp, arrows: { 1: arrow(1), [-1]: arrow(-1) },
+    needles: [{ mesh: needleMesh(-SX, 0, R, '#ff4a34'), show: 'speed', full: 900 }, { mesh: needleMesh(SX, 0, R, '#ff4a34'), show: 'revs' }],
+    lining, roofColour: '#2a2c30', ready: [dash, seats, kit.mesh()], turning: [wheel],
+    mirrorAt: [0, 1.2, -.9], mirrors: [{ corners: framedMirror(fixed, m.black, EYE, [0, 1.215, .105], .235, .056, [0, 1.262, .150]), at: 0, half: 15, v: [.16, .86] }, { corners: mirrorOf(ud, 1), at: -25, half: 10 }, { corners: mirrorOf(ud, -1), at: 25, half: 10 }],
+    skin: (x, y, z) => Math.abs(x) > .66 || y > 1.18 || z > .58 });
+}
+buildMuscleInterior.file = 'muscle';

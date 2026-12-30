@@ -19,10 +19,28 @@ import picturecar_prep as car
 INSIDE = {
     'rally': dict(body='yarrow', lining=dict(z=[-1.62, 1.0], thick=.018, belt=.93, axis=.72, over=[-.02, .03]),
         dash=dict(src='dash', turn=True, wide=1.5, x=[[-.75, -.70], [.75, .70]], y=[[0, .42], [.30, .825], [.57, 1.082]], z=[[0, .17], [.42, .56], [.60, .70], [1.16, .93]], back=[[0, .945], [.40, .915], [.60, .80], [.72, .70]], keep=.012,
-            calm=[[-.8, .8, .27, .6, .3, 1.2], 1.28], paint=[[[.313, .449, .409, .482, .3, .6], (150, 158, 148)]], side=2048, count=14000, tone=[1, .72], soft=[28, 1.1], quality=70),
+            calm=[[-.8, .8, .27, .6, .3, 1.2], 1.28], paint=[[[.313, .449, .409, .482, .3, .6], (150, 158, 148)]], side=2048, count=10500, tone=[1, .72], soft=[28, 1.1], quality=70),
         wheel=dict(src='rwheel', turn=True, wide=.36, centre=[0, .18], calm=[[-1, 1, -1, 1, -1, 1], 1.5], side=1024, count=6000, tone=[1, .78], quality=84),
-        seat=dict(src='seat', turn=False, wide=.56, side=1024, count=4900, calm=[[-1, 1, -1, 1, -1, 1], 1.35], tone=[1, .88], quality=80)),
+        seat=dict(src='seat', turn=False, wide=.56, side=1024, count=4300, calm=[[-1, 1, -1, 1, -1, 1], 1.35], tone=[1, .88], quality=80)),
+    # (the round gauges' faces are drawn by the game, so that they show the truth: their pictures go dark)
+    'classic': dict(body='drifter', lining=dict(z=[-1.75, 1.0], thick=.020, belt=.95, axis=.74, over=[-.02, .03]),
+        dash=dict(src='c-dash', turn=True, wide=1.5, x=[[-.75, -.752], [.75, .752]], y=[[0, .69], [.34, 1.040]], z=[[0, .545], [.10, .635], [1.45, .90]], back=[[0, .875], [.40, .865], [.60, .80], [.76, .71]], keep=.012, **{'from': .64},
+            after=lambda *a: dials(*a, [[.585, .225], [.45, .225], [.315, .225], [.18, .225]], .043, 1.42), side=2048, count=9000, quality=78),
+        wheel=dict(src='c-swheel', turn=True, wide=.385, level=True, centre=[0, .1925], calm=[[-1, 1, -1, 1, -1, 1], 1.6], after=lambda *a: dials(*a, [], 0, 1.28), side=1024, count=7200, quality=84),
+        seat=dict(src='c-seat', turn=False, wide=.57, side=1024, count=4300, after=lambda *a: dials(*a, [], 0, 1.28), quality=82)),
+    'muscle': dict(body='talon', lining=dict(z=[-1.80, .85], thick=.020, belt=.95, axis=.74, over=[-.02, .03]),
+        dash=dict(src='m-dash', turn=True, wide=1.52, x=[[-.76, -.775], [.76, .775]], y=[[0, .33], [.33, .50], [.45, .62], [.71, .880], [.80, .955], [.95, 1.000]], z=[[0, -.13], [.22, .465], [.92, .74]], drop=[[-.06, .06, .285, .47, -.1, .203]], back=[[0, .755], [.40, .745], [.60, .68], [.78, .56]], keep=.012,
+            after=lambda *a: dials(*a, [[.52, .71], [.255, .71]], .057, 1.30), side=2048, count=11500, quality=76),
+        wheel=dict(src='m-swheel', turn=True, wide=.37, level=True, centre=[0, .185], after=lambda *a: dials(*a, [], 0, 1.28), side=1024, count=5600, quality=84),
+        seat=dict(src='m-seat', turn=False, wide=.56, side=1024, count=4300, after=lambda *a: dials(*a, [], 0, 1.28), quality=82)),
 }
+
+
+def dials(rgb, on, X, D, at, r, power):
+    """greyish leather and plastic turn black, bright metal and wood stay; round gauges at [x, y] of radius r go dark"""
+    hi = np.clip(rgb.max(-1, keepdims=True), 1, 255) / 255; rgb = rgb * hi ** (power - 1)
+    for x, y in at: q = on & (np.hypot(X[..., 0] - x, X[..., 1] - y) < r) & (X[..., 2] < .5); rgb[q] = (13, 14, 15)
+    return rgb
 
 
 def load(path):
@@ -48,6 +66,13 @@ def skin(body):
     """height of the body's skin over [x, z] and its half width at [z, y], 1 cm apart"""
     P, I = body['P'], body['I']; mid = np.abs(P[I].mean(1)[:, 0]); I = I[mid < .86]
     top = car.raster(np.stack([P[:, 0] * 100 + 110, P[:, 2] * 100 + 260, P[:, 1]], 1), I, 220, 520)[2]; far = car.raster(np.stack([P[:, 2] * 100 + 260, P[:, 1] * 100, P[:, 0]], 1), I, 520, 180)[2]; return top, far
+
+
+def unseen(P, N, I, eyes):
+    """without the faces that nobody at `eyes` can see: they look away from all of them"""
+    a, b, d = P[I[:, 0]], P[I[:, 1]], P[I[:, 2]]; f = np.cross(b - a, d - a); f *= np.sign((f * N[I].sum(1)).sum(1))[:, None]; f /= np.maximum(1e-12, np.linalg.norm(f, axis=1))[:, None]; seen = np.zeros(len(I), bool)
+    for e in eyes: to = np.array(e) - (a + b + d) / 3; seen |= (f * to).sum(1) / np.linalg.norm(to, axis=1) > -.05
+    print('  hidden faces:', int((~seen).sum()), 'of', len(I)); return I[seen]
 
 
 def place(c, parts, larger, limits):
@@ -76,7 +101,9 @@ def place(c, parts, larger, limits):
         slope = np.ones_like(P); Q = P.copy()
         for j, a in enumerate('xyz'): Q[:, j], slope[:, j] = knots(P[:, j], c[a])
         N = N / slope; ax = np.abs(Q[:, 0]); z0 = c.get('from', .5); far = max(b for _, b in c['back']); lim = np.interp(ax, *zip(*c['back'])); t = Q[:, 2] > z0; Q[t, 2] = z0 + (Q[t, 2] - z0) * ((lim - z0) / (far - z0))[t]
-        top, wide = limits; at = lambda M, a, b: nd.map_coordinates(M, [a - .5, b - .5], order=1, mode='nearest'); h = at(top, Q[:, 2] * 100 + 260, Q[:, 0] * 100 + 110) - c['keep']; w = at(wide, Q[:, 1] * 100, Q[:, 2] * 100 + 260) - c['keep']; over = (h > .3) & (Q[:, 1] > h); aside = (w > .3) & (ax > w); print('  under the skin:', int(over.sum()), 'beside:', int(aside.sum()), 'of', len(Q)); Q[over, 1] = h[over]; Q[aside, 0] = np.sign(Q[aside, 0]) * w[aside]; P = Q
+        top, wide = limits; at = lambda M, a, b: nd.map_coordinates(M, [a - .5, b - .5], order=1, mode='nearest'); h = at(top, Q[:, 2] * 100 + 260, Q[:, 0] * 100 + 110) - c['keep']; w = at(wide, Q[:, 1] * 100, Q[:, 2] * 100 + 260) - c['keep']; over = (h > .85) & (Q[:, 1] > h); aside = (w > .6) & (ax > w); print('  under the skin:', int(over.sum()), 'beside:', int(aside.sum()), 'of', len(Q)); Q[over, 1] = h[over]; Q[aside, 0] = np.sign(Q[aside, 0]) * w[aside]; P = Q
+        I = unseen(P, N, I, ((.45, 1.32, -.35), (-.45, 1.32, -.35), (.4, .8, -.3), (-.4, .8, -.3), (0, 1.0, -.5)))
+    if c['src'].endswith('seat'): I = unseen(P, N, I, [(x, y, z) for x in (-.8, 0, .8) for y in (.72, .95) for z in (.25, .6)])
     N = N / np.maximum(1e-9, np.linalg.norm(N, axis=1))[:, None]; use = np.unique(I); new = np.zeros(len(P), int); new[use] = np.arange(len(use)); return P[use], N[use], m['uv'][use], new[I], pic
 
 

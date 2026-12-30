@@ -26,10 +26,14 @@ const TYPE_CATALOG = {
       tuning: { accel: 40, topSpeed: 1100, cornerGrip: 36, gripAlign: 19, restLength: .30, springK: 68000, damping: 5900 },
       physics: { mass: 1000, width: 1.1, length: 1, radius: .38, lean: .65, grip: [.52,.45,.60,1.12,.58,.9,1.1,1], drive: [.65,.55,.70,1,.68,1,1,1] },
       colors: { body: '#e9eef2', trim: '#d81f2a', wheels: '#5d6166' } },   // factory paint for this type (cosmetics.js); colours the player picked still win
-    { id: 'muscle', name: 'Vandal GT', description: 'Heavy muscle car with a strong engine. A little less grip; the back slides out on power.',
+    { id: 'muscle', name: 'Talon V8', description: 'Modern muscle car. Strong V8, heavy body; the back slides out on power.',
       tuning: { accel: 40, topSpeed: 850, cornerGrip: 28, gripAlign: 10, driftAlign: 2, driftBoost: 6, turnResponse: 16, restLength: .40, springK: 70000, damping: 7500 },
       physics: { mass: 1500, width: 1.02, length: 1, radius: .38, lean: 1.35, powerSlide: .3, grip: [.72,.66,.80,.98,.78,.95,1,1], drive: [.75,.68,.80,1,.78,1,1,1] },
-      colors: { body: '#0c6b3c', trim: '#ffffff', wheels: '#c3c7cb' } },
+      colors: { body: '#767c83', trim: '#ffffff', wheels: '#34373b' } },
+    { id: 'classic', name: 'Drifter 69', description: 'Classic muscle car from 1969. Strong engine, heavy body; the back slides out on power.',
+      tuning: { accel: 40, topSpeed: 850, cornerGrip: 28, gripAlign: 10, driftAlign: 2, driftBoost: 6, turnResponse: 16, restLength: .40, springK: 70000, damping: 7500 },
+      physics: { mass: 1500, width: 1.02, length: 1, radius: .38, lean: 1.35, powerSlide: .3, grip: [.72,.66,.80,.98,.78,.95,1,1], drive: [.75,.68,.80,1,.78,1,1,1] },
+      colors: { body: '#1d4a34', trim: '#ffffff', wheels: '#b9bdc2' } },
     { id: 'rally', name: 'Yarrow RC', description: 'Rally hatchback. Quick steering and the surest grip on gravel and grass.',
       tuning: { accel: 32, topSpeed: 600, cornerGrip: 28, gripAlign: 15, steerRate: 10, turnResponse: 24, restLength: .48, springK: 60000, damping: 6500 },
       // grass, forest floor, trail, asphalt, gravel, water, concrete, running track: loose grip beats the truck; road grip below sports.

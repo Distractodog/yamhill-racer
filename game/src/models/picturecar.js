@@ -7,6 +7,7 @@
 //   wheels: [half track, front axle z, rear axle z, tyre radius, tyre width] as the body was made for them
 //   front: [half track, width as a share of the rear] of front wheels that stand further in. tyre: our own tyre's radius and width (share of those), lift: the body sits this much higher over it (room for the springs)
 //   style -1: plain paint, no stripes unless the Garage puts some on. clear: the picture itself says what is a window (its fourth channel is 0 there, picturecar_prep.py)
+//   chrome: its bright parts are chrome, but for the lamps round x and x at y, of radius r
 //   rim: wheelkit.js. glass: windows lie above y, between z and z. door: race number [z, y, size]. bonnet: [z, size]
 //   mirror: the back of the left door mirror { x: [in, out], y: [low, high], z: at its middle, lean: further back per metre outwards, taper: how much lower its top and higher its foot is at the outer end }
 //   head / tail / reverse / turn / mirror: places on the left side; exhaust. style: which stripes (carpaint.js)
@@ -29,8 +30,10 @@ export const CARS = {
     rim: { style: 'star', spokes: 10, share: .78, fat: 1.05, tread: 'road', metal: 'enamel' }, caliper: '#1c1d20', head: [[.58, .67, 1.62]], tail: [[.62, .83, -1.83]], reverse: [[.60, .75, -1.86]], turn: [[.66, .70, 1.50], [.66, .92, -1.80]], high: [0, 1.30, -1.66], exhaust: [[-.36, .17, -2.0]] },
   truck: { file: 'nomad', style: 3, wheels: [.77, 1.35, -1.21, .42, .30], tyre: [.98, .97], lift: .02, ends: [-2.246, 2.249], glass: [1.02, -.27, 1.02], door: [.34, .80, .62], bonnet: [1.42, .50], behind: .02, mirror: { x: [.792, .945], y: [1.075, 1.235], z: .578, lean: -.29 },
     rim: { style: 'beadlock', spokes: 8, share: .56, tread: 'block', lugs: 24, fat: .8 }, head: [[.65, .91, 1.99]], tail: [[.65, .90, -2.12]], reverse: [[.62, .78, -2.17]], turn: [[.80, .90, 1.82], [.66, 1.03, -2.14]], exhaust: [[.45, .52, -2.18]] },
-  muscle: { file: 'vandal', style: 1, wheels: [.815, 1.375, -1.235, .328, .30], front: [.775, .92], tyre: [.985, .97], lift: .012, ends: [-2.348, 2.35], glass: [.90, -1.68, .88], door: [.05, .60, .58], bonnet: [1.50, .50], mirror: { x: [.786, .900], y: [.868, 1.020], z: .186, lean: -.35 },
-    rim: { style: 'five', spokes: 5, share: .78, fat: 1.15 }, caliper: '#5a5d60', head: [[.48, .58, 2.22]], tail: [[.40, .685, -2.25]], reverse: [[.24, .50, -2.33]], turn: [[.66, .46, 2.18], [.62, .685, -2.22]], exhaust: [[.40, .24, -2.30], [-.40, .24, -2.30]] },
+  classic: { file: 'drifter', style: -1, wheels: [.785, 1.59, -1.37, .302, .235], tyre: [1, 1], lift: 0, ends: [-2.5, 2.5], clear: true, chrome: [.47, .70, .610, .088], glass: [.92, -1.66, .90], door: [.02, .62, .55], bonnet: [1.45, .50], mirror: { x: [.87, .975], y: [.943, 1.03], z: .46, lean: -.1 },
+    rim: { style: 'magnum', spokes: 5, share: .66, tread: 'road' }, caliper: '#2a2b2d', head: [[.70, .61, 2.36], [.47, .61, 2.38]], tail: [[.69, .745, -2.43]], reverse: [[.60, .685, -2.43]], turn: [[.88, .585, 2.36], [.78, .745, -2.42]], exhaust: [[.54, .325, -2.42], [-.54, .325, -2.42]] },
+  muscle: { file: 'talon', style: -1, wheels: [.83, 1.395, -1.302, .342, .265], tyre: [1, 1], lift: 0, ends: [-2.4, 2.38], clear: true, glass: [.93, -1.72, .72], door: [.02, .62, .55], bonnet: [1.35, .50], mirror: { x: [.955, 1.10], y: [.935, 1.06], z: .36, lean: -.12 },
+    rim: { style: 'star', spokes: 10, share: .795, fat: 1.0, tread: 'road' }, caliper: '#1c1d20', head: [[.76, .65, 2.12]], tail: [[.62, .845, -2.26]], reverse: [[.50, .84, -2.28]], turn: [[.88, .66, 1.98], [.76, .85, -2.22]], exhaust: [[.60, .28, -2.36], [-.60, .28, -2.36]] },
 };
 const RADIUS = .38, FAR_AT = 70, NEAR_OTHERS = 1;
 const V3 = THREE.Vector3, lin = hex => new THREE.Color(hex);
@@ -151,6 +154,7 @@ function outlineOf(row, seat) {
 function wells(row, seat) {
   const [tw, zf, zr, R, W] = row.wheels, A = R + .05, box = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z), list = [box(.8, .2, zf - zr - A * 1.9, 0, R + .02, (zf + zr) / 2)];
   for (const s of [1, -1]) for (const z of [zf, zr]) list.push(box(.08, A * 1.15, A * (row.clear ? 2.3 : 1.8), s * (tw - W / 2 - .12), R + A * .36, z));
+  if (row.clear) for (const s of [1, -1]) for (const z of [zf, zr]) for (const e of [1, -1]) list.push(box(W + .10, .50, .02, s * (tw - .06), R + .10, z + e * (R + .085)));
   const g = mergeGeometries(list.map(b => b.toNonIndexed())); g.deleteAttribute('uv'); return g.applyMatrix4(seat.to);
 }
 function caliper(row, seat, w, side) {      // round the disc, at the back of the front wheels and the front of the rear ones

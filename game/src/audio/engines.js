@@ -18,6 +18,7 @@ export const ENGINES = {
   // pitch: game rpm -> the recordings' rpm
   rally: { loops: 'hatch', idle: 1100, redline: 7600, gears: 6, spread: 3.8, gearTop: 260, shift: .08, dip: .4, clunk: .5, crackle: .7, turbo: .85, gain: 1.05, bright: 1.45, pitch: [[1100, 840], [3000, 1470], [5200, 2040], [7600, 2550]] },
   muscle: { loops: 'suv', idle: 750, redline: 6200, gears: 5, spread: 3.8, gearTop: 300, shift: 0.16, dip: 0.45, clunk: 0.45, crackle: 0.6, gain: 1.05, bright: 0.9 },
+  classic: { loops: 'suv', idle: 750, redline: 6200, gears: 5, spread: 3.8, gearTop: 300, shift: 0.16, dip: 0.45, clunk: 0.45, crackle: 0.6, gain: 1.05, bright: 0.9 },
   truck: { loops: 'truck', idle: 650, redline: 3800, gears: 6, spread: 4.5, gearTop: 170, shift: 0.3, dip: 0.4, clunk: 0.6, turbo: 1, gain: 1.15, bright: 0.6 },
   tank: { loops: 'truck', idle: 550, redline: 2800, gears: 5, spread: 4, gearTop: 70, shift: .35, dip: .35, clunk: .7, turbo: .5, gain: 1.2, bright: .45, pitch: [[550, 450], [2800, 2400]] },
   dirt: { loops: 'dirt', idle: 1600, redline: 11000, gears: 5, spread: 3.3, gearTop: 160, shift: 0.07, dip: 0.4, clunk: 0.3, crackle: 0.15, gain: 0.85, bright: 1.4 },
@@ -31,7 +32,7 @@ export const ENGINES = {
   heli: { rotor: true },
 };
 const BY_KIND = { car: ['race', 'sports', 'muscle', 'truck'], bike: ['dirt', 'sport'], jet: ['fighter', 'stealth', 'blackbird', 'prop', 'stunt', 'heli'] };
-BY_KIND.car.push('rally', 'tank');
+BY_KIND.car.push('rally', 'classic', 'tank');
 BY_KIND.jet.push('airliner');
 
 // which engine a vehicle (yours, or another player's puppet) has
@@ -163,7 +164,7 @@ const kick = (param, peak, t, tau) => { param._v = undefined; param.cancelSchedu
 // Output trims measured over idle, acceleration, lift and reapplication of power.
 // Keep headroom for shifts, tyres, music and nearby players.
 const TRIM = {
-  race: .58, sports: .81, rally: .65, muscle: .7, truck: .81, tank: .8,
+  race: .58, sports: .81, rally: .65, muscle: .7, classic: .7, truck: .81, tank: .8,
   dirt: .8, sport: .9, prop: .68, stunt: .79, heli: 1.22,
   fighter: 1.3, stealth: 1.28, blackbird: 1.3, airliner: 2.1,
 };
@@ -171,7 +172,7 @@ const TRIM = {
 // The tank's slow sprocket and the rally car's close-cut gears sit over shared base loops.
 const DRIVE = {
   race: [4, .07, 9, .023], sports: [5, .09, 8, .013],
-  rally: [2, .12, 14, .038], muscle: [2.5, .10, 7, .008], truck: [3, .12, 10, .018],
+  rally: [2, .12, 14, .038], muscle: [2.5, .10, 7, .008], classic: [2.5, .10, 7, .008], truck: [3, .12, 10, .018],
   tank: [6, .16, 2, .11], dirt: [.5, .14, 5, .012], sport: [2, .075, 7, .023],
 };
 

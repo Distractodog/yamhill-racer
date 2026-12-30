@@ -23,6 +23,7 @@ export const BANKED = {
   tank: { bank: 'tank', trim: 1.68, voice: { level: [-9, -5, 4, 2.5], cruise: 1, grains: { tone: .025 } } },
   dirt: { bank: 'dirt', trim: 1.55, voice: { level: [-13, -8, 8, 6] } },
   muscle: { bank: 'suv', trim: 2.11, voice: { level: [-11, -9, 9, 7], cruise: 1, grains: { tone: .025 } } },
+  classic: { bank: 'suv', trim: 2.11, voice: { level: [-11, -9, 9, 7], cruise: 1, grains: { tone: .025 } } },
   rally: { bank: 'rally', trim: 1.84, voice: { level: [-10, -6, 5, 8], cruise: 1, grains: { tone: .025 } } },
 };
 export const bankLog = [];                               // every bank fetched: { bank, bytes, seconds, ms } or { bank, error }

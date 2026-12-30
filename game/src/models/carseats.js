@@ -11,7 +11,8 @@ import { CABIN_FIT } from './sportscabin.js';
 const SEATS = {
   race: { at: [0, 0, 0], size: [1, 1, 1] },
   rally: { own: true },
-  muscle: { at: [0, .085, .03], size: [.92, 1, 1], section: true },
+  classic: { own: true },
+  muscle: { own: true },
   truck: { at: [0, -.48, .30], size: [1, 1, 1], apron: [[.862, .84], [1.03, 1.08], .97] },
   sports: { at: [0, .175, .27], size: [.93, 1, 1], tub: CABIN_FIT },
 };
