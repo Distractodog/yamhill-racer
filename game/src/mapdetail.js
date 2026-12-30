@@ -87,7 +87,7 @@ export function createMapDetail(base='./assets/', { fetcher=globalThis.fetch, no
     ctx.restore();
     if(level>=2){
       const occupied=[];
-      const text=(name,x,z,size=11)=>{const [a,b]=map(x,z);if(a<20*d||b<20*d||a>ctx.canvas.width-20*d||b>ctx.canvas.height-20*d)return;ctx.font=`600 ${size*d}px system-ui,sans-serif`;const w=ctx.measureText(name).width+12*d,h=18*d,box=[a-w/2,b-h/2,a+w/2,b+h/2];if(occupied.some(o=>intersects(o,box)))return;occupied.push(box);ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineWidth=3*d;ctx.strokeStyle='#f7f8efe8';ctx.strokeText(name,a,b);ctx.fillStyle='#3d4d42';ctx.fillText(name,a,b);};
+      const text=(name,x,z,size=11)=>{const [a,b]=map(x,z);if(a<20*d||b<20*d||a>ctx.canvas.width-20*d||b>ctx.canvas.height-20*d)return;ctx.font=`600 ${size*d}px Archivo,system-ui,sans-serif`;const w=ctx.measureText(name).width+12*d,h=18*d,box=[a-w/2,b-h/2,a+w/2,b+h/2];if(occupied.some(o=>intersects(o,box)))return;occupied.push(box);ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineWidth=3*d;ctx.strokeStyle='#f7f8efe8';ctx.strokeText(name,a,b);ctx.fillStyle='#3d4d42';ctx.fillText(name,a,b);};
       for(const b of NAMED_BUILDINGS)if(intersects([b.x,b.z,b.x,b.z],bounds))text(b.name,b.x,b.z,level===3?12:10);
       if(level>=3)for(const tile of entries){for(const b of tile.buildings)if(b.name&&intersects(b.bounds,bounds))text(b.name,(b.bounds[0]+b.bounds[2])/2,(b.bounds[1]+b.bounds[3])/2);for(const r of tile.roads)if(r.name&&intersects(r.bounds,bounds)){const p=r.pts[Math.floor(r.pts.length/2)];text(r.name,...p);}}
     }

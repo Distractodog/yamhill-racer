@@ -57,7 +57,7 @@ export function createSpaceMap({ container, onPick = () => {}, compact = false }
     }
     project(shipPos, ship);
     if (target) route(ship.x, ship.y, target.x, target.y);
-    ctx.font = '9px system-ui, sans-serif';
+    ctx.font = '9px Archivo, system-ui, sans-serif';
     for (const hit of hits) {
       const selected = hit === target;
       circle(hit.x, hit.y, selected ? 4 : hit.r);
@@ -110,7 +110,7 @@ export function createSpaceMap({ container, onPick = () => {}, compact = false }
     ctx.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0);
     ctx.fillStyle = '#14201e'; ctx.fillRect(0, 0, width, height);
     if (compact) { ctx.textBaseline = 'middle'; drawCorner(); return; }
-    ctx.font = '12px system-ui, sans-serif'; ctx.textBaseline = 'middle';
+    ctx.font = '12px Archivo, system-ui, sans-serif'; ctx.textBaseline = 'middle';
     const cx = width / 2 + panX, cy = height / 2 + panY;
     for (const hit of hits) {
       const b = hit.body;

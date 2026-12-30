@@ -17,7 +17,7 @@ export { zoomForSpan } from './earthmapdata.js';
 const CACHE_TILES = 160, CONCURRENCY = 6, RETRY_MS = 30000, MAX_LABELS = 160;
 const PIN_COLOR = '#ff2fd6';            // minimap.js PIN_COLOR
 const FONT = {};
-for (const k in PLACE) FONT[k] = `${PLACE[k].dot ? 700 : 600} ${PLACE[k].px}px system-ui, sans-serif`;
+for (const k in PLACE) FONT[k] = `${PLACE[k].dot ? 700 : 600} ${PLACE[k].px}px Archivo, system-ui, sans-serif`;
 const LABEL_FILL = { continent: '#ffffffc0', country: '#ffffffe0', state: '#ffffffb0' };
 
 // shared by every map: tilejson → tile URL template, decoded tiles (LRU), the worker
@@ -304,7 +304,7 @@ export function createEarthMap(options) {
       placeLabels();
     } else {
       nPlaced = 0;
-      ctx.font = '600 13px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fffc';
+      ctx.font = '600 13px Archivo, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fffc';
       ctx.fillText(tplFailed ? 'Map unavailable (no connection?)' : 'Loading map…', W / 2, H / 2);
     }
     if (route?.length) {
@@ -317,7 +317,7 @@ export function createEarthMap(options) {
       const [x, y] = project(marker.lat, marker.lon);
       pin(x, y, 11);
       if (marker.name) {
-        ctx.font = '700 13px system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+        ctx.font = '700 13px Archivo, system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
         ctx.lineWidth = 4; ctx.strokeStyle = '#000a'; ctx.strokeText(marker.name, x + 12, y - 16); ctx.fillStyle = '#fff'; ctx.fillText(marker.name, x + 12, y - 16);
       }
     }

@@ -3,34 +3,16 @@
 import { createPlaceIndex } from './placeindex.js';
 import { fmtDist } from './units.js';
 
-const CSS = `
-#fullmap .fp { width: min(360px, calc(94vw - 90px)); display: flex; flex-direction: column; gap: 8px; box-sizing: border-box; padding: 10px;
-  max-height: calc(94vh / var(--text, 1) - 130px); background: #122b26f7; border: 1px solid #f8efdc45; border-radius: 12px; color: #f8efdc; box-shadow: 0 8px 28px #0007; font: 14px/1.35 system-ui, sans-serif; }
-#fullmap .fp-top { display: flex; gap: 6px; }
-#fullmap .fp input { flex: 1; min-width: 0; box-sizing: border-box; padding: 10px 12px; border: 1px solid #f8efdc60; border-radius: 8px; background: #0b1d19; color: #fff; font: 16px system-ui, sans-serif; }
-#fullmap .fp button { border: 1px solid #f8efdc40; border-radius: 8px; background: #ffffff10; color: #f8efdc; padding: 9px 12px; font: 650 14px system-ui, sans-serif; cursor: pointer; }
-#fullmap .fp button:hover { background: #ffffff20; } #fullmap .fp button:disabled { opacity: .45; cursor: default; }
-#fullmap .fp .fp-go { background: #eac17c; border-color: #eac17c; color: #122b26; }
-#fullmap .fp ul { list-style: none; margin: 0; padding: 0; overflow-y: auto; min-height: 0; }
-#fullmap .fp li { padding: 8px 10px; border-radius: 8px; cursor: pointer; }
-#fullmap .fp li span { display: block; font-size: 12px; color: #b8c8bd; }
-#fullmap .fp li:hover { background: #ffffff12; }
-#fullmap .fp li[aria-selected="true"] { background: #36705b; box-shadow: inset 3px 0 #eac17c; } #fullmap .fp li[aria-selected="true"] span { color: #e4eee7; }
-.fp-trip { position: fixed; z-index: 40; top: 30%; left: 50%; transform: translateX(-50%); zoom: var(--text, 1); width: min(340px, 80vw); box-sizing: border-box; padding: 18px 20px; border-radius: 12px; background: #122b26f7; border: 1px solid #f8efdc45; color: #f8efdc; font: 650 16px/1.4 system-ui, sans-serif; }
-.fp-trip .load-bar { margin-top: 12px; width: 100%; }
-#fullmap .fp p { margin: 0; color: #d6e0d7; font-size: 13px; } #fullmap .fp-act { display: flex; gap: 6px; } #fullmap .fp-act button { flex: 1; }`;
-
 // minimap: minimap.js · races: the race list · here(): { x, z } or null · go(place), optional: travel there, and
 // blocked(): why not now, or null · starting(): the start screen is up, a place is where to begin
 export async function createPlacePanel({ minimap, races, here = () => null, go = null, blocked = () => null, starting = () => false, base = './assets/' }) {
   const response = await fetch(base + 'places.json');
   if (!response.ok) throw Error('The place list could not be loaded');
   const index = createPlaceIndex(await response.json(), races);
-  const style = document.createElement('style'); style.textContent = CSS; document.head.append(style);
   const root = document.createElement('div'); root.className = 'fp'; root.hidden = true; root.setAttribute('role', 'search');
-  root.innerHTML = `<div class="fp-top"><input type="text" role="combobox" aria-label="Street, town or place" aria-expanded="true" aria-autocomplete="list" aria-controls="fp-list" placeholder="Street, town or place" autocomplete="off" spellcheck="false" maxlength="80"><button type="button" class="fp-close" aria-label="Close search">✕</button></div>
+  root.innerHTML = `<div class="fp-top"><input type="text" role="combobox" aria-label="Street, town or place" aria-expanded="true" aria-autocomplete="list" aria-controls="fp-list" placeholder="Street, town or place" autocomplete="off" spellcheck="false" maxlength="80"><button type="button" class="fp-close" aria-label="Close search"><svg class="ico" viewBox="0 0 20 20" aria-hidden="true"><path d="m4 4 12 12M16 4 4 16"/></svg></button></div>
     <ul id="fp-list" role="listbox" aria-label="Places"></ul><p class="fp-note" role="status"></p>
-    <div class="fp-act"><button type="button" class="fp-go"></button><button type="button" class="fp-pin">Set a pin</button></div><p class="fp-keys"></p>`;
+    <div class="fp-act"><button type="button" class="fp-go go"></button><button type="button" class="fp-pin">Set a pin</button></div><p class="fp-keys"></p>`;
   minimap.searchHost.append(root);
   const $ = s => root.querySelector(s), input = $('input'), list = $('ul'), note = $('.fp-note'), goButton = $('.fp-go'), pinButton = $('.fp-pin');
   let results = [], chosen = 0, lookTimer = 0;

@@ -7,8 +7,6 @@ import { isTank } from './tankgun.js';
 import { createTilt, sideOf } from './touchtilt.js';
 import { editingInput } from './chatkeys.js';
 import { host, view } from './phoneview.js';
-const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = new URL('./touch.css', import.meta.url).href;
-const phone = css.cloneNode(); phone.href = new URL('./phone.css', import.meta.url).href; phone.media = '(max-height: 520px), (max-width: 520px)';
 const STORE = 'yr-touch-1', LAYOUTS = { a: 'Thumb pad', b: 'Arrow buttons', c: 'Tilt the phone' };
 const REACH = 58, DEAD = 5;               // px from the middle of the pad to full, and to anything at all
 const ARMED = { fighter: 'Missile', stealth: 'Missile', heli: 'Rocket' };
@@ -29,9 +27,8 @@ const hold = (actions, label, face = label, look = '') => ({ actions, label, fac
 // the game · racing() · starting(): a race
 // is loading or counts down · act(action, code): a press of that action's key · audio()
 export function createTouch(env) {
-  document.head.append(css, phone);
   // the home screen's icon and name: only a touch device asks for them
-  host.document.head.insertAdjacentHTML('beforeend', '<link rel="manifest" href="./app/manifest.webmanifest"><link rel="apple-touch-icon" href="./app/icon-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Yamhill Racer"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#122b26">');
+  host.document.head.insertAdjacentHTML('beforeend', '<link rel="manifest" href="./app/manifest.webmanifest"><link rel="apple-touch-icon" href="./app/icon-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Yamhill Racer"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#12151a">');
   const root = document.createElement('div');
   root.id = 'touch-controls'; root.hidden = true;
   root.innerHTML = `<div class="tc-zone"><div class="tc-pad"><i></i></div></div><div class="tc-left"></div><div class="tc-right"></div>
@@ -85,12 +82,12 @@ export function createTouch(env) {
     const way = { a: ['Pad up', 'Pad down', 'Pad left', 'Pad right'], b: ['Up arrow', 'Down arrow', 'Left arrow', 'Right arrow'], c: ['Tilt away', 'Tilt toward you', 'Tilt left', 'Tilt right'] }[layout];
     return { throttle: 'Gas', brake: 'Brake', steerLeft: steer, steerRight: steer, handbrake: 'Drift', lean: 'Wheelie', glider: 'Glider',
       turretLeft: 'Drag sideways', turretRight: 'Drag sideways', gunUp: 'Drag up or down', gunDown: 'Drag up or down',
-      vehicles: 'Menu → Vehicles', reset: '↺', upright: '⋯ → Flip upright', home: '⋯ → Go to start', camera: 'the camera button', lights: '⋯ → Lights', radio: '⋯ → Radio',
+      vehicles: 'Menu → Garage', reset: 'the reset button', upright: 'More → Flip upright', home: 'More → Go to start', camera: 'the camera button', lights: 'More → Lights', radio: 'More → Radio',
       settings: 'Menu → Settings', map: 'Small map', search: 'Find a place',
       powerUp: 'Power up', powerDown: 'Power down', noseDown: way[0], noseUp: way[1], rollLeft: way[2], rollRight: way[3], rudderLeft: 'Turn left', rudderRight: 'Turn right',
-      airBrake: 'Brakes', flapsDown: '⋯ → Flaps down', flapsUp: '⋯ → Flaps up', autoland: 'Land', cannon: 'Fire', missile: 'Missile', flares: 'Flares',
-      races: 'Menu → Races', raceStart: 'Start', raceRestart: '⋯ → Restart race', raceCheckpoint: '↺', raceLeave: '⋯ → Leave race', raceRetry: 'Race again', raceNext: 'Next race',
-      quickChat: '⋯ → Quick chat', chat: '⋯ → Write a message', chatSend: 'Enter', photo: 'Menu → Photos → Photo mode', replay: 'Menu → Photos → Replay',
+      airBrake: 'Brakes', flapsDown: 'More → Flaps down', flapsUp: 'More → Flaps up', autoland: 'Land', cannon: 'Fire', missile: 'Missile', flares: 'Flares',
+      races: 'Menu → Races', raceStart: 'Start', raceRestart: 'More → Restart race', raceCheckpoint: 'the reset button', raceLeave: 'More → Leave race', raceRetry: 'Race again', raceNext: 'Next race',
+      quickChat: 'More → Quick chat', chat: 'More → Write a message', chatSend: 'Enter', photo: 'Menu → Photos and sharing → Photo mode', replay: 'Menu → Photos and sharing → Replay',
       photoTake: 'Save photo', flyForward: 'Left pad', flyLeft: 'Left pad', flyBack: 'Left pad', flyRight: 'Left pad', flyUp: 'Up', flyDown: 'Down' };
   }
   const help = document.createElement('div'); help.className = 'touch-only touch-help';
@@ -98,7 +95,7 @@ export function createTouch(env) {
     (host.document.fullscreenEnabled || matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches ? '' : '<p>For the whole screen, add the game to your home screen from the browser’s Share menu and open it there.</p>');
   document.querySelector('#help-driving .help-actions').after(help);
   // Sentences that speak of keys and clicks. The words they had come back with the keyboard
-  const words = [['.rl-cancel', 'Cancel'], ['.start-map', 'Or tap any place on the map to start there.'], ['#start-welcome p:last-child', 'Go by car, dirt bike or plane. Explore, or pick a race. Short tips help you as you drive.']]
+  const words = [['.rl-cancel', 'Cancel']]
     .map(([where, text]) => { const el = document.querySelector(where); return el && { el, text, before: el.textContent }; }).filter(Boolean);
 
   // ---- the buttons for the vehicle and moment
@@ -319,13 +316,13 @@ export function createTouch(env) {
       if ((wait -= dt) > 0) return;
       wait = .1; retry = Math.max(0, retry - .1);
       const photo = env.stage()?.kind === 'photo', play = env.playing(), v = env.vehicle();
-      // upright until driving begins, then sideways, menus too: that is how the phone is held by now
-      if (view && (play || env.stage())) {
+      // sideways from the start screen on: that is how the phone is held; upright only while typing
+      if (view) {
         view.sideways = true;
-        if (!writes(document.activeElement) && !document.querySelector('#mp-panel:not([hidden]), #settings-panel:not([hidden])')) view.typing = false;
+        if (!writes(document.activeElement) && !document.querySelector('#mp-panel:not([hidden]), .fm-find.open')) view.typing = false;
       }
       // not over a race's 3, 2, 1: it waits until the race runs
-      hint.hidden = !(play && view?.turned && hintFor > 0 && !env.starting() && (hintFor -= .1) > 0);
+      hint.hidden = !((play || document.body.classList.contains('start-open')) && view?.turned && hintFor > 0 && !env.starting() && (hintFor -= .1) > 0);
       const show = (play || photo) && card.hidden;
       if (show !== live) { live = show; root.hidden = !show; if (!show) letGo(); rects = null; }
       if (retry <= 0) awake(play);

@@ -3,8 +3,6 @@
 // where the browser has one. main.js opens it and holds the game; loaded when first used.
 import * as THREE from 'three';
 import { isKey, keyDown, keyText, onKeys } from './keys.js';
-const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = new URL('./photomode.css', import.meta.url).href;
-document.head.append(css);
 const RANGE = 300;                       // metres from the vehicle: its ground must stay loaded
 const WIDTH = 2560;                      // the saved picture is at least this wide
 const clamp = THREE.MathUtils.clamp;
@@ -17,7 +15,7 @@ export function createPhotoMode({ camera, renderer, canvas, scene, at, groundAt,
   root.innerHTML = `<div class="stage-row"><label for="photo-fov">Zoom</label><input id="photo-fov" type="range" min="12" max="110" step="1"><output for="photo-fov"></output>
       <label for="photo-time">Time of day</label><input id="photo-time" type="range" min="0" max="3000" step="10"><output for="photo-time"></output></div>
     <p class="stage-help"></p>
-    <div class="stage-row"><button type="button" class="photo-save">Save photo</button><button type="button" class="photo-share" hidden>Share</button><button type="button" class="photo-hide">Hide this bar</button><button type="button" class="photo-done">Done</button></div>
+    <div class="stage-row"><button type="button" class="photo-save go">Save photo</button><button type="button" class="photo-share" hidden>Share</button><button type="button" class="photo-hide">Hide this bar</button><button type="button" class="photo-done">Done</button></div>
     <p class="stage-status" role="status"></p>`;
   document.body.append(root);
   const $ = c => root.querySelector(c), fov = $('#photo-fov'), time = $('#photo-time'), status = $('.stage-status'), help = $('.stage-help');

@@ -489,7 +489,7 @@ export async function createChallenges({ scene, world, car, minimap, vehicles = 
     if (isFinish) finish(); else styleArches();
   }
 
-  // (from the seat the speed strip keeps clear of the race's box: presentation.css .race-box)
+  // (from the seat the speed strip keeps clear of the race's box: ui.css)
   function showHud(on) { hud.style.display = on ? 'block' : 'none'; document.body.classList?.toggle('race-box', on); }
   function renderHud() {
     if (!ch) return;

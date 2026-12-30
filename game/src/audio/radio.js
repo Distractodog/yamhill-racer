@@ -17,7 +17,7 @@ export function createRadio(ctx, master) {
   volume.connect(master);
   const panel = document.createElement('div');
   panel.setAttribute('role', 'status');
-  panel.style.cssText = 'position:fixed;left:50%;top:14%;transform:translateX(-50%);background:#101b2eee;color:white;padding:10px 18px;border-radius:12px;text-align:center;pointer-events:none;z-index:12;font:600 15px/1.5 system-ui;white-space:pre';
+  panel.className = 'notice';
   panel.hidden = true;
   document.body.append(panel);
   let index = -1, step = 0, next = 0, bus, timer, hide;

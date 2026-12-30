@@ -6,7 +6,7 @@ export function createGroupGames({mp,car,settings,roaming}) {
   controls.innerHTML = '<legend>Group games</legend><label>Game <select id="mp-mode"></select></label>' +
     '<label>Time <select id="mp-length"><option value="60">1 minute</option><option value="180">3 minutes</option><option value="300">5 minutes</option></select></label>' +
     '<label>Area around you <select id="mp-area"><option>250</option><option selected>500</option><option>1500</option></select> m</label>' +
-    '<p></p><button class="menu-button">Start game</button><button class="menu-button" hidden>End game</button><div role="status"></div>';
+    '<p></p><button>Start game</button><button hidden>End game</button><div role="status"></div>';
   document.getElementById('mp-world').before(controls);
   const [mode,length,area] = controls.querySelectorAll('select');
   const [start,stop] = controls.querySelectorAll('button');
@@ -15,7 +15,7 @@ export function createGroupGames({mp,car,settings,roaming}) {
   mode.onchange();
   const hud = document.createElement('aside');
   hud.id = 'mp-round'; hud.hidden = true;
-  hud.innerHTML = '<strong></strong><p></p><div></div><ol></ol><button>Play again</button><button>Close</button>';
+  hud.innerHTML = '<strong></strong><p></p><div></div><ol></ol><button>Play again</button><button class="quiet">Close</button>';
   document.body.append(hud);
   const [again,close] = hud.querySelectorAll('button');
   const states = new Map();
@@ -57,7 +57,8 @@ export function createGroupGames({mp,car,settings,roaming}) {
       last = signature; board.replaceChildren();
       for (const row of r.rows) {
         const item = document.createElement('li');
-        item.textContent = (mp.players.get(row.id)?.name || 'Driver') + (row.role ? ' · '+row.role : '') + '   '+row.score;
+        item.textContent = (mp.players.get(row.id)?.name || 'Driver') + (row.role ? ' · '+row.role : '') + '   ';
+        item.append(Object.assign(document.createElement('b'), { textContent: row.score }));
         if (row.id === mp.me.id) item.className = 'me';
         board.append(item);
       }

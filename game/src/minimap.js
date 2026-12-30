@@ -224,14 +224,14 @@ export async function createMinimap(base = './assets/', { lazyTabs = false } = {
   // full map view: zoom 1 = whole map fits; (vx, vy) = image pixel at the centre of the canvas
   const MAX_ZOOM = 1024;         // vector detail remains crisp down to individual metres
   let zoom = 1, vx = mapW / 2, vy = mapH / 2, carPx = [vx, vy];
-  // a phone's screen is low and wide: the map opens large enough to fill it, until the player moves it. ⤢ shows all of it
+  // the map opens large enough to fill the window, until the player moves it. The corners button shows all of it
   let framed = null;             // [canvas width, height, zoom, vx, vy] as this set them
   function frameView() {
     const w = fc.clientWidth, h = fc.clientHeight;
     if (!framed || !w || !h || framed[0] === w && framed[1] === h) return;
     if (framed[0] && (framed[2] !== zoom || framed[3] !== vx || framed[4] !== vy)) { framed = null; return; }
     zoom = 1; vx = mapW / 2; vy = mapH / 2;
-    if (onTouch() && Math.min(innerWidth, innerHeight) <= 520) {
+    {
       const fitted = Math.min(w / mapW, h / mapH), across = 2 * (rim ? rim.r / mpp : Math.min(mapW, mapH) / 2);
       zoom = Math.max(1, Math.hypot(w, h) / (across * fitted)); if (rim) [vx, vy] = toPx(rim.cx, rim.cz);
       const s = fitted * zoom; if (Math.abs(carPx[0] - vx) * s > w / 2 - 40 || Math.abs(carPx[1] - vy) * s > h / 2 - 40) [vx, vy] = carPx;
@@ -242,7 +242,7 @@ export async function createMinimap(base = './assets/', { lazyTabs = false } = {
     if (spawnPicker && v !== true) return;
     open = v ?? !open; full.classList.toggle('open', open); corner.classList.toggle('hidden', open);
     if (!open) { detail.update([0,0,0,0],0); moving = false; for (const fn of closeListeners) fn(); }
-    if (open) { refreshSpace(); zoom = 1; vx = mapW / 2; vy = mapH / 2; framed = [0, 0]; settle.reset(); }       // always opens on the whole map
+    if (open) { refreshSpace(); zoom = 1; vx = mapW / 2; vy = mapH / 2; framed = [0, 0]; settle.reset(); }       // always opens on the map filling the window
     if (open && earthAway && earthAt && earthPicker) {         // Earth mode: on the player, ready to zoom out
       earthPicker.focus(earthAt.lat, earthAt.lon, EARTH_FULL_ZOOM); earthPicker.setPlayer(earthAt.lat, earthAt.lon, earthAt.heading);
     }
@@ -407,7 +407,7 @@ export async function createMinimap(base = './assets/', { lazyTabs = false } = {
     ctx.strokeStyle = PIN_COLOR + '99'; ctx.lineWidth = 2.5 * d; ctx.stroke(); ctx.restore();
   }
 
-  const nameFont = px => `700 ${px}px system-ui, sans-serif`;
+  const nameFont = px => `700 ${px}px Archivo, system-ui, sans-serif`;
   function label(ctx, text, x, y, px) {
     ctx.font = nameFont(px); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.lineWidth = px * 0.3; ctx.strokeStyle = '#000a'; ctx.lineJoin = 'round';

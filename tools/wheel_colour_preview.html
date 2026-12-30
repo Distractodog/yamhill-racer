@@ -15,7 +15,7 @@ import { bakeParts } from '../game/src/mp/remotes.js';
 // Read the production rules, so a preview cannot quietly duplicate and miss the actual HUD regression.
 const html = await (await fetch('../game/index.html')).text();
 const css = document.createElement('style'); css.textContent = html.match(/<style>([\s\S]*?)<\/style>/)[1]; document.head.append(css);
-const skin = document.createElement('link'); skin.rel = 'stylesheet'; skin.href = '../game/presentation.css';
+const skin = document.createElement('link'); skin.rel = 'stylesheet'; skin.href = '../game/ui.css';
 await new Promise((resolve, reject) => { skin.onload = resolve; skin.onerror = reject; document.head.append(skin); });
 const labelCSS = document.createElement('style');
 labelCSS.textContent = '.wheel-label{position:absolute;color:#fff;background:#142016dd;padding:4px 8px;font:13px system-ui}#hud{left:auto;right:30px;bottom:35px}';

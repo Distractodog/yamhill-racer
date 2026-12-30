@@ -255,16 +255,15 @@ export class Glider {
     if (!hudEl) {
       const hud = document.getElementById('hud'); if (!hud) return;
       hudEl = document.createElement('div'); hudEl.id = 'glide';
-      hudEl.style.cssText = 'font-size:14px;font-weight:700;margin-top:4px;font-variant-numeric:tabular-nums;';
       hud.appendChild(hudEl);
     }
     hudOwner = this;
     let html = '';
     if (this.active) {
       const vs = this.car.vel.y;
-      html = `🪂 ${Math.max(0, Math.round(this.agl))} m up · ${vs >= 0 ? '↑' : '↓'} ${Math.abs(vs).toFixed(1)} m/s`;
+      html = `${Math.max(0, Math.round(this.agl))} m up · ${vs >= 0 ? '↑' : '↓'} ${Math.abs(vs).toFixed(1)} m/s`;
     }
-    if (this.msgT > 0) html += `${html ? '<br>' : ''}<span style="opacity:.9">${this.msg}</span>`;
+    if (this.msgT > 0) html += `${html ? '<br>' : ''}<span>${this.msg}</span>`;
     if (html !== hudLast) { hudEl.innerHTML = html; hudLast = html; }
   }
 }

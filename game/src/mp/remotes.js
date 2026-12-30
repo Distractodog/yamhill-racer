@@ -429,7 +429,7 @@ function standGeometry(kind) {
 
 function tagTexture(name, color, host) {
   if (typeof document === 'undefined') return { map: null, aspect: 4 };
-  const c = document.createElement('canvas'), ctx = c.getContext('2d'), px = 44, font = `700 ${px}px system-ui, sans-serif`;
+  const c = document.createElement('canvas'), ctx = c.getContext('2d'), px = 44, font = `700 ${px}px Archivo, system-ui, sans-serif`;
   ctx.font = font;
   const label = (host ? '★ ' : '') + name, w = Math.ceil(Math.min(ctx.measureText(label).width, 560)) + 60, h = 64;
   c.width = w; c.height = h;
@@ -755,7 +755,7 @@ export function makeRemotes({ scene, camera, minimap, mp = null, world = null, a
     if (!players.size) return;
     const W = ctx.canvas.width, H = ctx.canvas.height, m = 9 * d;
     ctx.save(); ctx.lineJoin = 'round'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
-    ctx.font = `700 ${(view === 'full' ? 13 : 11) * d}px system-ui, sans-serif`;
+    ctx.font = `700 ${(view === 'full' ? 13 : 11) * d}px Archivo, system-ui, sans-serif`;
     for (const r of players.values()) {
       if (!r.shown) continue;
       let [a, b] = map(r.x, r.z); const inside = a > m && a < W - m && b > m && b < H - m;

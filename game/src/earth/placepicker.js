@@ -14,7 +14,7 @@ export function createPlacePicker({ container, route = () => null, onPick = () =
   const root = document.createElement('div'); root.className = 'place-picker'; root.hidden = true;
   const input = document.createElement('input');
   input.type = 'search'; input.placeholder = 'Search for a place, then press Enter'; input.className = 'pp-search';
-  const list = document.createElement('div'); list.className = 'pp-results';
+  const list = document.createElement('div'); list.className = 'pp-results'; list.hidden = true;
   const canvas = document.createElement('canvas'); canvas.className = 'pp-map'; canvas.setAttribute('aria-label', 'World map');
   const credits = document.createElement('div'); credits.className = 'pp-credits'; credits.textContent = CREDITS;
   const bar = document.createElement('div'); bar.className = 'pp-go'; bar.hidden = true;

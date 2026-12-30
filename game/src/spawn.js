@@ -18,7 +18,8 @@ export function createSpawn() {
       // the start screen and the map's own buttons work from the keyboard; the game never sees these keys
       if (editingInput(e.target) || e.code === 'Tab' || (/^(Enter|NumpadEnter|Space)$/.test(e.code) && api.screen.owns(e.target))) { e.gameUI = true; return; }
     }
-    if (choosing && mapOpen && !loading && !editingInput(e.target)) {
+    if (choosing && mapOpen && !loading && editingInput(e.target)) { e.gameUI = true; return; }        // typing a place
+    if (choosing && mapOpen && !loading) {
       if (e.code === 'Escape' && !api.minimap.searching) { closeMap(); e.gameUI = true; e.preventDefault(); e.stopImmediatePropagation(); return; }
       if (e.code === 'Tab' || (/^(Enter|NumpadEnter|Space)$/.test(e.code) && api.screen.owns(e.target))) { e.gameUI = true; return; }
     }

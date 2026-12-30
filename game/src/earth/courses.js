@@ -85,15 +85,14 @@ export function makeCourse(world, pos, target, loop, vehicle) {
 
 export function racePicker(world, car, start, close) {
   const box = document.createElement('dialog');
-  box.style.cssText = 'background:#13252d;color:white;border:1px solid #789;border-radius:16px;padding:24px;font:16px system-ui';
-  box.innerHTML = `<h2 style="margin-top:0">Race nearby</h2>
+  box.id = 'earth-race';
+  box.innerHTML = `<h2>Race nearby</h2>
     <select aria-label="Route"><option>A to B</option><option>Loop</option></select>
     <select aria-label="Approximate length"><option value="500">500 m</option><option value="1000">1 km</option><option value="2000">2 km</option></select>
     <select aria-label="Vehicle"><option value="car">Car</option><option value="bike">Bike</option></select>
-    <p>Times are saved in this browser.</p><button>Start race</button> <button>Cancel</button>`;
+    <p>Times are saved in this browser.</p><button class="go">Start race</button> <button>Cancel</button>`;
   const [shape, length, kind] = box.querySelectorAll('select');
   kind.value = car.kind === 'bike' ? 'bike' : 'car';
-  for (const el of box.querySelectorAll('select,button')) el.style.cssText='font:inherit;padding:8px;border-radius:6px';
   box.querySelector('button').onclick = () => {
     const race = makeCourse(world,car.pos,+length.value,shape.selectedIndex,kind.value);
     if (race) start(race);

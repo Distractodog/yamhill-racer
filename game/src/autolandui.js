@@ -13,9 +13,8 @@ import { keyText, onKeys } from './keys.js';
 export function createAutolandUI({ scene, world, hud, current, allowed, area = () => null }) {
   // the chosen runway's ground loads at once (the races' tile pinning; autoland never runs in a race)
   const pilot = new Autoland(world, null, points => { if (allowed()) pilot.world.setRaceLoadPoints?.(points); });
-  const btn = Object.assign(document.createElement('button'), { id: 'autoland-btn', type: 'button', textContent: 'LAND', title: keyText('Autoland ({autoland})') });
-  btn.style.cssText = 'display:none;pointer-events:auto;margin:0 0 6px;padding:4px 10px;border:1px solid #f8efdc80;border-radius:8px;' +
-    'background:#0008;color:#fff;font:700 12px system-ui,sans-serif;letter-spacing:.04em;cursor:pointer;font-variant-numeric:tabular-nums;';
+  const btn = Object.assign(document.createElement('button'), { id: 'autoland-btn', type: 'button', textContent: 'Land', title: keyText('Autoland ({autoland})') });
+  btn.style.display = 'none';
   onKeys(() => { btn.title = keyText('Autoland ({autoland})'); });
   hud.prepend(btn);
   btn.addEventListener('click', e => { e.preventDefault(); btn.blur(); toggle(); });
@@ -72,8 +71,8 @@ export function createAutolandUI({ scene, world, hud, current, allowed, area = (
     beacon.visible = strip.visible = on;
     const want = on || isPlane(v) && v.mode === 'air' && v.agl > 30 && allowed();
     if (want !== show) { btn.style.display = want ? '' : 'none'; show = want; }
-    const text = on ? `AUTOLAND · ${pilot.phase === 'rollout' ? 'braking' : `${fmtDist(pilot.distance, { round: 100 })} to runway`}` : 'LAND';
-    if (text !== label) { btn.textContent = label = text; btn.style.background = on ? '#a0168acc' : '#0008'; }
+    const text = on ? `Autoland · ${pilot.phase === 'rollout' ? 'braking' : `${fmtDist(pilot.distance, { round: 100 })} to runway`}` : 'Land';
+    if (text !== label) { btn.textContent = label = text; btn.classList.toggle('on', on); }
   }
   // before each physics step: the autopilot's controls
   function step(dt, input) { if (pilot.active) pilot.step(dt, current(), input); }

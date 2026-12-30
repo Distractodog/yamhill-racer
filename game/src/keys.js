@@ -21,7 +21,7 @@ export const ACTIONS = {
   gunUp: K('driving', 'Tank gun up', 'ArrowUp', { used: 'T' }),
   gunDown: K('driving', 'Tank gun down', 'ArrowDown', { used: 'T' }),
   // any vehicle
-  vehicles: K('driving', 'Vehicles', 'KeyV'),
+  vehicles: K('driving', 'Garage', 'KeyV'),
   reset: K('driving', 'Back to a safe spot', 'KeyR'),
   upright: K('driving', 'Flip upright', 'KeyF'),
   home: K('driving', 'Return to your starting point', 'KeyH'),

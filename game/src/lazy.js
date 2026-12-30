@@ -6,7 +6,7 @@ export function lazy(init) {
     const timer = setTimeout(() => {
       notice = document.createElement('div');
       notice.setAttribute('role', 'status');
-      notice.style.cssText = 'position:fixed;top:12%;left:50%;transform:translateX(-50%);padding:10px 18px;background:#152030;color:white;border-radius:8px;z-index:9999;pointer-events:none';
+      notice.className = 'notice';
       notice.textContent = 'Loading…';
       document.body.append(notice);
     }, 300);

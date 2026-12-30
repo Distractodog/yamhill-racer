@@ -482,7 +482,9 @@ const loadBackup = lazy(async () => (await import('./backuppanel.js')).createBac
   challenges.state !== 'idle' ? 'Finish or leave the race first.' : mp.inGame ? 'Leave the multiplayer game first.' : null }));
 settings.bindBackup(loadBackup);
 
-settings.ready(clearKeys, () => {
+// a panel opened from the start screen closed: back to it, or drive when a game was joined
+const panelClosed = () => { if (settings.open || !sessionSpawn.ready) return; if (mp.inGame) sessionSpawn.startOnline(); else startScreen.choose(); };
+settings.ready(() => { clearKeys(); panelClosed(); }, () => {
   builder.close(false);
   garage.close(); vehicles.close(); challenges.closeMenu(); if (minimap.open) minimap.toggle(false);
 });
@@ -529,6 +531,7 @@ const loadMultiplayer = lazy(async () => {
   mpCollisions = createCollisions({ mp: net, player: () => vehicles.current, vehicles: [vehicles.car, vehicles.bike, ...vehicles.aircraft],
     predictedState: remotes.predictedState, enabled: () => mpMenu.world.bump });
   createRaces({ challenges, car });
+  net.on('connected', () => setTimeout(() => { if (net.inGame && !net.isHost && sessionSpawn.ready) { settings.close(); panelClosed(); } }));     // let in from the start screen: drive
   mpButton.removeEventListener('click', openMultiplayer);
   Object.assign(window.game.multiplayer, { mp: net, chat, menu: mpMenu, collisions: mpCollisions });
   window.game.remotes = remotes;
@@ -852,8 +855,6 @@ onUnits(showUnits); showUnits();
 // screenshot it when a control doesn't work on their machine.
 const BUILD = '2026-11-14 cosmetics and street map';
 const dbgEl = Object.assign(document.createElement('pre'), { id: 'debug-readout' });
-dbgEl.style.cssText = 'position:fixed;left:8px;top:64px;z-index:50;margin:0;padding:8px 10px;max-width:min(560px,calc(100vw - 16px));' +
-  'background:rgba(0,0,0,.72);color:#e8f0e8;font:12px/1.45 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;border-radius:6px;pointer-events:none;';
 dbgEl.hidden = !/[?&]debug\b/.test(location.search);
 document.body.append(dbgEl);
 addEventListener('keydown', e => { if (e.code === 'F8' && !e.repeat) { dbgEl.hidden = !dbgEl.hidden; e.preventDefault(); } });
@@ -1193,7 +1194,7 @@ if (location.hash.startsWith('#join=')) {
   const hash = location.hash;
   clearHash();
   const ready = setInterval(() => {
-    if (sessionSpawn.blocked) return;
+    if (sessionSpawn.blocked && !sessionSpawn.ready) return;
     clearInterval(ready);
     loadMultiplayer().then(() => mpMenu.invite(hash)).catch(ignoreLoadError);
   }, 200);

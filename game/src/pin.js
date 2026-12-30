@@ -2,7 +2,7 @@
 //  - a see-through ribbon on the ground from the car toward the pin (up to RIBBON_LEN m ahead, chevrons flowing to it)
 //  - a tall translucent beacon at the pin when it's within BEACON_RANGE
 //  - an arrow at the top of the screen that turns to point at the pin relative to the car, plus the distance
-// Reaching the pin (within ARRIVE m) shows "You made it" and clears it.
+// Reaching the pin (within ARRIVE m) shows "You are there" and clears it.
 import * as THREE from 'three';
 import { PIN_COLOR } from './minimap.js';
 import { fmtDist } from './units.js';
@@ -10,18 +10,6 @@ import { raceLook } from './racelook.js';
 
 const RIBBON_LEN = 150, RIBBON_STEP = 3, RIBBON_W = 2.2, RIBBON_START = 3, RIBBON_LIFT = 0.3;
 const BEACON_RANGE = 2500, ARRIVE = 25;
-
-const CSS = `
-#pin-hud { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); display: none; align-items: center; gap: 10px;
-  padding: 6px 18px 6px 8px; border-radius: 26px; background: #0008; color: #fff; pointer-events: none;
-  font: 800 24px/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; text-shadow: 0 1px 3px #000a;
-  box-shadow: 0 2px 10px #0005; transition: top .2s; }
-#pin-hud.show { display: flex; }
-#pin-hud.low { top: 112px; }
-#pin-hud svg { width: 38px; height: 38px; display: block; }
-#pin-hud .pin-done { font-size: 20px; padding-left: 8px; }
-#fullmap.open ~ #pin-hud { display: none !important; }
-`;
 
 function chevronTexture() {            // white chevrons pointing along +v, on a soft grey
   const c = document.createElement('canvas'); c.width = 64; c.height = 64;
@@ -35,10 +23,9 @@ function chevronTexture() {            // white chevrons pointing along +v, on a
 }
 
 export function createPinGuide({ scene, world, car, minimap, challenges }) {
-  const style = document.createElement('style'); style.textContent = CSS; document.head.append(style);
   const hud = document.createElement('div'); hud.id = 'pin-hud';
   hud.innerHTML = `<svg viewBox="-20 -20 40 40"><g><path d="M0 -15 L11 12 L0 6 L-11 12 Z" fill="${PIN_COLOR}"
-    stroke="#fff" stroke-width="3" stroke-linejoin="round"/></g></svg><span class="pin-dist"></span>`;
+    stroke="#fff" stroke-width="2.4"/></g></svg><span class="pin-dist"></span>`;
   document.body.append(hud);
   const arrowG = hud.querySelector('g'), distEl = hud.querySelector('.pin-dist');
 
@@ -79,7 +66,7 @@ export function createPinGuide({ scene, world, car, minimap, challenges }) {
     const dx = pin.x - cx, dz = pin.z - cz, dist = Math.hypot(dx, dz);
     if (dist < ARRIVE) {
       minimap.setPin(null); ribbon.visible = beacon.visible = false;
-      distEl.innerHTML = '<span class="pin-done">📍 You made it!</span>'; arrowG.parentNode.style.display = 'none';
+      distEl.innerHTML = '<span class="pin-done">You are there</span>'; arrowG.parentNode.style.display = 'none';
       hud.classList.add('show'); doneT = 2.5;
       return;
     }
