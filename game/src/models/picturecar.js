@@ -74,7 +74,7 @@ function want(name) {
   return false;
 }
 // the start map is up (main.js): from now on cars may be fetched; the one that is driven first
-export function openCars() { if (open) return; open = true; for (const name of queue) want(name); queue.clear(); }
+export function openCars(first) { if (open) return; open = true; want(`car/${first}`); for (const name of queue) want(name); queue.clear(); }
 addModelSource({ want, onFitted: fn => { listeners.add(fn); return () => listeners.delete(fn); }, fitted: name => name.startsWith('car/') && kits.has(name.slice(4)) });
 
 // ---- the body of one car in our space: its numbers are shared by all its models
@@ -120,7 +120,7 @@ export function seatedIn(model, eye) {
       const { row, seat } = pic, P = g.attributes.rest.array, e = eye.clone().applyMatrix4(seat.from), M = row.mirror, k = 8 / 32767, keep = [], p = [0, 0, 0].map(() => new V3()), n = new V3(), m = new V3();
       for (let i = 0; i < a; i += 3) {
         for (let j = 0; j < 3; j++) { const o = index[i + j] * 4; p[j].set(P[o] * k, P[o + 1] * k, P[o + 2] * k).applyMatrix4(seat.from); } m.copy(p[0]).add(p[1]).add(p[2]).divideScalar(3); const x = Math.abs(m.x);
-        const mirror = M && x > M.x[0] - .03 && m.y > M.y[0] - .06 && Math.abs(m.z - M.z) < .2, behind = row.behind ?? .30, house = m.y > row.glass[0] - .05 && x < .74 && m.z > row.glass[1] - behind && m.z < row.glass[2] - .35, near = m.y > .3 && x < (row.aside ?? 9) && m.z > row.glass[1] - behind - .1 && m.z < row.glass[2] + .06;
+        const mirror = M && p.every(q => Math.abs(q.x) > M.x[0] - .05) && m.y > M.y[0] - .06 && Math.abs(m.z - M.z) < .2, behind = row.behind ?? .30, house = m.y > row.glass[0] - .05 && x < .74 && m.z > row.glass[1] - behind && m.z < row.glass[2] - .35, near = m.y > .3 && x < (row.aside ?? 9) && m.z > row.glass[1] - behind - .1 && m.z < row.glass[2] + .06;
         n.crossVectors(p[1].clone().sub(p[0]), p[2].clone().sub(p[0])).normalize();
         if (!mirror && (house || near && n.y < .35 && n.dot(m.sub(e)) < 0)) continue; keep.push(index[i], index[i + 1], index[i + 2]);
       }

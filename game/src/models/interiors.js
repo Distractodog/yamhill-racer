@@ -23,7 +23,7 @@ function ownInterior(model, build, name) {
   const ud = model.userData, mount = ud.bodyPivot ?? ud.bars.parent; let paint = null;
   mount.traverse(o => { if (!paint && o.material?.userData.cosmeticRole === 'body') paint = o.material; });
   const place = seatIn(model), part = insideLook(name, () => build(place ? place.ud : ud, paint, model)), { group, eye, hidden, update, pitch } = part, masks = part.cut ? faceMasks(mount, mount, part.cut) : [], look = new THREE.Vector3(); let active = false;
-  if (place) { place.at.to.decompose(group.position, group.quaternion, group.scale); if (part.shell?.length) group.add(...part.shell); }
+  if (place) { place.at.to.decompose(group.position, group.quaternion, group.scale); if (part.shell?.length) group.add(...part.shell); if (place.apron) group.add(place.apron); }
   group.name = 'ground-interior'; group.userData.damageRigid = true; group.visible = false;
   group.traverse(o => { o.castShadow = !!part.casts && !o.material?.transparent; });
   return Object.assign(part, {

@@ -1,5 +1,6 @@
 // Where the cabins stand in the picture cars (picturecar.js), whose windows are elsewhere than those of the bodies they were
 // made for: moved, and made narrower or longer. Body space, metres.
+//   apron: a dark panel from the cabin's front edge up to the bonnet, [[y, z] there, [y, z] here, half width], where the bonnet starts higher
 //   at: how far [x, y, z]; size: [x, y, z] shares. tub: what cabin.js makes the seats of, if the cabin needs it
 import * as THREE from 'three';
 import { buildCabin } from './cabin.js';
@@ -10,7 +11,7 @@ const SEATS = {
   race: { at: [0, 0, 0], size: [1, 1, 1] },
   rally: { at: [0, -.045, .20], size: [.90, 1, 1], section: true },
   muscle: { at: [0, .085, .03], size: [.92, 1, 1], section: true },
-  truck: { at: [0, -.48, .30], size: [1, 1, 1] },
+  truck: { at: [0, -.48, .30], size: [1, 1, 1], apron: [[.862, .84], [1.03, 1.08], .97] },
   sports: { at: [0, .175, .27], size: [.93, 1, 1], tub: CABIN_FIT },
 };
 // Cross sections of the glasshouse the Rally car's and the Vandal's cabins are lined with (carcabin.js shell): z, then half
@@ -28,5 +29,6 @@ export function seatIn(model) {
   const ud = Object.create(model.userData, { sideMirror: { value: M ? s => { const [l, r] = s > 0 ? [M.x[1], M.x[0]] : M.x, [y0, y1] = M.y; return [point(s, l, y1), point(s, r, y1), point(s, r, y0), point(s, l, y0)]; } : null } });
   if (row.section) ud.section = section;
   if (row.tub) { const cabin = buildCabin(row.tub); cabin.occupants.geometry.dispose(); ud.cabin = { shell: cabin.shell }; }
-  return { ud, at, show(eye) { seatedIn(model, eye ? eye.clone().applyMatrix4(to) : null); } };
+  let apron = null; if (row.apron) { const [[y0, z0], [y1, z1], w] = row.apron, g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([w, y0, z0, -w, y1, z1, w, y1, z1, w, y0, z0, -w, y0, z0, -w, y1, z1], 3)); g.computeVertexNormals(); apron = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: '#17191c', side: THREE.DoubleSide })); }
+  return { ud, at, apron, show(eye) { seatedIn(model, eye ? eye.clone().applyMatrix4(to) : null); } };
 }
