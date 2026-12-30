@@ -246,7 +246,7 @@ BODY_MAT.customProgramCacheKey = () => 'remote-body';
 const SHARED = new Set([BODY_MAT, SAIL_MAT]);
 const _m = new THREE.Matrix4(), _inv = new THREE.Matrix4(), _c = new THREE.Color();
 
-export const plain = o => o.isMesh && o.geometry && (o.material?.isMeshLambertMaterial || o.material?.yrPaint) && !o.material.transparent && !o.material.map;
+export const plain = o => o.isMesh && o.geometry && (o.material?.isMeshLambertMaterial || o.material?.yrPaint) && !o.material.transparent && !o.material.map && !o.material.picture;      // (picture: models/picturecar.js, a skin that cannot be told in corner colours)
 // a mesh's geometry as position / normal / colour (colour = material colour, or `color`, × any vertex colour), moved by matrix
 // (fine: the detailed look's own attributes stay, or are filled in for a part without them)
 export function coloured(o, matrix, color = o.material.color, fine = false) {

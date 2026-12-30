@@ -334,6 +334,12 @@ export function deformCarPoint(model, p) {
   return p;
 }
 
+// The same for a point of a cabin that stands in the body moved and narrowed (models/carseats.js): p is in the cabin's space.
+export function deformCabinPoint(model, p) {
+  const at = model.userData.cabinAt; if (!at) return deformCarPoint(model, p);
+  return deformCarPoint(model, p.applyMatrix4(at.to)).applyMatrix4(at.from);
+}
+
 // On-demand diagnostics for profiling/attachment lifetime tests; no traversal in steady frames.
 export function carDamageCacheInfo(model) {
   const state = models.get(model), result = { parts: 0, vertices: 0, unique: 0, sources: 0, bytes: 0 };

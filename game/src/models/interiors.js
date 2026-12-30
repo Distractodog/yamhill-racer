@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { insideLook } from './vehiclelook.js';
 import { buildSportsInterior } from './sportsinterior.js';
+import { seatIn } from './carseats.js';
 import { buildRaceInterior } from './raceinterior.js';
 import { buildRallyInterior } from './rallyinterior.js';
 import { buildHatchInterior } from './hatchinterior.js';
@@ -22,7 +23,8 @@ const OWN = { 'car/sports': buildSportsInterior, 'car/race': buildRaceInterior, 
 function ownInterior(model, build, name) {
   const ud = model.userData, mount = ud.bodyPivot ?? ud.bars.parent; let paint = null;
   mount.traverse(o => { if (!paint && o.material?.userData.cosmeticRole === 'body') paint = o.material; });
-  const part = insideLook(name, () => build(ud, paint, model)), { group, eye, hidden, update, pitch } = part, masks = part.cut ? faceMasks(mount, mount, part.cut) : [], look = new THREE.Vector3(); let active = false;
+  const place = seatIn(model), part = insideLook(name, () => build(place ? place.ud : ud, paint, model)), { group, eye, hidden, update, pitch } = part, masks = part.cut ? faceMasks(mount, mount, part.cut) : [], look = new THREE.Vector3(); let active = false;
+  if (place) { place.at.to.decompose(group.position, group.quaternion, group.scale); if (part.shell?.length) group.add(...part.shell); }
   group.name = 'ground-interior'; group.userData.damageRigid = true; group.visible = false;
   group.traverse(o => { o.castShadow = !!part.casts && !o.material?.transparent; });
   return Object.assign(part, {
@@ -31,11 +33,12 @@ function ownInterior(model, build, name) {
       if (on === active) return; active = on; group.visible = on;
       if (on) mount.add(group); else group.removeFromParent();
       for (const o of hidden) o.visible = !on;
+      place?.show(on ? eye : null);
       for (const k of masks) k.mesh.geometry.setIndex(on ? k.filtered : k.original);
     },
     update(v, env) { if (active) update(v, env); },
     camera(camera) {
-      camera.position.copy(eye).applyMatrix4(mount.matrixWorld);
+      camera.position.copy(eye); if (place) camera.position.applyMatrix4(place.at.to); camera.position.applyMatrix4(mount.matrixWorld);
       look.set(0, -Math.sin(pitch), Math.cos(pitch)).transformDirection(mount.matrixWorld);
       camera.up.set(0, 1, 0).transformDirection(mount.matrixWorld); if (part.level) camera.up.applyAxisAngle(look, -part.level * ud.lean.rotation.z); camera.lookAt(look.add(camera.position));
     },

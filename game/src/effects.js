@@ -5,6 +5,7 @@
 // is kept down: octagon sprites, at most ~a third of the screen each, faded and culled close to the camera, fewer puffs
 // from far cars. The sprite texture is generated (no image, no document), so remote players' effects also run in Node.
 import * as THREE from 'three';
+const _tyre = new THREE.Vector3(), _side = new THREE.Vector3();
 import { PuffRing, ChipRing, MarkStrip, TrackStrip, PUFF_A, RING, DROP, STRIDE, CHIP_G, fly, smooth } from './fxpool.js';
 import { lookUniforms, snowTrackMaterial } from './groundlook.js';
 import { bare, snowUnder } from './snowground.js';
@@ -371,7 +372,7 @@ export class Effects {
     const press = far * (1 - 0.85 * smooth(0.55, 1, P.n / P.cap));   // a nearly full ring: fewer new puffs
     const maxLen = Math.max(3, sp * dt * 2.5 + 1), wet = car.onWater || car.waterDepth > 0;
     wheels.forEach((wh, i) => {
-      const t = T[i], g = mw[i], rear = !wh.front, S = SURF[wh.surf] || SURF[3], cp = wh.contactPoint;
+      const t = T[i], g = mw[i], rear = !wh.front, S = SURF[wh.surf] || SURF[3], cp = wh.mount && car.kind === 'car' ? _tyre.copy(wh.contactPoint).add(_side.set(g.holder.position.x - wh.mount.x, 0, 0).applyQuaternion(car.renderQuat)) : wh.contactPoint;      // (under the tyre as drawn)
       const hardStop = braking && this.brakeT < 0.7;
       const landed = wh.contact && t.air > 0.3 && sp > 12;    // touching down fast after a jump: a short chirp
       t.air = wh.contact ? 0 : t.air + dt;

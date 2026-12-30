@@ -135,6 +135,7 @@ function applyBinding(binding, config, wear) {
   for (const m of binding.tyres) m.color.set('#1d1e22').lerp(mudColor, dirt * .7).multiplyScalar(1 - wear.wet * .15);
   trim.color.copy(tint('wheels'));
   hubs.forEach(h => { h.visible = config.wheelStyle !== 'factory'; h.scale.set(1, config.wheelStyle === 'sport' ? .72 : 1, config.wheelStyle === 'sport' ? .72 : 1); });
+  if (binding.model.userData.paintJob) { binding.model.userData.paintJob({ livery: config.livery, number: config.number, trim: tint('trim') }, wear); return; }      // stripes and number are in its skin (models/picturecar.js)
   const signature = [config.livery, config.trim, config.number].join('/');
   if (signature === binding.signature) return;
   binding.signature = signature;

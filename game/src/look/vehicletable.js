@@ -19,13 +19,6 @@ export const VEHICLES = {
   'car/hatch': { ...ROAD, drop: HOUSE(1.04, .57, .655), surfaces: { ...SHAPED }, wheels: wheel({ style: 'five', spokes: 5, fat: .8 }, .68), details: (add, m) => roadDetails(add, m, { share: .68, exhaust: [[-.46, -.235, .036, -1.752]], mirrors: [1.04, .57, .655, .17, .105, .13], front: [[.55, .18, .050], [.72, .18, .050]], screen: [.455, .80, .915, .08] }) },
   'car/suv': { ...ROAD, drop: HOUSE(1.285, .63, .86), surfaces: { ...SHAPED, trim: 'satin' }, wheels: wheel({ style: 'twin', spokes: 6, tread: 'block', fat: 1.1 }, .62), details: (add, m) => roadDetails(add, m, { share: .62, exhaust: [[-.62, -.43, .040, -2.240]], colour: '#5a5e63', mirrors: [1.285, .63, .86, .21, .14, .15], front: [[.82, .29, .056], [.99, .29, .056]], screen: [.535, .98, 1.05, .40, .014] }) },
   'car/rally': { ...ROAD, crease: 24, drop: HOUSE(1.04, .57, .655), surfaces: SHAPED, wheels: wheel({ style: 'multi', spokes: 10, tread: 'block' }, .66), details: (add, m) => roadDetails(add, m, { share: .66, exhaust: [[-.46, -.235, .036, -1.752]], mirrors: [1.04, .57, .655, .17, .105, .13], front: [[.55, .18, .050], [.72, .18, .050]], screen: [.455, .80, .915, .08], colour: '#c0261c', lamps: [-.435, -.145, .145, .435].map(x => [x, .39, 2.0165, .106]) }) },
-  'car/sports': {
-    shell: true, crease: 34, bevel: .006, parts: 3, drop: c => Math.abs(c[1] - .524) < .012 && Math.abs(c[2] - .75) < .03 && Math.abs(c[0]) > .98,      // (the blocks that were its mirrors)
-    surfaces: { trim: 'carbon', '#2a2c31': 'grille', '#16222c': ['glass', '#0b1116'], '#1b2833': ['gloss', '#10151a'], '#eef4ff': 'bulb', '#8b9aa5': 'mirror', '#6b3a0c': ['amber', '#c4600c'], '#9aa1a8': 'lamp', '#f0202a': 'red', '#4a0a0e': 'red', '#4b4e54': 'chrome', '#6b6e73': 'steel', '#d9a300': 'gloss' },
-    seams: [{ z: .60, y: [-.12, .42], along: [.80, 1.1], lean: -.25 }, { z: -.36, y: [-.12, .44], along: [.80, 1.1], lean: .35 }, { at: -.13, along: [-.36, .62], min: .80, max: 1.1 }, { x: .60, along: [.98, 2.05], y: [0, .6], lean: 0 }, { z: 2.02, y: [.05, .4], along: [0, .60] }, { x: .50, along: [-1.98, -1.22], y: [.4, .7] }],
-    wheels: w => ({ r: w.r, w: w.front ? .27 : .36, rim: w.r * .765, tread: 'road', style: 'y', spokes: 5, disc: 0, hollow: true, through: true, fat: 1.15 }),
-    details: sportsDetails,
-  },
   'car/truck': {
     crease: 34, bevel: .016, parts: 3, pieces: o => o.geometry.type === 'BufferGeometry' ? { crease: 40, bevel: .022, bulge: .8 } : null,
     surfaces: { '#252b32': 'plastic', '#727e87': 'chrome', '#213744': ['glass', '#0f181e'], '#fff1cf': 'lamp', '#c52c35': 'red', '#eb9a28': 'amber', '#1d1e22': 'rubber' },

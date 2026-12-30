@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { material, mesh, box, rod, batch } from './truckbikeparts.js';
 import { Display, setNumber, createGearbox } from './dashdisplay.js';
 import { mirrorGlass } from './mirrors.js';
-import { carDamageVersion, deformCarPoint } from '../cardamage.js';
+import { carDamageVersion, deformCabinPoint } from '../cardamage.js';
 import { seatForm } from './vehiclelook.js';
 import { limb, linings, mirror, strips, solid } from './cabinkit.js';
 import { speedValue, imperial } from '../units.js';
@@ -111,7 +111,8 @@ export function framedMirror(g, frame, eye, M, w, h, stalk, housing) {
   if (stalk) rod(g, frame, corner(0, .008, -.008), stalk, .008, 5);
   return [corner(w / 2, h / 2, .008), corner(-w / 2, h / 2, .008), corner(-w / 2, -h / 2, .008), corner(w / 2, -h / 2, .008)];
 }
-// the flat glass on the back of an outside mirror: x range of the left one
+// the flat glass on the back of an outside mirror: x range of the left one; ud.sideMirror: where this body has it (carseats.js)
+export const mirrorOf = (ud, s, ...own) => ud.sideMirror ? ud.sideMirror(s) : doorMirror(s, ...own);
 export const doorMirror = (s, x0, x1, y0, y1, z) => { const l = s > 0 ? x1 : -x0, r = s > 0 ? x0 : -x1; return [[l, y1, z], [r, y1, z], [r, y0, z], [l, y0, z]]; };
 
 // a point on (or `z` behind) a read-out panel { at, tilt }, in the panel's own x / y
@@ -150,7 +151,7 @@ export function seatView(o) {
   const at = new THREE.Vector3(), move = []; let dents = 0;
   if (o.skin) for (const c of skins) { const a = c.geometry.attributes.position, list = []; for (let i = 0; i < a.count; i++) if (c === lining || o.skin(a.getX(i), a.getY(i), a.getZ(i))) list.push(i); move.push({ a, list, rest: a.array.slice(), c }); }
   for (const c of [o.pane, glass]) if (c && o.skin) { const a = c.geometry.attributes.position, list = []; for (let i = c === glass ? (o.still ?? 1) * 6 : 0; i < a.count; i++) list.push(i); move.push({ a, list, rest: a.array.slice(), c }); }
-  function moveSkins() { for (const { a, list, rest, c } of move) { for (const i of list) { deformCarPoint(model, at.fromArray(rest, i * 3)); a.setXYZ(i, at.x, at.y, at.z); } a.needsUpdate = true; c.geometry.computeBoundingSphere(); } }
+  function moveSkins() { for (const { a, list, rest, c } of move) { for (const i of list) { deformCabinPoint(model, at.fromArray(rest, i * 3)); a.setXYZ(i, at.x, at.y, at.z); } a.needsUpdate = true; c.geometry.computeBoundingSphere(); } }
 
   const gearbox = createGearbox(), off = C('#141c22'), green = C('#3dff7c'), revs = o.revs || [], needles = o.needles || [], signal = { node: null };
   let shownSpeed = -1, unit = null, shownRevs = -1, dark = -1, turn = 0, beams = null, wheelTurn = NaN;

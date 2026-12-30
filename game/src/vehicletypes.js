@@ -18,16 +18,17 @@ import { buildHatchModel } from './models/hatch.js';
 import { buildRallyModel } from './models/rally.js';
 import { buildTankModel } from './models/tank.js';
 import { buildSuvModel } from './models/suv.js';
+import { CARS, buildPictureCar } from './models/picturecar.js';
 import { dressed, wantModel } from './models/vehiclelook.js';
 
 export const VEHICLE_TYPE_KEY = 'yr-vtype-1';
 const TYPE_CATALOG = {
   car: [
     { id: 'race', name: 'Race car', description: 'Original open-wheel racer.', tuning: {} },
-    { id: 'sports', name: 'Sports car', description: 'Low, wide and fast. Asphalt grip; limited off-road traction.',
+    { id: 'sports', name: 'Comet S', description: 'Light sports car. Very fast, strong grip on asphalt, weak off the road.',
       tuning: { accel: 40, topSpeed: 1100, cornerGrip: 36, gripAlign: 19, restLength: .30, springK: 68000, damping: 5900 },
       physics: { mass: 1000, width: 1.1, length: 1, radius: .38, lean: .65, grip: [.52,.45,.60,1.12,.58,.9,1.1,1], drive: [.65,.55,.70,1,.68,1,1,1] },
-      colors: { trim: '#17181b' } },   // factory paint for this type (cosmetics.js); colours the player picked still win
+      colors: { body: '#e9eef2', trim: '#d81f2a', wheels: '#5d6166' } },   // factory paint for this type (cosmetics.js); colours the player picked still win
     { id: 'hatch', name: 'Hatchback', description: 'Light and nimble, with a modest top speed.',
       tuning: { accel: 25, topSpeed: 480, steerRate: 9, turnResponse: 22, restLength: .40, springK: 50000, damping: 4900 },
       physics: { mass: 720, width: .88, length: .84, radius: .34, lean: 1.15 } },
@@ -117,6 +118,7 @@ export function buildVehicleTypeModel(kind, id, storage = browserStorage()) {
   return dressed(kind, type, () => plainTypeModel(kind, type, storage));      // (the detailed look, look/vehicles.js)
 }
 function plainTypeModel(kind, type, storage) {
+  if (kind === 'car' && CARS[type]) { const t = typeInfo(kind, type, storage); return buildPictureCar(type, t.physics, { ...TUNING_DEFAULTS, ...t.tuning }); }
   if (kind === 'car' && type === 'hatch') return buildHatchModel(type, typeInfo(kind, type, storage).physics, typeInfo(kind, type, storage).tuning);
   if (kind === 'car' && type === 'tank') return buildTankModel(type, typeInfo(kind, type, storage).physics, typeInfo(kind, type, storage).tuning);
   if (kind === 'car' && type === 'rally') return buildRallyModel(type, typeInfo(kind, type, storage).physics, typeInfo(kind, type, storage).tuning);

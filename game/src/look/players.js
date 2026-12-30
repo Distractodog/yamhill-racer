@@ -9,8 +9,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { paintedModel } from '../cosmetics.js';
 import { coloured, plain } from '../mp/remotes.js';
 import { mergedPaint, fillFinish, modelReady } from '../models/vehiclelook.js';
-import { VehiclePaint, KIND, KIND_STEP } from './vehiclepaint.js';
+import { VehiclePaint, KIND, KIND_STEP, SURFACE, finishBytes } from './vehiclepaint.js';
 import { quality } from './surfaces.js';
+import { plainBody } from '../models/picturecar.js';
 
 const REACH = { plain: 45, '': 90, fine: 170 }, KEEP = 12;                 // m: a car's moving parts stop being drawn; shapes kept
 const FAR_FROM = { car: 240, bike: 200, jet: 650 }, GRID = { car: .085, bike: .06, jet: .2 }, MID = { car: .02, bike: .016, jet: .04 };
@@ -53,6 +54,12 @@ function posed(o) {
   return g;
 }
 
+// a car whose look is a picture, by kinds of surface
+function lacquered(g) {
+  const k = g.userData.kinds, f = new Uint8Array(k.length * 4); for (let i = 0; i < k.length; i++) f.set(FINISH[k[i]] || FINISH[1], i * 4); g.setAttribute('finish', new THREE.BufferAttribute(f, 4, true)); return g;
+}
+const FINISH = ['paint', 'plastic', 'gloss', 'red', 'lamp'].map(s => finishBytes(SURFACE[s]));
+
 const tidyUp = g => { fillFinish(g); g.deleteAttribute('skinIndex'); g.deleteAttribute('skinWeight'); };
 
 // the whole vehicle in one geometry; near: the fine side of its two (the ghost), else the one for afar
@@ -63,7 +70,7 @@ export function wholeOf(kind, colors, type, near = false) {
     if (o.isLOD) { const l = o.levels[near ? 0 : o.levels.length - 1].object; l.visible = true; walk(l); return; }
     if (o.isMesh && o.geometry?.attributes.position?.count) {
       const m = o.material;
-      if (o.isSkinnedMesh) parts.push(posed(o)); else if (plain(o)) parts.push(coloured(o, o.matrixWorld, undefined, true));
+      if (m.picture) parts.push(lacquered(plainBody(o, o.matrixWorld, near))); else if (o.isSkinnedMesh) parts.push(posed(o)); else if (plain(o)) parts.push(coloured(o, o.matrixWorld, undefined, true));
       else if (m.isMeshStandardMaterial && !m.transparent && !m.map) parts.push(own(o));
       else if (m.isMeshPhysicalMaterial && m.transparent) parts.push(coloured(o, o.matrixWorld, GLASS, true));
       else if (m.map && !near) decals.push(o);

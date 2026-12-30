@@ -6,8 +6,8 @@ import { material, mesh, box, rod, batch } from './truckbikeparts.js';
 import { Display, setNumber, createGearbox } from './dashdisplay.js';
 import { createHands } from './hands.js';
 import { mirrorGlass } from './mirrors.js';
-import { carDamageVersion, deformCarPoint } from '../cardamage.js';
-import { cabinLining, underGlass } from './sportscar.js';
+import { carDamageVersion, deformCabinPoint } from '../cardamage.js';
+import { cabinLining, underGlass } from './sportscabin.js';
 import { limb, linings, mirror, seatedBody, strips } from './cabinkit.js';
 import { speedValue, imperial } from '../units.js';
 import { seatForm } from './vehiclelook.js';
@@ -72,7 +72,7 @@ function dashboard(g, m, paint) {
 
 // what closes the cabin all round: door skins back to the rear wall, window sills, parcel shelf, belts, headlining trim
 // (`roof`, lit like the lining) and your own body
-function finish(g, roof, m, rings) {
+function finish(g, roof, m) {
   const eye = EYE, X = .815;
   const sill = [[.98, .842, .402], [-.10, .874, .422], [-.62, .902, .472], [-.76, .888, .497]].map(([z, x, y]) => [[X, y - .055, z], [X - .035, y - .040, z], [X - .035, y - .004, z], [X - .015, y + .010, z], [x, y + .004, z]]);
   for (const s of [1, -1]) {
@@ -86,7 +86,7 @@ function finish(g, roof, m, rings) {
     limb(g, m.belt, [s * .60, .43, -.715], [s * .52, .36, -.60], .014, .014, 4, .3);
   }
   box(roof, m.dark, .12, .012, .09, 0, .738, -.26); for (const x of [-.03, .03]) box(roof, m.insert, .035, .006, .04, x, .731, -.26);          // roof lamps
-  const shelf = underGlass(rings, [-.745, -.86, -1.0, -1.165], .010), cowl = underGlass(rings, [.556, .62, .70, .78, .86, .93]); cowl.unshift(cowl[0].map(([x]) => [x, .36, .553]));
+  const shelf = underGlass([-.745, -.86, -1.0, -1.165], .010), cowl = underGlass([.556, .62, .70, .78, .86, .93]); cowl.unshift(cowl[0].map(([x]) => [x, .36, .553]));
   linings(g, m.pad, [0, 2, 0], [...strips(cowl.slice(1)), ...strips(shelf)]); linings(g, m.pad, eye, strips(cowl.slice(0, 2)));
   for (const rows of [cowl.slice(1), shelf]) for (let i = 1; i < rows.length; i++) for (const k of [0, 20]) limb(g, m.dark, ...[rows[i - 1][k], rows[i][k]].map(([x, y, z]) => [x * .985, y + .001, z]), .016, .016, 5);   // the glass's rubber seal
   for (const side of [p => p, mirror]) linings(g, m.dark, [0, 2, 0], strips(cowl.slice(1, 5).map(row => { const [x, y, z] = row[20]; return side([[x - .06, y + .002, z], [x - .03, y + .013, z], [x + .035, y + .013, z]]); })));
@@ -100,7 +100,7 @@ export function buildSportsInterior(ud, paint, model) {
   const group = new THREE.Group(), fixed = new THREE.Group(), column = new THREE.Group(), controls = new THREE.Group(); group.add(fixed, column);
   const m = { suit: material('#465a72'), boot: material('#1b1d20'), belt: material('#a8322c'), seat: material('#4a4e56'), insert: material('#8d929b'), roof: material('#a3a8ae'),
     pad: material('#43484f'), lower: material('#6a6f78'), leather: material('#2b2e33'), dark: material('#30343a'), black: material('#0c0e11'), metal: material('#8d949c'), red: material('#b3342a') };
-  dashboard(fixed, m, paint); const roof = new THREE.Group(); finish(fixed, roof, m, ud.cabin.rings);
+  dashboard(fixed, m, paint); const roof = new THREE.Group(); finish(fixed, roof, m);
   const tub = seatForm('tub', fixed, ud.cabin.shell, { x: .36, y: -.10, z: -.42 }, m);
   // the roof and pillars look down: they only get light from the ground, so they glow a little of their own
   mesh(fixed, cabinLining(), Object.assign(material('#ffffff'), { vertexColors: true, emissive: new THREE.Color('#33363a') })).name = 'lining';
@@ -110,13 +110,13 @@ export function buildSportsInterior(ud, paint, model) {
   const corner = (x, y, back) => M.clone().addScaledVector(across, x).addScaledVector(up, y).addScaledVector(out, back).toArray();
   const frame = box(fixed, m.black, .194, .062, .016, ...corner(0, 0, -.004)); frame.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(across, up, out.clone().negate()));
   rod(fixed, m.black, corner(0, .010, -.006), [0, .705, .085], .007, 5);
-  const [sx0, sx1] = [.940, 1.050], side = s => { const a = [s * (s > 0 ? sx1 : sx0), .5555, .682], b = [s * (s > 0 ? sx0 : sx1), .5555, .682], c = [b[0], .4935, .651], d = [a[0], .4935, .651]; return [a, b, c, d]; };
+  const [sx0, sx1] = [.940, 1.050], side = s => { if (ud.sideMirror) return ud.sideMirror(s); const a = [s * (s > 0 ? sx1 : sx0), .5555, .682], b = [s * (s > 0 ? sx0 : sx1), .5555, .682], c = [b[0], .4935, .651], d = [a[0], .4935, .651]; return [a, b, c, d]; };
   const glass = mirrorGlass([{ corners: [corner(.090, .025, .008), corner(-.090, .025, .008), corner(-.090, -.025, .008), corner(.090, -.025, .008)], at: 0, half: 15, v: [.16, .86] },
     { corners: side(1), at: -25, half: 10 }, { corners: side(-1), at: 25, half: 10 }]); group.add(glass);
   // the side glasses (all but the first six corners) go with a dented door mirror
   const glassAt = glass.geometry.attributes.position, rest = glassAt.array.slice(), corner_ = new THREE.Vector3(); let dents = 0;
   function moveGlass() {
-    for (let i = 6; i < glassAt.count; i++) { deformCarPoint(model, corner_.fromArray(rest, i * 3)); glassAt.setXYZ(i, corner_.x, corner_.y, corner_.z); }
+    for (let i = 6; i < glassAt.count; i++) { deformCabinPoint(model, corner_.fromArray(rest, i * 3)); glassAt.setXYZ(i, corner_.x, corner_.y, corner_.z); }
     glassAt.needsUpdate = true; glass.geometry.computeBoundingSphere();
   }
   // static parts share one draw; lining keeps its own vertex colours
@@ -125,7 +125,7 @@ export function buildSportsInterior(ud, paint, model) {
   // a dent takes the cabin's skin along (doors, pillars, roof, dash front), so the body never comes through it; not you, the seats or the gauges
   const skins = fixed.children.map(o => { const a = o.geometry.attributes.position, at = []; for (let i = 0; i < a.count; i++) if (o === lining || o === trim || Math.abs(a.getX(i)) > .765 || a.getZ(i) > .54 && a.getY(i) > .2) at.push(i); return { a, at, rest: a.array.slice(), o }; });
   function moveSkins() {
-    for (const { a, at, rest, o } of skins) { for (const i of at) { deformCarPoint(model, corner_.fromArray(rest, i * 3)); a.setXYZ(i, corner_.x, corner_.y, corner_.z); } a.needsUpdate = true; o.geometry.computeBoundingSphere(); }
+    for (const { a, at, rest, o } of skins) { for (const i of at) { deformCabinPoint(model, corner_.fromArray(rest, i * 3)); a.setXYZ(i, corner_.x, corner_.y, corner_.z); } a.needsUpdate = true; o.geometry.computeBoundingSphere(); }
   }
 
   column.position.set(...WHEEL.at); column.rotation.x = WHEEL.tilt; column.add(controls); steeringWheel(controls, m); batch(controls);
@@ -162,7 +162,7 @@ export function buildSportsInterior(ud, paint, model) {
   const signal = { node: null };
   return {
     group, controls, hands, needles: [needle], display: d, pitch: PITCH, mirrorAt: new THREE.Vector3(0, .70, -1.0), eye: new THREE.Vector3(...EYE),
-    hidden: ud.cabin ? tub ? [ud.cabin.occupants, ud.cabin.shell] : [ud.cabin.occupants] : [], shell: ud.cabin ? [ud.cabin.shell] : [], glass: ud.cabin ? [ud.cabin.windows] : [], head: HEAD, fov: FOV, readout: { get speed() { return shownSpeed; }, get gear() { return gear.shown; }, get unit() { return unit ? 'mph' : 'km/h'; } },
+    hidden: [], shell: tub ? [] : [ud.cabin.shell], glass: [], head: HEAD, fov: FOV, readout: { get speed() { return shownSpeed; }, get gear() { return gear.shown; }, get unit() { return unit ? 'mph' : 'km/h'; } },
     // env: { dt, night 0..1, lights: on?, input, engine: the engine sound's state or null }
     update(v, env = idle) {
       const dt = env.dt ?? 1 / 60, wheel = (v.steer || 0) * LOCK;
