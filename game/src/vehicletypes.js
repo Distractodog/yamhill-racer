@@ -21,7 +21,7 @@ import { dressed, wantModel } from './models/vehiclelook.js';
 export const VEHICLE_TYPE_KEY = 'yr-vtype-1';
 const TYPE_CATALOG = {
   car: [
-    { id: 'race', name: 'Halcyon LM', description: 'Le Mans style race car. Very fast, stays flat in corners, poor on rough ground.', tuning: {}, colors: { body: '#1450d0', trim: '#ffffff', wheels: '#c9a24a' } },
+    { id: 'race', name: 'Halcyon LM', description: 'Le Mans style race car. Very fast and stays flat in corners.', tuning: {}, colors: { body: '#1450d0', trim: '#ffffff', wheels: '#c9a24a' } },
     { id: 'sports', name: 'Comet S', description: 'Light sports car. Very fast, strong grip on asphalt, weak off the road.',
       tuning: { accel: 40, topSpeed: 1100, cornerGrip: 36, gripAlign: 19, restLength: .30, springK: 68000, damping: 5900 },
       physics: { mass: 1000, width: 1.1, length: 1, radius: .38, lean: .65, grip: [.52,.45,.60,1.12,.58,.9,1.1,1], drive: [.65,.55,.70,1,.68,1,1,1] },
