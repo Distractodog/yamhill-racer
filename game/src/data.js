@@ -7,6 +7,7 @@ import { createTreeBreaks, treeId } from './treebreak.js';
 import { sidewalkSides, planWalks, copyWalks } from './sidewalks.js';
 import { roadHalfWidth, roadEdge, triangleHeight } from './ramps.js';
 import { waterBesideRoads } from './watermesh.js';
+import { shape } from './creek.js';
 import { bridgeJunction } from './bridgequeries.js';
 import { createBridgeRails } from './bridgerails.js';
 import { applyCampus } from './campus.js';
@@ -305,6 +306,7 @@ export function* makeTileDataSteps(W, tx, tz, { hbuf, sbuf, tbuf, pbuf, tile }) 
   td.buildings = applyCampus(td);           // Delphian campus: hand-made models replace the OSM blocks (campus.js)
   yield 'tiledata';
   td.buildings = applyLandmarks(td);        // landmarks.js replaces the OSM block under each landmark
+  yield* shape(td, W, tile.rivers);
   return td;
 }
 

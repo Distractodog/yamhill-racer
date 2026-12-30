@@ -65,6 +65,7 @@ export async function loadWorld(renderer, detailIn = {}) {
 
   // shared by every tile
   const stripMat = groundMaterial(null);
+  const bankMat = weathered(new THREE.MeshLambertMaterial({ vertexColors:true, side:THREE.DoubleSide, flatShading:true }), 'roof');
   const plantedTrees = plantedGeometries().map(shareCorners);
   const windTime = { value: 0 };
   // Sway only the upper canopy. Shader animation avoids rebuilding instance matrices.
@@ -100,6 +101,8 @@ export async function loadWorld(renderer, detailIn = {}) {
         transformed.y += (sin(wp.x * 0.35 + time * 1.7) * 0.035 + cos(wp.z * 0.42 + time * 1.3) * 0.035) * waveAmp;`);
     sh.vertexShader = towardsCamera(sh.vertexShader, 0.002);
     waterLook(sh);
+    sh.vertexShader='attribute float riverSky; varying float vRiverSky;\n'+sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvRiverSky=riverSky;');
+    sh.fragmentShader='varying float vRiverSky;\n'+sh.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight*=vRiverSky;\n#include <opaque_fragment>');
   };
   if (REAL) waterMat.transparent = false;          // the detailed look mirrors on it and paints its depth
   const roadside = REAL && !W.lite ? (await import('./look/roadside.js')).realProps() : null, propGeos = roadside?.geos || propGeometries();
@@ -164,6 +167,9 @@ export async function loadWorld(renderer, detailIn = {}) {
   }
   const view = { x: 0, z: 0 };                    // the camera, for the levels an upgrade will show first
   const levelAt = c => {
+    // A phone can be standing on the corner of a 500 m chunk while its
+    // centre is beyond the fine level. Keep the contact mesh underfoot.
+    if (c.channel && detail.terrain<1 && Math.abs(c.cx-view.x)<276 && Math.abs(c.cz-view.z)<276) return 0;
     const d = Math.hypot(c.cx - view.x, c.cz - view.z) / detail.terrain;
     return d < 420 ? 0 : d < 850 ? 1 : d < 1500 ? 2 : 3;
   };
@@ -248,8 +254,9 @@ export async function loadWorld(renderer, detailIn = {}) {
         const m = new THREE.Mesh(restoreGeometry(geo, W.lite), quarterMats[chunk.quarter]); if (REAL) m.renderOrder = .5;
         m.receiveShadow = true; m.visible = false; out.group.add(m); levels.push(m);
       }
+      chunk.channel = td.channel && levels[0].geometry.attributes.position.count > (TERRAIN_CHUNK+1)**2;
       if (paced) yield* upload(levels[levelAt(chunk)]);
-      out.chunks.push({ levels, cx: chunk.cx, cz: chunk.cz, lv: -1 });
+      out.chunks.push({ levels, cx: chunk.cx, cz: chunk.cz, channel:chunk.channel, lv: -1 });
       yield 'terrain';
     }
     if (job.simple) { out.treeSlots = []; return out; }
@@ -294,6 +301,19 @@ export async function loadWorld(renderer, detailIn = {}) {
       if (cell.close) closeTown?.add(out.buildingLods.at(-1), `${tx},${tz}`, cell);
       if (paced) yield* upload(far);
       yield 'buildings';
+    }
+    for (const block of pack.banks || []) {
+      const build=geo=>{
+        const mesh=new THREE.Mesh(restoreGeometry(geo,W.lite),bankMat);
+        mesh.receiveShadow=true;
+        mesh.matrixAutoUpdate=false;
+        g.add(mesh);
+        return mesh;
+      };
+      const near=build(block.near);
+      if (block.far!==false) (out.bankLods ||= []).push({
+        near, far:block.far && build(block.far), center:block.center, radius2:block.range**2,
+      });
     }
     if (pack.water) {                          // ponds + river pools (watermesh.js)
       const m = new THREE.Mesh(restoreGeometry(pack.water, W.lite), waterMat); m.receiveShadow = true; m.renderOrder = 1; g.add(m);
@@ -586,6 +606,12 @@ export async function loadWorld(renderer, detailIn = {}) {
         if (lv !== c.lv) { c.levels.forEach((m, i) => m.visible = i === lv); c.lv = lv; }
       }
       if (!v.detail.visible) continue;
+      // Cull a shore block once, before the main view and mirror passes.
+      if (v.bankLods) for (const block of v.bankLods) {
+        const c=block.center, dx=c[0]-cam.x, dy=c[1]-cam.y, dz=c[2]-cam.z;
+        block.near.visible=dx*dx+dy*dy+dz*dz < block.radius2;
+        if (block.far) block.far.visible=!block.near.visible;
+      }
       for (const pool of v.nightPools || []) pool.visible = nightAmount > 0;
       v.scenery?.update(cam, sceneryTime, nightAmount, 650 * detail.scenery);
       for (const l of v.treeLods) {
