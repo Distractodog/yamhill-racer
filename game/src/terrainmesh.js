@@ -17,8 +17,18 @@ export function terrainGeometry(td, W, heightFor, i0, j0, i1, j1, st, qi0, qj0) 
   // Only cells intersecting a channel need 2 m faces near the player.
   // Keep the same 2 m edge samples where a coarser neighbour meets one.
   const ch = td.channel, channelAt = (i,j) => ch?.slot[(i+HM)*NN+j+HM];
+  // Much of the two-cell fringe is untouched original terrain. Leave it
+  // as two triangles where all midpoints still lie on those exact planes.
+  const refine = s => {
+    if (!s) return false;
+    const h=ch.ground, t=ch.tint;
+    return t[s] || t[s+1] || t[s+2] || t[s+3] || t[s+4] || t[s+5] || t[s+6] || t[s+7] || t[s+8]
+      || h[s+1]!==Math.fround((h[s]+h[s+2])*.5) || h[s+3]!==Math.fround((h[s]+h[s+6])*.5)
+      || h[s+4]!==Math.fround((h[s+2]+h[s+6])*.5) || h[s+5]!==Math.fround((h[s+2]+h[s+8])*.5)
+      || h[s+7]!==Math.fround((h[s+6]+h[s+8])*.5);
+  };
   let refined = 0;
-  if (ch && st===1) for (let i=i0;i<i1;i++) for (let j=j0;j<j1;j++) if (channelAt(i,j)) refined++;
+  if (ch && st===1) for (let i=i0;i<i1;i++) for (let j=j0;j<j1;j++) if (refine(channelAt(i,j))) refined++;
   const border = ch && st>1 ? 2*(i1-i0+j1-j0) : 0;
   const count = ni * nj + extra + fans + refined*5 + border;
   const bank = new Uint8Array(count);
@@ -80,7 +90,7 @@ export function terrainGeometry(td, W, heightFor, i0, j0, i1, j1, st, qi0, qj0) 
     const i = is[a], ie = is[a + 1], j = js[b], je = js[b + 1];
     const v00 = a * nj + b, v01 = v00 + 1, v10 = v00 + nj, v11 = v10 + 1;
     const s = ch && st===1 && channelAt(i,j);
-    if (s) {
+    if (refine(s)) {
       const top=half(i,j+.5,s+1), left=half(i+.5,j,s+3), mid=half(i+.5,j+.5,s+4);
       const right=half(i+.5,j+1,s+5), bottom=half(i+1,j+.5,s+7);
       triangle(v00,left,top); triangle(top,left,mid); triangle(top,mid,v01); triangle(v01,mid,right);

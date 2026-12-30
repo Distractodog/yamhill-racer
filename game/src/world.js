@@ -303,16 +303,17 @@ export async function loadWorld(renderer, detailIn = {}) {
       yield 'buildings';
     }
     for (const block of pack.banks || []) {
-      const lod=new THREE.LOD(); lod.position.fromArray(block.center);
-      function level(geo, distance) {
+      const build=geo=>{
         const mesh=new THREE.Mesh(restoreGeometry(geo,W.lite),bankMat);
-        mesh.position.copy(lod.position).negate(); mesh.receiveShadow=true;
-        lod.addLevel(mesh,distance,.08);
-      }
-      level(block.near,0);
-      if (block.far) level(block.far,block.range);
-      else if (block.far===null) lod.addLevel(new THREE.Object3D(),block.range,.08);
-      g.add(lod);
+        mesh.receiveShadow=true;
+        mesh.matrixAutoUpdate=false;
+        g.add(mesh);
+        return mesh;
+      };
+      const near=build(block.near);
+      if (block.far!==false) (out.bankLods ||= []).push({
+        near, far:block.far && build(block.far), center:block.center, radius2:block.range**2,
+      });
     }
     if (pack.water) {                          // ponds + river pools (watermesh.js)
       const m = new THREE.Mesh(restoreGeometry(pack.water, W.lite), waterMat); m.receiveShadow = true; m.renderOrder = 1; g.add(m);
@@ -605,6 +606,12 @@ export async function loadWorld(renderer, detailIn = {}) {
         if (lv !== c.lv) { c.levels.forEach((m, i) => m.visible = i === lv); c.lv = lv; }
       }
       if (!v.detail.visible) continue;
+      // Cull a shore block once, before the main view and mirror passes.
+      if (v.bankLods) for (const block of v.bankLods) {
+        const c=block.center, dx=c[0]-cam.x, dy=c[1]-cam.y, dz=c[2]-cam.z;
+        block.near.visible=dx*dx+dy*dy+dz*dz < block.radius2;
+        if (block.far) block.far.visible=!block.near.visible;
+      }
       for (const pool of v.nightPools || []) pool.visible = nightAmount > 0;
       v.scenery?.update(cam, sceneryTime, nightAmount, 650 * detail.scenery);
       for (const l of v.treeLods) {
