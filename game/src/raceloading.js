@@ -1,5 +1,5 @@
 // Race preparation. Pure sampling/readiness functions also run in Node; the view shares the J menu's route picture.
-import { drawRoutePreview, mapPicture, raceFacts } from './racemenu.js';
+import { raceFacts, bigRoute } from './racemenu.js';
 import { MEDALS, MEDAL_ICON, MEDAL_NAME } from './medals.js';
 
 export function raceLoadPoints(race, start = race.start) {
@@ -52,48 +52,31 @@ export function createRaceLoadState({ now = () => performance.now(), minimum = 8
 export function createRaceLoadingView({ fmtTime, base, onCancel }) {
   // The race manager also runs in Node physics tests without a browser DOM.
   if (typeof window === 'undefined') return { show() {}, update() {}, hide() {} };
-  const style = document.createElement('style');
-  style.textContent = `
-#race-loading[hidden]{display:none!important}
-#race-loading{position:fixed;inset:0;z-index:90;display:grid;place-items:center;background:#06100df2;color:#edf7ef;padding:20px;box-sizing:border-box;font:14px/1.4 system-ui,sans-serif;opacity:1;transition:opacity .25s}
-#race-loading.fading{opacity:0}
-#race-loading .rl-panel{width:min(520px,100%);max-height:90dvh;overflow:auto;background:#12251ff7;border:1px solid #eac17c55;border-radius:20px;box-shadow:0 24px 80px #0009;padding:22px;box-sizing:border-box}
-#race-loading .rl-cancel{display:block;margin:0 0 12px auto;padding:6px 12px;border:1px solid #eac17c55;border-radius:8px;background:#21402f;color:inherit;font:inherit;cursor:pointer}
-#race-loading h2{font-size:24px;margin:4px 0 16px}
-#race-loading canvas{width:100%;height:auto;border-radius:10px;background:#21402f;display:block}
-#race-loading .rl-facts{color:#e7c68a;margin:12px 0}
-#race-loading .rl-targets{display:flex;flex-wrap:wrap;gap:12px;font-variant-numeric:tabular-nums}
-#race-loading progress{width:100%;height:12px;accent-color:#ffd23f;margin-top:20px}
-#race-loading .rl-percent{display:none}
-#race-loading .rl-status{color:#c3d5c8;margin:8px 0 0;min-height:20px}
-`;
-  document.head.append(style);
   const root = document.createElement('section'); root.id = 'race-loading'; root.hidden = true;
   root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true'); root.setAttribute('aria-labelledby', 'rl-title');
-  root.innerHTML = `<div class="rl-panel"><button type="button" class="rl-cancel" aria-label="Cancel race loading">Cancel (Esc)</button><h2 id="rl-title"></h2><canvas width="704" height="396" aria-label="Race route"></canvas><p class="rl-facts"></p><div class="rl-targets"></div><progress max="1" value="0" aria-label="Race loading progress"></progress><span class="rl-percent" aria-hidden="true"></span><p class="rl-status" role="status" aria-live="polite"></p></div>`;
+  root.innerHTML = `<canvas class="rm-map" aria-label="Race route"></canvas><div class="rl-panel"><h2 id="rl-title"></h2><p class="rl-facts"></p><div class="rl-targets rm-targets"></div></div>
+    <button type="button" class="rl-cancel" aria-label="Cancel race loading">Cancel</button>
+    <div class="rl-foot"><p class="rl-status" role="status"></p><div class="load-bar"><i></i></div></div>`;
   document.body.append(root);
   root.querySelector('.rl-cancel').addEventListener('click', onCancel);
-  let revision = 0;
+  let big = null;
   return {
     show(race) {
-      const token = ++revision, facts = raceFacts(race);
+      const facts = raceFacts(race);
       root.hidden = false; root.className = '';
       root.querySelector('h2').textContent = race.name;
-      root.querySelector('.rl-facts').textContent = `${facts.icon} ${facts.vehicle} · ${facts.dist}`;
-      // one <span> per medal, so a phone can put each on its own line (touch.css)
-      root.querySelector('.rl-targets').innerHTML = race.medals ? `<span>${MEDALS.map(m => `<span>${MEDAL_ICON[m]} ${MEDAL_NAME[m]} ${fmtTime(race.medals[m])}</span>`).join(' ')}</span>` : '';
+      root.querySelector('.rl-facts').textContent = `${facts.vehicle} · ${facts.dist} · ${facts.extra}`;
+      root.querySelector('.rl-targets').innerHTML = race.medals ? MEDALS.map(m => `<span class="rm-target" title="${MEDAL_NAME[m]}">${MEDAL_ICON[m]}${fmtTime(race.medals[m])}</span>`).join('') : '';
       const canvas = root.querySelector('canvas');
-      try { drawRoutePreview(canvas, race, null); } catch {} // Minimal DOM in headless physics tests.
-      mapPicture(base).then(pic => { if (revision === token && !root.hidden) { try { drawRoutePreview(canvas, race, pic); } catch {} } });
+      try { big ||= bigRoute(canvas, base); big(race, true); } catch {} // Minimal DOM in headless physics tests.
       this.update({ phase: 'loading', progress: 0 });
     },
     update(s) {
       root.className = s.phase === 'fading' ? 'fading' : '';
-      const percent = `${Math.floor(s.progress * 100)}%`, status = s.timedOut ? 'Taking longer than expected — starting with the available scenery.' : s.phase === 'waiting' ? 'Waiting for others…' : s.progress === 1 ? 'Ready to race' : `Loading course… ${percent}`;
-      root.querySelector('progress').value = s.progress;
+      const percent = `${Math.floor(s.progress * 100)}%`, status = s.timedOut ? 'This is slow. Starting with the scenery that is here.' : s.phase === 'waiting' ? 'Waiting for others…' : s.progress === 1 ? 'Ready to race' : `Loading course… ${percent}`;
+      root.querySelector('.load-bar i').style.width = percent;
       root.querySelector('.rl-status').textContent = status;
-      root.querySelector('.rl-percent').textContent = status.includes(percent) ? '' : percent;    // shown on phones only (touch.css)
     },
-    hide() { revision++; root.hidden = true; },
+    hide() { root.hidden = true; },
   };
 }

@@ -73,6 +73,7 @@ const booted = part => globalThis.yrBoot?.(part);     // the loading bar in inde
 booted(.3);
 const loadProgress = createLoadProgress();            // counts map bytes for the start screen; before anything fetches
 addEventListener('keydown', protectChatKeys, true);
+let escPlaying = false; addEventListener('keydown', e => { if (e.code === 'Escape') escPlaying = !!gameFocus.playing?.(); }, true);     // was the game itself in front when Esc went down?
 const gameFocus = createGameFocus();
 let space, earth = null, builder, mpCollisions, chat, mpMenu;
 addEventListener('keydown', e => builder?.keyboardHandler?.(e), true);
@@ -218,6 +219,7 @@ const challenges = await createChallenges({ scene, world, car, minimap, vehicles
   // the race menu (J, ☰ Menu → Races, a start ring) closes the other panels like they close it; not over the spawn
   // map, the Garage or the builder; a start ring doesn't pop it over Settings / Help / the ☰ Menu either
   canOpenMenu: () => sessionSpawn.ready || (!space?.away && !earth?.blocked && !sessionSpawn.blocked && !garage.open && !builder.open),
+  thumbs: () => vehicleThumbs,
   // a race chosen on the start screen: the session starts at its start line
   beforeStart: (race, go) => sessionSpawn.choosing && (challenges.closeMenu(), sessionSpawn.startRace(race.start, go), true),
   canAutoOpen: () => !sessionSpawn.choosing && !space?.away && !earth?.active && !settings.open,
@@ -382,6 +384,10 @@ createVehiclePicker({ vehicles, thumbs: vehicleThumbs, stage: front, onClose: ()
 const vehiclesButton = document.getElementById('vehicles-button');
 vehiclesButton?.addEventListener('click', () => vehicles.show(vehiclesButton));
 if (vehiclesButton) vehiclesButton.disabled = false;
+const mapButton = document.getElementById('map-button'); mapButton.disabled = false; mapButton.addEventListener('click', () => minimap.toggle(true));
+// a race under way: Restart and Leave in the menu
+const raceItems = [['race-restart-button', () => challenges.start(challenges.current)], ['race-leave-button', () => challenges.quit()]].map(([id, act]) => { const b = document.getElementById(id); b.addEventListener('click', act); return b; });
+document.getElementById('menu-button').addEventListener('click', () => { const on = ['countdown', 'running'].includes(challenges.state) && !mp.inGame; raceItems.forEach(b => { b.hidden = !on; }); raceItems[1].hidden = !['countdown', 'running'].includes(challenges.state); mapButton.hidden = challenges.state !== 'idle'; }, true);
 const racesButton = document.getElementById('races-button');      // ☰ Menu → Races: the J race menu
 racesButton?.addEventListener('click', () => challenges.openMenu(undefined, { from: racesButton }));
 if (racesButton) racesButton.disabled = false;
@@ -541,6 +547,7 @@ addEventListener('keydown', e => {
   if (e.gameUI || builder.open || editingInput(e.target) || editingInput(document.activeElement)) return;
   // Repeat continues an owned press; it must not resurrect one after key-up or focus/UI clearing.
   if (e.repeat && !keys.has(e.code)) return;
+  if (e.code === 'Escape' && !e.defaultPrevented && escPlaying && gameFocus.playing() && challenges.state === 'idle') { document.getElementById('menu-button').click(); return; }
   keys.add(e.code);
   if (/^[a-z]$/i.test(e.key)) letters.set(e.code, 'Key' + e.key.toUpperCase());
   audio.start();
@@ -824,7 +831,7 @@ const vmsgEl = Object.assign(document.createElement('div'), { id: 'veh-msg' }); 
 new ResizeObserver(([e]) => document.body.style.setProperty('--strip', e.target.offsetHeight + 'px')).observe(document.getElementById('hud'));   // from the seat "Watch the replay" stays under the strip
 // bike / jet read-out (throttle, height, warnings…) sits above the speed, clear of the help text bottom-right
 const vlineEl = Object.assign(document.createElement('div'), { id: 'veh-line' });
-vlineEl.style.cssText = 'font-size:14px;font-weight:700;margin-bottom:4px;font-variant-numeric:tabular-nums;';
+const gearEl = document.getElementById('gear'), revsEl = document.getElementById('revs'), revsBar = revsEl.firstElementChild;
 speedEl.before(vlineEl);
 // speed number + unit label (km/h ⇄ mph). U and Settings change the display units.
 const speedNumEl = document.getElementById('speed-num'), speedUnitEl = document.getElementById('speed-unit');
@@ -1027,7 +1034,8 @@ function frame(now) {
   if (!holdWarmup && warmup.done && !vehicleThumbs.started) vehicleThumbs.start(['car', 'bike', 'jet'].map(k => [k, vehicles.getType(k)]));
   // the full map (M, or the spawn map) covers the screen: the 3D view, dimmed behind it, holds its last frame (one is
   // drawn if there is none yet: the spawn map opens before the first frame); in multiplayer ~4 times a second (mapview.js)
-  if (room) { front.draw(dt); drawn3D = false; }
+  if (challenges.menuOpen && !raceLoading) drawn3D = false;      // the race menu covers the whole window
+  else if (room) { front.draw(dt); drawn3D = false; }
   else if (picturesReady && (raceLoading || draw3D({ open: minimap.open, drawn: drawn3D, multiplayer: mp.inGame, spawn: sessionSpawn.blocked, busy: mapBusy, now, last: last3D }))) {
     mirrors.frame(dt, vehicles.current.mesh, camMode === 2 && !builder.open && !stage && !space.away ? vehicles.current.mesh.userData.interior : null, graphics.level);
     drawView(() => { if (distant && horizon) horizon(camera, graphics, atmosphere, space); else space.render(camera); });
@@ -1057,7 +1065,12 @@ function frame(now) {
   if (spd !== speedNumEl._last) { speedNumEl.textContent = spd; speedNumEl._last = spd; }
   const unit = reading ? reading.unit : speedUnit();
   if (unit !== speedUnitEl._last) { speedUnitEl.textContent = unit; speedUnitEl._last = unit; }
-  const info = `${v.name}${car.drifting ? ' · DRIFT' : ''}`;
+  // the gear and the revs the sound is playing (audio/engines.js); vehicles without gears show none
+  const voice = audio.ctx?.state === 'running' && v.kind !== 'jet' ? audio.engine : null, motor = voice?.part?.p, gears = motor?.gears || 0;
+  const gear = gears > 1 ? (input.brake > 0 && !input.throttle && v.vel.dot(fw.set(0, 0, 1).applyQuaternion(v.quat)) < -.5 ? 'R' : String(voice.st.gear + 1)) : '';
+  if (gear !== gearEl._last) { gearEl.textContent = gear; gearEl.hidden = revsEl.hidden = !gear; gearEl._last = gear; }
+  if (gear) { const revs = Math.round(24 * Math.min(1, voice.st.rpm / motor.redline)); if (revs !== revsEl._last) { revsBar.style.width = `${revs / .24}%`; revsEl.classList.toggle('red', revs > 21); revsEl._last = revs; } }
+  const info = `${v.name}${car.drifting ? ' · Drift' : ''}`;
   if (info !== infoEl._last) { infoEl.innerHTML = info; infoEl._last = info; }
   const vline = v.hudInfo ? v.hudInfo().replace(/ · $/, '') : '';
   if (vline !== vlineEl._last) { vlineEl.innerHTML = promptText(vline); vlineEl._last = vline; }

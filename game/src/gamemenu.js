@@ -16,19 +16,19 @@ export function createGameMenu({ onOpen = () => {}, onChange = () => {} } = {}) 
   const photosButton = document.getElementById('photos-button'), photosBack = document.getElementById('photos-back');
   const itemsOf = page => [...page.querySelectorAll('button:not(:disabled), a[href]')];
   function page(sub) { main.hidden = sub; photos.hidden = !sub; photosButton.setAttribute('aria-expanded', String(sub)); }
-  photosButton.addEventListener('click', () => { page(true); (itemsOf(photos)[1] || photosBack).focus({ preventScroll: true }); });
+  photosButton.addEventListener('click', () => { page(true); (itemsOf(photos)[0] || photosBack).focus({ preventScroll: true }); });
   const back = () => { page(false); photosButton.focus({ preventScroll: true }); };
   photosBack.addEventListener('click', back);
   // release: the game gets the keys back (not when a click or a focus elsewhere closed it)
   function close(release = false) {
     if (panel.hidden) return;
-    panel.hidden = true; button.setAttribute('aria-expanded', 'false');
+    panel.hidden = true; button.setAttribute('aria-expanded', 'false'); document.body.classList.remove('menu-open');
     if (release) releaseFocus();
     onChange();
   }
   button.addEventListener('click', () => {
     if (!panel.hidden) { close(true); return; }
-    onOpen(); page(false); panel.hidden = false; button.setAttribute('aria-expanded', 'true'); onChange();
+    onOpen(); page(false); panel.hidden = false; document.body.classList.add('menu-open'); button.setAttribute('aria-expanded', 'true'); onChange();
     itemsOf(main)[0]?.focus({ preventScroll: true });
   });
   // Capture before the item's handler so its dialog receives focus after we close.
@@ -37,6 +37,7 @@ export function createGameMenu({ onOpen = () => {}, onChange = () => {} } = {}) 
     if (item && item !== photosButton && item !== photosBack) close(true);
   }, true);
   document.addEventListener('pointerdown', e => { if (!bar.contains(e.target)) close(); }, true);
+  panel.addEventListener('click', e => { if (e.target === panel) close(true); });      // beside the rows
   document.addEventListener('focusin', e => { if (!bar.contains(e.target)) close(); });
   addEventListener('keydown', e => {
     if (panel.hidden) return;

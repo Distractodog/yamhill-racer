@@ -27,49 +27,6 @@ import { raceLoadPoints, raceGroundProgress, createRaceLoadState, createRaceLoad
 const BEST_KEY = 'yr-best-1';
 const POST_H = 7, COUNTDOWN = 3;
 
-const CSS = `
-#ch-hud { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); text-align: center; color: #fff;
-  text-shadow: 0 1px 4px #000c; pointer-events: none; display: none; font-variant-numeric: tabular-nums; }
-#fullmap.open ~ #ch-hud, #fullmap.open ~ #ch-split { display: none !important; }
-#ch-hud .ch-name { font-size: 13px; font-weight: 700; opacity: .9; }
-#ch-hud .ch-time { font-size: 40px; font-weight: 800; line-height: 1.05; }
-#ch-hud .ch-sub { font-size: 13px; opacity: .92; }
-#ch-split { position: fixed; top: 172px; left: 50%; transform: translateX(-50%); font: 800 26px system-ui, sans-serif;
-  color: #fff; text-shadow: 0 1px 4px #000c; pointer-events: none; opacity: 0; transition: opacity .3s;
-  font-variant-numeric: tabular-nums; white-space: nowrap; }
-#ch-split .ahead { color: #5df07a; } #ch-split .behind { color: #ff6b5e; }
-#ch-count { position: fixed; top: 34%; left: 50%; transform: translate(-50%, -50%); font: 900 120px system-ui, sans-serif;
-  color: #fff; text-shadow: 0 4px 18px #000b; pointer-events: none; display: none; }
-.ch-panel { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(460px, 90vw);
-  background: #142016ee; color: #fff; border-radius: 16px; box-shadow: 0 10px 40px #0008; padding: 20px 22px;
-  display: none; font-size: 14px; }
-.ch-panel h2 { margin: 0 0 12px; font-size: 22px; }
-.ch-panel .ch-hint { opacity: .65; font-size: 12px; margin-top: 10px; }
-.ch-panel .ch-big { font-size: 48px; font-weight: 900; font-variant-numeric: tabular-nums; margin: 4px 0; }
-.ch-panel .ch-new { color: #ffd23f; font-weight: 800; font-size: 18px; }
-#ch-done .ch-medal { display: inline-flex; align-items: center; gap: 8px; margin: 2px 0 0; padding: 6px 16px 6px 10px; border-radius: 999px;
-  font-weight: 900; font-size: 17px; letter-spacing: .02em; background: #ffffff10; border: 1px solid #ffffff30; }
-#ch-done .ch-medal i { font-style: normal; font-size: 30px; line-height: 1; }
-#ch-done .ch-medal.gold { background: #ffd23f26; border-color: #ffd23f; color: #ffe27a; }
-#ch-done .ch-medal.silver { background: #dfe8ef1f; border-color: #cfd9e0; color: #eef4f8; }
-#ch-done .ch-medal.bronze { background: #e0915326; border-color: #d98c55; color: #f2b98d; }
-#ch-done .ch-medal.none { font-size: 14px; color: #c3d5c8; }
-#ch-done .ch-medal-new { display: block; color: #ffd23f; font-weight: 800; font-size: 12px; letter-spacing: .12em; margin-top: 6px; }
-#ch-done .ch-pb, #ch-done .ch-medal-next { color: #c3d5c8; font-size: 13px; margin-top: 4px; font-variant-numeric: tabular-nums; }
-#ch-done .ch-pb b { color: #fff; }
-#ch-done .ch-targets { display: flex; justify-content: center; gap: 6px; margin: 12px 0 0; flex-wrap: wrap; }
-#ch-done .ch-targets span { padding: 3px 9px; border-radius: 999px; background: #ffffff0d; border: 1px solid #ffffff22; font-size: 12px;
-  font-weight: 700; font-variant-numeric: tabular-nums; color: #9fb4a6; }
-#ch-done .ch-targets span.got { color: #fff; border-color: #eac17c99; background: #eac17c22; }
-#ch-done .ch-splits { margin: 14px auto 0; max-width: 340px; max-height: 168px; overflow-y: auto; text-align: left; font-size: 12.5px;
-  font-variant-numeric: tabular-nums; border-top: 1px solid #ffffff18; padding-top: 6px; }
-#ch-done .ch-splits div { display: flex; gap: 10px; padding: 2px 4px; }
-#ch-done .ch-splits div:nth-child(odd) { background: #ffffff06; }
-#ch-done .ch-splits span { width: 86px; color: #acc5b4; } #ch-done .ch-splits b { font-weight: 700; }
-#ch-done .ch-splits em { margin-left: auto; font-style: normal; } #ch-done .ch-splits .ahead { color: #5df07a; } #ch-done .ch-splits .behind { color: #ff6b5e; }
-#ch-done .ch-splits .ch-fin { border-top: 1px solid #ffffff18; font-weight: 800; }
-`;
-
 export function fmtTime(t) {
   if (t == null || !isFinite(t)) return '–';
   const m = Math.floor(t / 60), s = t - m * 60;
@@ -176,7 +133,7 @@ function makeRamp(world, r) {
 // Menu → Races, a start ring): main.js closes the other panels and drops held keys, as the V picker's onOpen does;
 // canAutoOpen(): false while a start ring must not pop the menu up by itself (Settings, How to play, the ☰ Menu, …)
 export async function createChallenges({ scene, world, car, minimap, vehicles = null, audio = null, base ='./assets/', onPlace = () => {},
-  beforeStart = () => false, canOpenMenu = () => true, onMenuOpen = () => {}, canAutoOpen = () => true, compileRace = () => null }) {
+  thumbs = () => null, beforeStart = () => false, canOpenMenu = () => true, onMenuOpen = () => {}, canAutoOpen = () => true, compileRace = () => null }) {
   const homeWorld = world;
   let localMenu, dialog;
   const list = await fetch(base + 'challenges.json').then(r => r.json());
@@ -201,7 +158,6 @@ export async function createChallenges({ scene, world, car, minimap, vehicles = 
   };
   paintGates(); onComfort(() => { paintGates(); if (ch) styleArches(); });
 
-  const style = document.createElement('style'); style.textContent = CSS; document.head.append(style);
   const hud = el('div', 'ch-hud'), split = el('div', 'ch-split'), count = el('div', 'ch-count');
   const done = el('div', 'ch-done', 'ch-panel');
   function el(tag, id, cls) { const e = document.createElement(tag); e.id = id; if (cls) e.className = cls; document.body.append(e); return e; }
@@ -215,9 +171,10 @@ export async function createChallenges({ scene, world, car, minimap, vehicles = 
   const saveBest = () => { try { localStorage.setItem(BEST_KEY, JSON.stringify(best)); } catch {} };
   // the race menu, built the first time it opens; menuClosed: it closed itself (Esc, ✕, a click outside), the finish
   // panel comes back if it was up
-  let raceMenu = null, loading = null, loadStatus = null, departure = null;
+  let heardThumbs = false, raceMenu = null, loading = null, loadStatus = null, departure = null;
   const loadingView = createRaceLoadingView({ fmtTime, base, onCancel: () => quit() });
   const menuUI = () => raceMenu ||= createRaceMenu({ list, best: () => best, medals, rewards, fmtTime, base, racing: () => state !== 'idle',
+    garage: vehicles && { type: kind => vehicles.getType(kind), set: (kind, id) => vehicles.setType(kind, id, { activate: vehicles.current.kind === kind }), thumb: (kind, id) => thumbs()?.get(kind, id), want: list => { const t = thumbs(); if (!t) return; if (!heardThumbs) { heardThumbs = true; t.onUpdate(() => raceMenu.thumbs()); } t.want(list); } },
     refuses: c => refusal(c)?.reason, others: c => vehicleTypes(kindOf(c), { race: true }).filter(t => !raceRefuses(c, t.id)), onStart: (i, opponent, type) => start(i, { opponent, type }), onInvite: i => mpHook?.pick?.(i), canInvite: () => !!mpHook?.canInvite?.(), onClose: () => menuClosed() });
 
   const group = new THREE.Group(); group.name = 'challenge-markers'; scene.add(group);
@@ -436,14 +393,13 @@ export async function createChallenges({ scene, world, car, minimap, vehicles = 
   // ---- finish screen: time, medal, personal best, medal targets, splits against the previous best, actions
   function medalHtml(won, time) {
     const up = nextMedal(time, ch.medals);
-    const next = up ? `<div class="ch-medal-next">${MEDAL_ICON[up.medal]} ${MEDAL_NAME[up.medal]} needs ${fmtTime(up.target)} · ${fmtDelta(up.gap)}</div>` : '';
+    const next = up ? `<div class="ch-medal-next">${MEDAL_NAME[up.medal]} is ${fmtTime(up.target)}, ${up.gap.toFixed(2)} s faster</div>` : '';
     if (!won.medal) return ch.medals ? `<div class="ch-medal none">No medal</div>${next}` : '';
-    return `<div class="ch-medal ${won.medal}"><i>${MEDAL_ICON[won.medal]}</i>${MEDAL_NAME[won.medal]}</div>` +
-      (won.improved ? `<span class="ch-medal-new">${won.prev ? 'BETTER MEDAL' : 'NEW MEDAL'}</span>` : '') + next;
+    return `<div class="ch-medal ${won.medal}">${MEDAL_ICON[won.medal]}<span>${MEDAL_NAME[won.medal]}${won.improved ? `<small class="ch-medal-new">${won.prev ? 'Better medal' : 'New medal'}</small>` : ''}</span></div>` + next;
   }
   function targetsHtml(have) {
     if (!ch.medals) return '';
-    return `<div class="ch-targets">${MEDALS.map(m => `<span class="${have && MEDALS.indexOf(m) >= MEDALS.indexOf(have) ? 'got' : ''}">${MEDAL_ICON[m]} ${fmtTime(ch.medals[m])}</span>`).join('')}</div>`;
+    return `<div class="ch-targets rm-targets">${MEDALS.map(m => `<span class="rm-target${have && MEDALS.indexOf(m) >= MEDALS.indexOf(have) ? ' got' : ''}">${MEDAL_ICON[m]}${fmtTime(ch.medals[m])}</span>`).join('')}</div>`;
   }
   // this run's checkpoint times, each against the previous best run's (prevSplits / prevTime: null = first run)
   function splitsHtml(prevSplits, prevTime, time) {
@@ -452,8 +408,7 @@ export async function createChallenges({ scene, world, car, minimap, vehicles = 
       `<div class="${cls}"><span>${label}</span><b>${fmtTime(v)}</b>${b != null ? `<em class="${v <= b ? 'ahead' : 'behind'}">${fmtDelta(v - b)}</em>` : '<em></em>'}</div>`;
     return `<div class="ch-splits" aria-label="Splits">${splits.map((v, i) => row(`${ring ? 'Ring' : 'Checkpoint'} ${i + 1}`, v, prevSplits?.[i])).join('')}${row('Finish', time, prevTime, 'ch-fin')}</div>`;
   }
-  const ACTIONS = `<div class="ch-actions"><button data-action="retry">Race again</button><button data-action="next">Next race</button><button data-action="races">Choose race</button><button data-action="roam">Free roam</button></div>
-      <div class="ch-hint">${actionKeys('raceRetry')} race again · ${actionKeys('raceNext')} next race · ${actionKeys('races')} races · Esc free roam</div>`;
+  const ACTIONS = `<div class="ch-actions"><button data-action="next" class="go">Next race</button><button data-action="retry">Race again</button><button data-action="races">Choose race</button><button data-action="roam">Free roam</button></div>`;
   function wireActions() {
     done.querySelector('[data-action="retry"]').addEventListener('click', () => start(sel));
     done.querySelector('[data-action="next"]').addEventListener('click', nextRace);
@@ -477,12 +432,12 @@ export async function createChallenges({ scene, world, car, minimap, vehicles = 
     done.innerHTML = `<div class="ch-one"><h2>${ch.name}</h2>
       ${medalHtml(won, t)}
       <div class="ch-big">${fmtTime(t)}</div>
-      ${isBest ? `<div class="ch-new">${prev ? `New best! ${fmtDelta(t - prev.time)}` : 'First time set!'}</div>`
+      ${isBest ? `<div class="ch-new">${prev ? `New best, ${fmtDelta(t - prev.time)}` : 'Your first time here'}</div>`
                : `<div>Best ${fmtTime(prev.time)} · ${fmtDelta(t - prev.time)}</div>`}
       <div class="ch-pb">Personal best <b>${fmtTime(best[ch.id].time)}</b></div></div>
       <div class="ch-two">${targetsHtml(medals.get(ch.id))}
       ${splitsHtml(prev?.splits, prev?.time, t)}
-      ${unlocked.map(r => `<div class="ch-reward"><span>NEW LIVERY UNLOCKED</span><strong>${r.name}</strong><small>Available in your Garage</small></div>`).join('')}
+      ${unlocked.map(r => `<div class="ch-reward"><strong>${r.name} paint won</strong><small>It is in the garage.</small></div>`).join('')}
       <div id="ch-mp-results"></div>
       ${sync || localMenu ? '' : '<div class="score-tools"></div>'}</div>
       ${ACTIONS}`;
@@ -493,7 +448,7 @@ export async function createChallenges({ scene, world, car, minimap, vehicles = 
         if (root?.isConnected) m.finishTools(root, course, recording, times, opponent => start(index,{ opponent }), fmtTime);
       }).catch(() => { if (root) root.textContent = 'The times list is not available.'; });
     }
-    done.style.display = 'block';
+    done.style.display = 'grid';
     mpHook?.onFinish?.(t);
   }
 
@@ -510,7 +465,7 @@ export async function createChallenges({ scene, world, car, minimap, vehicles = 
       <div class="ch-two"><div id="ch-mp-results"></div></div>
       ${ACTIONS}`;
     wireActions();
-    done.style.display = 'block';
+    done.style.display = 'grid';
     mpHook?.onDnf?.();
   }
 
@@ -539,17 +494,17 @@ export async function createChallenges({ scene, world, car, minimap, vehicles = 
   function renderHud() {
     if (!ch) return;
     const n = ch.gates.length - 1;
-    let sub = '';
+    let sub = '', wrong = '', best1 = '';
     if (state === 'placing') sub = 'Getting to the start…';
     else if (state === 'running' || state === 'countdown') {
       const g = ch.gates[next], dist = g ? Math.hypot(g.x - car.pos.x, g.z - car.pos.z) : 0;
       sub = `${next === n ? 'Finish' : `${g?.y !== undefined ? 'Ring' : 'Checkpoint'} ${next}/${n - 1}`} · ${fmtDist(dist)}`;
       if (g?.y !== undefined) { const dy = g.y - car.pos.y; sub += ` · ${Math.abs(dy) < 8 ? 'level' : (dy > 0 ? '↑ ' : '↓ ') + fmtHeight(Math.abs(dy))}`; }
       if (returning) sub = 'Returning to checkpoint…';
-      else if (wrongWayTime >= 1) sub += ' · WRONG WAY · turn around';
-      const b = best[ch.id]; if (b) sub += ` · best ${fmtTime(b.time)}`;
+      else if (wrongWayTime >= 1) wrong = '<div class="ch-wrong">WRONG WAY</div>';
+      const b = best[ch.id]; if (b) best1 = `<div class="ch-best">Best ${fmtTime(b.time)}</div>`;
     } else if (state === 'finished') sub = result?.dnf ? (result.reason || 'DNF') : 'Finished';
-    hud.innerHTML = `<div class="ch-name">${ch.name}</div><div class="ch-time">${fmtTime(t)}</div><div class="ch-sub">${sub}</div>${mpHook?.hudHtml?.() || ''}`;
+    hud.innerHTML = `<div class="ch-time">${fmtTime(t)}</div><div class="load-bar"><i style="width:${Math.round(100 * (state === 'finished' ? 1 : (next - 1) / n))}%"></i></div><div class="ch-sub">${sub}</div><div class="ch-name">${ch.name}</div>${best1}${mpHook?.hudHtml?.() || ''}${wrong}`;
   }
 
   // ---- menu (racemenu.js); i: a race to select (a start ring); none (J, ☰ Menu, Choose race): the card and filter you
@@ -567,7 +522,7 @@ export async function createChallenges({ scene, world, car, minimap, vehicles = 
     const first = !raceMenu;
     menuOpen = true; done.style.display = 'none'; menuUI().show(i ?? (first ? sel : null), opts);
   }
-  function menuClosed() { menuOpen = false; if (state === 'finished') done.style.display = 'block'; }
+  function menuClosed() { menuOpen = false; if (state === 'finished') done.style.display = 'grid'; }
   function closeMenu() { dialog?.remove(); dialog = null; raceMenu?.close(); menuClosed(); }
 
   // capture phase: runs before the map's own Esc handler, so Esc with the full map open only closes the map
@@ -610,7 +565,7 @@ export async function createChallenges({ scene, world, car, minimap, vehicles = 
     get loadingStatus() { return loadStatus; },
     list, get state() { return state; }, get vehicle() { return ch?.vehicle || 'car'; }, get time() { return t; }, get next() { return next; }, get menuOpen() { return menuOpen; },
     set mpHook(h) { mpHook = h; }, runInfo: () => ch && { id: ch.id, name: ch.name, gates: ch.gates, track: ch.track, route: ch.route, next, state, t },
-    dnf, rewards, medals, get raceMenu() { return menuUI(); }, markers, best: () => best, start, quit, openMenu, closeMenu, get result() { return result; },
+    dnf, rewards, medals, get raceMenu() { return menuUI(); }, markers, best: () => best, get current() { return localMenu ? ch : sel; }, start, quit, openMenu, closeMenu, get result() { return result; },
     // Race rules after each fixed physics step. Contacts are handled by the world collider layer.
     constrain(dt = 1 / 120) {
       if (returning || (state !== 'countdown' && state !== 'running')) return;

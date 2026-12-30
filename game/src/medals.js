@@ -5,8 +5,9 @@
 import { comfort } from './comfort.js';
 export const MEDAL_KEY = 'yr-medals-1';
 export const MEDALS = ['gold', 'silver', 'bronze'];                // best first
-// letters instead with the color-blind friendly colours (Settings)
-export const MEDAL_ICON = { get gold() { return comfort.clear ? 'Ⓖ' : '🥇'; }, get silver() { return comfort.clear ? 'Ⓢ' : '🥈'; }, get bronze() { return comfort.clear ? 'Ⓑ' : '🥉'; } };
+// a round mark in the medal's metal (ui.css .medal); with a letter in it too with the color-blind friendly colours (Settings)
+const mark = m => `<i class="medal ${m}">${comfort.clear ? m[0].toUpperCase() : ''}</i>`;
+export const MEDAL_ICON = { get gold() { return mark('gold'); }, get silver() { return mark('silver'); }, get bronze() { return mark('bronze'); } };
 export const MEDAL_NAME = { gold: 'Gold', silver: 'Silver', bronze: 'Bronze' };
 
 // 0 gold, 1 silver, 2 bronze, 3 none: lower is better
