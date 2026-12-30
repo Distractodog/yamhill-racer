@@ -65,7 +65,7 @@ export function buildTruckInterior(ud, paint, model, file) {
   shell(kit, file.frames); const lining = liningOf(file, [['#6c6a64', 'steel'], ['#3c3d3c', 'steel'], ['#5d5e5c', 'steel']]);
   const dash = partOf(file, 'dash', { surface: 'plastic', shiny: [.42, .55] }), seats = pair(partOf(file, 'seat', { surface: 'cloth' }), [1, -1].map(s => new THREE.Matrix4().makeTranslation(s * EYE[0], .455, -.262)));
   kit.paint('#2b2d30', 'steel'); for (const s of [1, -1]) for (const e of [1, -1]) kit.block([.035, .060, .40], [s * EYE[0] + e * .185, .430, .0], { r: .004 });
-  seatedBody(fixed, { suit: m.suit, dark: m.dark, boot: m.boot, belt: m.belt }, { x: EYE[0], hip: [.095, .715, -.075], knee: [.140, .835, .350], ankle: [.090, .505, .715], toe: [.080, .555, .830], chest: [1.125, -.080], width: .175 });
+  seatedBody(fixed, { suit: m.suit, dark: m.dark, boot: m.boot, belt: m.belt }, { x: EYE[0], hip: [.095, .690, -.075], knee: [.140, .795, .350], ankle: [.090, .505, .715], toe: [.080, .555, .830], chest: [1.125, -.080], width: .175 });
   column.position.set(...WHEEL.at); column.rotation.x = WHEEL.tilt; column.add(controls); kit.paint('#17181b', 'steel').tube([[WHEEL.at[0], 1.058, .505], [WHEEL.at[0], .975, .80]], [.022, .022], { seg: 14 });
   const wheel = partOf(file, 'wheel', { surface: 'suede', shiny: [.45, .8] }), hands = createHands({ rim: rimOn(wheel, WHEEL), ...armsAt(WHEEL, EYE[0], [.235, .930, .080], [.185, 1.120, -.080]), colors: { glove: '#a88452', pad: '#6e4c25', sleeve: '#4d555c', cuff: '#2f3337' } });
 

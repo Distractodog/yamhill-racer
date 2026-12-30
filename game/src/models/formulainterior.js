@@ -5,9 +5,9 @@
 import * as THREE from 'three';
 import { mesh, box, rod } from './truckbikeparts.js';
 import { Display } from './dashdisplay.js';
-import { createHands } from './hands.js';
+import { armsAt, createHands, rimOf } from './hands.js';
 import { limb, linings, seatedBody, solid, strips, mirror } from './cabinkit.js';
-import { C, disc, framedMirror, palette, rimOf, seatView, unitWords, upperArms } from './carcabin.js';
+import { C, disc, framedMirror, palette, seatView, unitWords } from './carcabin.js';
 
 import { seatForm } from './vehiclelook.js';
 
@@ -73,11 +73,10 @@ export function buildFormulaInterior(ud, _, model) {
   box(fixed, m.yellow, .0125, .022, .003, 0, .742, .512, .2);
   // mirrors on stalks, clear of the front wheels
   const mirrors = [1, -1].map(s => { const M = [s * .485, .468, .60]; rod(fixed, m.carbon, [s * .245, .195, .53], [s * .44, .440, .625], .009, 5); rod(fixed, m.carbon, [s * .24, .205, .43], [s * .42, .445, .62], .007, 5);
-    return { corners: framedMirror(fixed, m.black, EYE, M, .142, .048, null, skin), at: s * -17, half: 12, v: [.16, .86] }; });
+    return { ring: framedMirror(fixed, m.black, EYE, M, .142, .052, null, skin), at: s * -17, half: 12 }; });
   // you: legs into the nose, arms tucked in
   seatedBody(fixed, { suit: m.suit, dark: m.carbon2, boot: m.boot, belt: m.belt }, { x: 0, hip: [.085, -.13, -.16], knee: [.090, .080, .36], ankle: [.065, -.13, .82], toe: [.060, -.05, .94], chest: [.30, -.20], width: .165 });
   for (const s of [1, -1]) box(fixed, m.belt, .042, .012, .17, s * .070, .300, -.150, -.5);
-  upperArms(fixed, m.suit, 0, [.112, .150, .075], [.118, .300, -.175]);
   rod(fixed, m.carbon, [0, WHEEL.at[1] - .008, WHEEL.at[2] + .02], [0, .185, .62], .020, 6); box(fixed, m.carbon, .26, .05, .12, 0, .195, .50);
   for (const s of [1, -1]) { box(fixed, m.metal, .030, .10, .012, s * .055, -.12, 1.0); }
   // side switches on the tub, a red kill switch
@@ -93,7 +92,7 @@ export function buildFormulaInterior(ud, _, model) {
   for (const [k, x, y] of [['red', .080, .056], ['green', .080, .032], ['yellow', .084, .008], ['blue', -.080, .056], ['yellow', -.080, .032], ['white', -.084, .008], ['white', .040, -.066], ['red', -.040, -.066]]) knob(k, x, y, .0085);
   for (const [k, x, y, r] of [['blue', .056, -.036, .0150], ['red', -.056, -.036, .0150], ['metal', 0, -.044, .0170]]) { knob('black', x, y, r * 1.2); knob(k, x, y, r, -.013); box(controls, m.white, .003, r, .004, x, y + r * .5, -.021); }
   for (const s of [1, -1]) box(controls, m.metal, .058, .030, .004, s * .070, .036, .034);                                              // shift paddles behind it
-  const hands = createHands({ rim: rimOf(WHEEL), rest: .02, grips: true, elbows: [[.112, -.215, -.215], [-.112, -.215, -.215]], thick: WHEEL.tube, colors: { glove: '#f1f0ea', pad: '#e0392c', sleeve: '#e3e6ea', cuff: '#e0392c' } });
+  const hands = createHands({ rim: rimOf(WHEEL), rest: .02, grips: true, roll: [.20, .50], ...armsAt(WHEEL, 0, [.128, .158, .075], [.128, .310, -.175]), thick: WHEEL.tube, colors: { glove: '#f1f0ea', pad: '#e0392c', sleeve: '#e3e6ea', cuff: '#e0392c' } });
 
   // the screen on the wheel turns with it: shift lights, a big gear, speed
   const d = new Display(), white = C('#f1f5fb'), off = C('#12171b'), green = C('#3dff7c'), red = C('#ff3b2c'), blue = C('#5a86ff'), amber = C('#ffc02e'), dull = C('#8b98a5'), lit = 15, revs = [];
@@ -102,7 +101,7 @@ export function buildFormulaInterior(ud, _, model) {
   const gear = d.digit(-.0160, -.020, .050, amber, C('#101c26')), speed = [0, 1, 2, 3].map(i => d.digit(.0495 - i * .0137, .004, .019, white, C('#101c26'))), lamp = d.poly([[-.055, -.020], [-.041, -.020], [-.041, -.013], [-.055, -.013]], off);
   // engine speed as a stair of bars at the right
   const stair = Array.from({ length: 6 }, (_, i) => { const x = -.0375 - i * .0036; return d.poly([[x - .0013, .002], [x + .0013, .002], [x + .0013, .010 + i * .0040], [x - .0013, .010 + i * .0040]], C('#1a3140')); }), words = unitWords(.046, -.014, .0085, dull, 0, .003);
-  const line = palette({ a: '#ff4a38' }); for (const s of [1, -1]) box(soft, line.a, .003, .003, .20, s * .170, .238, .08);
+  const line = palette({ a: '#ff4a38' }); for (const s of [1, -1]) box(soft, line.a, .003, .003, .20, s * .199, .242, .08);
   let steps = -1;
   const view = seatView({ ud, model, eye: EYE, pitch: .135, head: HEAD, fov: 62, open: true, cut: lid, fixed, soft, column, controls, hands, lock: 1.2, d, panel: { parent: controls, at: [0, .026, -.0145] }, speed, gear, words, revs, rim: WHEEL, lamp, mirrorAt: [0, .62, -1.1], mirrors, still: 2,
     extra(v, env, d) {

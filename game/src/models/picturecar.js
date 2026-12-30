@@ -9,7 +9,7 @@
 //   style -1: plain paint, no stripes unless the Garage puts some on. clear: the picture itself says what is a window (its fourth channel is 0 there, picturecar_prep.py)
 //   chrome: its bright parts are chrome, but for the lamps round x and x at y, of radius r
 //   rim: wheelkit.js. glass: windows lie above y, between z and z. door: race number [z, y, size]. bonnet: [z, size]
-//   mirror: the left door mirror { x: [in, out], y: [low, high], z: at its middle, own: while you sit inside, the cabin's mirror stands there and all beyond [x, y, how far from z] goes }; its glass is in mirrorshapes.js
+//   mirror: the left door mirror { x: [in, out], y: [low, high], z: at its middle, own: the file's are torn, all beyond [x, y] between z and z and over the door's shoulder goes, chromeMirrors() stand there, in the picture's colours at [u, v] }; its glass is in mirrorshapes.js
 //   head / tail / reverse / turn / mirror: places on the left side; exhaust. style: which stripes (carpaint.js)
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -20,6 +20,7 @@ import { wheelGeometry } from '../look/wheelkit.js';
 import { Parts } from '../look/partskit.js';
 import { addModelSource, carSkin, lightNow } from './vehiclelook.js';
 import { soilModel } from './dirt.js';
+import { chromeMirrors, shoulder } from './mirrorshapes.js';
 
 export const CARS = {
   sports: { file: 'comet', style: 2, wheels: [.765, 1.165, -1.24, .31, .28], front: [.695, .84], tyre: [.97, .96], lift: .022, mirror: { x: [.742, .846], y: [.776, .864], z: .437 }, ends: [-2.1, 2.1], glass: [.78, -.50, 1.02], door: [.12, .54, .50], bonnet: [1.42, .52],
@@ -30,7 +31,7 @@ export const CARS = {
     rim: { style: 'star', spokes: 10, share: .78, fat: 1.05, tread: 'road', metal: 'enamel' }, caliper: '#1c1d20', head: [[.58, .67, 1.62]], tail: [[.62, .83, -1.83]], reverse: [[.60, .75, -1.86]], turn: [[.66, .70, 1.50], [.66, .92, -1.80]], high: [0, 1.30, -1.66], exhaust: [[-.36, .17, -2.0]] },
   truck: { file: 'nomad', style: 3, wheels: [.77, 1.35, -1.21, .42, .30], tyre: [.98, .97], lift: .02, ends: [-2.246, 2.249], glass: [1.02, -.27, 1.02], door: [.34, .80, .62], bonnet: [1.42, .50], behind: .035, room: [.69, .3, 1.15, -.31, .96], mirror: { x: [.794, .940], y: [1.096, 1.234], z: .578 },
     rim: { style: 'beadlock', spokes: 8, share: .56, tread: 'block', lugs: 24, fat: .8 }, head: [[.65, .91, 1.99]], tail: [[.65, .90, -2.12]], reverse: [[.62, .78, -2.17]], turn: [[.80, .90, 1.82], [.66, 1.03, -2.14]], exhaust: [[.45, .52, -2.18]] },
-  classic: { file: 'drifter', style: -1, wheels: [.785, 1.59, -1.37, .302, .235], tyre: [1, 1], lift: 0, ends: [-2.5, 2.5], clear: true, chrome: [.47, .70, .610, .088], glass: [.92, -1.66, .90], door: [.02, .62, .55], bonnet: [1.45, .50], mirror: { x: [.87, .975], y: [.943, 1.03], z: .46, own: [.80, .925, .18] },
+  classic: { file: 'drifter', style: -1, wheels: [.785, 1.59, -1.37, .302, .235], tyre: [1, 1], lift: 0, ends: [-2.5, 2.5], clear: true, chrome: [.47, .70, .610, .088], glass: [.92, -1.66, .90], door: [.02, .62, .55], bonnet: [1.45, .50], mirror: { x: [.87, .975], y: [.943, 1.03], z: .46, own: [.83, .935, .28, .62], chrome: [7604, 14950], paint: [8464, 48591] },
     rim: { style: 'magnum', spokes: 5, share: .66, tread: 'road' }, caliper: '#2a2b2d', head: [[.70, .61, 2.36], [.47, .61, 2.38]], tail: [[.69, .745, -2.43]], reverse: [[.60, .685, -2.43]], turn: [[.88, .585, 2.36], [.78, .745, -2.42]], exhaust: [[.54, .325, -2.42], [-.54, .325, -2.42]] },
   muscle: { file: 'talon', style: -1, wheels: [.83, 1.395, -1.302, .342, .265], tyre: [1, 1], lift: 0, ends: [-2.4, 2.38], clear: true, glass: [.93, -1.72, .72], door: [.02, .62, .55], bonnet: [1.35, .50], mirror: { x: [.955, 1.10], y: [.935, 1.06], z: .36 },
     rim: { style: 'star', spokes: 10, share: .795, fat: 1.0, tread: 'road' }, caliper: '#1c1d20', head: [[.76, .65, 2.12]], tail: [[.62, .845, -2.26]], reverse: [[.50, .84, -2.28]], turn: [[.88, .66, 1.98], [.76, .85, -2.22]], exhaust: [[.60, .28, -2.36], [-.60, .28, -2.36]] },
@@ -56,6 +57,16 @@ export function unpackCar(buffer) {
   return { ...h, q: new Uint16Array(buffer, from + h.at[0], h.corners * 3), uv: new Uint16Array(buffer, from + h.at[1], h.corners * 2), light: new Int8Array(buffer, from + h.at[2], h.corners * 4),
     index: new (h.wide === 2 ? Uint16Array : Uint32Array)(buffer, from + h.at[3], total), image: new Uint8Array(buffer, from + h.at[4], h.picture) };
 }
+// modelled door mirrors in place of the file's own, in the two levels that are seen from near (row: `mirror` of the car's line)
+function newMirrors(row, file) {
+  if (!row?.own) return file; const { corners: n, q, uv, light, index, levels: [a, b, c], lo, hi } = file, { p, n: N, faces, painted } = chromeMirrors(), more = p.length / 3, grow = (A, k) => { const out = new A.constructor((n + more) * k); out.set(A); return out; }, Q = grow(q, 3), U = grow(uv, 2), L = grow(light, 4), [X, Y, Z0, Z1] = row.own;
+  for (let i = 0; i < more; i++) { for (let k = 0; k < 3; k++) { Q[(n + i) * 3 + k] = Math.round(Math.min(1, Math.max(0, (p[i * 3 + k] - lo[k]) / (hi[k] - lo[k]))) * 65535); L[(n + i) * 4 + k] = Math.round(N[i * 3 + k] * 127); } U.set(i < painted ? row.chrome : row.paint, (n + i) * 2); }
+  const mid = (i, k) => lo[k] + (q[index[i] * 3 + k] + q[index[i + 1] * 3 + k] + q[index[i + 2] * 3 + k]) / 3 * (hi[k] - lo[k]) / 65535, num = (i, j, k) => lo[k] + q[index[i + j] * 3 + k] * (hi[k] - lo[k]) / 65535,
+    under = i => [0, 1, 2].every(j => { const x = Math.abs(num(i, j, 0)), z = num(i, j, 2); return x > .838 && x < .918 && z > .385 && z < .855 && num(i, j, 1) > shoulder(x) - .03; }), side = (i, j) => Math.abs(lo[0] + q[index[i + j] * 3] * (hi[0] - lo[0]) / 65535);
+  const level = (from, count) => { const out = []; for (let i = from; i < from + count; i += 3) if (!((mid(i, 2) > Z0 && mid(i, 2) < Z1 && mid(i, 1) > Y && Math.max(side(i, 0), side(i, 1), side(i, 2)) > X || mid(i, 2) > .44 && mid(i, 2) < .86 && Math.abs(mid(i, 0)) > .836 && Math.abs(mid(i, 0)) < .915 && mid(i, 1) > shoulder(Math.abs(mid(i, 0))) + .003 || under(i)))) out.push(index[i], index[i + 1], index[i + 2]); for (const f of faces) out.push(n + f); return out; };
+  const near = level(0, a), next = level(a, b), all = new index.constructor(near.length + next.length + c); all.set(near); all.set(next, near.length); all.set(index.subarray(a + b), near.length + next.length);
+  return { ...file, corners: n + more, q: Q, uv: U, light: L, index: all, levels: [near.length, next.length, c] };
+}
 const quiet = () => new Promise(done => typeof requestIdleCallback === 'function' ? requestIdleCallback(done, { timeout: 200 }) : setTimeout(done, 0));
 const tell = (name, model) => listeners.forEach(fn => { try { fn(name, model); } catch (e) { console.warn('car model:', e); } });
 async function pictureOf(image) {
@@ -66,7 +77,7 @@ async function pictureOf(image) {
 }
 // (also for tests in Node, which hand in the file themselves)
 export async function installCar(type, buffer) {
-  const file = unpackCar(buffer), picture = await pictureOf(file.image); await quiet(); const kit = { file, picture: { value: picture }, bodies: new Map() }; kits.set(type, kit);
+  const file = newMirrors(CARS[type].mirror, unpackCar(buffer)), picture = await pictureOf(file.image); await quiet(); const kit = { file, picture: { value: picture }, bodies: new Map() }; kits.set(type, kit);
   for (const ref of waiting.get(type) || []) { const model = ref.deref(); if (!model) continue; await quiet(); finish(model, kit); tell(`car/${type}`, model); }
   waiting.delete(type); tell(`car/${type}`, null); return kit;
 }
@@ -129,7 +140,6 @@ export function seatedIn(model, eye) {
         const mirror = M && p.every(q => Math.abs(q.x) > M.x[0] - .05) && m.y > M.y[0] - .11 && Math.abs(m.z - M.z) < .2, behind = row.behind ?? .30, house = m.y > row.glass[0] - .05 && x < Math.min(.74, row.aside ?? 9) && m.z > row.glass[1] - behind && m.z < row.glass[2] - .35, near = m.y > .3 && x < (row.aside ?? 9) && m.z > row.glass[1] - behind - .1 && m.z < row.glass[2] + .06;
         n.crossVectors(p[1].clone().sub(p[0]), p[2].clone().sub(p[0])); const long = Math.max(p[0].distanceToSquared(p[1]), p[1].distanceToSquared(p[2]), p[2].distanceToSquared(p[0])), sliver = row.room && n.length() < long * .12 && long > .01 && x < .74 && m.y > row.glass[0] && m.z > row.glass[1] - .10 && m.z < 0; n.normalize();
         const room = row.room && x < row.room[0] && m.y > row.room[1] && m.y < row.room[2] && m.z > row.room[3] && m.z < row.room[4];
-        if (M?.own && x > M.own[0] && m.y > M.own[1] && Math.abs(m.z - M.z) < M.own[2]) continue;
         if (!mirror && (house || room || sliver || near && n.y < .35 && n.dot(m.sub(e)) < 0)) continue; keep.push(index[i], index[i + 1], index[i + 2]);
       }
       const all = new index.constructor(keep.length + b + c);

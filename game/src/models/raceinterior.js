@@ -54,7 +54,7 @@ export function buildRaceInterior(ud, paint, model, file) {
   const m = palette({ suit: '#c9ced4', dark: '#2a2c30', boot: '#1c1d20', belt: '#a82a20', black: '#0d0f12', metal: '#a4abb2', glove: '#e4e3dd', pad: '#b9302a' });
   shell(kit, file.frames); const lining = liningOf(file, [['#26282b', 'carbon'], ['#212326', 'carbon'], ['#1d1f22', 'carbon']]);
   const dash = partOf(file, 'dash', { surface: 'plastic', shiny: [.55, .5] }), seat = partOf(file, 'seat', { surface: 'suede' }); seat.geometry.translate(0, .125, -.405);
-  seatedBody(fixed, { suit: m.suit, dark: m.dark, boot: m.boot, belt: m.belt }, { x: 0, hip: [.085, .285, -.03], knee: [.105, .455, .460], ankle: [.070, .215, .90], toe: [.060, .285, 1.005], chest: [.650, -.055], width: .165 });
+  seatedBody(fixed, { suit: m.suit, dark: m.dark, boot: m.boot, belt: m.belt }, { x: 0, hip: [.085, .265, -.03], knee: [.105, .420, .460], ankle: [.070, .215, .90], toe: [.060, .285, 1.005], chest: [.650, -.055], width: .165 });
   column.position.set(...WHEEL.at); column.rotation.x = WHEEL.tilt; column.add(controls);
   const wheel = partOf(file, 'wheel', { surface: 'plastic', shiny: [.90, .3] }), hands = createHands({ rim: rimOf(WHEEL), rest: .02, grips: true, roll: [.20, .50], ...armsAt(WHEEL, 0, [.200, .455, .150], [.165, .660, -.050]), thick: WHEEL.tube, colors: { glove: '#e4e3dd', pad: '#b9302a', sleeve: '#c9ced4', cuff: '#b9302a' } });
 
