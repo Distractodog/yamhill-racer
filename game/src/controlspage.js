@@ -4,12 +4,10 @@ import { createTabs } from './help.js';
 import { ACTIONS, slots, changeable, assignable, setKey, resetKeys, isChanged, takenBy, onKeys } from './keys.js';
 
 const GROUPS = [['driving', 'Driving and general'], ['flying', 'Flying'], ['view', 'Camera, photos and replay'], ['races', 'Races'], ['multiplayer', 'Multiplayer'], ['building', 'Building']];
-const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = new URL('./controlspage.css', import.meta.url).href;
 
 // capture(fn): settings.js sends every key press to fn until capture(null)
 // pad.ask(fn): the next controller button goes to fn
 export function createControlsPage(root, { capture, pad, look }) {
-  document.head.append(css);
   root.innerHTML = `<div class="help-tabs" role="tablist" aria-label="Controls"><button id="controls-tab-keys" type="button" role="tab" aria-controls="controls-keys" aria-selected="true">Keyboard</button><button id="controls-tab-pad" type="button" role="tab" aria-controls="controls-pad" aria-selected="false" tabindex="-1">Controller</button><button id="controls-tab-mouse" type="button" role="tab" aria-controls="controls-mouse" aria-selected="false" tabindex="-1">Mouse</button></div>
     <p class="cp-status" role="status"></p>
     <div id="controls-keys" role="tabpanel" aria-labelledby="controls-tab-keys"><p class="cp-intro">Click a key, then press the one you want. Each action can have two.</p><div class="cp-rows"></div>

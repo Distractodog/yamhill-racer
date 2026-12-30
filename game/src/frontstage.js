@@ -13,7 +13,7 @@ const calm = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
 // Where the camera stands. turn: degrees round the vehicle from its nose (+ = its left side) · up: metres per metre of
 // distance · near: distance in vehicle lengths · x, y: where the vehicle sits in the window (-1..1, right and up)
 export const VIEWS = {
-  home: { turn: 38, up: .16, near: 1.24, x: .1, y: .1 },
+  home: { turn: -38, up: .15, near: 1.16, x: .1, y: .1 },
   garage: { turn: 42, up: .2, near: 1.34, x: -.02, y: .16 },
   paint: { turn: 52, up: .22, near: 1.3, x: -.2, y: .02 },
 };
