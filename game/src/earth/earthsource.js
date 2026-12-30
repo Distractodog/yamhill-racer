@@ -81,7 +81,7 @@ async function gunzipIfNeeded(buf) {
 }
 
 // region: 'auto' (USGS inside the United States), 'world' or 'us' (tests)
-export function createEarthSource({ frame, fetchImpl, decodeImage = browserDecode, imagery = true, region = 'auto', concurrency = 10, log = () => {}, bstyle = 'A' }) {
+export function createEarthSource({ frame, fetchImpl, decodeImage = browserDecode, imagery = true, region = 'auto', concurrency = 10, log = () => {}, bstyle = 'A', signal }) {
   // concurrency-limited GET → ArrayBuffer (null on any failure or after `timeout` ms); high: ahead of the queue and
   // a high fetch priority (the cell under the player)
   let active = 0; const waiting = [], retry = new Map();
@@ -90,9 +90,10 @@ export function createEarthSource({ frame, fetchImpl, decodeImage = browserDecod
     active++;
     try {
       const host = u.split('/')[2];
-      if (retry.get(host) > Date.now()) return null;
+      if (signal?.aborted || retry.get(host) > Date.now()) return null;
       const init = { priority: high ? 'high' : 'auto' };
       if (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) init.signal = AbortSignal.timeout(timeout);
+      if (signal) init.signal = init.signal && AbortSignal.any ? AbortSignal.any([signal, init.signal]) : signal;
       const res = await fetchImpl(u, init);
       if (res?.status === 429 || res?.status === 503) {
         const delay = Number(res.headers?.get?.('Retry-After'));
@@ -100,7 +101,7 @@ export function createEarthSource({ frame, fetchImpl, decodeImage = browserDecod
       }
       if (!res || !res.ok) { log(`earth: ${res?.status} ${u}`); return null; }
       return await res.arrayBuffer();
-    } catch (e) { log(`earth: ${e?.message || e} ${u}`); return null; }
+    } catch (e) { if (!signal?.aborted) log(`earth: ${e?.message || e} ${u}`); return null; }
     finally { active--; waiting.shift()?.(); }
   }
   const caches = { terrain: new Map(), dem: new Map(), vector: new Map(), features: new Map(), pictures: new Map() };

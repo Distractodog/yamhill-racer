@@ -60,8 +60,8 @@ export function preloadMinimap(base = './assets/') {
 }
 const LEVELS_WAIT_MS = 10000;      // a worker that never answers does not hold the game up longer than this
 
-export async function createMinimap(base = './assets/', { lazyTabs = false } = {}) {
-  if (!lazyTabs) await Promise.all([loadEarth(), loadSpaceMap()]);
+export async function createMinimap(base = './assets/', { lazyTabs = false, earthEnabled = false } = {}) {
+  if (!lazyTabs) await Promise.all([earthEnabled && loadEarth(), loadSpaceMap()]);
   const { meta, img } = await preloadMinimap(base);
   await Promise.race([mapImageReady(img), new Promise(r => setTimeout(r, LEVELS_WAIT_MS))]);
   const imagery = createMapImagery(meta, base);
@@ -213,7 +213,7 @@ export async function createMinimap(base = './assets/', { lazyTabs = false } = {
   }
   const spaceListeners = [], earthListeners = [];
   function syncTabs() {
-    const names = ['Yamhill', 'Earth', ...(spaceMap ? ['Solar system'] : [])];
+    const names = ['Yamhill', ...(earthEnabled ? ['Earth'] : []), ...(spaceMap ? ['Solar system'] : [])];
     spaceTabs?.remove(); spaceTabs = null;
     if (names.length < 2) return;
     spaceTabs = document.createElement('div'); spaceTabs.className = 'fm-tabs'; spaceTabs.setAttribute('role', 'tablist');
@@ -226,6 +226,7 @@ export async function createMinimap(base = './assets/', { lazyTabs = false } = {
   function selectSpace(value) { selectView(value ? 'Solar system' : 'Yamhill'); }
   let requested;
   function selectView(name) {
+    if (name === 'Earth' && !earthEnabled) return;
     requested = name;
     if (name === 'Earth' && !createPlacePicker) {
       loadEarth().then(() => { if (open && requested === name) selectView(name); }).catch(ignoreLoadError);
@@ -688,6 +689,17 @@ export async function createMinimap(base = './assets/', { lazyTabs = false } = {
     }, setOverlay: o => { overlay = o; earthLine(o?.route || directions); }, get open() { return open; },
     setExtraMarkers: f => { extraMarkers = f; },
     onEarthPick: fn => { earthListeners.push(fn); },
+    setEarthEnabled(enabled) {
+      earthEnabled = enabled;
+      if (!enabled) {
+        if (earthView || requested === 'Earth') selectView('Yamhill');
+        earthPicker?.destroy();
+        earthPanel?.remove(); earthPanel = earthPicker = null;
+        cornerEarth?.destroy();
+        cornerEarthCanvas?.remove(); cornerEarthCanvas = cornerEarth = null;
+      }
+      refreshSpace();
+    },
     setEarthAway: away => {                                // Earth mode: M opens on the Earth tab
       earthAway = !!away;
       if (!earthAway) { earthFrame = earthAt = null; earthPicker?.setPlayer(null); }

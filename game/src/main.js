@@ -1,5 +1,6 @@
 import { lazy, ignoreLoadError } from './lazy.js';
 import { loadEarth, loadSpaceMap } from './minimap.js';
+import { bindWiderEarth, widerEarthEnabled } from './widerearth.js';
 import { editingInput, protectChatKeys } from './chatkeys.js';
 import { calmFlashes, createComfortSettings, onComfort } from './comfort.js';
 import { createMouseLook } from './mouselook.js';
@@ -206,7 +207,8 @@ const audio = new CarAudio();
 atmosphere.lightning.onThunder = distance => { if (audio.ctx && audio.mixer) import('./audio/thunder.js').then(m => m.playThunder(audio.ctx, audio.mixer.effects, distance)).catch(() => {}); };
 connectTreeBreaks(world, mp, audio);
 settings.bindSound(audio);              // Settings → Sound: master / engines / effects volumes
-const minimap = await createMinimap('./assets/', { lazyTabs: true });
+let widerEarth = widerEarthEnabled();
+const minimap = await createMinimap('./assets/', { lazyTabs: true, earthEnabled: widerEarth });
 booted(.65);
 const directions = createDirections({ minimap, car, world });
 // a race placing the car (start, J, Backspace restart, multiplayer start, checkpoint R) drops a waiting respawn hold
@@ -319,18 +321,18 @@ minimap.onSpaceTarget?.(bodyId => space.setTarget(bodyId));
 earth = { mode: 'yamhill', active: false, update() {}, leave() {} };
 let earthRequest = 0, crossing = false;
 if (rim) rim.cross = () => {
-  if (!roaming() || mp.roomCode || mp.inGame || !navigator.onLine || performance.now() < earth.retryAt || car.type === 'ship') return false;
+  if (!widerEarth || !roaming() || mp.roomCode || mp.inGame || !navigator.onLine || performance.now() < earth.retryAt || car.type === 'ship') return false;
   crossing = true;
   goEarth({edge:true}).catch(ignoreLoadError).finally(() => crossing = false);
   return true;
 };
 async function ensureEarth() {
   const { createEarthMode } = await loadEarth();
-  if (!earth.go) earth = createEarthMode({ scene, world, vehicles, challenges, multiplayer: mp, directions, respawnHold, space, minimap });
+  if (widerEarth && !earth.go) earth = createEarthMode({ scene, world, vehicles, challenges, multiplayer: mp, directions, respawnHold, space, minimap });
 }
 let nextApproach = 0;
 function prepareEdge(now) {
-  if (!rim || crossing) return;
+  if (!widerEarth || !rim || crossing) return;
   if (!roaming() || mp.roomCode || mp.inGame || car.type === 'ship' || !navigator.onLine) {
     earth.cancelPreparation?.();
     return;
@@ -345,6 +347,7 @@ function prepareEdge(now) {
   }
 }
 async function goEarth({ lat, lon, name, edge }, joining = false) {
+  if (!widerEarth) { car.say?.('Turn on Wider Earth in Settings → World to go there.', 6); return false; }
   if (mp.roomCode && !joining) { car.say?.('Leave multiplayer before changing places.', 4); return false; }
   const request = ++earthRequest;
   await ensureEarth();
@@ -356,6 +359,18 @@ async function goEarth({ lat, lon, name, edge }, joining = false) {
   return edge ? earth.cross() : earth.go(lat, lon, name);
 }
 minimap.onEarthPick?.(goEarth);
+bindWiderEarth(document.getElementById('wider-earth'), widerEarth, enabled => {
+  widerEarth = enabled;
+  nextApproach = 0;
+  if (!enabled) {
+    earthRequest++;
+    if (earth.active) {
+      if (net?.earthRoom && mp.roomCode) net.leave();
+      goHome(true);
+    } else earth.leave();
+  }
+  minimap.setEarthEnabled(enabled);
+});
 document.body.classList.toggle('space-map-ready', typeof minimap.setSpaceAway === 'function');
 const spaceMapState = { shipPos: new THREE.Vector3(), targetId: null };
 let spaceMapElapsed = .25;
@@ -504,11 +519,11 @@ const loadMultiplayer = lazy(async () => {
   net = client;
   for (const sub of subscriptions) sub.off = net.on(sub.type, sub.fn);
   subscriptions.clear();
-  shareEarth(net, () => earth, goEarth, () => goHome(true), text => car.say?.(text, 5));
   net.setVehicleSource(() => space.away || earth.blocked || !!net.earthRoom !== earth.active ? null : ({ vehicle: car, kind: vehicles.current.kind, busy: !roaming(),
     colors: cosmetics.get(vehicles.current.kind), glider: gliderColors.get(vehicles.current.kind) || {} }));
   remotes = await createRemotes({ scene, camera, minimap, world: car.world, audio, night: () => atmosphere.night, boom: (p, size) => weapons.boom?.(p, size) });
   mpMenu = createMPMenu({ mp: net, settings, tuning: { car: tuning, bike: bikeTuning, jet: jetTuning }, atmosphere, wind, gui, beforeOpen: () => garage.close() });
+  shareEarth(net, () => earth, goEarth, () => goHome(true), mpMenu.say, () => widerEarth);
   const canOpen = () => !settings.open && !garage.open && !vehicles.open &&
     !challenges.menuOpen && challenges.state !== 'finished' && !builder.open && !minimap.open && !sessionSpawn.blocked && !stage;
   chat = createChat({ mp: net, clearKeys, canOpen });

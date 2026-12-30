@@ -157,16 +157,18 @@ export function createEarthMode({ scene, world, vehicles, challenges, multiplaye
     lat = Number(lat); lon = Number(lon);
     if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 85) return false;
     name = name || `${lat.toFixed(3)}, ${lon.toFixed(3)}`;
-    const token = ++loads, where = { lat, lon, name, motion };
+    const job = motion && prepared && nearby(motion.v.pos) ? prepared : null;
+    loading?.controller.abort();
+    const controller = job?.controller ?? new AbortController();
+    const token = ++loads, where = { lat, lon, name, motion, controller };
     loading = where; say(`Loading ${name}…`);
     let next;
-    const job = motion && prepared && nearby(motion.v.pos) ? prepared : null;
     if (job) {
       prepared = null;
       where.deadline = performance.now() + 1200;
     } else cancelPreparation();
     try {
-      next = await (job ? job.promise : createWorld({ lat, lon, name, log }));
+      next = await (job ? job.promise : createWorld({ lat, lon, name, log, signal: controller.signal }));
       if (!next) throw new Error('Ground unavailable');
     } catch (e) {
       if (token === loads) { loading = null; say(`Could not load ${name}: ${e?.message || e}`, 6); }
@@ -194,7 +196,7 @@ export function createEarthMode({ scene, world, vehicles, challenges, multiplaye
   function leave() {
     cancelPreparation();
     loads++;
-    const wasLoading = !!loading; loading = null;
+    const wasLoading = !!loading; loading?.controller.abort(); loading = null;
     if (!earth) { if (wasLoading) say(''); return false; }
     fromEdge=false; returning=null;
     const w = earth; earth = null; hold = null;

@@ -252,5 +252,5 @@ export function createMPMenu({ mp, settings, tuning, atmosphere, wind, gui, befo
     $('ask').textContent = 'Ask to join ' + game.name;
     $('ask').hidden = false; $('ask').onclick = () => connect(game); $('name').focus();
   }
-  return { world, open: () => button.click(), invite };
+  return { world, open: () => button.click(), invite, say };
 }

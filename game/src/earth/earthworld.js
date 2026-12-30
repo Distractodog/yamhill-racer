@@ -211,12 +211,15 @@ function cellView(c) {
 
 export async function createEarthWorld(options) {
   const { lat, lon, name = '', fetchImpl = globalThis.fetch.bind(globalThis), decodeImage, imagery = true, region = 'auto', log = console.warn } = options;
+  const signal = options.preparation?.signal ?? options.signal;
+  if (signal?.aborted) return null;
   // ?bstyle=A|B|C: the look of the buildings (buildings.js), A until one is picked
   const bstyle = bstyleOf(options.bstyle ?? new URLSearchParams(globalThis.location?.search || '').get('bstyle'));
   const frame = makeFrame(lat, lon);
   const born = performance.now();
   let preparing = !!options.preparation;
   const useWorker = options.useWorker ?? (typeof Worker !== 'undefined' && !('fetchImpl' in options));
+  const inlineDownloads = new AbortController();
   const group = new THREE.Group(); group.name = 'earth-world';
   const cells = new Map();            // key → { ci, cj, state: 'queued'|'building'|'ready', data, texture, view, waiters }
   let source = null, nextId = 1; const pool = [];   // workers: { w, jobs: Map id → job }
@@ -228,7 +231,8 @@ export async function createEarthWorld(options) {
 
   // ---------------------------------------------------------------- building (worker pool, else this thread)
   function inline() {
-    source ??= createEarthSource({ frame, fetchImpl, decodeImage, imagery, region, log, bstyle, concurrency:options.concurrency });
+    source ??= createEarthSource({ frame, fetchImpl, decodeImage, imagery, region, log, bstyle, concurrency:options.concurrency,
+      signal: inlineDownloads.signal });
     return source;
   }
   // a job goes to the least busy worker (each keeps its own tile caches); a fine rebuild to the worker holding the
@@ -640,6 +644,7 @@ export async function createEarthWorld(options) {
       return o;
     },
     dispose() {
+      inlineDownloads.abort();
       disposed = true; for (const p of pool) { p.w.terminate(); p.jobs.clear(); } pool.length = 0;
       for (const c of cells.values()) {
         for (const v of [c.view, c.oldView]) if (v) { v.dispose(); if (v.group.parent) group.remove(v.group); }
@@ -654,12 +659,14 @@ export async function createEarthWorld(options) {
   const centre = ensure(0, 0);
   const ready = new Promise(r => centre.waiters.push(r));
   // Terminate workers even if the centre is still downloading. Release the waiter on cancellation.
-  options.preparation?.signal.addEventListener('abort', () => {
+  const abort = () => {
     world.dispose();
     for (const done of centre.waiters) done();
-  }, { once: true });
+  };
+  signal?.addEventListener('abort', abort, { once: true });
   update(new THREE.Vector3(0, 0, 0));
   await ready;
+  if (!preparing) signal?.removeEventListener('abort', abort);
   if (disposed) return null;
   if (preparing) return world;
   update(new THREE.Vector3(0, 0, 0));

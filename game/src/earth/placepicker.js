@@ -28,6 +28,7 @@ export function createPlacePicker({ container, route = () => null, onPick = () =
   const map = createEarthMap({ canvas, ...mapOptions });
   map.setView(30, 0, 0);                                    // the whole world (the lowest zoom that fills the width)
   let pending = null, searching = false, isOpen = false;
+  const searchController = new AbortController();
 
   const resetSave = spotControls(root,bar,list,()=>pending,choose,note);
   function place(p, commit) {
@@ -66,16 +67,17 @@ export function createPlacePicker({ container, route = () => null, onPick = () =
     if (searches.has(q)) { showResults(searches.get(q)); searching=false; return; }
     const wait = nextSearch - Date.now();                       // Nominatim: max 1 request per second
     if (wait > 0) await new Promise(r => setTimeout(r, wait));
+    if (searchController.signal.aborted) return;
     nextSearch = Date.now() + 1000;
     try {
-      const res = await fetchImpl(SEARCH + encodeURIComponent(q));
+      const res = await fetchImpl(SEARCH + encodeURIComponent(q), { signal: searchController.signal });
       const rows = res.ok ? await res.json() : [];
       const items = rows.slice(0, 5).map(r => ({ lat: +r.lat, lon: +r.lon, name: r.display_name, box: box(r.boundingbox) }))
         .filter(r => isFinite(r.lat) && isFinite(r.lon));
       if (res.ok) searches.set(q,items); else nextSearch=Date.now()+10000;
       showResults(items);
       if (!list.children.length) note(res.ok ? 'No places found' : 'Search failed');
-    } catch { nextSearch=Date.now()+10000; showResults([]); note('Search failed'); }
+    } catch { if (!searchController.signal.aborted) { nextSearch=Date.now()+10000; showResults([]); note('Search failed'); } }
     searching = false;
   }
   input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault?.(); search(); } e.stopPropagation?.(); });
@@ -84,6 +86,7 @@ export function createPlacePicker({ container, route = () => null, onPick = () =
   return {
     open() { guide.hidden = !route(); isOpen = true; root.hidden = false; map.redraw(); },
     close() { isOpen = false; root.hidden = true; },
+    destroy() { searchController.abort(); map.destroy(); root.remove(); },
     get isOpen() { return isOpen; },
     zoomBy(f) { map.zoomBy(Math.log2(f)); },
     toLatLon: (px, py) => map.unproject(px, py),                          // canvas CSS px → { lat, lon }
