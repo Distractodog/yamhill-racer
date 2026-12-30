@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { VEHICLE_TYPES, buildVehicleTypeModel } from '../game/src/vehicletypes.js';
 import { ensureGroundInterior } from '../game/src/models/interiors.js';
+import './lib/cabins.mjs';
 const deg = THREE.MathUtils.radToDeg, yaw = n => deg(Math.atan2(n.x, -n.z)), pitch = n => deg(Math.atan2(n.y, Math.hypot(n.x, n.z)));     // yaw + = toward the driver's left
 const facing = (c, eye) => {                                                // c: top left, top right, bottom right, bottom left as the driver sees them
   const mid = c.reduce((m, p) => m.add(p), new THREE.Vector3()).multiplyScalar(1 / c.length), n = c[1].clone().sub(c[0]).cross(c[3].clone().sub(c[0])).normalize().negate();

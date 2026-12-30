@@ -9,6 +9,7 @@ import { Bike, BIKE } from '../game/src/bike.js';
 import { VEHICLE_TYPES, applyVehicleType, buildVehicleTypeModel } from '../game/src/vehicletypes.js';
 import { makeWorld } from '../game/src/data.js';
 import { ensureGroundInterior } from '../game/src/models/interiors.js';
+import './lib/cabins.mjs';
 import { createVehicleLights } from '../game/src/lights.js';
 
 const main = readFileSync(new URL('../game/src/main.js', import.meta.url), 'utf8');

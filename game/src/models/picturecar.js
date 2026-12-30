@@ -6,8 +6,10 @@
 // All numbers in CARS are in the car's own space: metres, +z forward, +x its left, the road at y = 0.
 //   wheels: [half track, front axle z, rear axle z, tyre radius, tyre width] as the body was made for them
 //   front: [half track, width as a share of the rear] of front wheels that stand further in. tyre: our own tyre's radius and width (share of those), lift: the body sits this much higher over it (room for the springs)
+//   style -1: plain paint, no stripes unless the Garage puts some on. clear: the picture itself says what is a window (its fourth channel is 0 there, picturecar_prep.py)
+//   chrome: its bright parts are chrome, but for the lamps round x and x at y, of radius r
 //   rim: wheelkit.js. glass: windows lie above y, between z and z. door: race number [z, y, size]. bonnet: [z, size]
-//   mirror: the back of the left door mirror { x: [in, out], y: [low, high], z: at its middle, lean: further back per metre outwards }
+//   mirror: the back of the left door mirror { x: [in, out], y: [low, high], z: at its middle, lean: further back per metre outwards, taper: how much lower its top and higher its foot is at the outer end }
 //   head / tail / reverse / turn / mirror: places on the left side; exhaust. style: which stripes (carpaint.js)
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -20,16 +22,18 @@ import { addModelSource, carSkin, lightNow } from './vehiclelook.js';
 import { soilModel } from './dirt.js';
 
 export const CARS = {
-  sports: { file: 'comet', style: 2, wheels: [.765, 1.165, -1.24, .31, .28], front: [.695, .84], tyre: [.97, .96], lift: .022, mirror: { x: [.738, .852], y: [.768, .868], z: .437, lean: -.43 }, ends: [-2.1, 2.1], glass: [.78, -.50, 1.02], door: [.12, .54, .50], bonnet: [1.42, .52],
+  sports: { file: 'comet', style: 2, wheels: [.765, 1.165, -1.24, .31, .28], front: [.695, .84], tyre: [.97, .96], lift: .022, mirror: { x: [.742, .846], y: [.776, .864], z: .437, lean: -.43, taper: [.008, .016] }, ends: [-2.1, 2.1], glass: [.78, -.50, 1.02], door: [.12, .54, .50], bonnet: [1.42, .52],
     rim: { style: 'y', spokes: 7, share: .78, fat: .8 }, caliper: '#d9a300', head: [[.50, .50, 1.83]], tail: [[.50, .72, -1.93]], reverse: [[.34, .57, -2.0]], turn: [[.60, .56, 1.70], [.69, .72, -1.88]], exhaust: [[0, .35, -2.02]] },
-  race: { file: 'halcyon', style: 4, wheels: [.83, 1.415, -1.515, .35, .32], tyre: [.985, .95], lift: .010, ends: [-2.4, 2.4], glass: [.60, -.27, 1.12], door: [-2.25, .91, .40], bonnet: [1.62, .40], behind: .06, aside: .56,
+  race: { file: 'halcyon', style: 4, wheels: [.83, 1.415, -1.515, .35, .32], tyre: [.985, .95], lift: .010, ends: [-2.4, 2.4], glass: [.60, -.27, 1.12], door: [-2.25, .91, .40], bonnet: [1.62, .40], behind: .26, aside: .54,
     rim: { style: 'twin', spokes: 10, share: .74, fat: .8 }, caliper: '#3a3d42', head: [[.82, .53, 1.99]], tail: [[.72, .47, -2.40]], reverse: [[.34, .40, -2.40]], turn: [[.74, .70, 1.70], [.93, .47, -2.38]], exhaust: [[.12, .40, -2.36], [-.12, .40, -2.36]] },
-  rally: { file: 'kestrel', style: 0, wide: 1.08, wheels: [.755, 1.14, -1.22, .32, .25], tyre: [.985, .96], lift: .016, ends: [-1.99, 1.99], glass: [.86, -1.45, 1.0], door: [.30, .60, .56], bonnet: [1.28, .46], mirror: { x: [.738, .872], y: [.852, .962], z: .552, lean: -.27 },
-    rim: { style: 'multi', spokes: 15, share: .72, fat: .85, tread: 'block' }, caliper: '#b3141b', head: [[.55, .65, 1.72]], tail: [[.58, .87, -1.77]], reverse: [[.46, .62, -1.95]], turn: [[.66, .66, 1.60], [.66, .78, -1.72]], exhaust: [[.40, .36, -1.99], [-.40, .36, -1.99]] },
-  truck: { file: 'nomad', style: 3, wheels: [.77, 1.35, -1.21, .42, .30], tyre: [.98, .97], lift: .02, ends: [-2.246, 2.249], glass: [1.02, -.27, 1.02], door: [.34, .80, .62], bonnet: [1.42, .50], behind: .02, mirror: { x: [.792, .945], y: [1.075, 1.235], z: .578, lean: -.29 },
+  rally: { file: 'yarrow', style: -1, wheels: [.785, 1.135, -1.33, .335, .235], tyre: [1, 1], lift: 0, ends: [-2.05, 2.05], clear: true, glass: [.90, -1.90, .97], door: [.10, .62, .50], bonnet: [1.25, .50], mirror: { x: [.805, .92], y: [.908, .990], z: .345, lean: -.10, taper: [.030, .012] },
+    rim: { style: 'star', spokes: 10, share: .78, fat: 1.05, tread: 'road', metal: 'enamel' }, caliper: '#1c1d20', head: [[.58, .67, 1.62]], tail: [[.62, .83, -1.83]], reverse: [[.60, .75, -1.86]], turn: [[.66, .70, 1.50], [.66, .92, -1.80]], high: [0, 1.30, -1.66], exhaust: [[-.36, .17, -2.0]] },
+  truck: { file: 'nomad', style: 3, wheels: [.77, 1.35, -1.21, .42, .30], tyre: [.98, .97], lift: .02, ends: [-2.246, 2.249], glass: [1.02, -.27, 1.02], door: [.34, .80, .62], bonnet: [1.42, .50], behind: .035, room: [.69, .3, 1.15, -.31, .96], mirror: { x: [.794, .940], y: [1.096, 1.234], z: .578, lean: -.29, taper: [.006, .020] },
     rim: { style: 'beadlock', spokes: 8, share: .56, tread: 'block', lugs: 24, fat: .8 }, head: [[.65, .91, 1.99]], tail: [[.65, .90, -2.12]], reverse: [[.62, .78, -2.17]], turn: [[.80, .90, 1.82], [.66, 1.03, -2.14]], exhaust: [[.45, .52, -2.18]] },
-  muscle: { file: 'vandal', style: 1, wheels: [.815, 1.375, -1.235, .328, .30], front: [.775, .92], tyre: [.985, .97], lift: .012, ends: [-2.348, 2.35], glass: [.90, -1.68, .88], door: [.05, .60, .58], bonnet: [1.50, .50], mirror: { x: [.786, .900], y: [.868, 1.020], z: .186, lean: -.35 },
-    rim: { style: 'five', spokes: 5, share: .78, fat: 1.15 }, caliper: '#5a5d60', head: [[.48, .58, 2.22]], tail: [[.40, .685, -2.25]], reverse: [[.24, .50, -2.33]], turn: [[.66, .46, 2.18], [.62, .685, -2.22]], exhaust: [[.40, .24, -2.30], [-.40, .24, -2.30]] },
+  classic: { file: 'drifter', style: -1, wheels: [.785, 1.59, -1.37, .302, .235], tyre: [1, 1], lift: 0, ends: [-2.5, 2.5], clear: true, chrome: [.47, .70, .610, .088], glass: [.92, -1.66, .90], door: [.02, .62, .55], bonnet: [1.45, .50], mirror: { x: [.87, .975], y: [.943, 1.03], z: .46, lean: -.1 },
+    rim: { style: 'magnum', spokes: 5, share: .66, tread: 'road' }, caliper: '#2a2b2d', head: [[.70, .61, 2.36], [.47, .61, 2.38]], tail: [[.69, .745, -2.43]], reverse: [[.60, .685, -2.43]], turn: [[.88, .585, 2.36], [.78, .745, -2.42]], exhaust: [[.54, .325, -2.42], [-.54, .325, -2.42]] },
+  muscle: { file: 'talon', style: -1, wheels: [.83, 1.395, -1.302, .342, .265], tyre: [1, 1], lift: 0, ends: [-2.4, 2.38], clear: true, glass: [.93, -1.72, .72], door: [.02, .62, .55], bonnet: [1.35, .50], mirror: { x: [.955, 1.10], y: [.935, 1.06], z: .36, lean: -.12 },
+    rim: { style: 'star', spokes: 10, share: .795, fat: 1.0, tread: 'road' }, caliper: '#1c1d20', head: [[.76, .65, 2.12]], tail: [[.62, .845, -2.26]], reverse: [[.50, .84, -2.28]], turn: [[.88, .66, 1.98], [.76, .85, -2.22]], exhaust: [[.60, .28, -2.36], [-.60, .28, -2.36]] },
 };
 const RADIUS = .38, FAR_AT = 70, NEAR_OTHERS = 1;
 const V3 = THREE.Vector3, lin = hex => new THREE.Color(hex);
@@ -120,9 +124,10 @@ export function seatedIn(model, eye) {
       const { row, seat } = pic, P = g.attributes.rest.array, e = eye.clone().applyMatrix4(seat.from), M = row.mirror, k = 8 / 32767, keep = [], p = [0, 0, 0].map(() => new V3()), n = new V3(), m = new V3();
       for (let i = 0; i < a; i += 3) {
         for (let j = 0; j < 3; j++) { const o = index[i + j] * 4; p[j].set(P[o] * k, P[o + 1] * k, P[o + 2] * k).applyMatrix4(seat.from); } m.copy(p[0]).add(p[1]).add(p[2]).divideScalar(3); const x = Math.abs(m.x);
-        const mirror = M && p.every(q => Math.abs(q.x) > M.x[0] - .05) && m.y > M.y[0] - .06 && Math.abs(m.z - M.z) < .2, behind = row.behind ?? .30, house = m.y > row.glass[0] - .05 && x < .74 && m.z > row.glass[1] - behind && m.z < row.glass[2] - .35, near = m.y > .3 && x < (row.aside ?? 9) && m.z > row.glass[1] - behind - .1 && m.z < row.glass[2] + .06;
-        n.crossVectors(p[1].clone().sub(p[0]), p[2].clone().sub(p[0])).normalize();
-        if (!mirror && (house || near && n.y < .35 && n.dot(m.sub(e)) < 0)) continue; keep.push(index[i], index[i + 1], index[i + 2]);
+        const mirror = M && p.every(q => Math.abs(q.x) > M.x[0] - .05) && m.y > M.y[0] - .11 && Math.abs(m.z - M.z) < .2, behind = row.behind ?? .30, house = m.y > row.glass[0] - .05 && x < Math.min(.74, row.aside ?? 9) && m.z > row.glass[1] - behind && m.z < row.glass[2] - .35, near = m.y > .3 && x < (row.aside ?? 9) && m.z > row.glass[1] - behind - .1 && m.z < row.glass[2] + .06;
+        n.crossVectors(p[1].clone().sub(p[0]), p[2].clone().sub(p[0])); const long = Math.max(p[0].distanceToSquared(p[1]), p[1].distanceToSquared(p[2]), p[2].distanceToSquared(p[0])), sliver = row.room && n.length() < long * .12 && long > .01 && x < .74 && m.y > row.glass[0] && m.z > row.glass[1] - .10 && m.z < 0; n.normalize();
+        const room = row.room && x < row.room[0] && m.y > row.room[1] && m.y < row.room[2] && m.z > row.room[3] && m.z < row.room[4];
+        if (!mirror && (house || room || sliver || near && n.y < .35 && n.dot(m.sub(e)) < 0)) continue; keep.push(index[i], index[i + 1], index[i + 2]);
       }
       const all = index.constructor.from([...keep, ...index.subarray(a + b, a + b + c)]); return { index: new THREE.BufferAttribute(all, 1), parts: [[0, keep.length], [0, keep.length], [keep.length, c]] };
     })();
@@ -149,7 +154,8 @@ function outlineOf(row, seat) {
 // dark floor and wheel wells behind the body, so nothing shows through the arches
 function wells(row, seat) {
   const [tw, zf, zr, R, W] = row.wheels, A = R + .05, box = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z), list = [box(.8, .2, zf - zr - A * 1.9, 0, R + .02, (zf + zr) / 2)];
-  for (const s of [1, -1]) for (const z of [zf, zr]) list.push(box(.08, A * 1.15, A * 1.8, s * (tw - W / 2 - .12), R + A * .36, z));
+  for (const s of [1, -1]) for (const z of [zf, zr]) list.push(box(.08, A * 1.15, A * (row.clear ? 2.3 : 1.8), s * (tw - W / 2 - .12), R + A * .36, z));
+  if (row.clear) for (const s of [1, -1]) for (const z of [zf, zr]) for (const e of [1, -1]) list.push(box(W + .10, .50, .02, s * (tw - .06), R + .10, z + e * (R + .085)));
   const g = mergeGeometries(list.map(b => b.toNonIndexed())); g.deleteAttribute('uv'); return g.applyMatrix4(seat.to);
 }
 function caliper(row, seat, w, side) {      // round the disc, at the back of the front wheels and the front of the rear ones
@@ -162,7 +168,7 @@ function caliper(row, seat, w, side) {      // round the disc, at the back of th
 export function buildPictureCar(type, p, suspension) {
   const row = CARS[type], seat = seatOf(type, p, suspension), light = lightNow(), root = new THREE.Group(), pivot = new THREE.Group(); root.name = `car-${type}`; root.add(pivot);
   const plain = (color, role, more) => { const m = new THREE.MeshLambertMaterial({ color, ...more }); if (role) m.userData.cosmeticRole = role; return m; }, real = carSkin();
-  const uniforms = skinUniforms(row, { value: null }, seat.from), skin = real ? new real.Skin(uniforms) : new PictureLambert(uniforms); skin.userData.cosmeticRole = 'body'; skin.shadowSide = THREE.FrontSide;      // (the far level, which throws the shadow, has only what is seen from outside)
+  const uniforms = skinUniforms(row, { value: null }, seat.from), skin = real ? new real.Skin(uniforms) : new PictureLambert(uniforms); skin.userData.cosmeticRole = 'body'; skin.shadowSide = row.clear ? THREE.DoubleSide : THREE.FrontSide;      // (the far level, which throws the shadow, has only what is seen from outside)
   let outline = outlines.get(type); if (!outline) outlines.set(type, outline = outlineOf(row, seat));
   const standIn = new THREE.Mesh(outline.clone(), plain('#e8402f', 'body', { vertexColors: true, flatShading: true })), body = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([], 3)), skin), dark = new THREE.Mesh(wells(row, seat), plain('#0b0c0e'));
   standIn.name = 'car-stand-in'; body.name = 'car-body'; dark.name = 'car-wells'; standIn.castShadow = body.castShadow = true; body.receiveShadow = !!real; body.visible = false; body.userData.cosmetic = body.userData.picture = true; pivot.add(standIn, body, dark);

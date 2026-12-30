@@ -10,6 +10,7 @@ import { Display, setNumber, createGearbox } from '../game/src/models/dashdispla
 import { handTravel } from '../game/src/models/hands.js';
 import { createMirrors, RATE } from '../game/src/models/mirrors.js';
 import { ensureGroundInterior } from '../game/src/models/interiors.js';
+import './lib/cabins.mjs';
 import { buildVehicleTypeModel, VEHICLE_TYPES } from '../game/src/vehicletypes.js';
 import { paintedModel } from '../game/src/cosmetics.js';
 import { bakeParts } from '../game/src/mp/remotes.js';
@@ -87,7 +88,7 @@ const lamps = model => { const on = []; model.traverse(o => { if (/^vehicle-sign
   s = on({ surface: 2 }, 120); on({ surface: 3, wetness: 1, rain: 1 }, 30, s); assert(s.dust === 0, 'rain washes'); s = on({ surface: 2, wetness: 1 }, 60); on({ surface: 5 }, 6, s); assert(s.mud < .1, 'water washes');
   assert.deepEqual(on({ surface: 2, grounded: false }, 60), newSoil()); assert.deepEqual(clearSoil({ dust: 1, mud: 1, snow: 1 }), newSoil());
   const model = buildVehicleTypeModel('car', 'sports'); assert.deepEqual(model.userData.soil.value.toArray(), [0, 0, 0], 'clean when built (thumbnails)');
-  for (const type of ['race', 'muscle', 'rally', 'truck']) { const ud = buildVehicleTypeModel('car', type).userData; assert(ud.soil && ud.lights.signals, type); }
+  for (const type of ['race', 'muscle', 'classic', 'rally', 'truck']) { const ud = buildVehicleTypeModel('car', type).userData; assert(ud.soil && ud.lights.signals, type); }
 }
 { // mirrors: High and Ultra, from the seat, RATE times a second, everything put back
   const scene = new THREE.Scene(); scene.fog = new THREE.Fog('#abc', 100, 9000); let drawn = 0;

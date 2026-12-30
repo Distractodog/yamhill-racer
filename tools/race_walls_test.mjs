@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { buildVehicleTypeModel } from '../game/src/vehicletypes.js';
 import { ensureGroundInterior } from '../game/src/models/interiors.js';
+import './lib/cabins.mjs';
 import { createCockpitView } from '../game/src/models/cockpit.js';
 import { SIDES, HOLE } from '../game/src/models/raceinterior.js';
 const V = (...a) => new THREE.Vector3(...a), model = buildVehicleTypeModel('car', 'race'), I = ensureGroundInterior(model, 'car', 'race');

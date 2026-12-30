@@ -3,9 +3,11 @@ import * as THREE from 'three';
 import { insideLook } from './vehiclelook.js';
 import { buildSportsInterior } from './sportsinterior.js';
 import { seatIn } from './carseats.js';
+import { insideFile } from './carinside.js';
 import { buildRaceInterior } from './raceinterior.js';
 import { buildRallyInterior } from './rallyinterior.js';
 import { buildMuscleInterior } from './muscleinterior.js';
+import { buildClassicInterior } from './classicinterior.js';
 import { buildTruckInterior } from './truckinterior.js';
 import { buildTankInterior } from './tankinterior.js';
 import { buildDirtInterior } from './dirtinterior.js';
@@ -13,7 +15,7 @@ import { buildSportBikeInterior } from './sportbikeinterior.js';
 
 // types with a dashboard of their own (AGENTS.md "Fitting a vehicle"): builder(model.userData, body paint, model) → the parts below
 const OWN = { 'car/sports': buildSportsInterior, 'car/race': buildRaceInterior, 'car/rally': buildRallyInterior,
-  'car/muscle': buildMuscleInterior, 'car/truck': buildTruckInterior, 'car/tank': buildTankInterior, 'bike/dirt': buildDirtInterior, 'bike/sport': buildSportBikeInterior };
+  'car/muscle': buildMuscleInterior, 'car/classic': buildClassicInterior, 'car/truck': buildTruckInterior, 'car/tank': buildTankInterior, 'bike/dirt': buildDirtInterior, 'bike/sport': buildSportBikeInterior };
 
 // A type's own inside view: nothing of the body is cut away (its faces look outward, so the shell can't be seen from
 // inside); only the parts it names (the driver figure) are hidden while you sit there. An open car whose driver is part of
@@ -23,7 +25,7 @@ function ownInterior(model, build, name) {
   const ud = model.userData, mount = ud.bodyPivot ?? ud.bars.parent; let paint = null;
   mount.traverse(o => { if (!paint && o.material?.userData.cosmeticRole === 'body') paint = o.material; });
   const place = seatIn(model), part = insideLook(name, () => build(place ? place.ud : ud, paint, model)), { group, eye, hidden, update, pitch } = part, masks = part.cut ? faceMasks(mount, mount, part.cut) : [], look = new THREE.Vector3(); let active = false;
-  if (place) { place.at.to.decompose(group.position, group.quaternion, group.scale); if (part.shell?.length) group.add(...part.shell); if (place.apron) group.add(place.apron); }
+  if (place) { place.at.to.decompose(group.position, group.quaternion, group.scale); if (part.shell?.length) group.add(...part.shell); }
   group.name = 'ground-interior'; group.userData.damageRigid = true; group.visible = false;
   group.traverse(o => { o.castShadow = !!part.casts && !o.material?.transparent; });
   return Object.assign(part, {
@@ -69,5 +71,7 @@ function faceMasks(parent, frame, remove) {
 export function ensureGroundInterior(model, kind, type) {
   if (kind !== 'car' && kind !== 'bike') return null;
   const own = OWN[`${kind}/${type}`]; if (!own) return null;
-  return model.userData.interior ||= ownInterior(model, own, `${kind}/${type}`);
+  if (model.userData.interior) return model.userData.interior;
+  const file = own.file ? insideFile(own.file) : null; if (own.file && !file) return null;      // (asked for; the caller tries again next frame)
+  return model.userData.interior = ownInterior(model, file ? (ud, paint, m) => own(ud, paint, m, file) : own, `${kind}/${type}`);
 }
