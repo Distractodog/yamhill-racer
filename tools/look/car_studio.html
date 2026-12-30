@@ -1,0 +1,28 @@
+<!doctype html><meta charset="utf-8"><style>body{margin:0;background:#888}</style>
+<script type="importmap">{ "imports": { "three": "/game/vendor/three/three.module.js", "three/addons/": "/game/vendor/three/addons/" } }</script>
+<script type="module">
+// One car in an empty place, for car_studio.mjs: no world, so a picture takes seconds.
+import * as THREE from 'three';
+const real = /look=real/.test(location.search), hooks = await import('/game/src/models/vehiclelook.js');
+if (real) hooks.useVehicleLook((await import('/game/src/look/vehicles.js')).vehicleLook);
+const { buildVehicleTypeModel, typeInfo, VEHICLE_TYPES } = await import('/game/src/vehicletypes.js'), { openCars } = await import('/game/src/models/picturecar.js'), { ensureGroundInterior } = await import('/game/src/models/interiors.js'), { paintedModel } = await import('/game/src/cosmetics.js'), { headPose } = await import('/game/src/insideview.js');
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; document.body.append(renderer.domElement);
+if (real) { renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .9; }
+const scene = new THREE.Scene(), sky = new THREE.HemisphereLight(0xdfefff, 0x4a5a3a, 1.4), sun = new THREE.DirectionalLight(0xfff1d6, 2.4), camera = new THREE.PerspectiveCamera(30, 1, .05, 400); sun.position.set(-4.5, 8, 6); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: 1, far: 30 }); sun.shadow.normalBias = .02; scene.add(sky, sun);
+const land = new THREE.Mesh(new THREE.PlaneGeometry(500, 500).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#9b9c98' })); land.receiveShadow = true; scene.add(land); for (let i = 0; i < 0; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(3, 5, 3), new THREE.MeshLambertMaterial({ color: '#4c6b3a' })); b.position.set(Math.sin(i * 1.7) * (25 + i), 2, Math.cos(i * 1.7) * (30 + i)); scene.add(b); }
+hooks.studio(renderer, scene); openCars('none');
+const models = new Map();
+window.shoot = async ({ type, kind = 'car', view, w = 1600, h = 900, night = false, steer = 0, speed = 24, colors = {}, bg = '#c9ced2', fov = 24, dist, at = [0, .1, 0], yaw = 0, pitch = 0, dent = false }) => {
+  let m = models.get(type); if (!m) { m = paintedModel(kind, colors, type, true); hooks.wantModel(kind, type); models.set(type, m); for (let i = 0; i < 300 && !(hooks.modelReady(kind, type) && !m.userData.picture?.standIn.visible); i++) await new Promise(r => setTimeout(r, 30)); }
+  for (const o of models.values()) o.removeFromParent(); scene.add(m); m.position.y = 0; const u = m.userData, wheel = u.wheels[0]; land.position.y = u.picture ? u.picture.seat.hubs[0] - u.picture.seat.r : wheel.holder.position.y - wheel.r;
+  scene.background = new THREE.Color(night ? '#0a0f18' : bg); sky.intensity = night ? .16 : 1.4; sun.intensity = night ? .1 : 2.4; scene.environmentIntensity = night ? .06 : .55; u.lampLight?.(night ? 1 : 0, night ? 1 : 0, 0);
+  renderer.setSize(w, h); camera.aspect = w / h; m.updateMatrixWorld(true);
+  if (view === 'inside') { let I = null; for (let i = 0; i < 200 && !(I = ensureGroundInterior(m, kind, type)); i++) await new Promise(r => setTimeout(r, 30)); I.setVisible(true);
+    const v = { kind, type, mesh: m, vel: new THREE.Vector3(0, 0, speed), quat: new THREE.Quaternion(), steer, grounded: true, t: { topSpeed: 200 }, pos: m.position, bars: 0, lean: 0 }; for (let i = 0; i < 90; i++) I.update(v, { dt: 1 / 30, night: night ? 1 : 0, lights: night, input: { throttle: .5 }, engine: null });
+    const p = headPose(yaw, pitch, I.head, {}); I.camera(camera); camera.fov = I.fov; camera.updateProjectionMatrix(); const f = new THREE.Vector3(); camera.getWorldDirection(f); const a = Math.atan2(f.x, f.z) + p.yaw, b = Math.asin(f.y) + p.pitch; camera.position.x += p.side * u.picture.seat.s; camera.position.z += p.forward; camera.up.set(0, 1, 0); camera.near = .05; camera.updateProjectionMatrix(); camera.lookAt(camera.position.clone().add(new THREE.Vector3(Math.sin(a) * Math.cos(b), Math.sin(b), Math.cos(a) * Math.cos(b)))); }
+  else { u.interior?.setVisible(false); const [a, b, d] = view, q = dist || d; camera.fov = fov; camera.updateProjectionMatrix(); camera.position.set(at[0] + Math.sin(a) * Math.cos(b) * q, at[1] + Math.sin(b) * q, at[2] + Math.cos(a) * Math.cos(b) * q); camera.up.set(0, 1, 0); camera.lookAt(...at); }
+  renderer.render(scene, camera); renderer.info.autoReset = true; renderer.render(scene, camera);
+  const I = u.interior; let tri = 0; I?.group.traverse(o => { if (o.isMesh) tri += (o.geometry.index?.count ?? o.geometry.attributes.position.count) / 3; }); return { draws: renderer.info.render.calls, triangles: renderer.info.render.triangles, inside: Math.round(tri), s: u.picture?.seat.s };
+};
+window.names = () => VEHICLE_TYPES.car.map(t => t.name); window.ready = true; window.THREE = THREE; window.models = models;
+</script>

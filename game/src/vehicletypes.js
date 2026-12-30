@@ -30,11 +30,11 @@ const TYPE_CATALOG = {
       tuning: { accel: 40, topSpeed: 850, cornerGrip: 28, gripAlign: 10, driftAlign: 2, driftBoost: 6, turnResponse: 16, restLength: .40, springK: 70000, damping: 7500 },
       physics: { mass: 1500, width: 1.02, length: 1, radius: .38, lean: 1.35, powerSlide: .3, grip: [.72,.66,.80,.98,.78,.95,1,1], drive: [.75,.68,.80,1,.78,1,1,1] },
       colors: { body: '#0c6b3c', trim: '#ffffff', wheels: '#c3c7cb' } },
-    { id: 'rally', name: 'Kestrel RS', description: 'Rally hatchback. Quick steering and the surest grip on gravel and grass.',
+    { id: 'rally', name: 'Yarrow RC', description: 'Rally hatchback. Quick steering and the surest grip on gravel and grass.',
       tuning: { accel: 32, topSpeed: 600, cornerGrip: 28, gripAlign: 15, steerRate: 10, turnResponse: 24, restLength: .48, springK: 60000, damping: 6500 },
       // grass, forest floor, trail, asphalt, gravel, water, concrete, running track: loose grip beats the truck; road grip below sports.
       physics: { mass: 1250, width: .98, length: .84, radius: .36, lean: 1.1, grip: [1.48,1.45,1.5,1.02,1.5,1,1,1], drive: [1.35,1.3,1.4,1,1.4,1,1,1] },
-      colors: { body: '#ff5a0c', trim: '#ffffff', wheels: '#eef0f2' } },
+      colors: { body: '#b4151f', trim: '#ffffff', wheels: '#eef0f2' } },
     { id: 'truck', name: 'Nomad X', description: 'Tall, heavy trophy truck. Soft long springs and strong grip off the road.',
       tuning: { accel: 16, topSpeed: 420, cornerGrip: 25, steerRate: 5, turnResponse: 10, restLength: .85, springK: 85000, damping: 10500, downforce: .0008 },
       physics: { mass: 2300, width: 1.34, length: 1.25, radius: .60, lean: 1.7, grip: [1.45,1.4,1.45,.92,1.45,1,1,1] },
