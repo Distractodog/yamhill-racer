@@ -88,8 +88,8 @@ export function createGameListing({ load, render, available = () => true }) {
 export function createMPMenu({ mp, settings, tuning, atmosphere, wind, gui, beforeOpen = () => {} }) {
   const button = document.getElementById('mp-button');
   const panel = document.createElement('section');
-  panel.id = 'mp-panel'; panel.hidden = true; panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-modal', 'true'); panel.setAttribute('aria-labelledby', 'mp-title');
-  panel.innerHTML = `<header class="panel-heading"><h2 id="mp-title">Play multiplayer</h2><button id="mp-close" aria-label="Close multiplayer">×</button></header>
+  panel.id = 'mp-panel'; panel.className = 'sheet'; panel.hidden = true; panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-modal', 'true'); panel.setAttribute('aria-labelledby', 'mp-title');
+  panel.innerHTML = `<header class="panel-heading"><h2 id="mp-title">Online</h2><button id="mp-close" class="room-close" aria-label="Close multiplayer"><svg class="ico" viewBox="0 0 20 20" aria-hidden="true"><path d="m4 4 12 12M16 4 4 16"/></svg></button></header>
     <label>Your name <input id="mp-name" maxlength="16" placeholder="Choose a name" autocomplete="nickname"></label>
     <p id="mp-name-hint" role="status">Choose a name first</p>
     <div id="mp-connect"><button id="mp-ask" class="menu-button" hidden></button><button id="mp-host" class="menu-button">Host a game</button>

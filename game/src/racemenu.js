@@ -18,7 +18,7 @@ export const raceKind = c => (VEHICLE[c.vehicle] ? c.vehicle : 'car');
 export function raceFacts(c) {
   const kind = raceKind(c);
   const n = kind === 'jet' ? c.gates.length - 1 : (c.ramps || []).length;
-  const extra = kind === 'jet' ? `${n} ring${n === 1 ? '' : 's'}` : n ? `${n} ramp${n === 1 ? '' : 's'}` : 'no ramps';
+  const extra = kind === 'jet' ? `${n} ring${n === 1 ? '' : 's'}` : n ? `${n} ramp${n === 1 ? '' : 's'}` : '';
   return { dist: fmtDist(c.length), vehicle: VEHICLE[kind].label, extra };
 }
 // list indices shown under a filter, in menu order
@@ -146,12 +146,12 @@ export function createRaceMenu({ list, best, medals, rewards = null, fmtTime, ba
       card.querySelector('.rm-won').innerHTML = won ? MEDAL_ICON[won] : '';
       const no = refuses(c);
       card.querySelector('.rm-best').textContent = t != null ? `${f.dist} · ${fmtTime(t)}` : f.dist;
-      card.setAttribute('aria-label', `${c.name}. ${f.vehicle}, ${f.dist}, ${f.extra}. ${t != null ? `Best ${fmtTime(t)}` : 'No time yet'}${won ? `, ${MEDAL_NAME[won]} medal` : ''}.${no ? ` ${no}.` : ''}`);
+      card.setAttribute('aria-label', `${c.name}. ${[f.vehicle, f.dist, f.extra].filter(Boolean).join(', ')}. ${t != null ? `Best ${fmtTime(t)}` : 'No time yet'}${won ? `, ${MEDAL_NAME[won]} medal` : ''}.${no ? ` ${no}.` : ''}`);
     });
     root.querySelector('.rm-empty').hidden = shown.size > 0;
     const c = list[sel], won = medals.get(c?.id), t = c && timeOf(c.id), no = c && refuses(c);
     const f = c && raceFacts(c);
-    detail.innerHTML = c ? `<h3>${esc(c.name)}</h3><p class="rm-facts">${f.vehicle} · ${f.dist} · ${f.extra}</p><p class="rm-desc">${esc(c.desc || '')}${c.pace === 'top' ? ' Medal times are for the race car flat out.' : ''}</p>${medalChips(c, won)}
+    detail.innerHTML = c ? `<h3>${esc(c.name)}</h3><p class="rm-facts">${[f.vehicle, f.dist, f.extra].filter(Boolean).join(' · ')}</p><p class="rm-desc">${esc(c.desc || '')}${c.pace === 'top' ? ' Medal times are for the race car flat out.' : ''}</p>${medalChips(c, won)}
       <p class="rm-you">${t != null ? `Your best <b>${fmtTime(t)}</b>` : 'No time yet'}</p>
       ${no ? `<div class="rm-refused"><b class="rm-no">${esc(no)}.</b> <span>Drive another one:</span> <div>${others(c).map(o => `<button type="button" class="rm-other" data-type="${esc(o.id)}">${esc(o.name)}</button>`).join('')}</div></div>` : ''}` : '';
     showCar(c, no);

@@ -1070,7 +1070,7 @@ function frame(now) {
   const gear = gears > 1 ? (input.brake > 0 && !input.throttle && v.vel.dot(fw.set(0, 0, 1).applyQuaternion(v.quat)) < -.5 ? 'R' : String(voice.st.gear + 1)) : '';
   if (gear !== gearEl._last) { gearEl.textContent = gear; gearEl.hidden = revsEl.hidden = !gear; gearEl._last = gear; }
   if (gear) { const revs = Math.round(24 * Math.min(1, voice.st.rpm / motor.redline)); if (revs !== revsEl._last) { revsBar.style.width = `${revs / .24}%`; revsEl.classList.toggle('red', revs > 21); revsEl._last = revs; } }
-  const info = `${v.name}${car.drifting ? ' · Drift' : ''}`;
+  const info = `<span>${v.name}</span>${car.drifting ? '<b> Drift</b>' : ''}`;
   if (info !== infoEl._last) { infoEl.innerHTML = info; infoEl._last = info; }
   const vline = v.hudInfo ? v.hudInfo().replace(/ · $/, '') : '';
   if (vline !== vlineEl._last) { vlineEl.innerHTML = promptText(vline); vlineEl._last = vline; }

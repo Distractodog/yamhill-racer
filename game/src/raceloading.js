@@ -65,7 +65,7 @@ export function createRaceLoadingView({ fmtTime, base, onCancel }) {
       const facts = raceFacts(race);
       root.hidden = false; root.className = '';
       root.querySelector('h2').textContent = race.name;
-      root.querySelector('.rl-facts').textContent = `${facts.vehicle} · ${facts.dist} · ${facts.extra}`;
+      root.querySelector('.rl-facts').textContent = [facts.vehicle, facts.dist, facts.extra].filter(Boolean).join(' · ');
       root.querySelector('.rl-targets').innerHTML = race.medals ? MEDALS.map(m => `<span class="rm-target" title="${MEDAL_NAME[m]}">${MEDAL_ICON[m]}${fmtTime(race.medals[m])}</span>`).join('') : '';
       const canvas = root.querySelector('canvas');
       try { big ||= bigRoute(canvas, base); big(race, true); } catch {} // Minimal DOM in headless physics tests.

@@ -35,7 +35,7 @@ export function createControlsPage(root, { capture, pad, look }) {
     rows.append(make('h3', { textContent: title }));
     for (const id of Object.keys(ACTIONS)) if (ACTIONS[id].group === group && changeable(id)) {
       const keys = [0, 1].map(slot => make('button', { type: 'button', className: 'cp-key', onclick: () => ask(id, slot) }));
-      const reset = make('button', { type: 'button', className: 'cp-reset', textContent: '↺', title: 'Back to the usual key', onclick: () => { stop(); resetKeys(id); say(`${label(id)} has its usual keys back.`); keys[0].focus(); } });
+      const reset = make('button', { type: 'button', className: 'cp-reset', innerHTML: '<svg class="ico" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 8a7 7 0 1 1 0 5M4 2v6h6"/></svg>', title: 'Back to the usual key', onclick: () => { stop(); resetKeys(id); say(`${label(id)} has its usual keys back.`); keys[0].focus(); } });
       reset.setAttribute('aria-label', `Reset ${ACTIONS[id].label}`);
       const row = make('div', { className: 'cp-row' }, make('span', { textContent: ACTIONS[id].label }), ...keys, reset);
       row.dataset.action = id; rows.append(row); list.set(id, { keys, reset });
@@ -86,7 +86,7 @@ export function createControlsPage(root, { capture, pad, look }) {
   const rumble = root.querySelector('#pad-rumble'), padLabel = id => `“${PAD_ACTIONS[id].label}”`;
   for (const id of Object.keys(PAD_ACTIONS)) {
     const button = make('button', { type: 'button', className: 'cp-key', onclick: () => askPad(id) });
-    const reset = make('button', { type: 'button', className: 'cp-reset', textContent: '↺', title: 'Back to the usual button', onclick: () => { stop(); resetPad(id); say(`${padLabel(id)} has its usual button back.`); button.focus(); } });
+    const reset = make('button', { type: 'button', className: 'cp-reset', innerHTML: '<svg class="ico" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 8a7 7 0 1 1 0 5M4 2v6h6"/></svg>', title: 'Back to the usual button', onclick: () => { stop(); resetPad(id); say(`${padLabel(id)} has its usual button back.`); button.focus(); } });
     reset.setAttribute('aria-label', `Reset ${PAD_ACTIONS[id].label}`);
     const row = make('div', { className: 'cp-row cp-pad' }, make('span', { textContent: PAD_ACTIONS[id].label }), button, reset);
     row.dataset.pad = id; padRows.append(row); buttons.set(id, { button, reset });
