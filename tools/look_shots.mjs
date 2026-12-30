@@ -26,7 +26,7 @@ try {
   watchErrors(page, v.look, errors);
   let started = false; page.on('pageerror', e => { if (!started) { console.log('PAGE ERROR while starting:', e.message); browser.close(); } });
   let shown = 0; page.on('console', m => { const t = m.text(); if (/THREE|shader|ERROR:/i.test(t) && shown++ < 4) { errors.push(t); console.log(t.slice(0, 1500)); } });
-  const url = new URL(GAME_URL); url.searchParams.set('nostats', ''); if (v.look === 'real') url.searchParams.set('look', 'real');
+  const url = new URL(GAME_URL); url.searchParams.set('nostats', ''); url.searchParams.set('look', v.look === 'real' ? 'real' : 'plain');
   const first = Object.entries(VIEWS).find(([n]) => !only || only.includes(n))[1].eye;
   await startGame(page, { url: url.href, spawn: { x: first[0], z: first[2] }, storage: { 'yr-graphics-2': JSON.stringify({ mode: v.level, auto: null, autoResolution: false }) } });
   await page.waitForFunction(() => game.warmup.done && game.scene.getObjectByName('sky-backdrop'), { timeout: 60000 });

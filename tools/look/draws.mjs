@@ -8,7 +8,7 @@ const VIEWS = JSON.parse(readFileSync(new URL('./views.json', import.meta.url)))
 const b = await puppeteer.launch({ executablePath: process.env.CHROME || (win ? 'C:/Program Files/Google/Chrome/Application/chrome.exe' : '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'), headless: true, args: ['--enable-gpu', '--ignore-gpu-blocklist', win ? '--use-angle=d3d11' : '--use-angle=metal'] }), stop = setTimeout(() => { console.log('TIME LIMIT'); b.close(); }, +(process.env.LIMIT || 85) * 1000);
 try {
   const page = await b.newPage(); await page.setViewport({ width: 1920, height: 1080 }); watchErrors(page, look, errors);
-  const t0 = Date.now(), first = VIEWS[list[0]]; await startGame(page, { url: GAME_URL + '?nostats' + (look === 'real' ? '&look=real' : '') + (process.env.QUERY || ''), spawn: { x: first.x, z: first.z }, storage: { 'yr-graphics-2': JSON.stringify({ mode: level, auto: null, autoResolution: false }) } });
+  const t0 = Date.now(), first = VIEWS[list[0]]; await startGame(page, { url: GAME_URL + '?nostats' + (look === 'real' ? '&look=real' : '&look=plain') + (process.env.QUERY || ''), spawn: { x: first.x, z: first.z }, storage: { 'yr-graphics-2': JSON.stringify({ mode: level, auto: null, autoResolution: false }) } });
   await page.waitForFunction(() => game.warmup.done && game.scene.getObjectByName('sky-backdrop'), { timeout: 60000 }); console.log('ready after', Date.now() - t0);
   for (const name of list) {
     const p = VIEWS[name]; await holdCar(page, p);

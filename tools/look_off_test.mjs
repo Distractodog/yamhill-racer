@@ -1,4 +1,4 @@
-// Without ?look=real the town's meshes are those of another version, byte for byte:
+// With the plain look the town's meshes are those of another version, byte for byte:
 //   node tools/look_off_test.mjs <that version's game/src folder> [tiles: 2_1,1_1,...]
 import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';

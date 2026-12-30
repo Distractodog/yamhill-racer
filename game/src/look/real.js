@@ -1,4 +1,4 @@
-// Way in to the detailed look: main.js loads this file only with ?look=real.
+// Way in to the detailed look: loaded by default on computers.
 import { useLook } from '../groundlook.js';
 import { useWood } from '../woodlook.js';
 import { useVehicleLook } from '../models/vehiclelook.js';

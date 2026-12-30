@@ -114,7 +114,7 @@ addEventListener('keydown', e => {
 const sessionSpawn = createSpawn();
 const settings = createSettings();
 
-// ?look=real: the detailed look (test), computers only
+// Detailed by default on computers. Settings changes take effect on reload.
 const realLook = REAL && !handheld ? await import('./look/real.js') : null;
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
@@ -198,7 +198,8 @@ const picture = realLook?.createPipeline({ renderer, scene, camera, sun, atmosph
 const drawView = draw => { if (picture && !space.away && !earth?.active) picture.render(draw); else draw(); };
 settings.bindAtmosphere(atmosphere, atmosphere.presets);
 const vehicleLights = createVehicleLights(scene);
-graphics.attach({ world, effects, lights: vehicleLights }); bindGraphicsSettings(graphics);
+graphics.attach({ world, effects, lights: vehicleLights }); bindGraphicsSettings(graphics, document, () =>
+  challenges.state !== 'idle' || mp.roomCode || mp.inGame);
 const audio = new CarAudio();
 atmosphere.lightning.onThunder = distance => { if (audio.ctx && audio.mixer) import('./audio/thunder.js').then(m => m.playThunder(audio.ctx, audio.mixer.effects, distance)).catch(() => {}); };
 connectTreeBreaks(world, mp, audio);

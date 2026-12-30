@@ -32,7 +32,7 @@ try {
     const page = await browser.newPage(), list = Object.entries(VIEWS).filter(([k]) => v.only ? v.only.split(',').includes(k) : !k.startsWith('_')), first = list[0][1]; await page.setViewport({ width: W, height: H });
     watchErrors(page, look, errors);
     page.on('console', m => { if ((['error', 'warn'].includes(m.type()) || /GL_INVALID|shader/i.test(m.text())) && !/404|cloudflare|ERR_/.test(m.text()) && errors.length < 6) errors.push(m.text().slice(0, 1600)); });
-    const t0 = Date.now(), q = [look === 'real' && 'look=real', v.query].filter(Boolean).join('&');
+    const t0 = Date.now(), q = [look === 'real' ? 'look=real' : 'look=plain', v.query].filter(Boolean).join('&');
     await startGame(page, { url: (look === 'old' && process.env.YR_OLD_URL || GAME_URL) + (q ? '?' + q : ''), spawn: { x: first.x, z: first.z }, storage: { 'yr-graphics-2': JSON.stringify({ mode: v.level, auto: null, autoResolution: false }) } });
     await page.waitForFunction(() => game.warmup.done && game.scene.getObjectByName('sky-backdrop'), { timeout: 60000 }); console.log(look, 'ready after', Date.now() - t0, 'ms');
     await page.addStyleTag({ content: 'body *{visibility:hidden!important} canvas{visibility:visible!important} #minimap,#minimap *,#fullmap,#fullmap *{visibility:hidden!important}' });

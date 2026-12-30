@@ -88,8 +88,8 @@ try {
   // The map above starts no tile workers. Drive off in both looks, each in a new profile, and require the packed
   // workers. Software drawing is slow: the limits are long and nothing here depends on the frame rate.
   for (const [look, query, workers] of [
-    ['normal look', '?nostats&sw=1', ['src-tileworker.js']],
-    ['real look', '?nostats&sw=1&look=real', ['src-tileworker.js?look=real', 'src-look-closeworker.js?look=real']],
+    ['plain look', '?nostats&sw=1&look=plain', ['src-tileworker.js']],
+    ['real look', '?nostats&sw=1', ['src-tileworker.js?look=real', 'src-look-closeworker.js?look=real']],
   ]) {
     served.clear();
     const began = Date.now(), context = await browser.createBrowserContext(), page = await context.newPage();
