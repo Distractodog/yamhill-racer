@@ -57,6 +57,7 @@ serve `game/` with any static web server.
 - Elevation: USGS 3D Elevation Program; imagery used to colour the ground: USDA NAIP (both public domain).
 - Tree heights: Meta & World Resources Institute, *High Resolution Canopy Height Maps* (CC BY 4.0).
 - Engine recordings, crash and rain: real recordings by many authors (public domain, CC0, CC BY 3.0 and 4.0), edited for this game; tyres, other effects and the fallback engines are synthesised, the hatchback's fallback is GiocoSound's CC0 BMW set. Every author, source link, licence and edit: [audio credits](game/assets/audio/CREDITS.md).
+- Lettering: [Archivo](https://github.com/Omnibus-Type/Archivo) by Omnibus-Type (SIL Open Font License 1.1, `game/assets/ui/archivo-LICENSE.txt`).
 - Rendering: [three.js](https://threejs.org) (MIT).
 
 ### Road directions

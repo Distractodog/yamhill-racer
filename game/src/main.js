@@ -44,6 +44,7 @@ import { Glider, BIKE_GLIDER } from './glider.js';
 import { createGliderColors } from './glidercolors.js';
 import { createVehicles, VEHICLES } from './vehicles.js';
 import { openCars } from './models/picturecar.js';
+import { onModel, modelReady } from './models/vehiclelook.js';
 import { createVehiclePicker } from './vehiclepicker.js';
 import { createVehicleThumbs } from './vehiclethumbs.js';
 import { BIKE } from './bike.js';
@@ -285,6 +286,7 @@ const cosmetics = createCosmetics(vehicles, { isUnlocked: id => challenges.rewar
 const gliderColors = createGliderColors({ car: glider, bike: bikeGlider });
 // the showroom behind the start screen, the V picker and the Garage (frontstage.js); drawn instead of the world
 const front = createFrontStage({ renderer, cosmetics, film: realLook ? .92 : 0 });
+openCars(vehicles.getType('car')); front.load();       // the vehicle on the start screen and its road come before the land's large pictures
 // every vehicle type's model built and its shaders compiled ahead, one per frame (no stutter on a first switch)
 const warmup = createWarmup({ renderer, scene, camera, vehicles, cosmetics, lights: vehicleLights });
 // R / crash respawns onto ground that hasn't streamed in wait there until it has (respawnhold.js)
@@ -1119,9 +1121,10 @@ if (spotLink) try {
 const nearTown = ({ x, z }) => minimap.towns.reduce((a, b) => (Math.hypot(b.x - x, b.z - z) < Math.hypot(a.x - x, a.z - z) ? b : a)).name;
 const sharedType = sharedSpot && typeInfo(sharedSpot.kind, sharedSpot.type).name;
 addEventListener('hashchange', () => { if (/^#(spot|join)=/.test(location.hash)) location.reload(); });      // a link opened in this same tab
-// The map gets one paint before the large textures compete for the network.
+// The start screen gets its car and one paint before the large textures compete for the network.
 // The spawn screen stays up through the last GPU upload and tree photograph.
-const pictures = realLook && new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+const pictures = realLook && new Promise(resolve => { const stop = onModel(() => { stop?.(); resolve(); }); setTimeout(resolve, 4000); if (modelReady('car', vehicles.getType('car'))) resolve(); })
+  .then(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
   .then(() => Promise.all([realLook.loadSurfaces(renderer), world.woods.loadPictures()]))
   .then(() => world.treeFX.warmup(renderer, camera, scene))
   .catch(error => console.warn('Detailed look preparation', error))
@@ -1142,18 +1145,14 @@ async function startTiles() {
   const pic = await mapPicture('./assets/'), featured = races.find(r => r.pace === 'top') || races[0];
   startScreen.tile('races', `${races.length} races`, c => drawRoutePreview(c, featured, pic));
   if (pic) startScreen.tile('map', '', (c, w, h) => { const g = c.getContext('2d'), [mw, mh] = pic.meta.size, s = Math.max(w / mw, h / mh) * 2.2; pic.draw(g, pic.img, w / 2 - mw * s * .5, h / 2 - mh * s * .5, s); });
-  const pictures = () => {
-    const cast = (what, text, list, colour) => startScreen.tile(what, text, (c, w, h) => {
-      const g = c.getContext('2d'); g.fillStyle = colour; g.fillRect(0, 0, w, h);
-      list.forEach(([kind, id, x, y, size]) => { const img = vehicleThumbs.get(kind, id); if (img) g.drawImage(img, w * x - w * size / 2, h * y - w * size * img.height / img.width / 2, w * size, w * size * img.height / img.width); });
+  // the two below are pictures of the game's own vehicles (assets/ui/tile-*.webp): drawing them live would hold up the start
+  for (const [what, text, colour] of [['garage', `${count} vehicles`, '#59626e'], ['online', '', '#8b3a22']]) {
+    const img = new Image(); img.src = `./assets/ui/tile-${what}.webp`; await img.decode().catch(() => {});
+    startScreen.tile(what, text, (c, w, h) => {
+      const g = c.getContext('2d'), k = Math.max(w * .86 / 560, h * .8 / 340); g.fillStyle = colour; g.fillRect(0, 0, w, h);
+      if (img.naturalWidth) { g.imageSmoothingQuality = 'high'; g.drawImage(img, w * .5 - 280 * k, h * .42 - 170 * k, 560 * k, 340 * k); }
     });
-    const pick = (kind, n) => vehicleTypes(kind)[n % vehicleTypes(kind).length].id;
-    cast('garage', `${count} vehicles`, [['jet', pick('jet', 0), .62, .3, .72], ['car', pick('car', 2), .47, .5, .74]], '#59626e');
-    cast('online', '', [['car', pick('car', 1), .66, .33, .66], ['bike', pick('bike', 0), .4, .46, .66]], '#8b3a22');
-  };
-  startTiles.wanted = [['jet', vehicleTypes('jet')[0].id], ['car', vehicleTypes('car')[2 % vehicleTypes('car').length].id], ['car', vehicleTypes('car')[1 % vehicleTypes('car').length].id], ['bike', vehicleTypes('bike')[0].id]];
-  pictures();
-  if (!startTiles.heard) { startTiles.heard = true; vehicleThumbs.onUpdate(() => { if (sessionSpawn.ready) pictures(); }); setTimeout(() => { if (sessionSpawn.ready) vehicleThumbs.want(startTiles.wanted); }, 700); }
+  }
 }
 vehicles.onSwitch(showVehicle); vehicles.onTypeChange(showVehicle);
 addEventListener('resize', () => { if (sessionSpawn.ready) startTiles(); });
@@ -1180,7 +1179,6 @@ sessionSpawn.start({ world, car, minimap, challenges, clearKeys, rim, vehicles, 
   // The streaming focus had no ground height. Start the chase view at the actual destination.
   onPlaced() { camY = camYaw = null; camPitch = 0; camCeiling = Infinity; jFollowing = false; },
 });
-openCars(vehicles.getType('car'));           // the start map is up: the car's own shape may be fetched now
 window.game.sessionSpawn = sessionSpawn; window.game.firstDrive = firstDrive; window.game.lastPlace = lastPlace;
 
 Object.assign(window.game, { weapons, combat, graphics, builder, wind, windView, clouds, farShadows, garage, cosmetics, atmosphere, drivingFX, vehicleLights, respawnHold, warmup, vehicleThumbs });

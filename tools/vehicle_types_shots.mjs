@@ -21,9 +21,7 @@ try {
   async function ready() {
     await page.waitForFunction(()=>window.game?.sessionSpawn,{timeout:120000});
     if(await page.evaluate(()=>game.sessionSpawn.blocked)) {
-      await page.waitForSelector('#fullmap.open canvas',{visible:true});
-      const box=await(await page.$('#fullmap canvas')).boundingBox();
-      await page.mouse.click(box.x+box.width/2,box.y+box.height/2);
+      await page.click('#start-drive');
       await page.waitForFunction(()=>!game.sessionSpawn.blocked,{timeout:120000});
     }
     await page.evaluate(()=>{document.getElementById('welcome-start')?.click();game.minimap.toggle(false);game.challenges.quit();});

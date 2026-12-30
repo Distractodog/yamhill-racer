@@ -17,9 +17,7 @@ try {
   await page.goto(url, { waitUntil: 'load' });
   await page.waitForFunction(() => window.game?.sessionSpawn, { timeout: 180000 });
   if (await page.evaluate(() => game.sessionSpawn.blocked)) {
-    await page.waitForSelector('#fullmap.open canvas', { visible: true });
-    const box = await (await page.$('#fullmap canvas')).boundingBox();
-    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await page.click('#start-drive');
     await page.waitForFunction(() => !game.sessionSpawn.blocked, { timeout: 120000 });
   }
   await page.evaluate(() => {

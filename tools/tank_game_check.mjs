@@ -30,17 +30,9 @@ async function review() {
   };
   const check = (condition, message) => { if (!condition) throw Error(message); };
   try {
-    await until(() => window.game?.sessionSpawn && document.querySelector('#fullmap.open canvas'), 'spawn map');
-    const g = window.game, canvas = document.querySelector('#fullmap canvas');
-    const map = await fetch('assets/minimap.json').then(r => r.json()), picture = { width: map.size[0], height: map.size[1] };
-    const rect = canvas.getBoundingClientRect(), scale = Math.min(rect.width / picture.width, rect.height / picture.height);
-    const clientX = rect.left + rect.width / 2 + ((-542 - map.extent[0]) / map.mpp - picture.width / 2) * scale;
-    const clientY = rect.top + rect.height / 2 + ((440 - map.extent[1]) / map.mpp - picture.height / 2) * scale;
-    // Exercise the real spawn-map handlers; synthetic pointers cannot acquire browser capture.
-    const capture = canvas.setPointerCapture;
-    canvas.setPointerCapture = () => {};
-    for (const type of ['pointerdown', 'pointerup']) canvas.dispatchEvent(new PointerEvent(type, { pointerId: 1, button: 0, clientX, clientY, bubbles: true }));
-    canvas.setPointerCapture = capture;
+    await until(() => window.game?.sessionSpawn && !document.getElementById('start-screen').hidden, 'start screen');
+    const g = window.game;
+    document.getElementById('start-drive').click();
     await until(() => !g.sessionSpawn.blocked, 'campus spawn');
     document.getElementById('welcome-start')?.click();
     check(g.vehicles.current.type === 'tank', 'saved Tank selected');

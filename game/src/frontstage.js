@@ -3,7 +3,8 @@
 // context; main.js draws either this or the world, never both. Nothing here runs while driving.
 import * as THREE from 'three';
 import { handheld } from './device.js';
-import { onModel } from './models/vehiclelook.js';
+import { onModel, modelReady } from './models/vehiclelook.js';
+import { CARS } from './models/picturecar.js';
 
 const HIGH = 1.5;                         // the panorama was taken this high above the road (metres)
 const ROAD = -1.7;                        // the way the lane runs there (the game's yaw)
@@ -49,7 +50,7 @@ void main() {
   const turntable = new THREE.Group(); turntable.rotation.y = ROAD;
   turntable.add(shade); scene.add(sun, sun.target, sky, back, floor, turntable);
 
-  let model = null, shownKind = '', shownType = '', stale = true, room = '', length = 4.6, height = 1.2, wide = 2, loading = null, ready = false, time = 0;
+  let model = null, shownKind = '', shownType = '', stale = true, room = '', length = 4.6, height = 1.2, wide = 2, loading = null, ready = false, time = 0, since = 0;
   let view = { ...VIEWS.home }, want = view, drag = null, spin = 0, lift = 0, zoom = 1, on = false;
   const box = new THREE.Box3(), part = new THREE.Box3(), v = new THREE.Vector3(), size = new THREE.Vector2();
 
@@ -74,7 +75,7 @@ void main() {
   }
   function show(kind, type) {
     let next; try { next = cosmetics.createPreview(kind, type); } catch (error) { console.warn('Showroom', error); return; }
-    if (next !== model) { if (model) turntable.remove(model); model = next; turntable.add(model); spin = lift = 0; zoom = 1; }
+    if (next !== model) { if (model) turntable.remove(model); model = next; turntable.add(model); spin = lift = 0; zoom = 1; since = performance.now(); }
     shownKind = kind; shownType = type; stale = false;
     measure();
   }
@@ -88,6 +89,19 @@ void main() {
     camera.lookAt(0, height * .46, 0); camera.near = d / 60; camera.far = 420; camera.updateMatrixWorld();
     // shift the picture, not the camera: the vehicle keeps its shape wherever it stands in the window
     const w = size.x, h = size.y; camera.setViewOffset(w, h, -view.x * w * .5, view.y * h * .5, w, h);
+  }
+  // A car whose own shape is still on its way is not shown as a rough block, and the materials of a new vehicle are made
+  // ready beside the game (a second each on some computers): it appears when it can be drawn at once.
+  const prepared = new Set(); let preparing = '';
+  function prepare(key) {
+    preparing = key; const tone = renderer.toneMapping; if (film) renderer.toneMapping = THREE.CustomToneMapping;
+    try { return renderer.compileAsync(model, camera, scene).catch(() => {}).then(() => { prepared.add(key); preparing = ''; }); } finally { renderer.toneMapping = tone; }
+  }
+  function here() {
+    if (!ready || !model) return false;
+    const key = `${shownKind}/${shownType}`; if (prepared.has(key) || performance.now() - since > 15000) return true;
+    if (!preparing && (shownKind !== 'car' || !CARS[shownType] || modelReady('car', shownType))) prepare(key);
+    return false;
   }
   const api = {
     scene, camera, load,
@@ -107,7 +121,7 @@ void main() {
     },
     draw(dt) {
       renderer.getSize(size); const aspect = size.x / size.y; if (camera.aspect !== aspect) camera.aspect = aspect;
-      place(dt);
+      place(dt); turntable.visible = here();
       const tone = renderer.toneMapping, exposure = renderer.toneMappingExposure;
       if (film) { renderer.toneMapping = THREE.CustomToneMapping; renderer.toneMappingExposure = film; }
       try { renderer.setRenderTarget(null); renderer.render(scene, camera); } finally { renderer.toneMapping = tone; renderer.toneMappingExposure = exposure; }

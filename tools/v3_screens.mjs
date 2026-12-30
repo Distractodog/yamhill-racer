@@ -40,12 +40,9 @@ async function capture(browser,url,phase,id,saved,out){
     await page.evaluateOnNewDocument(()=>{try{Object.defineProperty(navigator,'getGamepads',{value:()=>[]});}catch{}});
     await page.goto(url,{waitUntil:'load',timeout:120000});
     await page.waitForFunction(()=>window.game?.sessionSpawn,{timeout:120000});
-    // Complete normal startup through its visible map control; do not bypass the spawn controller.
+    // Start with the Drive button; do not bypass the spawn controller.
     if(await page.evaluate(()=>game.sessionSpawn.blocked)){
-      await page.waitForSelector('#fullmap.open canvas',{visible:true,timeout:30000});
-      const box=await(await page.$('#fullmap canvas')).boundingBox();
-      if(!box)throw Error('Spawn map has no visible canvas');
-      await page.mouse.click(box.x+box.width/2,box.y+box.height/2);
+      await page.click('#start-drive');
       await page.waitForFunction(()=>!game.sessionSpawn.blocked,{timeout:120000});
     }
     await page.evaluate(()=>{
