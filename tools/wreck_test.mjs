@@ -1,7 +1,7 @@
 // The wreck physics (wreck.js) on made-up worlds, no drawing: fighter, jumbo, prop and helicopter gently, steeply and
 // wing first into deep water, shallow water and ground, and into a wall and a tree. Each run ends at rest or sunk, its
 // energy never rises on land, no NaN, no body under the ground or the bed or in the house, no rubber bounce, at most 8
-// parts. Then what each kind of crash must look like. V=1: one line per run.   node tools/wreck_test.mjs [words]
+// parts, no fire on water, steep into the ground in pieces and burning. V=1: one line per run.   node tools/wreck_test.mjs [words]
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { Wreck } from '../game/src/wreck.js';
@@ -48,6 +48,8 @@ if (!process.env.LIB) {
     const l = fly(type, world, WAYS[way](like), 25), name = `${type} ${world} ${way}`; runs++;
     assert(l.up < 1e-3, `${name}: energy rose by ${l.up}`); assert(l.deep < 1.6, `${name}: ${l.deep.toFixed(2)} m under the ground`); assert(l.w.pieces.length <= 8);
     assert(l.rest < (world === 'deep' ? 3 : 1), `${name}: still ${l.rest.toFixed(1)} m/s after 25 s`);
+    // what each kind must look like: gentle on water: no fire, steep into the ground: in pieces and burning
+    if (world === 'deep' || world === 'shallow') assert(!l.fire, `${name}: fire on water`); if (world === 'ground' && way === 'steep') assert(l.fire && l.w.pieces.length >= 2, `${name}: whole or no fire`);
     if (world === 'deep') assert(l.b.pos.y < -WRECKS[type].hull.h, `${name}: not sunk (${l.b.pos.y.toFixed(1)})`);
   }
   console.log(`PASS ${runs} crashes: no NaN, no energy gained, nothing under the ground or in the house, all at rest or sunk`);

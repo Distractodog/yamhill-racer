@@ -24,7 +24,8 @@ const inHouse = p => W.buildingsNear(p.x, p.z, 40).some(b => b.pts?.length && !(
 const input = { throttle: 0, brake: 0, steer: 0, jet: { thr: 0, pitch: 0, roll: 0, yaw: 0 } }, X = new THREE.Vector3(1, 0, 0), q = new THREE.Quaternion();
 function make(type) { const v = type === 'heli' ? new Heli(W) : new Jet(W); v.world = createVehicleWorld(W, v); if (type !== 'heli') applyVehicleType(v, type); return v; }
 function aim(v, kind, kmh, type) {
-  const [x, z, yaw, dive, high] = PLACES[kind], d = Math.max(70, Math.min(150, kmh / 4)), base = Math.max(W.terrainAt(x, z), W.waterLevelAt(x, z)), c = Math.cos(dive) * d;
+  // (a tree stands 70 m before the hillside: the slow helicopter would start in it)
+  const [x, z, yaw, dive, high] = PLACES[kind], d = type === 'heli' && kind === 'hill' ? 45 : Math.max(70, Math.min(150, kmh / 4)), base = Math.max(W.terrainAt(x, z), W.waterLevelAt(x, z)), c = Math.cos(dive) * d;
   v.reset(x, z, yaw); v.safe = [[-540, -20, 0]]; v.placeInAir(x - Math.sin(yaw) * c, 0, z - Math.cos(yaw) * c, yaw, kmh); v.pos.y = base + high + Math.sin(dive) * d;
   v.grace = 0; v.quat.multiply(q.setFromAxisAngle(X, dive)); v.vel.set(0, 0, kmh / 3.6).applyQuaternion(v.quat); v._lastLoaded = null; v.savePrev(); v.interpolate(1);
 }

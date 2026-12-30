@@ -85,9 +85,9 @@ for (const surface of [3,0]) {
   console.log(`PASS ${surface===3?'road':'field'} landing at ${touchdown.toFixed(1)} km/h and braking`);
 }
 j.placeInAir(0,40,0,0,270); j.pos.y=3; j.vel.set(40,-35,60);
-run(j,.1); assert.equal(j.mode,'crashed'); assert(j.mesh.scale.y<1); assert(!j.mesh.userData.canopy.visible);
+run(j,.1); assert.equal(j.mode,'crashed'); assert.equal(j.mesh.scale.y,1); assert(j.wreck);      // (a rigid wreck at its own size: wreck.js)
 let respawns=0; j.respawn=()=>{respawns++;return [0,200,0,0,450];};
-run(j,4.6); assert.equal(respawns,1); assert.equal(j.mode,'air'); assert.equal(j.mesh.scale.y,1);
+run(j,7.1); assert.equal(respawns,1); assert.equal(j.mode,'air'); assert.equal(j.mesh.scale.y,1);
 assert.equal(j.type,'airliner'); console.log('PASS crash/wreck and jet-race air respawn preserve type');
 // Factory restores the exact original tuning object and trajectory, including after switching back.
 const stock = new Jet(flat(3),{...JET}), switched = make();
