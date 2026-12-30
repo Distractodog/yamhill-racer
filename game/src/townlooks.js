@@ -11,6 +11,7 @@ import { drawFronts, houseSign } from './townfronts.js';
 import { rgb } from './storefronts.js';
 import { as, faced, kinds } from './look/wallkinds.js';
 import { HOUSE_STYLE, REAL } from './look/look.js';
+import { frontGarden } from './look/yards.js';
 import { houseStyle } from './look/houses.js';
 import { town } from './look/townhook.js';        // town.kit: finer parts for the blocks round the camera, in one worker of the detailed look only
 
@@ -142,7 +143,7 @@ export function drawTown(plan, m, floor, ground, street, role, bare = false) {
     });
     return { ...p, walls, low: Math.min(low, floor) - 1.5 };
   });
-  const c = { plan, m, far, floor, r, parts, front, role, small: shape.small, bare, street, metalRoof: shape.sort === 'shed' || shape.sort === 'barn' && !shape.small && r[5] < .75 };
+  const c = { plan, m, far, floor, fine: !!town.kit, r, parts, front, role, small: shape.small, bare, street, metalRoof: shape.sort === 'shed' || shape.sort === 'barn' && !shape.small && r[5] < .75 };
   return { barn, shed, store, shops, homes, fronts }[shape.sort](c);
 }
 
@@ -195,7 +196,7 @@ function homes(c) {
     if (!roofs) flatRoof(c, p, upper, trim);
     if (p.garage) {                       // the door goes on the side a car can reach
       const w = walls.slice(0, 3).filter(w => w.L > 3).sort((a, b) => (a.faces ? a.gap : 99) - (b.faces ? b.gap : 99))[0];
-      for (const v of walls) if (v !== w) { plain(c, p, v, wall); if (v.faces && v.L > 4.5) for (const s of v.even(.6, v.L - .6, 3, 1)) if (v.fits(s, floor + 1, 1)) v.flush(s, floor + 1, 1, 1, 'cross', trim); } else { v.rect(0, v.L, low, top, 0, wall, c.far); v.holed(0, v.L, low, top, wall, [garageDoor(v, v.L / 2, 2.4, r)], trim); }
+      for (const v of walls) if (v !== w) { plain(c, p, v, wall); if (v.faces && v.L > 4.5) for (const s of v.even(.6, v.L - .6, 3, 1)) if (v.fits(s, floor + 1, 1)) v.flush(s, floor + 1, 1, 1, 'cross', trim); } else { v.rect(0, v.L, low, top, 0, wall, c.far); const doors = [garageDoor(v, v.L / 2, 2.4, r)]; v.holed(0, v.L, low, top, wall, doors, trim); frontGarden(c, v, doors, town.kit); }
       continue;
     }
     for (const w of walls) {
@@ -223,7 +224,7 @@ function homes(c) {
       let s = -.03; for (const h of (entry?.holes || []).filter(h => h.y0 < floor + .2).sort((a, b) => a.s0 - b.s0)) { w.rect(s, h.s0, low, floor + .22, .04, STONE); s = h.s1; }
       w.rect(s, w.L + .03, low, floor + .22, .04, STONE);
       if (!masonry && w.L > 2) for (const s of [0, w.L - .14]) w.rect(s - (town.kit && !s ? .03 : 0), s + .14 + (town.kit && s ? .03 : 0), floor + .22, top - .08, .03, trim);      // under the eaves, not through them
-      if (!c.bare) { entry?.after(); town.kit?.homeWall(c, p, w, { trim, entry, facing }); }
+      if (!c.bare) { entry?.after(); if (entry) frontGarden(c, w, entry.holes, town.kit); town.kit?.homeWall(c, p, w, { trim, entry, facing }); }
     }
     if (roofs && house && !c.bare && r[13] < .45) chimney(c, p.roofs[0]);
   }
@@ -231,7 +232,7 @@ function homes(c) {
 }
 
 function garageDoor(w, s, wide, r) {
-  const f = w.floor, colour = r[14] < .7 ? [.84, .83, .79] : r[14] < .85 ? TIMBER : [.52, .53, .53];
+  const f = w.floor, colour = r[14] < .7 ? as([.84, .83, .79], 10) : r[14] < .85 ? as(TIMBER, 10) : as([.52, .53, .53], 10);
   return { s0: s - wide / 2, s1: s + wide / 2, y0: f, y1: f + 2.2, deep: .28, fill: (W, o) => {
     if (town.kit) return town.kit.garage(W, o, colour, r);
     W.rect(o.s0, o.s1, f, o.y1, -.28, colour); W.patch(o.s0, o.s1, f, o.y1, colour);
@@ -264,14 +265,17 @@ function entrance(c, p, w, wall, trim, size) {
     const more = (s0, s1, porch, slope) => town.kit?.porch(c, w, { s, s0, s1, half, depth, trim, porch, house, slope });
     if (depth < .9) { more(s, s, false); w.ledge(s - half - .3, s + half + .3, f + 2.4, f + 2.52, Math.max(.35, Math.min(.8, w.gap - .4)), trim); if (soil < f - .05) w.ledge(s - .8, s + .8, soil - .3, f, .8, PATH); return; }
     const s0 = Math.max(c.style ? a - .15 : .1, s - wide), s1 = Math.min(c.style ? b + .15 : L - .1, s + wide);
-    const porch = c.style ? c.style.porch : !house || r[10] < .7, lean = c.style ? c.style.lean : !house || r[10] < .25;
+    const porch = c.style ? c.style.porch : !house || r[10] < .7, lean = c.style ? c.style.lean || p.part.h <= 3.1 : !house || r[10] < .25;
     w.style = c.style;
+    if (c.style && porch) w.deck = { a: s0, b: s1, depth };
     const base = c.style && porch ? Math.min(soil, w.soil(s0, depth), w.soil(s1, depth)) : soil;
     if (soil < f + .1) w.ledge(porch ? s0 : s - .8, porch ? s1 : s + .8, base - .4, f + .03, porch ? depth : .9, PATH);
-    more(s0, s1, porch, porch && lean && Math.min(.55, room));
+    // A first-storey shed roof has to clear the gutter along the main roof.
+    const up = c.style && p.part.h <= 3.1 ? .24 : Math.min(.55, room);
+    more(s0, s1, porch, porch && lean && up);
     if (!porch) { w.ledge(s - .9, s + .9, f + 2.4, f + 2.52, .8, trim); return; }
     if (lean) {                                 // a roof sloping away from the wall, on posts
-      const y = f + 2.35, up = Math.min(.55, room), A = w.at(s0 - .15, y + up, 0), B = w.at(s1 + .15, y + up, 0), C = w.at(s1 + .15, y, depth + .15), D = w.at(s0 - .15, y, depth + .15);
+      const y = f + 2.35, A = w.at(s0 - .15, y + up, 0), B = w.at(s1 + .15, y + up, 0), C = w.at(s1 + .15, y, depth + .15), D = w.at(s0 - .15, y, depth + .15);
       if (town.kit) town.kit.lean(w, A, B, C, D, roofed, trim); else { m.quad(A, B, C, D, roofed, [0, 1, 0]); m.quad(A, B, C, D, shade(trim, .75), [0, -1, 0]); } w.rect(s0 - .15, s1 + .15, y - .16, y, depth + .15, trim); w.rect(s0, s1, y - .3, y - .1, depth - .05, trim);
       const n = Math.max(2, Math.round((s1 - s0) / 3.2)), inset = c.style?.craft ? .21 : .1; w.posts(Array.from({ length: n }, (_, i) => s0 + inset + (s1 - s0 - 2 * inset) * i / (n - 1)), depth - inset, y - .1, .14, trim);
     } else w.hood(s0, s1, f + 2.4, depth, Math.min(.65, room), roofed, c.style?.accent || (r[11] < .5 ? wall : trim));

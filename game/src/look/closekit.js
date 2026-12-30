@@ -313,6 +313,21 @@ function leaves(m, c, size, count, leaf, col, r) {
     m.sheet([[[v[0], w], [v[1], w]], [[v[3], w], [v[2], w]]], tone);
   }
 }
+// A dark heart under a broken outline of leaves. One seed per shrub, so
+// adding leaf detail never moves the next plant in the row.
+function shrub(w, p, radius, h, col) {
+  const m = w.m;
+  const rng = hash(p[0], p[2]), y = p[1], r = radius * .94;
+  const earth = as([.33, .24, .16], 11), core = [p[0], y + .056, p[2]];
+  const skirt = Array.from({ length: 9 }, (_, i) => {
+    const a = 2 * Math.PI * i / 9, d = radius * (1.08 + rng() * .14);
+    const x = p[0] + d * Math.cos(a), z = p[2] + d * Math.sin(a);
+    return [x, w.ground(x, z) + .028, z];
+  });
+  for (let i = 0; i < 9; i++) m.tri(core, skirt[i], skirt[(i + 1) % 9], earth, UP);
+  m.lathe(p[0], p[2], [[r * .48, y - .18], [r, y + h * .41], [r * .77, y + h * .73], [.01, y + h * .93]], 7, shade(col, .81));
+  leaves(m, [p[0], y + h * .46, p[2]], [radius * 1.05, h * .56], 55, radius * .175, shade(col, 1.18), rng);
+}
 function street(c, w, s, leaf, item) {
   const { m } = c, y = w.soil(s, .5), r = hash(w.at(s, 0, 0)[0] * 3.1, w.at(s, 0, 0)[2] * 1.7), x = S(w), z = F(w), at = (o, h, ds = 0) => w.at(s + ds, y + h, o), b = (ds, o, h0, h1, l, d, col, soft = .012, skip = '') => m.block(at(o, (h0 + h1) / 2, ds), along([0, 0, 0], x, l / 2), [0, (h1 - h0) / 2, 0], along([0, 0, 0], z, d / 2), col, soft, skip);
   if (item === 'planter') { const q = [.63, .62, .58], col = as(q, 11); b(0, .42, -.2, .06, .8, .45, col, .01, 'y-'); b(0, .42, .06, .42, .9, .55, col, .02, 'y-'); b(0, .42, .42, .5, .97, .62, col, .02); b(0, .42, .5, .505, .8, .45, as([.24, .18, .13], 0), 0, 'y-'); for (const k of [-.24, 0, .24]) { const p = at(.42, .72, k); m.lathe(p[0], p[2], [[.02, y + .5], [.13, y + .62], [.12, y + .8], [0, y + .88]], 7, shade(leaf, .55)); leaves(m, p, [.25, .25], 60, .055, leaf, r); } }
@@ -380,4 +395,4 @@ function church(m, part, pts, floor, top, ground) {
 }
 // The fine parts are drawn while town.kit is set; without it the same building comes out as the tiles draw it.
 for (const [name, fine] of Object.entries(FINE)) { const plain = Front.prototype[name]; Front.prototype[name] = function (...a) { return (town.kit ? fine : plain).apply(this, a); }; }
-export const kit = { frame, shopDoor, lean, arch, rod, pitched, chimney, roofTop, garage, door, porch, homeWall, awning, signBoard, column, street, streetTree, panel, ring, church };
+export const kit = { shrub, frame, shopDoor, lean, arch, rod, pitched, chimney, roofTop, garage, door, porch, homeWall, awning, signBoard, column, street, streetTree, panel, ring, church };

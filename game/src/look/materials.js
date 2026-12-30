@@ -360,6 +360,12 @@ void lkWalls(inout vec3 c, vec3 n, float dist, inout vec3 bump) {
     float t = u / 0.19, w = fw.x / 0.19, clear = near * (1.0 - smoothstep(0.35, 0.9, w)), id = floor(t); tint *= (1.0 - 0.7 * lkBand(t, w, 0.07) * near) * (0.86 + 0.28 * fract(sin(id * 78.23) * 437.5) * clear + 0.14 * (1.0 - clear));
     Surf s = lkTap(10.0, q * vec2(2.0, 0.125), dx * vec2(2.0, 0.125), dy * vec2(2.0, 0.125)); tint *= mix(vec3(1.0), s.tint, 0.8 * near); b = s.n * vec2(0.4, 0.0) * near; lkRough = 0.9; dirt = 0.78 + 0.3 * streak;
   } else if (kind < 10.5) { lkRough = 0.5; lkShine = 0.8; dirt = 0.93 + 0.08 * streak; }                                   // painted trim
+  else if (kind > 11.5) {                              // leafy shrubs around porches
+    vec2 leaf = vLk.xz + vec2(0.45, 0.82) * vLk.y;
+    Surf s = lkTap(3.0, leaf * 0.76, dx * 0.76, dy * 0.76);
+    tint = mix(vec3(1.0), clamp(s.tint, 0.36, 1.85), near);
+    b = s.n * 0.72 * near; lkRough = 0.9; dirt = 0.98;
+  }
   else { if (near > 0.0) { Surf s = lkFree(8.0, q, dx, dy, pick); tint = mix(vec3(1.0), s.tint, near); b = s.n * 0.5 * near; } lkRough = 0.9; dirt = 0.76 + 0.3 * stain; }    // concrete
   float wet = lkWet * smoothstep(-0.2, 0.7, n.y); if (kind < 7.6 || kind > 8.6) { c *= 1.0 - 0.34 * wet; lkRough = mix(lkRough, 0.30, wet * 0.8); lkShine = mix(lkShine, 1.0, wet); }
   c *= tint * dirt; bump = side * b.x + rise * b.y;

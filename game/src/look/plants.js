@@ -136,11 +136,37 @@ export function createPlants(world) {
   const settle = slot => { for (const k of kinds) { const n = k.live[slot] * 4; if (!n) continue; const b = k.block[slot] = k.taken.indexOf(false); k.taken[b] = true; for (const name of NAMES) k.geometry.attributes[name].array.set(k.draft[name].subarray(0, n), b * k.per * 4); send(k, b, NAMES); fit(k); } };
   const grows = c => c === 0 || c === 1;
 
-  function plant(slot, cx, cz) {
+  // Only when planting a new 8 m cell. Retain the short list of concrete
+  // strips crossing it, so the whole town isn't searched for each blade.
+  const strips = [];
+  function pavement(views, x, z) {
+    strips.length = 0;
+    for (const v of views.values()) {
+      if (Math.abs(x - v.td.tx * 2000) > 1050 || Math.abs(z - v.td.tz * 2000) > 1050) continue;
+      for (const block of v.buildingLods) {
+        if (Math.abs(x - block.cx) > 150 || Math.abs(z - block.cz) > 150) continue;
+        const p = block.close?.paving;
+        if (!p) continue;
+        for (let i = 0; i < p.length; i += 6) {
+          if (Math.abs(p[i] - x) > p[i + 4] + 9 || Math.abs(p[i+1] - z) > p[i+4] + 9) continue;
+          strips.push(p[i], p[i+1], p[i+2], p[i+3], p[i+4], p[i+5]);
+        }
+      }
+    }
+  }
+  function paved(x, z) {
+    for (let i = 0; i < strips.length; i += 6) {
+      const dx = x - strips[i], dz = z - strips[i+1], u = strips[i+2], v = strips[i+3];
+      if (Math.abs(dx*u + dz*v) < strips[i+4] + .12 && Math.abs(dx*v - dz*u) < strips[i+5] + .14) return true;
+    }
+    return false;
+  }
+  function plant(slot, cx, cz, views) {
     clear(slot); keys[slot] = `${cx},${cz}`; const x0 = cx * CELL, z0 = cz * CELL, P = u.wrap.value, bx = ((x0 % P) + P) % P, bz = ((z0 % P) + P) % P;
     // a quick look first: all one kind of open ground needs no search for edges
     let kindsHere = 0, edge = false; for (let i = 0; i <= 4; i++) for (let j = 0; j <= 4; j++) { const c = world.surfaceAt(x0 + i * 2, z0 + j * 2, 1e4); kindsHere |= 1 << Math.min(7, c); if (!grows(c)) edge = true; }
     if (!(kindsHere & 3)) return;
+    pavement(views, x0 + 4, z0 + 4);
     let lawn = false; for (const b of world.buildingsNear(x0 + 4, z0 + 4, 1)) { const c = b.c || (b.c = b.pts?.length ? [b.pts.reduce((s, p) => s + p[0], 0) / b.pts.length, b.pts.reduce((s, p) => s + p[1], 0) / b.pts.length] : null); if (c && Math.abs(c[0] - x0) < 34 && Math.abs(c[1] - z0) < 34) { lawn = true; break; } }
     const wet = world.waterLevelAt(x0 + 4, z0 + 4) > -1e4 || world.waterLevelAt(x0, z0) > -1e4 || world.waterLevelAt(x0 + 8, z0 + 8) > -1e4 || world.waterLevelAt(x0 + 8, z0) > -1e4 || world.waterLevelAt(x0, z0 + 8) > -1e4;
     const add = (k, x, z, layer, wide, high, seen, shade, turn) => {
@@ -148,7 +174,7 @@ export function createPlants(world) {
       const h = world.terrainAt(x, z), sx = (world.terrainAt(x + .4, z) - h) / .4, sz = (world.terrainAt(x, z + .4) - h) / .4; if (sx * sx + sz * sz > 1.7) return;
       k.live[slot]++; k.draft.spot.set([bx + x - x0, h, bz + z - z0, turn], n * 4); k.draft.trait.set([layer, wide, high, seen], n * 4); k.draft.lie.set([sx, sz, u.clock.value, shade], n * 4);
     };
-    const free = (x, z, room) => { const c = world.surfaceAt(x, z, 1e4); if (!grows(c)) return -1; if (drawnLift(x, z, world.terrainAt(x, z)) > .03) return -1;      // (paving, walks and mown lawn lie there)
+    const free = (x, z, room) => { const c = world.surfaceAt(x, z, 1e4); if (!grows(c) || paved(x, z)) return -1; if (drawnLift(x, z, world.terrainAt(x, z)) > .03) return -1;      // (paving, walks and mown lawn lie there)
       if (wet && world.waterLevelAt(x, z) > -1e4) return -1; if (edge) for (const [a, b] of [[room, 0], [-room, 0], [0, room], [0, -room]]) if (!grows(world.surfaceAt(x + a, z + b, 1e4))) return -1; return c; };
     for (let i = 0; i < ROWS; i++) for (let j = 0; j < ROWS; j++) {
       const a = cx * ROWS + i, b = cz * ROWS + j, r = n => hash(a, b, n), x = x0 + (i + r(1)) * STEP, z = z0 + (j + r(2)) * STEP, c = free(x, z, .42); if (c < 0) continue;
@@ -193,7 +219,7 @@ export function createPlants(world) {
         }
         queue.sort((a, b) => b.d - a.d);
       }
-      const start = performance.now(); while (queue.length && performance.now() - start < 1.2) { const c = queue.pop(); plant(c.slot, c.x, c.z); }
+      const start = performance.now(); while (queue.length && performance.now() - start < 1.2) { const c = queue.pop(); plant(c.slot, c.x, c.z, views); }
       stats.ms = performance.now() - start; stats.worst = Math.max(stats.worst, stats.ms); stats.waiting = queue.length; for (const k of kinds) k.mesh.visible = k.geometry.instanceCount > 0; stats.tufts = kinds[0].live.reduce((a, b) => a + b, 0);
     },
   };

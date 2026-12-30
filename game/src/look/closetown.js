@@ -35,7 +35,7 @@ export function createCloseTown() {
   return {
     walls(material) { wallMaterial = material; },
     connect(tileWorker) { if (failed) return; const c = new MessageChannel(); tileWorker.postMessage({ port: c.port1 }, [c.port1]); worker.postMessage({ port: c.port2 }, [c.port2]); },
-    add(b, key, cell) { b.close = { key, ids: cell.close.ids, box: cell.close.box, y: cell.near.sphere?.[0][1] ?? 0, which: '' }; },
+    add(b, key, cell) { b.close = { key, ids: cell.close.ids, paving: cell.close.paving, box: cell.close.box, y: cell.near.sphere?.[0][1] ?? 0, which: '' }; },
     bridge(bridges, plans) {
       if (!bridges || !plans) return; let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity, y = -Infinity; for (const b of bridges.bounds) { x0 = Math.min(x0, b.x - b.radius); x1 = Math.max(x1, b.x + b.radius); z0 = Math.min(z0, b.z - b.radius); z1 = Math.max(z1, b.z + b.radius); } for (const p of plans) y = Math.max(y, p.at(p.L / 2)[1]);
       bridges.close = { plans, box: [x0, z0, x1, z1], y, which: '' };
