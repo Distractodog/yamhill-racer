@@ -77,8 +77,7 @@ try {
   const page = await browser.newPage();
   await watch(page);
   await page.goto(base + '?nostats&sw=1', { waitUntil: 'domcontentloaded', timeout: 90000 });
-  await page.waitForFunction(() => window.game?.sessionSpawn?.blocked && game.minimap.open &&
-    document.querySelector('#fullmap.open canvas')?.getBoundingClientRect().width > 100, { timeout: 90000 });
+  await page.waitForFunction(() => window.game?.sessionSpawn?.ready, { timeout: 90000 });
   console.log('Startup requests', files, 'bytes', size);
   assert(size > 0 && size <= 8_000_000, 'Startup exceeds 8 MB');
   assert.deepEqual(errors, []);

@@ -32,7 +32,7 @@ if (window === top && navigator.maxTouchPoints > 0 && Math.min(screen.width, scr
     set typing(on) { if (on !== typing) { typing = on; home(); layout(); } },                // the phone's keyboard comes up upright
     set side(to) { if (to === side) return; side = to; try { localStorage.setItem(STORE, side); } catch {} layout(); },
   };
-  root.style.cssText = 'background:#122b26'; stage.style.cssText = 'position:fixed;inset:0;overflow:hidden;touch-action:none';
+  root.style.cssText = 'background:#12151a'; stage.style.cssText = 'position:fixed;inset:0;overflow:hidden;touch-action:none';
   frame.style.cssText = 'position:absolute;left:0;top:0;border:0;transform-origin:0 0'; frame.title = 'Yamhill Racer';
   frame.allow = 'fullscreen; screen-wake-lock; accelerometer; gyroscope; gamepad; autoplay; clipboard-write; web-share';
   frame.src = location.href; stage.append(frame);
@@ -46,63 +46,8 @@ if (window === top && navigator.maxTouchPoints > 0 && Math.min(screen.width, scr
   document.write('<body style="margin:0;overflow:hidden"><plaintext hidden>'); document.body.prepend(edges, stage);
 })();
 </script>
-<style>
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #122b26; font-family: system-ui, sans-serif; }
-  canvas { display: block; }
-  /* the whole screen, behind the notch too, whatever size the browser last reported */
-  #view { position: fixed; inset: 0; width: 100% !important; height: 100% !important; }
-  #hud { position: fixed; left: 16px; bottom: 14px; color: #fff; text-shadow: 0 1px 3px #000a; pointer-events: none; }
-  #speed { font-size: 46px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; }
-  #speed-unit { display: inline-block; font: 600 16px system-ui, sans-serif; letter-spacing: .4px; white-space: nowrap; margin-left: 4px; color: inherit; text-shadow: inherit; vertical-align: 2px; }
-  #info { font-size: 13px; opacity: .9; margin-top: 4px; }
-  #menu-bar { position: fixed; top: 14px; left: 16px; display: flex; gap: 8px; z-index: 22; }
-  .menu-button { border: 1px solid #ffffff35; border-radius: 10px; padding: 9px 13px; background: #142016e8;
-    color: #fff; font: 600 13px system-ui, sans-serif; cursor: pointer; box-shadow: 0 3px 14px #0003; }
-  a.menu-button { text-decoration: none; display: inline-block; }
-  #menu-button { display: inline-flex; align-items: center; gap: 7px; }
-  .menu-icon { display: block; flex: none; fill: currentColor; }
-  .menu-button:hover, .menu-button[aria-expanded="true"] { background: #2f4133; border-color: #ffffff80; }
-  button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid #ffd23f; outline-offset: 3px; }
-  #settings-panel { position: fixed; top: 63px; left: 16px; width: min(480px, calc(100vw - 32px)); max-height: calc(100dvh - 85px);
-    box-sizing: border-box; overflow: auto; z-index: 23; color: #fff; background: #142016f5; border: 1px solid #ffffff25;
-    border-radius: 14px; box-shadow: 0 10px 40px #0007; padding: 18px; font-size: 13px; }
-  [hidden] { display: none !important; }
-  .panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
-  .panel-heading h2 { margin: 0; font-size: 21px; }
-  #settings-close, #settings-back { background: #ffffff12; border: 0; border-radius: 8px; color: white; font-size: 22px; cursor: pointer; width: 32px; height: 32px; }
-  #settings-panel h3 { margin: 20px 0 8px; font-size: 14px; color: #ffd76a; }
-  #settings-panel p { line-height: 1.5; color: #d1d8d2; }
-  #settings-panel dl { display: grid; grid-template-columns: minmax(95px, auto) 1fr; gap: 8px 14px; margin: 0; line-height: 1.45; }
-  #settings-panel dt { font-weight: 700; color: #fff; } #settings-panel dd { margin: 0; color: #d1d8d2; }
-  #settings-panel kbd { font: 600 12px system-ui, sans-serif; }
-  #settings-panel .lil-gui { width: 100%; --background-color: #1d2c20; --widget-color: #ffffff18; --hover-color: #ffffff25;
-    --focus-color: #ffffff30; --number-color: #ffd76a; --font-size: 12px; }
-  #settings-panel .lil-gui.root > .title { display: none; }
-  #settings-panel select { font: inherit; color: #fff; background: #1d2c20; border: 1px solid #ffffff35; border-radius: 8px; padding: 6px 8px; width: 100%; min-width: 0; }
-  .sound-row { display: grid; grid-template-columns: 70px 1fr 42px; align-items: center; gap: 10px; margin: 6px 0; }
-  .sound-row input { width: 100%; accent-color: #ffd76a; margin: 0; }
-  .sound-row output { text-align: right; color: #ffd76a; font-variant-numeric: tabular-nums; }
-  #credits { border-top: 1px solid #ffffff25; margin-top: 20px; padding-top: 12px; color: #aebcaf; font-size: 11px; line-height: 1.6; }
-  #credits a { color: inherit; }
-  @media (max-width: 600px) { #minimap { width: 140px !important; height: 140px !important; } #menu-bar { flex-direction: column; } #settings-panel { top: 104px; max-height: calc(100dvh - 120px); } }
-  #minimap { position: fixed; top: 14px; right: 14px; width: 210px; height: 210px; border-radius: 14px; overflow: hidden;
-             border: 2px solid #fffd; box-shadow: 0 3px 14px #0006; cursor: pointer; background: #3c5a32; }
-  #minimap.hidden { display: none; }
-  #minimap canvas, #fullmap canvas { display: block; width: 100%; height: 100%; }
-  #minimap button { position: absolute; top: 6px; right: 6px; width: 28px; height: 28px; border: 0; border-radius: 8px;
-                    background: #000a; color: #fff; font-size: 16px; line-height: 1; cursor: pointer; }
-  #minimap button:hover { background: #000d; }
-  #minimap .mm-n { position: absolute; top: 7px; left: 9px; color: #fff; font: 800 12px system-ui, sans-serif;
-                   text-shadow: 0 1px 3px #000; pointer-events: none; }
-  #fullmap { position: fixed; inset: 0; display: none; padding: 3vh 3vw; box-sizing: border-box; background: #0009;
-             cursor: pointer; }
-  #fullmap.open { display: block; }
-  #fullmap .fm-hint { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); color: #fff; font-size: 12px;
-                      text-shadow: 0 1px 3px #000; pointer-events: none; }
-  #loading { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; color: #fff; font-size: 20px;
-             background: #2d4a2f; z-index: 100; text-align: center; box-sizing: border-box; padding: 0 24px; }
-</style>
-<link rel="stylesheet" href="presentation.css">
+<link rel="preload" href="assets/ui/archivo-italic.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="ui.css">
 <script type="importmap">
 { "imports": {
   "three": "./vendor/three/three.module.js",
@@ -120,7 +65,7 @@ if (window === top && navigator.maxTouchPoints > 0 && Math.min(screen.width, scr
 <body>
 <div id="loading"><div id="boot-text" role="status">Loading the game…</div>
   <div id="boot-bar" class="load-bar" role="progressbar" aria-label="Loading the game" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
-  <button id="boot-retry" class="start-main" type="button" hidden>Try again</button></div>
+  <button id="boot-retry" class="go" type="button" hidden>Try again</button></div>
 <script>
   // Until main.js is running there is nothing else to say that the download failed. main.js calls yrBoot(0..1) at each
   // start-up step it has really finished, and removes #loading at the end.
@@ -144,64 +89,71 @@ if (window === top && navigator.maxTouchPoints > 0 && Math.min(screen.width, scr
   })();
 </script>
 <button id="replay-offer" type="button" hidden><span></span> <kbd></kbd></button>
-<div id="hud"><div id="speed"><span id="speed-num">0</span><span id="speed-unit">km/h</span></div><div id="info"></div></div>
+<div id="hud"><div id="speed"><b id="gear" hidden></b><span id="speed-num">0</span><span id="speed-unit">km/h</span></div><div id="revs" class="load-bar" hidden><i></i></div><div id="info"></div></div>
 <nav id="menu-bar" aria-label="Game options">
-  <button id="menu-button" class="menu-button" type="button" aria-controls="menu-panel" aria-expanded="false" disabled><svg class="menu-icon" aria-hidden="true" focusable="false" width="14" height="10" viewBox="0 0 14 10"><rect width="14" height="2"/><rect y="4" width="14" height="2"/><rect y="8" width="14" height="2"/></svg><span class="menu-label">Menu</span></button>
+  <button id="menu-button" class="menu-button" type="button" aria-controls="menu-panel" aria-expanded="false" disabled><span class="menu-label">Menu</span></button>
   <div id="menu-panel" role="group" aria-label="Game options" hidden>
     <div id="menu-main">
-      <button id="mp-button" class="menu-button" type="button" aria-controls="mp-panel" aria-expanded="false" disabled><svg class="ui-icon" aria-hidden="true" focusable="false" viewBox="0 0 20 20"><circle cx="7.2" cy="6.8" r="2.8"/><path d="M1.8 16.4c.4-3.3 2.6-4.8 5.4-4.8s5 1.5 5.4 4.8M13.2 4.2a2.8 2.8 0 0 1 0 5.2M14.8 11.9c1.9.6 3.1 2.1 3.4 4.5"/></svg><span class="menu-label">Play multiplayer</span></button>
-      <button id="vehicles-button" class="menu-button" type="button" aria-controls="veh-menu" aria-haspopup="dialog" disabled><svg class="ui-icon" aria-hidden="true" focusable="false" viewBox="0 0 20 20"><path d="M3.9 13.8H2V10.6l2.3-.8 2.2-3.6h5.6l3 3.6 2.9.9v3.1h-1.7M7.9 13.8h4.4M4.3 9.8h10.8"/><circle cx="5.9" cy="13.9" r="1.9"/><circle cx="14.3" cy="13.9" r="1.9"/></svg><span class="menu-label">Vehicles</span></button>
-      <button id="races-button" class="menu-button" type="button" aria-controls="ch-menu" aria-haspopup="dialog" disabled><svg class="ui-icon" aria-hidden="true" focusable="false" viewBox="0 0 20 20"><path d="M4 17.8V2.8M4 3.5h12.5v8.4H4"/><path d="M4 3.5h4.2v4.2H4zM12.3 3.5h4.2v4.2h-4.2zM8.2 7.7h4.1v4.2H8.2z" fill="currentColor" stroke="none"/></svg><span class="menu-label">Races</span></button>
-      <hr>
-      <button id="photos-button" class="menu-button" type="button" aria-controls="menu-photos" aria-expanded="false" disabled><svg class="ui-icon" aria-hidden="true" focusable="false" viewBox="0 0 20 20"><path d="M2.2 6.5h3.5l1.4-2.2h5.8l1.4 2.2h3.5v9.7H2.2z"/><circle cx="10" cy="11" r="2.9"/></svg><span class="menu-label">Photos and sharing</span></button>
-      <button id="settings-button" class="menu-button" type="button" aria-controls="settings-panel" aria-expanded="false" disabled><svg class="ui-icon" aria-hidden="true" focusable="false" viewBox="0 0 20 20"><path d="M2.5 6h7.3M14.2 6h3.3M2.5 14h3.3M10.2 14h7.3"/><circle cx="12" cy="6" r="2.2"/><circle cx="8" cy="14" r="2.2"/></svg><span class="menu-label">Settings</span></button>
-      <button id="help-button" class="menu-button" type="button" aria-controls="settings-panel" aria-expanded="false" disabled><svg class="ui-icon" aria-hidden="true" focusable="false" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.6"/><path d="M7.7 7.9a2.3 2.3 0 1 1 3.4 2c-.8.4-1.1.9-1.1 1.7M10 14.2v.1"/></svg><span class="menu-label">Help</span></button>
+      <button id="resume-button" type="button" class="menu-row">Resume</button>
+      <button id="race-restart-button" type="button" class="menu-row" hidden>Restart race</button>
+      <button id="race-leave-button" type="button" class="menu-row" hidden>Leave race</button>
+      <button id="vehicles-button" class="menu-row" type="button" aria-controls="veh-menu" aria-haspopup="dialog" disabled><span class="menu-label">Garage</span></button>
+      <button id="races-button" class="menu-row" type="button" aria-controls="ch-menu" aria-haspopup="dialog" disabled><span class="menu-label">Races</span></button>
+      <button id="map-button" class="menu-row" type="button" disabled><span class="menu-label">Map</span></button>
+      <button id="mp-button" class="menu-row" type="button" aria-controls="mp-panel" aria-expanded="false" disabled><span class="menu-label">Online</span></button>
+      <button id="photos-button" class="menu-row" type="button" aria-controls="menu-photos" aria-expanded="false" disabled><span class="menu-label">Photo and replay</span></button>
+      <button id="settings-button" class="menu-row" type="button" aria-controls="settings-panel" aria-expanded="false" disabled><span class="menu-label">Settings</span></button>
+      <button id="help-button" class="menu-row" type="button" aria-controls="settings-panel" aria-expanded="false" disabled><span class="menu-label">Help</span></button>
     </div>
-    <div id="menu-photos" role="group" aria-label="Photos and sharing" hidden>
-      <button id="photos-back" class="menu-button" type="button" aria-label="Back to the menu"><span class="menu-label">Photos and sharing</span></button>
-      <button id="photo-button" class="menu-button" type="button" disabled><svg class="ui-icon" aria-hidden="true" focusable="false" viewBox="0 0 20 20"><rect x="2.2" y="3.8" width="15.6" height="12.4" rx="1.5"/><path d="m2.6 14.3 4.3-4.4 3.2 3.2 2.4-2.3 4.9 4.6"/><circle cx="13" cy="7.5" r="1"/></svg><span class="menu-label">Photo mode</span></button>
-      <button id="replay-button" class="menu-button" type="button" disabled><svg class="ui-icon" aria-hidden="true" focusable="false" viewBox="0 0 20 20"><path d="M3.4 9.2a6.9 6.9 0 1 1 .8 4.3M3.2 4.5v4.7h4.7"/><path d="M8.7 7.6v5l4-2.5z" fill="currentColor"/></svg><span class="menu-label">Replay</span></button>
-      <button id="share-button" class="menu-button" type="button" disabled><svg class="ui-icon" aria-hidden="true" focusable="false" viewBox="0 0 20 20"><path d="M10 18s5.8-5.2 5.8-9.7a5.8 5.8 0 0 0-11.6 0C4.2 12.8 10 18 10 18z"/><circle cx="10" cy="8.3" r="2"/></svg><span class="menu-label">Share my spot</span></button>
+    <div id="menu-photos" role="group" aria-label="Photo and replay" hidden>
+      <button id="photo-button" class="menu-row" type="button" disabled><span class="menu-label">Photo mode</span></button>
+      <button id="replay-button" class="menu-row" type="button" disabled><span class="menu-label">Replay</span></button>
+      <button id="share-button" class="menu-row" type="button" disabled><span class="menu-label">Share my spot</span></button>
+      <button id="photos-back" class="menu-row" type="button" aria-label="Back to the menu"><span class="menu-label">Back</span></button>
     </div>
   </div>
 </nav>
 <section id="start-screen" aria-labelledby="start-title" hidden>
-  <div class="start-landscape" aria-hidden="true"></div>
-  <h1 id="start-title">Yamhill Racer</h1>
+  <div id="start-turn" aria-hidden="true"></div>
+  <header class="front-top"><h1 id="start-title">Yamhill Racer</h1>
+    <div class="front-tools"><button id="start-help" type="button">Help</button><button id="start-settings" type="button">Settings</button></div></header>
   <div id="start-choose">
-    <div id="start-welcome">
-      <p>Drive the real Delphian School campus and the roads of Yamhill County and the Willamette Valley.</p>
-      <p>Go by car, dirt bike or plane. Explore, or pick a race. Short tips show the keys as you drive.</p>
+    <p id="start-welcome">Drive the roads of Yamhill County, Oregon, and the Delphian School campus.</p>
+    <div class="front-car"><button id="start-prev" type="button" aria-label="Previous vehicle"><svg class="ico" viewBox="0 0 20 20" aria-hidden="true"><path d="M13 3 6 10l7 7"/></svg></button>
+      <button id="start-next" type="button" aria-label="Next vehicle"><svg class="ico" viewBox="0 0 20 20" aria-hidden="true"><path d="m7 3 7 7-7 7"/></svg></button>
+      <div aria-live="polite"><h2 id="start-name"></h2><p id="start-kind"></p></div></div>
+    <div class="front-offers">
+      <p id="start-bad-link" role="status" hidden>That link does not lead to a spot on this map.</p>
+      <button id="start-shared" type="button" hidden><strong>Go to the shared spot</strong><span id="start-shared-place"></span></button>
+      <button id="start-continue" type="button" hidden><strong>Continue</strong><span id="start-place"></span></button>
     </div>
-    <p id="start-bad-link" role="status" hidden>That link does not lead to a spot on this map. Choose a start here.</p>
-    <button id="start-shared" class="start-main" type="button" hidden>Start at the shared spot</button>
-    <p id="start-shared-place" class="start-note" hidden></p>
-    <button id="start-drive" class="start-main" type="button">Drive</button>
-    <p id="start-car" class="start-note"></p>
-    <button id="start-continue" class="start-second" type="button" hidden>Continue where I left off</button>
-    <p id="start-place" class="start-note" hidden></p>
-    <p class="start-map">Or click any place on the map to start there.</p>
+    <div class="front-row">
+      <button id="start-races" class="tile" type="button" aria-haspopup="dialog"><canvas aria-hidden="true"></canvas><div><strong>Races</strong><span></span></div></button>
+      <button id="start-garage" class="tile" type="button" aria-haspopup="dialog"><canvas aria-hidden="true"></canvas><div><strong>Garage</strong><span></span></div></button>
+      <button id="start-online" class="tile" type="button" aria-haspopup="dialog"><canvas aria-hidden="true"></canvas><div><strong>Online</strong><span>Play together</span></div></button>
+      <button id="start-map" class="tile" type="button"><canvas aria-hidden="true"></canvas><div><strong>Map</strong><span>Pick a start</span></div></button>
+      <button id="start-drive" class="go" type="button"><strong>Drive</strong><span id="start-car"></span></button>
+    </div>
   </div>
   <div id="start-loading" hidden>
     <p id="start-what" role="status"></p>
     <div id="start-bar" class="load-bar" role="progressbar" tabindex="-1" aria-labelledby="start-what" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
-    <p id="start-detail" class="start-note"></p>
+    <p id="start-detail"></p>
   </div>
   <div id="start-error" hidden>
     <p id="start-problem" role="alert"></p>
-    <button id="start-retry" class="start-main" type="button">Try again</button>
-    <button id="start-other" class="start-second" type="button">Choose another start</button>
+    <button id="start-retry" class="go" type="button">Try again</button><button id="start-other" type="button">Choose another start</button>
   </div>
 </section>
-<section id="settings-panel" role="dialog" aria-labelledby="settings-title" hidden>
-  <header class="panel-heading"><button id="settings-back" type="button" hidden></button><h2 id="settings-title">Settings</h2><button id="settings-close" type="button" aria-label="Close panel">×</button></header>
+<section id="settings-panel" class="sheet" role="dialog" aria-labelledby="settings-title" hidden>
+  <header class="panel-heading"><button id="settings-back" type="button" hidden><svg class="ico" viewBox="0 0 20 20" aria-hidden="true"><path d="M13 3 6 10l7 7"/></svg></button><h2 id="settings-title">Settings</h2><button id="settings-close" class="room-close" type="button" aria-label="Close panel"><svg class="ico" viewBox="0 0 20 20" aria-hidden="true"><path d="m4 4 12 12M16 4 4 16"/></svg></button></header>
   <div id="tuning-content">
     <div id="settings-groups" class="help-tabs settings-tabs" role="tablist" aria-label="Settings">
-      <button id="group-world" type="button" role="tab" aria-controls="atmosphere-content" aria-selected="true"><svg class="ui-icon" aria-hidden="true" focusable="false" viewBox="0 0 20 20"><path d="M8.3 16.5h6.4a2.8 2.8 0 0 0 .3-5.6 4 4 0 0 0-7.6 1 2.3 2.3 0 0 0 .9 4.6zM4.6 9.7a3.4 3.4 0 1 1 5.6-2.9M6.9 1.5v1M1.6 6.8h1M3.1 3l.7.7M10.7 3l-.7.7"/></svg><span>World</span></button>
-      <button id="group-sound" type="button" role="tab" aria-controls="sound-content" aria-selected="false" tabindex="-1"><svg class="ui-icon" aria-hidden="true" focusable="false" viewBox="0 0 20 20"><path d="M2.5 7.7v4.6h3.3l4 3.4V4.3l-4 3.4zM12.6 7.4a3.8 3.8 0 0 1 0 5.2M15 4.9a7.2 7.2 0 0 1 0 10.2"/></svg><span>Sound</span></button>
-      <button id="group-graphics" type="button" role="tab" aria-controls="graphics-content" aria-selected="false" tabindex="-1"><svg class="ui-icon" aria-hidden="true" focusable="false" viewBox="0 0 20 20"><rect x="2.2" y="3.5" width="15.6" height="10.5" rx="1.5"/><path d="M6.8 17h6.4M10 14v3"/></svg><span>Graphics</span></button>
-      <button id="group-driving" type="button" role="tab" aria-controls="driving-content" aria-selected="false" tabindex="-1"><svg class="ui-icon" aria-hidden="true" focusable="false" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.6"/><circle cx="10" cy="10" r="2"/><path d="M2.5 9.3H8M12 9.3h5.5M10 12v5.6"/></svg><span>Driving</span></button>
-      <button id="group-more" type="button" role="tab" aria-controls="more-content" aria-selected="false" tabindex="-1"><svg class="ui-icon" aria-hidden="true" focusable="false" viewBox="0 0 20 20"><g fill="currentColor"><circle cx="4" cy="10" r="1"/><circle cx="10" cy="10" r="1"/><circle cx="16" cy="10" r="1"/></g></svg><span>More</span></button>
+      <button id="group-world" type="button" role="tab" aria-controls="atmosphere-content" aria-selected="true"><span>World</span></button>
+      <button id="group-sound" type="button" role="tab" aria-controls="sound-content" aria-selected="false" tabindex="-1"><span>Sound</span></button>
+      <button id="group-graphics" type="button" role="tab" aria-controls="graphics-content" aria-selected="false" tabindex="-1"><span>Graphics</span></button>
+      <button id="group-driving" type="button" role="tab" aria-controls="driving-content" aria-selected="false" tabindex="-1"><span>Driving</span></button>
+      <button id="group-more" type="button" role="tab" aria-controls="more-content" aria-selected="false" tabindex="-1"><span>More</span></button>
     </div>
     <section id="atmosphere-content" role="tabpanel" aria-labelledby="group-world">
       <div id="atmosphere-controls">
@@ -296,9 +248,9 @@ if (window === top && navigator.maxTouchPoints > 0 && Math.min(screen.width, scr
       <dt><kbd data-key="search"></kbd></dt><dd>Find a street, town or landmark, then go there or set the pin</dd>
       <dt>Drag</dt><dd>Move the map</dd>
       <dt class="no-touch">Click</dt><dd>Place or remove a pin</dd>
-      <dt>↱ Directions</dt><dd>While on a road, choose it on the map, then click a road to go to and follow the green line</dd></dl>
+      <dt>Directions</dt><dd>While on a road, choose it on the map, then click a road to go to and follow the green line</dd></dl>
       <h3>Garage</h3>
-      <p>Open <strong>Menu → Vehicles → Garage</strong> to choose vehicle types (fighter jet, stealth fighter, prop plane, stunt plane, helicopter and more) and change paint, wheels, liveries, race numbers and rider colors. You can save three looks for each vehicle. <strong>Wash &amp; repair</strong> clears dust, wetness and scuffs. Looks do not change performance.</p>
+      <p>Open <strong>Menu → Garage</strong> to choose a vehicle, and <strong>Paint</strong> there to change paint, wheels, liveries, race numbers and rider colors. You can save three looks for each vehicle. <strong>Wash and repair</strong> clears dust, wetness and scuffs. Looks do not change performance.</p>
       <h3>Light and weather</h3>
       <p>A full day lasts 50 minutes: 5 of morning, 20 of day, 5 of dusk and 20 of night. With Random weather a shower passes every 30–60 minutes: rain, sometimes a thunderstorm, or snow in winter. Winter starts with snow falling, and the ground stays white until you pick another season. Change the time, weather or season in <strong>Settings → World</strong>, or keep one look. Roads get slippery in rain, more so in snow, and dry slowly afterwards. Allow more room to turn and brake.</p>
       <h3>Graphics</h3>
@@ -348,7 +300,7 @@ if (window === top && navigator.maxTouchPoints > 0 && Math.min(screen.width, scr
     </div>
     <div id="help-multiplayer" role="tabpanel" aria-labelledby="help-tab-multiplayer" hidden>
       <h3>Playing together</h3>
-      <p>Open <strong>Menu → Play multiplayer</strong> and choose a name. Host a game, or pick one from the open games.</p>
+      <p>Open <strong>Menu → Online</strong> and choose a name. Host a game, or pick one from the open games.</p>
       <p>The host accepts each player who asks to join, or lets anyone in. The host also decides on weapons, bumping, fast travel, and whether everyone uses the host's world settings.</p>
       <dl><dt><kbd data-key="quickChat"></kbd></dt><dd>Quick chat. Choose a line with Tab, then use the send key. You can assign a controller button in Controls.</dd>
       <dt><kbd data-key="chat"></kbd></dt><dd>Write a message</dd>
@@ -377,7 +329,7 @@ if (window === top && navigator.maxTouchPoints > 0 && Math.min(screen.width, scr
       <dt><kbd data-key="redo"></kbd></dt><dd>Redo</dd></dl>
     </div>
     <p class="help-stats">Anonymous play statistics are collected to improve the game.</p>
-    <div id="credits">Map data and place names © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors · extra building outlines Microsoft / Overture Maps Foundation (ODbL) · elevation USGS 3DEP · tree heights Meta/WRI (CC BY 4.0) · shop names <a href="https://docs.overturemaps.org/attribution/" target="_blank" rel="noopener">Overture Maps Foundation</a> places (CDLA-Permissive 2.0) and OpenStreetMap · McMinnville, Newberg, Forest Grove, Woodburn, Salem, Sheridan, Carlton, Yamhill, Dayton and Amity storefronts drawn after the <a href="https://npgallery.nps.gov/NRHP/GetAsset/NRHP/87001366_text" target="_blank" rel="noopener">National Register</a> texts, the Oregon Historic Sites Database and <a href="https://commons.wikimedia.org/wiki/Category:McMinnville,_Oregon" target="_blank" rel="noopener">Wikimedia Commons</a> photographs by Visitor7, Eric Shabaj (<a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noopener">CC BY-SA 3.0</a>) and M.O. Stevens (<a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>) and, for <a href="https://commons.wikimedia.org/wiki/Category:Forest_Grove_Downtown_Historic_District" target="_blank" rel="noopener">Forest Grove</a>, Another Believer (<a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>) and, for <a href="https://commons.wikimedia.org/wiki/Category:Woodburn,_Oregon" target="_blank" rel="noopener">Woodburn</a>, Richard Bauer (<a href="https://creativecommons.org/licenses/by/2.0/" target="_blank" rel="noopener">CC BY 2.0</a>), Andrew Parodi and Ian Poellet (CC BY-SA 3.0), Kingofthedead (CC BY-SA 4.0) and Hrystiv and, for <a href="https://commons.wikimedia.org/wiki/Category:Buildings_in_Salem,_Oregon" target="_blank" rel="noopener">Salem</a>, M.O. Stevens (CC BY-SA 3.0 and 4.0), Melissa Mansour and Another Believer (CC BY-SA 4.0), Roman Eugeniusz (CC BY-SA 3.0), Katr67 (CC BY 3.0) and Joe Mabel (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>) and, for Sheridan, M.O. Stevens (CC BY 3.0) and, for Carlton, M.O. Stevens (CC BY 3.0 and CC BY-SA 3.0) and Gary Halvorson, Oregon State Archives and, for Yamhill, M.O. Stevens and Gary Halvorson, Oregon State Archives and, for Dayton, Doug Kerr (<a href="https://creativecommons.org/licenses/by-sa/2.0/" target="_blank" rel="noopener">CC BY-SA 2.0</a>), Ian Poellet (CC BY-SA 3.0 and 4.0), M.O. Stevens, SveaA and Visitor7 (CC BY-SA 3.0) and, for Amity, Kingofthedead (CC BY-SA 4.0), no picture used · engine recordings, edited: <a href="https://www.youtube.com/watch?v=2kZ3XTsrgbA" target="_blank" rel="noopener">“Lamborghini Huracan Performante LOUD Straight pipes exhaust powered by DTMobility” by Auto-chippen.nl</a> (<a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>), <a href="https://www.youtube.com/watch?v=ZRK0qvR8_pw" target="_blank" rel="noopener">“Lextek XP13C Exhaust Sound: Kawasaki ZX-6R 2014” by Lextek Products</a> (<a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>), <a href="https://commons.wikimedia.org/wiki/File:Alonsos_car_tested_in_garage.ogv" target="_blank" rel="noopener">“Alonsos car tested in garage” by Homonihilis</a> (<a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>), <a href="https://archive.org/details/aporee_33732_38802" target="_blank" rel="noopener">F1 cars at Silverstone by Chris Weaver</a> and <a href="https://commons.wikimedia.org/wiki/File:General_Electric_F110-GE-100_-_177th_Fighter_Wing_gas_turbine_engine_testing.ogv" target="_blank" rel="noopener">F-16 engine by Andrew Moseley, U.S. Air Force</a> (public domain) · crash from the <a href="https://archive.org/details/GOLD_TAPE_26_Crashes" target="_blank" rel="noopener">USC sound library</a> (CC0), edited · tyres, other effects and fallbacks synthesised (CC0) · more engine recordings, edited: <a href="https://www.youtube.com/watch?v=n1sqDV2vyZ0" target="_blank" rel="noopener">“Volkswagen Golf Mk6 with Fi Exhaust”</a> and <a href="https://www.youtube.com/watch?v=WnnCqzeX_vA" target="_blank" rel="noopener">“BMW X5 M with Fi Exhaust” by FiExhaust</a> (<a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>), <a href="https://www.youtube.com/watch?v=sZW0aw9RP8w" target="_blank" rel="noopener">“BMW X5 M” by Alperen şahin</a> (<a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>), <a href="https://www.youtube.com/watch?v=t9X874j-g1E" target="_blank" rel="noopener">“Subaru WRX STI with Tomei exhaust” by Light Heart Media</a> (<a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>), <a href="https://commons.wikimedia.org/wiki/File:Zero_car_Toyota_Corolla_1600_GT_2_Door_AE86_Jyv%C3%A4skyl%C3%A4n_Talviralli_2023_Kuohu.opus" target="_blank" rel="noopener">Toyota Corolla AE86 by Antti Leppänen</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>), <a href="https://freesound.org/people/martian/sounds/148855/" target="_blank" rel="noopener">“Motorbike CRM 250cc kick start, rev engine” by martian</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>), <a href="https://commons.wikimedia.org/wiki/File:Start_%26_take-off_of_an_Airbus_Helicopters_H135.webm" target="_blank" rel="noopener">Airbus H135 by Olivier Cleynen</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>), <a href="https://freesound.org/people/hannagreen/sounds/346570/" target="_blank" rel="noopener">“b747 takeoff” by hannagreen</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>), <a href="https://freesound.org/people/kyles/sounds/405086/" target="_blank" rel="noopener">diesel truck by kyles</a>, <a href="https://freesound.org/people/JLWSound/sounds/322321/" target="_blank" rel="noopener">Cessna by JLWSound</a> and <a href="https://archive.org/details/GOLD_TAPE_01_02_Aircraft-Biplanes" target="_blank" rel="noopener">biplane from the USC sound library</a> (CC0), <a href="https://commons.wikimedia.org/wiki/File:Polish_Tanks_Maneuvering_in_Poland.ogv" target="_blank" rel="noopener">Leopard 2 by Natochannel</a>, <a href="https://commons.wikimedia.org/wiki/File:Lufthansa_Boeing747_beginning_to_taxi.ogv" target="_blank" rel="noopener">747 taxiing by Garitzko</a>, <a href="https://commons.wikimedia.org/wiki/File:Mr._Dean_Kamen%27s_visit_to_Whiteman_AFB_B-Roll.webm" target="_blank" rel="noopener">B-2</a> and <a href="https://commons.wikimedia.org/wiki/File:The_SR-71.webm" target="_blank" rel="noopener">SR-71</a> by the U.S. Air Force (public domain) · <a href="https://commons.wikimedia.org/wiki/File:Rain_against_the_window.ogg" target="_blank" rel="noopener">cori / rain</a> (public domain), looped and normalised · original hatchback fallback by <a href="https://freesound.org/people/GiocoSound/packs/22622/" target="_blank" rel="noopener">GiocoSound</a> (CC0); other engines and fallbacks synthesised · <a href="assets/audio/CREDITS.md" target="_blank" rel="noopener">full sound credits and edits</a></div>
+    <div id="credits">Lettering: <a href="https://github.com/Omnibus-Type/Archivo" target="_blank" rel="noopener">Archivo</a> © The Archivo Project Authors (SIL Open Font License 1.1) · Map data and place names © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors · extra building outlines Microsoft / Overture Maps Foundation (ODbL) · elevation USGS 3DEP · tree heights Meta/WRI (CC BY 4.0) · shop names <a href="https://docs.overturemaps.org/attribution/" target="_blank" rel="noopener">Overture Maps Foundation</a> places (CDLA-Permissive 2.0) and OpenStreetMap · McMinnville, Newberg, Forest Grove, Woodburn, Salem, Sheridan, Carlton, Yamhill, Dayton and Amity storefronts drawn after the <a href="https://npgallery.nps.gov/NRHP/GetAsset/NRHP/87001366_text" target="_blank" rel="noopener">National Register</a> texts, the Oregon Historic Sites Database and <a href="https://commons.wikimedia.org/wiki/Category:McMinnville,_Oregon" target="_blank" rel="noopener">Wikimedia Commons</a> photographs by Visitor7, Eric Shabaj (<a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noopener">CC BY-SA 3.0</a>) and M.O. Stevens (<a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>) and, for <a href="https://commons.wikimedia.org/wiki/Category:Forest_Grove_Downtown_Historic_District" target="_blank" rel="noopener">Forest Grove</a>, Another Believer (<a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>) and, for <a href="https://commons.wikimedia.org/wiki/Category:Woodburn,_Oregon" target="_blank" rel="noopener">Woodburn</a>, Richard Bauer (<a href="https://creativecommons.org/licenses/by/2.0/" target="_blank" rel="noopener">CC BY 2.0</a>), Andrew Parodi and Ian Poellet (CC BY-SA 3.0), Kingofthedead (CC BY-SA 4.0) and Hrystiv and, for <a href="https://commons.wikimedia.org/wiki/Category:Buildings_in_Salem,_Oregon" target="_blank" rel="noopener">Salem</a>, M.O. Stevens (CC BY-SA 3.0 and 4.0), Melissa Mansour and Another Believer (CC BY-SA 4.0), Roman Eugeniusz (CC BY-SA 3.0), Katr67 (CC BY 3.0) and Joe Mabel (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>) and, for Sheridan, M.O. Stevens (CC BY 3.0) and, for Carlton, M.O. Stevens (CC BY 3.0 and CC BY-SA 3.0) and Gary Halvorson, Oregon State Archives and, for Yamhill, M.O. Stevens and Gary Halvorson, Oregon State Archives and, for Dayton, Doug Kerr (<a href="https://creativecommons.org/licenses/by-sa/2.0/" target="_blank" rel="noopener">CC BY-SA 2.0</a>), Ian Poellet (CC BY-SA 3.0 and 4.0), M.O. Stevens, SveaA and Visitor7 (CC BY-SA 3.0) and, for Amity, Kingofthedead (CC BY-SA 4.0), no picture used · engine recordings, edited: <a href="https://www.youtube.com/watch?v=2kZ3XTsrgbA" target="_blank" rel="noopener">“Lamborghini Huracan Performante LOUD Straight pipes exhaust powered by DTMobility” by Auto-chippen.nl</a> (<a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>), <a href="https://www.youtube.com/watch?v=ZRK0qvR8_pw" target="_blank" rel="noopener">“Lextek XP13C Exhaust Sound: Kawasaki ZX-6R 2014” by Lextek Products</a> (<a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>), <a href="https://commons.wikimedia.org/wiki/File:Alonsos_car_tested_in_garage.ogv" target="_blank" rel="noopener">“Alonsos car tested in garage” by Homonihilis</a> (<a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>), <a href="https://archive.org/details/aporee_33732_38802" target="_blank" rel="noopener">F1 cars at Silverstone by Chris Weaver</a> and <a href="https://commons.wikimedia.org/wiki/File:General_Electric_F110-GE-100_-_177th_Fighter_Wing_gas_turbine_engine_testing.ogv" target="_blank" rel="noopener">F-16 engine by Andrew Moseley, U.S. Air Force</a> (public domain) · crash from the <a href="https://archive.org/details/GOLD_TAPE_26_Crashes" target="_blank" rel="noopener">USC sound library</a> (CC0), edited · tyres, other effects and fallbacks synthesised (CC0) · more engine recordings, edited: <a href="https://www.youtube.com/watch?v=n1sqDV2vyZ0" target="_blank" rel="noopener">“Volkswagen Golf Mk6 with Fi Exhaust”</a> and <a href="https://www.youtube.com/watch?v=WnnCqzeX_vA" target="_blank" rel="noopener">“BMW X5 M with Fi Exhaust” by FiExhaust</a> (<a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>), <a href="https://www.youtube.com/watch?v=sZW0aw9RP8w" target="_blank" rel="noopener">“BMW X5 M” by Alperen şahin</a> (<a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>), <a href="https://www.youtube.com/watch?v=t9X874j-g1E" target="_blank" rel="noopener">“Subaru WRX STI with Tomei exhaust” by Light Heart Media</a> (<a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>), <a href="https://commons.wikimedia.org/wiki/File:Zero_car_Toyota_Corolla_1600_GT_2_Door_AE86_Jyv%C3%A4skyl%C3%A4n_Talviralli_2023_Kuohu.opus" target="_blank" rel="noopener">Toyota Corolla AE86 by Antti Leppänen</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>), <a href="https://freesound.org/people/martian/sounds/148855/" target="_blank" rel="noopener">“Motorbike CRM 250cc kick start, rev engine” by martian</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>), <a href="https://commons.wikimedia.org/wiki/File:Start_%26_take-off_of_an_Airbus_Helicopters_H135.webm" target="_blank" rel="noopener">Airbus H135 by Olivier Cleynen</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>), <a href="https://freesound.org/people/hannagreen/sounds/346570/" target="_blank" rel="noopener">“b747 takeoff” by hannagreen</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>), <a href="https://freesound.org/people/kyles/sounds/405086/" target="_blank" rel="noopener">diesel truck by kyles</a>, <a href="https://freesound.org/people/JLWSound/sounds/322321/" target="_blank" rel="noopener">Cessna by JLWSound</a> and <a href="https://archive.org/details/GOLD_TAPE_01_02_Aircraft-Biplanes" target="_blank" rel="noopener">biplane from the USC sound library</a> (CC0), <a href="https://commons.wikimedia.org/wiki/File:Polish_Tanks_Maneuvering_in_Poland.ogv" target="_blank" rel="noopener">Leopard 2 by Natochannel</a>, <a href="https://commons.wikimedia.org/wiki/File:Lufthansa_Boeing747_beginning_to_taxi.ogv" target="_blank" rel="noopener">747 taxiing by Garitzko</a>, <a href="https://commons.wikimedia.org/wiki/File:Mr._Dean_Kamen%27s_visit_to_Whiteman_AFB_B-Roll.webm" target="_blank" rel="noopener">B-2</a> and <a href="https://commons.wikimedia.org/wiki/File:The_SR-71.webm" target="_blank" rel="noopener">SR-71</a> by the U.S. Air Force (public domain) · <a href="https://commons.wikimedia.org/wiki/File:Rain_against_the_window.ogg" target="_blank" rel="noopener">cori / rain</a> (public domain), looped and normalised · original hatchback fallback by <a href="https://freesound.org/people/GiocoSound/packs/22622/" target="_blank" rel="noopener">GiocoSound</a> (CC0); other engines and fallbacks synthesised · <a href="assets/audio/CREDITS.md" target="_blank" rel="noopener">full sound credits and edits</a></div>
   </div>
 </section>
 <script type="module" src="src/visits.js"></script>

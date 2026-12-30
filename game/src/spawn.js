@@ -7,12 +7,21 @@ export const CAMPUS = [-476, 146, 3.12];
 // Where a session starts: Drive (the campus), Continue (the last safe place, lastplace.js) or a click on the map.
 // The world is empty until one is chosen; the ground there streams in while physics is paused.
 export function createSpawn() {
-  let choosing = true, loading = false, spawn = null, api;
+  let choosing = true, loading = false, mapOpen = false, spawn = null, api;
   addEventListener('keydown', e => {
     if (!choosing && !loading) return;
+    if (choosing && api?.panelOpen?.()) return;       // Races, the Garage, Settings or Online, opened from the start screen
     if (choosing && api?.screen?.open) {
+      if (api.screen.choosing && ['vehicles', 'races', 'settings'].some(id => isKey(e, id)) && !editingInput(e.target)) return;
+      if (api.screen.choosing && isKey(e, 'map') && !editingInput(e.target)) { openMap(); e.gameUI = true; e.preventDefault(); e.stopImmediatePropagation(); return; }
+      if (e.code.startsWith('Arrow') && api.screen.owns(e.target)) { e.gameUI = true; return; }
       // the start screen and the map's own buttons work from the keyboard; the game never sees these keys
       if (editingInput(e.target) || e.code === 'Tab' || (/^(Enter|NumpadEnter|Space)$/.test(e.code) && api.screen.owns(e.target))) { e.gameUI = true; return; }
+    }
+    if (choosing && mapOpen && !loading && editingInput(e.target)) { e.gameUI = true; return; }        // typing a place
+    if (choosing && mapOpen && !loading) {
+      if (e.code === 'Escape' && !api.minimap.searching) { closeMap(); e.gameUI = true; e.preventDefault(); e.stopImmediatePropagation(); return; }
+      if (e.code === 'Tab' || (/^(Enter|NumpadEnter|Space)$/.test(e.code) && api.screen.owns(e.target))) { e.gameUI = true; return; }
     }
     if (choosing && !loading && ['zoomIn', 'zoomOut', 'zoomFit', 'search'].some(id => isKey(e, id))) return;
     // H pauses driving while home streams in, but the V picker must still work.
@@ -50,20 +59,24 @@ export function createSpawn() {
       return [x, z, yaw];
     } finally { loading = false; progress.stop(); clearKeys(); }
   }
+  // The start map is a second page of the start screen: a click on it starts there, Back returns.
+  function openMap() {
+    if (!choosing || loading) return;
+    mapOpen = true; api.screen.hide(); api.minimap.pickSpawn(choose, undefined, chooseSpace, closeMap);
+  }
+  function putMapAway() { mapOpen = false; api.minimap.pickSpawn(null); api.minimap.toggle(false); }
+  function closeMap() { if (!mapOpen || loading) return; putMapAway(); api.screen.choose(); }
   // Load a start, then drive. A failed one stays on the start screen with Try again.
   async function begin(text, go) {
     if (loading) return;
+    if (mapOpen) putMapAway();
     api.screen.loading(text);
-    api.minimap.pickSpawn(choose, 'Loading your starting point…', chooseSpace);
     try { spawn = await go(); finish(); }
-    catch (error) {
-      api.minimap.pickSpawn(choose, undefined, chooseSpace);
-      api.screen.error(error.message, () => begin(text, go));
-    }
+    catch (error) { api.screen.error(error.message, () => begin(text, go)); }
   }
   function finish() {
     choosing = false; api.clearKeys();
-    api.minimap.pickSpawn(null); api.minimap.toggle(false);
+    if (mapOpen) putMapAway();
     api.screen.close();
   }
   const at = async (x, z, yaw = 0) => { await move(x, z, yaw); return [x, z, yaw]; };
@@ -71,14 +84,14 @@ export function createSpawn() {
     if (loading) return;
     const { world, minimap } = api;
     if (!world.mapContains(x, z, 10) || (api.rim && !api.rim.contains(x, z))) {
-      minimap.pickSpawn(choose, 'Choose a point inside the playable map · scroll to zoom · drag to move', chooseSpace);
+      minimap.pickSpawn(choose, 'That is outside the map. Choose a point on it', chooseSpace, closeMap);
       return;
     }
     await begin('Loading your starting point', () => at(x, z));
     if (!choosing) api.onStart?.();
   }
   async function drive() {
-    await begin('Loading the campus', () => { api.useVehicle('car'); return at(...CAMPUS); });
+    await begin('Loading the campus', () => at(...CAMPUS));
     if (!choosing) api.onStart?.();
   }
   // place: { x, z, yaw, kind, time } (lastplace.js), or a shared link's, with the vehicle's type too (sharelink.js)
@@ -135,7 +148,7 @@ export function createSpawn() {
   // Space and Earth bypass move(). Use the same loading screen if either is
   // picked before the scenery is ready, and keep other start buttons locked.
   async function waitForPictures() {
-    loading = true;
+    loading = true; if (mapOpen) putMapAway();
     api.screen.loading('Loading scenery');
     try { await api.pictures; } finally { loading = false; }
   }
@@ -151,6 +164,16 @@ export function createSpawn() {
     if (api.pictures) await waitForPictures();
     return startElsewhere();
   }
+  // A race chosen on the start screen: it places the vehicle itself. Leaving it goes to its start line.
+  async function startRace(at, go) {
+    if (!choosing || loading) return;
+    if (api.pictures) await waitForPictures();
+    const { car } = api;
+    car.pos.set(at.x, car.pos.y, at.z); car.vel.set(0, 0, 0); car.safe = []; car._lastLoaded = null;
+    startElsewhere(); go();
+  }
+  // Online: a game was joined or opened, so drive
+  const startOnline = () => (choosing && !loading ? drive() : undefined);
   function startElsewhere() {
     // Home is session-only even when no Yamhill point was selected. H loads it on demand.
     spawn = [...(api.world.spawn || [-542, 440])].slice(0, 2);
@@ -158,20 +181,21 @@ export function createSpawn() {
     return true;
   }
   return {
-    chooseSpace, chooseEarth, travel,
-    get choosing() { return choosing; },    // the start screen is up
+    chooseSpace, chooseEarth, travel, startRace, startOnline, openMap, closeMap,
+    get choosing() { return choosing; },    // the start screen or the start map is up
+    get home() { return !!api?.screen?.open; },    // …the start screen itself: the showroom is behind it
+    get ready() { return choosing && !loading && !!api?.screen?.choosing; },    // its buttons can be pressed: other panels may open over it
     get blocked() { return choosing || loading; }, get screen() { return api?.screen; },
     get loading() { return loading; },      // a chosen point (or H) is streaming in
-    get pickerAllowed() { return !choosing; },
+    get pickerAllowed() { return !choosing || this.ready; },
     get point() { return spawn && spawn.slice(0, 2); },
     // deps.screen: startscreen.js · deps.progress: loadprogress.js · deps.place: the saved place or null
     start(deps) {
       api = deps;
       deps.pictures?.then(() => { deps.pictures = null; });
-      deps.screen.set({ car: deps.carName, place: deps.placeName, onDrive: drive, onContinue: () => continueFrom(deps.place),
-        shared: deps.sharedName, badLink: deps.badLink, onShared: () => startShared(deps.shared) });
-      deps.screen.choose();                 // first: it makes room beside the map
-      deps.minimap.pickSpawn(choose, undefined, chooseSpace);
+      deps.screen.set({ place: deps.placeName, onDrive: drive, onContinue: () => continueFrom(deps.place), onMap: openMap,
+        shared: deps.sharedName, badLink: deps.badLink, onShared: () => startShared(deps.shared), ...deps.pages });
+      deps.screen.choose();
     },
     async goHome() {
       if (!spawn || choosing || loading) return;
@@ -181,7 +205,6 @@ export function createSpawn() {
       catch (error) {
         choosing = true;
         api.screen.error(error.message, () => begin('Loading your starting point', () => at(...home)));
-        api.minimap.pickSpawn(choose, undefined, chooseSpace);
       }
     },
   };

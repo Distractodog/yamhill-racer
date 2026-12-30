@@ -49,7 +49,9 @@ async function spawnRuns(page, url, label) {
   });
   const t0 = Date.now();
   await page.goto(url, { waitUntil: 'load', timeout: 120000 });
-  await page.waitForFunction(() => window.game?.sessionSpawn?.blocked && document.querySelector('#fullmap.open canvas'), { timeout: 120000, polling: 50 });
+  await page.waitForFunction(() => window.game?.sessionSpawn?.ready, { timeout: 120000, polling: 50 });
+  await page.evaluate(() => document.getElementById('start-map').click());
+  await page.waitForSelector('#fullmap.open canvas');
   const shown = Date.now() - t0, state = await page.evaluate(() => ({ pending: game.world.pendingTiles(), built: game.world.loadedTiles(), warm: !game.warmup?.done }));
   console.log(`${label.padEnd(6)} spawn map shown ${shown} ms after navigation; tiles pending ${state.pending}, built ${state.built}, vehicle warm-up ${state.warm ? 'still running' : 'done'}`);
   const runs = await page.evaluate(`(${mapGestures})(${JSON.stringify({ scale: SCALE, phases: ONLY, spawn: true })})`);

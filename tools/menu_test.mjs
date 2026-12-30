@@ -5,10 +5,10 @@ import { createSettings } from '../game/src/settings.js';
 import { getUnits, toggleUnits } from '../game/src/units.js';
 
 class Element {
-  listeners = new Map(); attributes = new Map(); hidden = false; disabled = false; children = [];
+  classList = { add() {}, remove() {}, toggle() {} }; listeners = new Map(); attributes = new Map(); hidden = false; disabled = false; children = [];
   constructor(id) { this.id = id; }
-  addEventListener(type, fn) { this.listeners.set(type, fn); }
-  emit(type, event = {}) { this.listeners.get(type)?.(event); }
+  addEventListener(type, fn) { this.listeners.set(type, [...(this.listeners.get(type) || []), fn]); }
+  emit(type, event = {}) { for (const fn of this.listeners.get(type) || []) fn(event); }
   setAttribute(key, value) { this.attributes.set(key, value); }
   focus() { document.activeElement = this; }
   blur() { if (document.activeElement === this) document.activeElement = document.body; }
@@ -24,7 +24,7 @@ const bar = new Element('menu-bar'), button = new Element('menu-button'), panel 
 const main = new Element('menu-main'), photos = new Element('menu-photos'), mp = new Element('mp-button'), races = new Element('races-button');
 const photosButton = new Element('photos-button'), help = new Element('help-button'), photosBack = new Element('photos-back'), photo = new Element('photo-button');
 const outside = new Element('world');
-bar.children = [button, panel]; panel.children = [main, photos]; main.children = [mp, races, photosButton, help]; photos.children = [photosBack, photo]; panel.hidden = true; button.disabled = true; mp.disabled = true;
+bar.children = [button, panel]; panel.children = [main, photos]; main.children = [mp, races, photosButton, help]; photos.children = [photo, photosBack]; panel.hidden = true; button.disabled = true; mp.disabled = true;
 const nodes = new Map([bar, button, panel, main, photos, photosButton, photosBack].map(el => [el.id, el]));
 const documentListeners = new Map(), windowListeners = new Map();
 globalThis.document = {

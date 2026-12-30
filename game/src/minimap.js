@@ -111,73 +111,21 @@ export async function createMinimap(base = './assets/', { lazyTabs = false, eart
   const corner = document.createElement('div');
   corner.id = 'minimap';
   corner.title = 'Full map ({map})';
-  corner.innerHTML = '<canvas></canvas><button aria-label="Open full map">⤢</button><span class="mm-n">N</span>';
+  corner.innerHTML = '<canvas></canvas><button aria-label="Open full map"></button><span class="mm-n">N</span>';
   const full = document.createElement('div');
   full.id = 'fullmap';
-  full.innerHTML = '<canvas></canvas><div class="fm-hint">↱ for road directions · click to drop a pin · scroll or + − to zoom · drag to move · {map} or Esc to close</div>' +
-    '<div class="fm-status" aria-live="polite"></div><div class="fm-scale"></div><div class="fm-zoom"><button data-z="in" title="Zoom in ({zoomIn})">+</button><button data-z="out" title="Zoom out ({zoomOut})">−</button>' +
-    '<button data-z="fit" title="Whole map ({zoomFit})">⤢</button><button data-z="car" title="Centre on car">◎</button>' +
-    '<button data-z="directions" title="Road directions" aria-label="Road directions">↱</button><button data-z="unpin" title="Remove the pin ({removePin})">📍</button><button data-z="close" title="Close ({map})">✕</button></div>';
-  const routeBadge = '<div class="mm-route" hidden><span></span><button type="button" aria-label="Clear directions" title="Clear directions">✕</button></div>';
+  const icon = d => `<svg class="ico" viewBox="0 0 20 20" aria-hidden="true"><path d="${d}"/></svg>`;
+  full.innerHTML = '<canvas></canvas><div class="fm-hint">Click to drop a pin · scroll or + − to zoom · drag to move</div>' +
+    '<div class="fm-status" aria-live="polite"></div><div class="fm-scale"></div><div class="fm-zoom">' +
+    [['close', 'Close ({map})', 'm4 4 12 12M16 4 4 16'], ['in', 'Zoom in ({zoomIn})', 'M10 3v14M3 10h14'], ['out', 'Zoom out ({zoomOut})', 'M3 10h14'],
+      ['fit', 'Whole map ({zoomFit})', 'M3 8V3h5M12 3h5v5M17 12v5h-5M8 17H3v-5'], ['car', 'Center on the vehicle', 'M10 2 16 17l-6-4-6 4z'],
+      ['directions', 'Road directions', 'M5 18V8h10M11 4l4 4-4 4'], ['unpin', 'Remove the pin ({removePin})', 'M10 18 5 9a5 5 0 1 1 10 0zM2 2l16 16']]
+      .map(([z, title, d]) => `<button data-z="${z}" title="${title}">${icon(d)}</button>`).join('') + '</div>';
+  const routeBadge = '<div class="mm-route" hidden><span></span><button type="button" aria-label="Clear directions" title="Clear directions">' + icon('m4 4 12 12M16 4 4 16') + '</button></div>';
   corner.insertAdjacentHTML('beforeend', routeBadge);
   full.insertAdjacentHTML('beforeend', routeBadge);
   // Find a place: the button here, the panel (placepanel.js) joins it when first opened
   full.insertAdjacentHTML('beforeend', '<div class="fm-find"><button type="button" class="fm-find-open" title="Find a place ({search})">Find a place</button> <button type="button" class="fm-find-open" data-pin hidden>Go to the pin</button></div>');
-  const css = document.createElement('style');
-  css.textContent = `#minimap .mm-route, #fullmap .mm-route { position:absolute; bottom:8px; left:8px; right:8px; display:flex; align-items:center; justify-content:space-between; gap:6px; padding:5px 7px; border-radius:7px; background:#10251fee; color:#fff; font:600 12px/1.3 system-ui; }
-    #fullmap .mm-route { left:calc(3vw + 12px); right:auto; bottom:calc(3vh + 12px); max-width:min(420px,70vw); font-size:14px; }
-    #minimap .mm-route[hidden], #fullmap .mm-route[hidden] { display:none; }
-    #minimap .mm-route button, #fullmap .mm-route button { position:static; flex:0 0 20px; width:20px; height:20px; border:0; border-radius:4px; background:transparent; color:#fff; font:16px/1 system-ui; cursor:pointer; padding:0; }
-    #minimap .corner-space { position:absolute; inset:0; pointer-events:none; }
-    #minimap .corner-space[hidden], #minimap.space-view .mm-n { display:none; }
-    #minimap.space-view button { z-index:1; }
-    #minimap .corner-earth { position:absolute; inset:0; pointer-events:none; }
-    #minimap .corner-earth[hidden] { display:none; }
-    #minimap.earth-view .mm-route, #minimap.earth-view button, #minimap.earth-view .mm-n { z-index:1; }
-    #fullmap { cursor: default; } #fullmap canvas { cursor: grab; touch-action: none; }
-    #fullmap canvas.drag { cursor: grabbing; }
-    #fullmap .fm-tabs { position:absolute; left:calc(3vw + 12px); top:calc(3vh + 12px); display:flex; gap:4px; z-index:2; }
-    #fullmap .fm-tabs button { border:1px solid #ffffff30; border-radius:8px; background:#10251fee; color:#fff; padding:8px 12px; font:600 13px system-ui; cursor:pointer; }
-    #fullmap .fm-tabs button[aria-selected="true"] { background:#36705b; border-color:#83ffcf; }
-    #fullmap .fm-find { position:absolute; left:calc(3vw + 12px); top:calc(3vh + 56px); z-index:2; }
-    #fullmap .fm-find-open { border:0; border-radius:8px; background:#eac17c; color:#122b26; padding:9px 14px; font:700 14px system-ui; cursor:pointer; box-shadow:0 2px 8px #0005; }
-    #fullmap .fm-find.open .fm-find-open, #fullmap.space-view .fm-find { display:none; }
-    #fullmap .fm-space, #fullmap .fm-earth { position:absolute; inset:3vh 3vw; }
-    #fullmap .place-picker { position:absolute; inset:0; display:flex; flex-direction:column; gap:8px; padding:50px 0 8px; }
-    #fullmap .place-picker[hidden], #fullmap .fm-earth[hidden], #fullmap.earth-view .fm-zoom { display:none; }
-    #fullmap .pp-search { margin:0 8px; padding:9px 12px; border:1px solid #ffffff30; border-radius:8px; background:#10251fee; color:#fff; font:14px system-ui; }
-    #fullmap .pp-results { position:absolute; left:8px; top:96px; width:min(520px,60%); z-index:3; display:flex; flex-direction:column; border-radius:8px; overflow:hidden; background:#10251ffa; }
-    #fullmap .pp-results[hidden] { display:none; }
-    #fullmap .pp-result { border:0; border-bottom:1px solid #ffffff18; background:none; color:#fff; padding:9px 12px; font:13px system-ui; text-align:left; cursor:pointer; }
-    #fullmap .pp-result:hover { background:#36705b; }
-    #fullmap .pp-none { color:#fffb; padding:9px 12px; font:13px system-ui; }
-    #fullmap .pp-map { flex:1; min-height:0; width:calc(100% - 16px); margin:0 8px; border-radius:8px; cursor:crosshair; touch-action:none; }
-    #fullmap .pp-go { display:flex; align-items:center; gap:12px; margin:0 8px; color:#fff; font:600 13px system-ui; }
-    #fullmap .pp-go[hidden] { display:none; }
-    #fullmap .pp-go button { border:1px solid #83ffcf; border-radius:8px; background:#36705b; color:#fff; padding:8px 14px; font:600 13px system-ui; cursor:pointer; }
-    #fullmap .pp-credits { color:#fff9; font:11px system-ui; margin:0 12px; padding-right:150px; }
-    #fullmap .fm-tabs[hidden], #fullmap .fm-space[hidden], #fullmap.space-view > canvas, #fullmap.space-view:not(.spawn-picker) .fm-hint,
-    #fullmap.space-view .fm-status, #fullmap.space-view .fm-scale, #fullmap.space-view .mm-route,
-    #fullmap.space-view [data-z="car"], #fullmap.space-view [data-z="directions"], #fullmap.space-view [data-z="unpin"] { display:none; }
-    #fullmap.space-view .fm-zoom { z-index:2; }
-    #fullmap.space-view .space-map { border-radius:8px; }
-    #fullmap .fm-space canvas { width:100%; height:100%; }
-    #fullmap .fm-space, #fullmap .fm-earth { padding-top:50px; box-sizing:border-box; background:#14201e; border-radius:8px; }
-    #fullmap .fm-status { position:absolute; left:calc(3vw + 12px); bottom:calc(3vh + 12px); color:#f2f5e9; background:#14291ed9; border-radius:8px; padding:6px 10px; font:12px system-ui,sans-serif; pointer-events:none; }
-    #fullmap .fm-scale { position:absolute; right:calc(3vw + 16px); bottom:calc(3vh + 16px); border:solid #fff; border-width:0 2px 2px; height:18px; color:white; font:11px system-ui,sans-serif; text-align:center; text-shadow:0 1px 3px #000; pointer-events:none; }
-    #fullmap.spawn-picker .fm-hint { top: 20px; padding: 12px 20px; border-radius: 12px; background: #10251fee; font-size: 18px; font-weight: 700; text-align: center; width: min(700px, 75vw); }
-    #fullmap.spawn-picker:has(.fm-tabs) .fm-hint { top:auto; bottom:20px; z-index:2; pointer-events:none; box-sizing:border-box; width:max-content; max-width:calc(100% - 40px); }
-    #fullmap.spawn-picker:has(.fm-tabs) .fm-status { bottom:calc(3vh + 64px); } #fullmap.spawn-picker:has(.fm-tabs) .fm-scale { bottom:calc(3vh + 68px); }
-    #fullmap .fm-zoom { position: absolute; right: calc(3vw + 12px); top: calc(3vh + 12px); display: flex; flex-direction: column; gap: 6px; }
-    #fullmap .fm-zoom button { width: 36px; height: 36px; border: 0; border-radius: 9px; background: #000b; color: #fff;
-      font: 700 20px/1 system-ui, sans-serif; cursor: pointer; box-shadow: 0 2px 8px #0005; }
-    #fullmap .fm-zoom button:hover { background: #000e; }
-    #fullmap .fm-zoom button:disabled { opacity: .35; cursor: default; }
-    #fullmap .fm-zoom button[data-z="close"] { font-size: 16px; }
-    #fullmap .fm-zoom button[data-z="unpin"] { margin-top: 8px; font-size: 16px; position: relative; }
-    #fullmap .fm-zoom button[data-z="unpin"]::after { content: ''; position: absolute; left: 7px; right: 7px; top: 17px;
-      height: 2px; background: #fff; transform: rotate(-45deg); }`;
-  document.head.append(css);
   document.body.append(corner, full);
   const cc = corner.querySelector('canvas'), fc = full.querySelector('canvas');
   const cctx = cc.getContext('2d'), fctx = fc.getContext('2d');
@@ -191,7 +139,7 @@ export async function createMinimap(base = './assets/', { lazyTabs = false, eart
   const goPin = searchHost.querySelector('[data-pin]');
   searchHost.querySelector('button').addEventListener('click', () => searchBegin?.());
   goPin.addEventListener('click', () => searchBegin?.(true));
-  let open = false, viewM = 600, spawnPicker = null, spawnSpacePicker = null, spawnHint = null;
+  let open = false, viewM = 600, spawnPicker = null, spawnSpacePicker = null, spawnHint = null, spawnBack = null;
   // key names in the hint and the button titles
   const named = [corner, ...full.querySelectorAll('[title*="{"]')].map(el => [el, el.title]), hintText = full.querySelector('.fm-hint').textContent;
   let normalHint = '';
@@ -277,14 +225,14 @@ export async function createMinimap(base = './assets/', { lazyTabs = false, eart
   // full map view: zoom 1 = whole map fits; (vx, vy) = image pixel at the centre of the canvas
   const MAX_ZOOM = 1024;         // vector detail remains crisp down to individual metres
   let zoom = 1, vx = mapW / 2, vy = mapH / 2, carPx = [vx, vy];
-  // a phone's screen is low and wide: the map opens large enough to fill it, until the player moves it. ⤢ shows all of it
+  // the map opens large enough to fill the window, until the player moves it. The corners button shows all of it
   let framed = null;             // [canvas width, height, zoom, vx, vy] as this set them
   function frameView() {
     const w = fc.clientWidth, h = fc.clientHeight;
     if (!framed || !w || !h || framed[0] === w && framed[1] === h) return;
     if (framed[0] && (framed[2] !== zoom || framed[3] !== vx || framed[4] !== vy)) { framed = null; return; }
     zoom = 1; vx = mapW / 2; vy = mapH / 2;
-    if (onTouch() && Math.min(innerWidth, innerHeight) <= 520) {
+    {
       const fitted = Math.min(w / mapW, h / mapH), across = 2 * (rim ? rim.r / mpp : Math.min(mapW, mapH) / 2);
       zoom = Math.max(1, Math.hypot(w, h) / (across * fitted)); if (rim) [vx, vy] = toPx(rim.cx, rim.cz);
       const s = fitted * zoom; if (Math.abs(carPx[0] - vx) * s > w / 2 - 40 || Math.abs(carPx[1] - vy) * s > h / 2 - 40) [vx, vy] = carPx;
@@ -295,7 +243,7 @@ export async function createMinimap(base = './assets/', { lazyTabs = false, eart
     if (spawnPicker && v !== true) return;
     open = v ?? !open; full.classList.toggle('open', open); corner.classList.toggle('hidden', open);
     if (!open) { detail.update([0,0,0,0],0); moving = false; for (const fn of closeListeners) fn(); }
-    if (open) { refreshSpace(); zoom = 1; vx = mapW / 2; vy = mapH / 2; framed = [0, 0]; settle.reset(); }       // always opens on the whole map
+    if (open) { refreshSpace(); zoom = 1; vx = mapW / 2; vy = mapH / 2; framed = [0, 0]; settle.reset(); }       // always opens on the map filling the window
     if (open && earthAway && earthAt && earthPicker) {         // Earth mode: on the player, ready to zoom out
       earthPicker.focus(earthAt.lat, earthAt.lon, EARTH_FULL_ZOOM); earthPicker.setPlayer(earthAt.lat, earthAt.lon, earthAt.heading);
     }
@@ -397,16 +345,17 @@ export async function createMinimap(base = './assets/', { lazyTabs = false, eart
   });
   fc.addEventListener('pointercancel', endPointer);
   fc.addEventListener('lostpointercapture', e => { if (pointers.has(e.pointerId)) endPointer(e); });
+  const shut = () => { if (!spawnPicker) toggle(false); else spawnBack?.(); };      // ✕: back to the game, or to the start screen
   const ZOOM_STEP = 1.6;
   function zoomCmd(z) {
     if (spaceView) {
-      if (z === 'close') toggle(false);
+      if (z === 'close') shut();
       else if (z === 'in' || z === 'out') spaceMap.zoomBy(z === 'in' ? ZOOM_STEP : 1 / ZOOM_STEP);
       else if (z === 'fit') spaceMap.reset();
       return;
     }
     if (earthView) {                               // + − on the Earth map (its buttons are hidden; keys still work)
-      if (z === 'close') toggle(false);
+      if (z === 'close') shut();
       else if (z === 'in' || z === 'out') earthPicker.zoomBy(z === 'in' ? 2 : .5);
       return;
     }
@@ -416,7 +365,7 @@ export async function createMinimap(base = './assets/', { lazyTabs = false, eart
     else if (z === 'out') easeTo(1 / ZOOM_STEP);
     else if (z === 'fit') { goal = null; zoom = 1; clampView(); }
     else if (z === 'car') { goal = null; zoom = Math.max(zoom, 40); [vx, vy] = carPx; clampView(); }
-    else if (z === 'close') toggle(false);
+    else if (z === 'close') shut();
     else if (z === 'unpin' && !spawnPicker) setPin(null);
   }
   full.querySelectorAll('.fm-zoom button').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); zoomCmd(b.dataset.z); }));
@@ -459,7 +408,7 @@ export async function createMinimap(base = './assets/', { lazyTabs = false, eart
     ctx.strokeStyle = PIN_COLOR + '99'; ctx.lineWidth = 2.5 * d; ctx.stroke(); ctx.restore();
   }
 
-  const nameFont = px => `700 ${px}px system-ui, sans-serif`;
+  const nameFont = px => `700 ${px}px Archivo, system-ui, sans-serif`;
   function label(ctx, text, x, y, px) {
     ctx.font = nameFont(px); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.lineWidth = px * 0.3; ctx.strokeStyle = '#000a'; ctx.lineJoin = 'round';
@@ -679,12 +628,12 @@ export async function createMinimap(base = './assets/', { lazyTabs = false, eart
       full.querySelector('[data-z="directions"]').setAttribute('aria-pressed', String(value));
       if (!spawnPicker) full.querySelector('.fm-hint').textContent=value ? tapText('Click a road to get directions · scroll to zoom · drag to move') : normalHint;
     },
-    pickSpawn(callback, message = 'Where do you want to start? Click a point on the map · scroll to zoom · drag to move', spaceCallback = null) {
-      spawnPicker = callback; spawnSpacePicker = spaceCallback; spawnHint = message;
+    pickSpawn(callback, message = 'Where do you want to start? Click a point on the map · scroll to zoom · drag to move', spaceCallback = null, back = null) {
+      spawnPicker = callback; spawnSpacePicker = spaceCallback; spawnHint = message; spawnBack = back;
       refreshSpace(); selectSpace(false);
       full.classList.toggle('spawn-picker', !!callback);
       full.querySelector('.fm-hint').textContent = callback ? tapText(message) : normalHint;
-      for (const command of ['close', 'unpin', 'car', 'directions']) full.querySelector(`[data-z="${command}"]`).hidden = !!callback;
+      for (const command of ['unpin', 'car', 'directions']) full.querySelector(`[data-z="${command}"]`).hidden = !!callback;
       if (callback && !open) toggle(true);
     }, setOverlay: o => { overlay = o; earthLine(o?.route || directions); }, get open() { return open; },
     setExtraMarkers: f => { extraMarkers = f; },

@@ -6,6 +6,7 @@ import { editingInput } from '../chatkeys.js';
 
 // Plain chat on the wire. The relay's chat bucket covers both forms of input.
 const lines = ['✋ Hello!', '★ Nice one!', '→ Follow me', '⚑ Meet here', '✓ Ready!', '◷ Wait for me'];
+const words = text => text.replace(/^\S /, '');       // the mark in front is only for older clients
 export function createParty({ mp, settings, canOpen, camera, car, remotes, roaming, onReturn }) {
   const spectator = createWatch({mp,camera,settings,remotes,roaming,onReturn});
   mp.watch = spectator.watch;
@@ -17,7 +18,7 @@ export function createParty({ mp, settings, canOpen, camera, car, remotes, roami
   let last = -Infinity;
   for (const text of lines) {
     const choice = document.createElement('button');
-    choice.className = 'menu-button'; choice.textContent = text;
+    choice.className = 'menu-button'; choice.textContent = words(text);
     choice.onclick = () => {
       if (performance.now() - last >= 1000) {
         mp.send({ t:'chat', text }); last = performance.now();
@@ -41,7 +42,7 @@ export function createParty({ mp, settings, canOpen, camera, car, remotes, roami
     if (!lines.includes(text) || !mp.players.has(from)) return;
     remove(from);
     const el = document.createElement('strong');
-    el.className = 'mp-bubble'; el.textContent = text;
+    el.className = 'mp-bubble'; el.textContent = words(text);
     document.body.append(el); bubbles.set(from,el);
     setTimeout(() => { if (bubbles.get(from) === el) remove(from); }, 3500);
   });

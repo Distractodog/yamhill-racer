@@ -1,36 +1,52 @@
-// The start screen beside the map: Drive, Continue where I left off, the loading bar, and Try again when the internet
-// drops. spawn.js decides what happens; this only shows it. The map itself (a click starts there) is minimap.js.
+// The start screen: the player's vehicle in the showroom (frontstage.js) with Drive, Continue, a shared spot, Races,
+// Garage, Online and the start map around it; then the loading bar, and Try again when the internet drops.
+// spawn.js decides what happens; this only shows it and says what was pressed.
 import { progressText } from './loadprogress.js';
+import { stepFocus } from './gamemenu.js';
 
 export function createStartScreen({ welcome = false } = {}) {
   const root = document.getElementById('start-screen');
   const $ = id => root.querySelector('#start-' + id);
   const drive = $('drive'), again = $('continue'), shared = $('shared'), retry = $('retry');
-  let onDrive = () => {}, onContinue = () => {}, onShared = () => {}, onRetry = null;
+  let on = {}, onRetry = null, seen = false;
   $('welcome').hidden = !welcome;
-  drive.addEventListener('click', () => onDrive());
-  again.addEventListener('click', () => onContinue());
-  shared.addEventListener('click', () => onShared());
+  const press = (id, name) => $(id).addEventListener('click', () => on[name]?.());
+  for (const [id, name] of [['drive', 'onDrive'], ['continue', 'onContinue'], ['shared', 'onShared'], ['races', 'onRaces'], ['garage', 'onGarage'],
+    ['online', 'onOnline'], ['map', 'onMap'], ['settings', 'onSettings'], ['help', 'onHelp']]) press(id, name);
+  $('prev').addEventListener('click', () => on.onStep?.(-1)); $('next').addEventListener('click', () => on.onStep?.(1));
   retry.addEventListener('click', () => onRetry?.());
   $('other').addEventListener('click', () => api.choose());
   addEventListener('online', () => { if (!root.hidden && !$('error').hidden) onRetry?.(); });
-  const part = name => { for (const id of ['choose', 'loading', 'error']) $(id).hidden = id !== name; };
+  const part = name => { for (const id of ['choose', 'loading', 'error']) $(id).hidden = id !== name; root.querySelector('.front-top').hidden = name !== 'choose'; };
   function open() { root.hidden = false; document.body.classList.add('start-open'); }
+  root.addEventListener('keydown', e => {
+    const step = { ArrowLeft: 'ArrowUp', ArrowRight: 'ArrowDown', ArrowUp: 'ArrowUp', ArrowDown: 'ArrowDown' }[e.code];
+    if (step && stepFocus([...root.querySelectorAll('button')].filter(b => b.getClientRects().length), step)) e.preventDefault();
+  });
   const api = {
+    root, turn: $('turn'),
     get open() { return !root.hidden; },
+    get choosing() { return !root.hidden && !$('choose').hidden; },
     // keys on the start screen's own buttons (and the map's) stay with them
-    owns: el => !root.hidden && !!el?.closest?.('#start-screen, #fullmap'),
-    // car: the car Drive starts in; place: what Continue goes back to, or null
-    // shared: what a shared link leads to: its button comes first; badLink: the link made no sense
-    set({ car, place, shared: link, badLink, onDrive: d, onContinue: c, onShared: s }) {
-      onDrive = d; onContinue = c; onShared = s;
-      shared.hidden = $('shared-place').hidden = !link; $('bad-link').hidden = !badLink;
-      if (link) { $('shared-place').textContent = link; drive.className = 'start-second'; }
-      $('car').textContent = `From the campus, in your ${car}.`;
-      again.hidden = $('place').hidden = !place;
+    owns: el => !!el?.closest?.('#start-screen, #fullmap'),
+    // place: what Continue goes back to, or null · shared: what a shared link leads to · badLink: the link made no sense
+    set({ place, shared: link, badLink, ...handlers }) {
+      on = handlers;
+      shared.hidden = !link; $('bad-link').hidden = !badLink; again.hidden = !place;
+      if (link) $('shared-place').textContent = link;
       if (place) $('place').textContent = place;
     },
-    choose() { open(); part('choose'); (shared.hidden ? drive : shared).focus({ preventScroll: true }); },
+    vehicle(name, text) { $('name').textContent = name; $('kind').textContent = text; },
+    // what: 'races' … 'map'; text: the line under its name; draw(canvas, width, height)
+    tile(what, text, draw) {
+      const el = $(what), canvas = el.querySelector('canvas'); if (text) el.querySelector('span').textContent = text;
+      if (!draw || !el.clientWidth) return;
+      const k = Math.min(2, devicePixelRatio), w = Math.round(el.clientWidth * 1.28 * k), h = Math.round(el.clientHeight * k);
+      if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+      draw(canvas, w, h);
+    },
+    choose() { open(); part('choose'); on.onShow?.(); (seen ? drive : shared.hidden ? drive : shared).focus({ preventScroll: true }); seen = true; },
+    hide() { root.hidden = true; document.body.classList.remove('start-open'); },
     loading(text) {
       open(); part('loading'); $('what').textContent = text; api.progress({ fraction: 0, done: 0, total: 0, bytes: 0 });
       $('bar').focus({ preventScroll: true });
@@ -43,7 +59,7 @@ export function createStartScreen({ welcome = false } = {}) {
       if ($('detail').textContent !== detail) $('detail').textContent = detail;
     },
     error(text, again) { open(); part('error'); $('problem').textContent = text; onRetry = again; retry.focus({ preventScroll: true }); },
-    close() { root.hidden = true; document.body.classList.remove('start-open'); document.activeElement?.blur?.(); },
+    close() { api.hide(); document.activeElement?.blur?.(); },
   };
   return api;
 }

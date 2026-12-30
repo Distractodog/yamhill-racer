@@ -42,7 +42,7 @@ CHALLENGES = [
     # Waypoints on the highway's own 17 m strips: past (15484, -6837) a 14 m side road runs alongside at 140°, and a
     # finish on it gave a Z-shaped jog off the highway that is a wall at top speed. Medals from the race car's pace
     # (FAST_TIMES), not the 260 km/h walls bot.
-    dict(id='hwy18-top-speed', name='Hwy 18 top speed', desc='Flat out up the long straight of Hwy 18 toward McMinnville. No ramps, no excuses.',
+    dict(id='hwy18-top-speed', name='Hwy 18 top speed', desc='Flat out up the long straight of Hwy 18 toward McMinnville. No ramps.',
          via=[(12800, -3930), (15580, -6930), (16900, -8160)], cost=ROAD, gap=900, ramps=False, pace='top'),
     dict(id='mcminnville-downtown', name='McMinnville downtown sprint', desc='West down NE 3rd St through downtown McMinnville, then round the blocks to the north.',
          # (waypoints mid-street: one on a corner can snap past the junction and leave a U-turn on the same street)

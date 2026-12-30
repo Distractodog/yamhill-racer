@@ -15,10 +15,9 @@ export function createBuilder({scene,camera,renderer,world,vehicle,mp,canOpen=()
   let fineRotation=false,yaw=0,scale=1,lift=0,snap=true,ghost=null,draft=null,lookYaw=0,lookPitch=-.45,drag=null,dirty=true;
   const selectionBox=new THREE.Box3Helper(new THREE.Box3(),0x98e5c5);selectionBox.visible=false;scene.add(selectionBox);
   const held=new Set(),pointer=new THREE.Vector2(),ray=new THREE.Raycaster(),direction=new THREE.Vector3();
-  const css=document.createElement('link');css.rel='stylesheet';css.href=new URL('./builder.css',import.meta.url).href;document.head.append(css);
   const panel=document.createElement('section');panel.id='builder-panel';panel.hidden=true;panel.setAttribute('aria-label','Builder');
-  panel.innerHTML=`<h2>Builder</h2><p>Make your own place to race.</p><div class="builder-row"><button id="builder-drive">Drive · B</button><button id="builder-select">Select</button></div>
-    <label>Piece category<select id="builder-category"></select></label><div id="builder-palette"></div>
+  panel.innerHTML=`<h2>Builder</h2><div class="builder-row"><button id="builder-drive" class="go">Drive</button><button id="builder-select">Select</button></div>
+    <label>Pieces <select id="builder-category"></select></label><div id="builder-palette"></div>
     <div class="builder-row"><button id="builder-move">Move</button><button id="builder-duplicate">Duplicate</button><button id="builder-delete">Delete</button></div>
     <div class="builder-row"><button id="builder-undo">Undo</button><button id="builder-redo">Redo</button><button id="builder-snap" aria-pressed="true">Snap: on</button></div>
     <p id="builder-status" role="status"></p><small></small>

@@ -14,7 +14,7 @@ const FILL = 0.84;                                                              
 export function createVehicleThumbs({ cosmetics, width = THUMB_W, height = THUMB_H }) {
   const cache = new Map();                  // 'kind/id' → { canvas, sig, model }
   const queue = new Set(), urgent = new Set(), listeners = new Set();
-  let renderer = null, scene = null, camera = null, failed = false, started = false, idleSet = false, frameSet = false;
+  let renderer = null, scene = null, camera = null, failed = false, started = false, idleSet = false, frameSet = false, busy = false;
   const key = (kind, id) => `${kind}/${id}`;
   const sig = (kind, id) => JSON.stringify(cosmetics.colorsFor(kind, id) || null);
   const stale = k => { const [kind, id] = k.split('/'), c = cache.get(k); return !c || c.sig !== sig(kind, id); };
@@ -63,7 +63,8 @@ export function createVehicleThumbs({ cosmetics, width = THUMB_W, height = THUMB
     camera.near = d / 50; camera.far = d * 4; camera.updateProjectionMatrix();
   }
 
-  function draw(k) {
+  // the materials are made ready beside the game first (a second each on some computers), then the picture is drawn
+  async function draw(k) {
     const [kind, id] = k.split('/');
     let entry = cache.get(k);
     if (!entry) {
@@ -75,6 +76,7 @@ export function createVehicleThumbs({ cosmetics, width = THUMB_W, height = THUMB
     try {
       entry.model ||= buildVehicleTypeModel(kind, id);
       cosmetics.paintType(kind, id, entry.model);
+      if (renderer.compileAsync) await renderer.compileAsync(entry.model, camera, scene);
       scene.add(entry.model); frame(entry.model);
       renderer.render(scene, camera);
       const ctx = entry.canvas.getContext('2d');
@@ -90,15 +92,17 @@ export function createVehicleThumbs({ cosmetics, width = THUMB_W, height = THUMB
     for (const set of sets) for (const k of set) { set.delete(k); if (stale(k)) return k; }
     return null;
   }
+  const drawNext = async sets => { const k = next(sets); if (k) { busy = true; await draw(k); busy = false; } pump(); };
   function pump() {
+    if (busy) return;
     if (failed) { urgent.clear(); queue.clear(); return; }
     if (urgent.size && !frameSet) {
       frameSet = true;
-      requestAnimationFrame(() => { frameSet = false; const k = next([urgent]); if (k) draw(k); pump(); });
+      requestAnimationFrame(() => { frameSet = false; if (!busy) drawNext([urgent]); });
     }
     if (started && queue.size && !idleSet) {
       idleSet = true;
-      const run = () => { idleSet = false; const k = next(); if (k) draw(k); pump(); };
+      const run = () => { idleSet = false; if (!busy) drawNext(); };
       if (typeof requestIdleCallback === 'function') requestIdleCallback(run, { timeout: 2000 }); else setTimeout(run, 120);
     }
   }

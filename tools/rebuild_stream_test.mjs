@@ -30,10 +30,7 @@ try {
   await page.goto(process.env.YR_URL || 'http://127.0.0.1:8173/', { waitUntil: 'load' });
   await page.waitForFunction(() => window.game?.sessionSpawn);
   if (await page.evaluate(() => game.sessionSpawn.blocked)) {
-    await page.waitForSelector('#fullmap.open canvas', { visible: true });
-    const box = await (await page.$('#fullmap canvas')).boundingBox();
-    assert(box, 'visible spawn map');
-    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await page.click('#start-drive');
     await page.waitForFunction(() => !game.sessionSpawn.blocked);
   }
   const route = await page.evaluate(async kmh => {

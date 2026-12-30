@@ -1,19 +1,11 @@
 // ☰ Menu → Photos and sharing → Share my spot: the link to where you are, to copy. The link itself: sharelink.js.
 import { spotHash } from './sharelink.js';
-const CSS = `
-#share-panel { position: fixed; z-index: 30; top: 50%; left: 50%; transform: translate(-50%, -50%); zoom: var(--text, 1); width: min(440px, calc(100vw / var(--text, 1) - 32px)); box-sizing: border-box; padding: 22px;
-  background: #132e27fa; color: #f8efdc; border: 1px solid #eac17c55; border-radius: 13px; box-shadow: 0 10px 40px #0007; font-size: 14px; line-height: 1.5; }
-#share-panel h2 { margin: 0; font-size: 22px; } #share-panel p { margin: 0 0 14px; color: #d6e0d7; }
-#share-panel header button { border: 0; border-radius: 8px; width: 32px; height: 32px; background: #ffffff12; color: #fff; font-size: 22px; cursor: pointer; }
-#share-panel input { width: 100%; box-sizing: border-box; padding: 11px; border: 1px solid #f8efdc60; border-radius: 8px; background: #0b1d19; color: #fff; font: 14px system-ui, sans-serif; margin-bottom: 12px; }`;
-
 // spot(): { place, note } to share now, or { problem } · settings: opens and closes it like the other panels
 export function createSharePanel({ settings, spot, address = () => location.origin + location.pathname }) {
-  const style = document.createElement('style'); style.textContent = CSS; document.head.append(style);
-  const panel = document.createElement('section'); panel.id = 'share-panel'; panel.hidden = true;
+  const panel = document.createElement('section'); panel.id = 'share-panel'; panel.className = 'sheet'; panel.hidden = true;
   panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-modal', 'true'); panel.setAttribute('aria-labelledby', 'share-title');
-  panel.innerHTML = `<header class="panel-heading"><h2 id="share-title">Share my spot</h2><button type="button" aria-label="Close share my spot">×</button></header>
-    <p></p><input readonly aria-label="Link to this spot"><button type="button" class="start-main">Copy the link</button><p role="status" style="margin:12px 0 0"></p>`;
+  panel.innerHTML = `<header class="panel-heading"><h2 id="share-title">Share my spot</h2><button type="button" class="room-close" aria-label="Close share my spot"><svg class="ico" viewBox="0 0 20 20" aria-hidden="true"><path d="m4 4 12 12M16 4 4 16"/></svg></button></header>
+    <p></p><input readonly aria-label="Link to this spot"><button type="button" class="start-main go">Copy the link</button><p role="status"></p>`;
   document.body.append(panel);
   const text = panel.querySelector('p'), field = panel.querySelector('input'), copy = panel.querySelector('.start-main'), status = panel.querySelector('[role=status]');
   function close() { panel.hidden = true; }

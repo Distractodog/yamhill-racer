@@ -19,9 +19,9 @@ import { activeProxy } from './vehicle.js';
 import { createVehicleTypeSelector } from './vehicletypeselector.js';
 
 export const VEHICLES = [
-  { kind: 'car', icon: '🏎️', name: 'Car', help: '{throttle}/{brake} drive · {steerLeft}/{steerRight} steer · {handbrake} handbrake · {glider} glider' },
-  { kind: 'bike', icon: '🏍️', name: 'Dirt bike', help: '{throttle}/{brake} ride · {steerLeft}/{steerRight} steer · {lean} wheelie · {handbrake} rear-brake slide · in the air {throttle}/{brake} lean · {glider} glider' },
-  { kind: 'jet', icon: '✈️', name: 'Jet', help: '{powerUp}/{powerDown} throttle · {noseDown}/{noseUp} pitch ({noseUp} = nose up) · {rollLeft}/{rollRight} roll · {rudderLeft}/{rudderRight} rudder + nose wheel · {airBrake} wheel / air brakes' },
+  { kind: 'car', name: 'Car', help: '{throttle}/{brake} drive · {steerLeft}/{steerRight} steer · {handbrake} handbrake · {glider} glider' },
+  { kind: 'bike', name: 'Dirt bike', help: '{throttle}/{brake} ride · {steerLeft}/{steerRight} steer · {lean} wheelie · {handbrake} rear-brake slide · in the air {throttle}/{brake} lean · {glider} glider' },
+  { kind: 'jet', name: 'Jet', help: '{powerUp}/{powerDown} throttle · {noseDown}/{noseUp} pitch ({noseUp} = nose up) · {rollLeft}/{rollRight} roll · {rudderLeft}/{rudderRight} rudder + nose wheel · {airBrake} wheel / air brakes' },
 ];
 export const vehicleInfo = kind => VEHICLES.find(v => v.kind === kind) || VEHICLES[0];
 
@@ -145,7 +145,8 @@ export function createVehicles({ scene, world, tuning, bikeTuning = { ...BIKE },
     vehicleFor: (kind, id) => kind === 'jet' ? jetFor(id) : all[kind],     // the vehicle that drives a type
     get current() { return cur; },
     onSwitch(f) { listeners.push(f); },
-    show() { picker?.show(); }, close() { picker?.close(); }, get open() { return !!picker?.open; },
+    get shown() { return picker?.selected || { kind: cur.kind, type: types.getType(cur.kind) }; },      // what the open picker has in the showroom
+    show(from) { picker?.show(from); }, close() { picker?.close(); }, get open() { return !!picker?.open; },
     setPicker(p) { picker = p; },
   };
   return api;

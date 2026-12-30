@@ -77,7 +77,7 @@ export function createGameListing({ load, render, available = () => true }) {
       const request = version; pending = request;
       try {
         const games = await load();
-        if (opened && request === version && available()) render(games, games.length ? '' : 'No one is hosting right now — host a game');
+        if (opened && request === version && available()) render(games, games.length ? '' : 'No one is hosting right now.');
       } catch {
         if (opened && request === version && available()) render([], 'Could not refresh open games. Trying again…');
       } finally { if (pending === request) pending = null; }
@@ -88,16 +88,15 @@ export function createGameListing({ load, render, available = () => true }) {
 export function createMPMenu({ mp, settings, tuning, atmosphere, wind, gui, beforeOpen = () => {} }) {
   const button = document.getElementById('mp-button');
   const panel = document.createElement('section');
-  panel.id = 'mp-panel'; panel.hidden = true; panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-modal', 'true'); panel.setAttribute('aria-labelledby', 'mp-title');
-  panel.innerHTML = `<header class="panel-heading"><h2 id="mp-title">Play multiplayer</h2><button id="mp-close" aria-label="Close multiplayer">×</button></header>
-    <label>Your name <input id="mp-name" maxlength="16" placeholder="Choose a name" autocomplete="nickname"></label>
-    <p id="mp-name-hint" role="status">Choose a name first</p>
-    <div id="mp-connect"><button id="mp-ask" class="menu-button" hidden></button><button id="mp-host" class="menu-button">Host a game</button>
-      <h3>Open games</h3><p id="mp-empty" role="status">Looking for games…</p><ul id="mp-games"></ul>
-      <button id="mp-cancel" class="menu-button" hidden>Cancel request</button></div>
-    <div id="mp-game" hidden><button id="mp-copy" class="menu-button">Copy invite link</button><input id="mp-link" aria-label="Invite link" readonly hidden><label id="mp-policy"><input id="mp-anyone" type="checkbox"> Let anyone join without asking</label><label id="mp-weapons-policy"><input id="mp-weapons" type="checkbox" checked> Weapons</label><button id="mp-say" class="menu-button">Quick chat <kbd data-key="quickChat"></kbd></button><h3>Players</h3><ul id="mp-players"></ul>
-      <fieldset id="mp-world"><legend>World settings</legend><label><input type="radio" name="mp-mode" value="host">Everyone uses the host's settings</label><label><input type="radio" name="mp-mode" value="own">Everyone uses their own settings</label><label>Bumping: <select id="mp-bump"><option value="on">on</option><option value="off">off</option></select></label><label><input id="mp-travel" type="checkbox" checked> Fast travel</label></fieldset>
-      <p id="mp-host-note">Only the host can change world settings.</p><p>Press <kbd data-key="chat"></kbd> while playing to chat.</p><button id="mp-leave" class="menu-button">Leave game</button></div><p id="mp-status" role="status"></p>`;
+  panel.id = 'mp-panel'; panel.className = 'sheet'; panel.hidden = true; panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-modal', 'true'); panel.setAttribute('aria-labelledby', 'mp-title');
+  panel.innerHTML = `<header class="panel-heading"><h2 id="mp-title">Online</h2><button id="mp-close" class="room-close" aria-label="Close online"><svg class="ico" viewBox="0 0 20 20" aria-hidden="true"><path d="m4 4 12 12M16 4 4 16"/></svg></button></header>
+    <div class="mp-body"><label class="mp-you">Your name <input id="mp-name" maxlength="16" placeholder="Choose a name" autocomplete="nickname"><span id="mp-name-hint" role="status">Choose a name first</span></label>
+    <div id="mp-connect"><div class="mp-side"><button id="mp-ask" class="go" hidden></button><button id="mp-host" class="go">Host a game</button><button id="mp-cancel" hidden>Cancel request</button></div>
+      <div><h3>Open games</h3><p id="mp-empty" role="status">Looking for games…</p><ul id="mp-games"></ul></div></div>
+    <div id="mp-game" hidden><div class="mp-side"><button id="mp-copy">Copy invite link</button><input id="mp-link" aria-label="Invite link" readonly hidden><button id="mp-say">Quick chat <kbd data-key="quickChat"></kbd></button><button id="mp-leave">Leave game</button><p>Press <kbd data-key="chat"></kbd> while playing to chat.</p></div>
+      <div><h3>Players</h3><ul id="mp-players"></ul><label id="mp-policy" class="set-switch">Let anyone join without asking<input id="mp-anyone" type="checkbox"></label><label id="mp-weapons-policy" class="set-switch">Weapons<input id="mp-weapons" type="checkbox" checked></label>
+      <fieldset id="mp-world"><legend>World settings</legend><label class="mp-choice"><input type="radio" name="mp-mode" value="host">Everyone uses the host's settings</label><label class="mp-choice"><input type="radio" name="mp-mode" value="own">Everyone uses their own settings</label><label class="set-row">Bumping <select id="mp-bump"><option value="on">on</option><option value="off">off</option></select></label><label class="set-switch">Fast travel<input id="mp-travel" type="checkbox" checked></label></fieldset>
+      <p id="mp-host-note">Only the host can change world settings.</p></div></div><p id="mp-status" role="status"></p></div>`;
   document.body.append(panel);
   fillKeys(panel); onKeys(() => fillKeys(panel));
   const $ = id => panel.querySelector('#mp-' + id);
@@ -115,7 +114,7 @@ export function createMPMenu({ mp, settings, tuning, atmosphere, wind, gui, befo
       const row = document.createElement('div'), label = document.createElement('p');
       row.dataset.request = request.id; label.textContent = `${request.name} wants to join`; row.append(label);
       for (const [action, text] of [['accept', 'Accept'], ['decline', 'Decline']]) {
-        const choice = document.createElement('button'); choice.className = 'menu-button'; choice.textContent = text;
+        const choice = document.createElement('button'); if (action === 'accept') choice.className = 'go'; choice.textContent = text;
         choice.dataset.action = action;
         choice.addEventListener('click', () => mp.send({ t: `join-${action}`, id: request.id })); row.append(choice);
       }
@@ -128,7 +127,7 @@ export function createMPMenu({ mp, settings, tuning, atmosphere, wind, gui, befo
     for (const game of games) {
       const row = document.createElement('li'), label = document.createElement('span'), ask = document.createElement('button');
       label.textContent = `${game.name} · ${game.players} / ${game.max}`;
-      ask.className = 'menu-button'; ask.textContent = 'Ask to join'; ask.dataset.game = game.id;
+      ask.textContent = 'Ask to join'; ask.dataset.game = game.id;
       ask.disabled = busy || !validName($('name').value) || game.players >= game.max;
       ask.addEventListener('click', () => connect(game)); row.append(label, ask); $('games').append(row);
     }
@@ -160,10 +159,10 @@ export function createMPMenu({ mp, settings, tuning, atmosphere, wind, gui, befo
   } });
   let names = new Map(mp.players);
   function render() {
-    const label = mp.inGame ? 'Multiplayer' : 'Play multiplayer'; button.querySelector('.menu-label').textContent = label;
+    
     const menuButton = document.getElementById('menu-button');
-    if (menuButton) menuButton.querySelector('.menu-label').textContent = mp.inGame ? 'Menu · MP' : 'Menu';
-    $('title').textContent = label; $('connect').hidden = mp.inGame; $('game').hidden = !mp.inGame;
+    if (menuButton) menuButton.querySelector('.menu-label').textContent = mp.inGame ? 'Menu · Online' : 'Menu';
+    $('connect').hidden = mp.inGame; $('game').hidden = !mp.inGame;
     $('copy').hidden = !mp.isHost || !mp.party;
     if (!mp.inGame) $('link').hidden = true;
     $('policy').hidden = !mp.isHost;
@@ -181,11 +180,11 @@ export function createMPMenu({ mp, settings, tuning, atmosphere, wind, gui, befo
       if (player.watching) label.textContent += ' · Watching';
       else if (mp.party && player.id !== mp.me.id) {
         const watch = document.createElement('button');
-        watch.className = 'menu-button'; watch.textContent = 'Watch'; watch.dataset.watch = player.id;
+        watch.textContent = 'Watch'; watch.dataset.watch = player.id;
         watch.onclick = () => { if (!mp.watch?.(player.id)) say('Return to free roam to watch.'); };
         row.append(watch);
       }
-      if (mp.isHost && player.id !== mp.me.id) { const remove = document.createElement('button'); remove.className = 'menu-button'; remove.textContent = 'Remove'; remove.dataset.player = player.id; remove.addEventListener('click', () => mp.send({ t: 'kick', id: player.id })); row.append(remove); }
+      if (mp.isHost && player.id !== mp.me.id) { const remove = document.createElement('button'); remove.textContent = 'Remove'; remove.dataset.player = player.id; remove.addEventListener('click', () => mp.send({ t: 'kick', id: player.id })); row.append(remove); }
       $('players').append(row);
     }
     names = new Map([...names, ...mp.players]);
@@ -207,7 +206,7 @@ export function createMPMenu({ mp, settings, tuning, atmosphere, wind, gui, befo
     $('status').textContent = game ? `Asking ${game.name} to join…` : 'Connecting…'; drawGames();
     try { mp.setName($('name').value); await (game ? mp.requestJoin(game.id, game.invite) : mp.host()); $('status').textContent = ''; }
     catch (error) {
-      const messages = { 'request-pending': 'You already have a pending request.', 'rate-limit': 'Too many requests — try again in a minute.',
+      const messages = { 'request-pending': 'You already have a pending request.', 'rate-limit': 'Too many requests. Try again in a minute.',
         'resume-expired': 'Rejoin expired. Ask to join again.', 'full': 'This game is full.', 'no-host': 'This game is no longer available.', 'host-left': 'The host left.',
         'left': 'Request cancelled.', 'timeout': 'The request timed out. Try again.', 'lobby-unavailable': 'Open games are unavailable. Try again.' };
       $('status').textContent = declineMessage || messages[error?.reason] || `Could not connect: ${error?.message || error}`;
@@ -231,7 +230,7 @@ export function createMPMenu({ mp, settings, tuning, atmosphere, wind, gui, befo
   mp.on('joined', ({ player }) => { if (player.id !== mp.me.id) say(`${player.name} joined`); render(); });
   mp.on('left', ({ id, until }) => { if (!until) say(`${names.get(id)?.name || 'A player'} left`); render(); });
   mp.on('kicked', () => { say('You were removed'); render(); });
-  mp.on('closed', ({ reason }) => { say(reason === 'full' ? 'This game is full' : reason === 'no-host' ? 'This game is no longer available' : reason === 'host-left' ? 'The host left — game over' : 'Could not join this game'); render(); });
+  mp.on('closed', ({ reason }) => { say(reason === 'full' ? 'This game is full' : reason === 'no-host' ? 'This game is no longer available' : reason === 'host-left' ? 'The host left. The game is over.' : 'Could not join this game'); render(); });
   mp.on('disconnected', m => { if (m?.resuming) say('Reconnecting…'); if (!panel.hidden) listing.open(); });
   for (const event of ['connected', 'disconnected', 'roster', 'world']) mp.on(event, render);
   render();

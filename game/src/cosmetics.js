@@ -223,10 +223,12 @@ export function createCosmetics(vehicles, { isUnlocked = () => false, storage = 
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     refreshUnlocks() { notify(vehicles.current.kind); },
     // the Garage's preview model of a kind's current type: built once per type and repainted on each call
-    createPreview(kind) {
-      const type = vehicles.getType?.(kind) || null, key = `${kind}/${type}`;
+    // type: another one than the player's (the Garage shows it before it is chosen), in the paint it would wear, clean
+    createPreview(kind, type = vehicles.getType?.(kind) || null) {
+      const key = `${kind}/${type}`, own = type === (vehicles.getType?.(kind) || null);
       let model = previews.get(key);
       if (!model) { model = type ? buildVehicleTypeModel(kind, type) : BUILDERS[kind](); previews.set(key, model); }
+      if (!own) { api.paintType(kind, type, model); showSoil(model, CLEAN); return model; }
       applyBinding(bindingFor(model, kind), effective(kind), wear[kind]);
       showSoil(model, soil[kind] || CLEAN);
       const car = kind === 'car' ? vehicles.all.car : null, damage = car?.damage;

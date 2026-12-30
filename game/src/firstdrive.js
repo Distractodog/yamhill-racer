@@ -11,7 +11,7 @@ export const STEPS = [
   { id: 'brake', html: 'Hold <kbd data-key="brake"></kbd> to brake, then reverse', done: s => s.brake > 0 },
   { id: 'reset', html: 'Stuck? <kbd data-key="reset"></kbd> puts you back on safe ground', done: (s, from) => s.resets !== from.resets },
   { id: 'camera', html: 'Change the camera with <kbd data-key="camera"></kbd>', done: (s, from) => s.camera !== from.camera },
-  { id: 'map', html: 'Open the map with <kbd data-key="map"></kbd>, and close it the same way', touch: 'Tap the small map to open the big one. ✕ closes it', done: s => s.map },
+  { id: 'map', html: 'Open the map with <kbd data-key="map"></kbd>, and close it the same way', touch: 'Tap the small map to open the big one, then close it', done: s => s.map },
 ];
 const END = 'You know the basics. <kbd data-key="vehicles"></kbd> changes vehicle and <kbd data-key="races"></kbd> lists the races. The rest is in Menu → Help.';
 
@@ -76,7 +76,7 @@ export function createFirstDrive({ storage, input, visible }) {
       const step = STEPS[steps.index];
       box.classList.toggle('done', steps.ticked);
       text.innerHTML = step ? onTouch() && step.touch || step.html : END; fillKeys(text);
-      count.textContent = !step ? '' : steps.ticked ? '✓' : `${steps.index + 1} of ${STEPS.length}`;
+      count.textContent = !step ? '' : steps.ticked ? 'Done' : `${steps.index + 1} of ${STEPS.length}`;
       skip.hidden = !step;
     },
   };

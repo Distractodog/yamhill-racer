@@ -14,21 +14,9 @@ export function createChat({ mp, clearKeys, canOpen = () => true, doc = document
   const status = doc.createElement('div'); status.setAttribute('role', 'status');
   root.append(list, input, status); doc.body.append(root);
   const rows = []; let open = false, lastSent = -Infinity, timer, noticeUntil = 0;
-  function place() {
-    const hud = doc.getElementById?.('hud'), health = doc.getElementById?.('combat-health');
-    if (!hud?.getBoundingClientRect) return;
-    const top = Math.min(hud.getBoundingClientRect().top, health && !health.hidden ? health.getBoundingClientRect().top : Infinity);
-    // from the seat the speed is a strip at the top: the chat then sits in the bottom left corner
-    root.style.bottom = `${top < events.innerHeight / 3 ? 14 : Math.max(0, events.innerHeight - top + 12)}px`;
-  }
-  // HUD height changes with vehicle/status text; measure only on those changes and chat events.
-  const hud = doc.getElementById?.('hud');
-  if (hud && globalThis.ResizeObserver) new ResizeObserver(place).observe(hud);
-  events.addEventListener('resize', place);
   function refresh() {
     timers.clearTimeout(timer);
     root.hidden = !mp.inGame;
-    place();
     let next = Infinity;
     for (const row of rows) {
       const remaining = row.at + 12000 - now();
@@ -71,7 +59,7 @@ export function createChat({ mp, clearKeys, canOpen = () => true, doc = document
     const text = chatText(msg.text);
     if (!mp.inGame || !text || typeof msg.name !== 'string') return;
     const el = doc.createElement('div'), name = doc.createElement('span'), body = doc.createElement('span');
-    name.className = 'mp-chat-name'; name.textContent = `${msg.name}: `; body.textContent = text;
+    name.className = 'mp-chat-name'; name.textContent = `${msg.name}: `; body.textContent = text.replace(/^[✋★→⚑✓◷] /, '');
     el.append(name, body); list.append(el); rows.push({ el, at: now() });
     if (rows.length > 8) rows.shift().el.remove();
     refresh();

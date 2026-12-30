@@ -1,7 +1,7 @@
 // Options that make the game easier to see and read: clear colours (blue and orange, with shapes and letters, for people
 // who do not see red and green apart), text size, camera shake, softer lightning. Drawing only. Saved as `yr-comfort-1`
 // { clear: bool, text: 1..1.5, shake: 0..1, calm: bool }, only what differs;
-// calm (reduce flashes) follows the system's reduced-motion setting until the player picks. Text size: presentation.css, `.big-text`.
+// calm (reduce flashes) follows the system's reduced-motion setting until the player picks. Text size: --text, which every size in ui.css follows.
 const KEY = 'yr-comfort-1', USUAL = { clear: false, text: 1, shake: 1, calm: null };
 export const TEXT_SIZES = [1, 1.15, 1.3, 1.5];
 const COLORS = {
@@ -44,6 +44,6 @@ export function createComfortSettings(root, body = document.body) {
   onComfort(c => {
     calm.checked = calmFlashes();
     clear.checked = c.clear; text.value = String(c.text); shake.value = Math.round(c.shake * 100); shake.nextElementSibling.textContent = c.shake ? `${Math.round(c.shake * 100)}%` : 'Off';
-    body.classList.toggle('clear-colours', c.clear); body.classList.toggle('big-text', c.text > 1); body.style.setProperty('--text', c.text);
+    body.classList.toggle('clear-colours', c.clear); body.classList.toggle('big-text', c.text > 1); document.documentElement.style.setProperty('--text', c.text);
   }, true);
 }

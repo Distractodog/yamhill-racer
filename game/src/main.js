@@ -44,8 +44,9 @@ import { createPinGuide } from './pin.js';
 import { createAutolandUI } from './autolandui.js';
 import { Glider, BIKE_GLIDER } from './glider.js';
 import { createGliderColors } from './glidercolors.js';
-import { createVehicles } from './vehicles.js';
+import { createVehicles, VEHICLES } from './vehicles.js';
 import { openCars } from './models/picturecar.js';
+import { onModel, modelReady } from './models/vehiclelook.js';
 import { createVehiclePicker } from './vehiclepicker.js';
 import { createVehicleThumbs } from './vehiclethumbs.js';
 import { BIKE } from './bike.js';
@@ -59,6 +60,8 @@ import { createGameFocus } from './gamefocus.js';
 import { createLastPlace, takePlace } from './lastplace.js';
 import { createLoadProgress } from './loadprogress.js';
 import { createStartScreen } from './startscreen.js';
+import { createFrontStage } from './frontstage.js';
+import { drawRoutePreview, mapPicture } from './racemenu.js';
 import { createFirstDrive, isNewPlayer } from './firstdrive.js';
 import { typeInfo, typeWords, vehicleTypes } from './vehicletypes.js';
 import { makeRim } from './rim.js';
@@ -73,6 +76,7 @@ const booted = part => globalThis.yrBoot?.(part);     // the loading bar in inde
 booted(.3);
 const loadProgress = createLoadProgress();            // counts map bytes for the start screen; before anything fetches
 addEventListener('keydown', protectChatKeys, true);
+let escPlaying = false; addEventListener('keydown', e => { if (e.code === 'Escape') escPlaying = !!gameFocus.playing?.(); }, true);     // was the game itself in front when Esc went down?
 const gameFocus = createGameFocus();
 let space, earth = null, builder, mpCollisions, chat, mpMenu;
 addEventListener('keydown', e => builder?.keyboardHandler?.(e), true);
@@ -219,8 +223,11 @@ const challenges = await createChallenges({ scene, world, car, minimap, vehicles
 },
   // the race menu (J, ☰ Menu → Races, a start ring) closes the other panels like they close it; not over the spawn
   // map, the Garage or the builder; a start ring doesn't pop it over Settings / Help / the ☰ Menu either
-  canOpenMenu: () => !space?.away && !earth?.blocked && !sessionSpawn.blocked && !garage.open && !builder.open,
-  canAutoOpen: () => !space?.away && !earth?.active && !settings.open,
+  canOpenMenu: () => sessionSpawn.ready || (!space?.away && !earth?.blocked && !sessionSpawn.blocked && !garage.open && !builder.open),
+  thumbs: () => vehicleThumbs,
+  // a race chosen on the start screen: the session starts at its start line
+  beforeStart: (race, go) => sessionSpawn.choosing && (challenges.closeMenu(), sessionSpawn.startRace(race.start, go), true),
+  canAutoOpen: () => !sessionSpawn.choosing && !space?.away && !earth?.active && !settings.open,
   onMenuOpen: () => { settings.close(); garage.close(); vehicles.close(); if (minimap.open) minimap.toggle(false); clearKeys(); } });
 const wind = createWind({ seed: crypto.getRandomValues(new Uint32Array(1))[0], world,
   sunny: () => atmosphere.phase === 'day' && atmosphere.rain === 0 && !atmosphere.raining && (atmosphere.settings.cycle || atmosphere.preset === 'midday'),
@@ -281,6 +288,9 @@ booted(1);
 document.getElementById('loading').remove();
 const cosmetics = createCosmetics(vehicles, { isUnlocked: id => challenges.rewards.has(id) });
 const gliderColors = createGliderColors({ car: glider, bike: bikeGlider });
+// the showroom behind the start screen, the V picker and the Garage (frontstage.js); drawn instead of the world
+const front = createFrontStage({ renderer, cosmetics, film: realLook ? .92 : 0 });
+openCars(vehicles.getType('car')); front.load();       // the vehicle on the start screen and its road come before the land's large pictures
 // every vehicle type's model built and its shaders compiled ahead, one per frame (no stutter on a first switch)
 const warmup = createWarmup({ renderer, scene, camera, vehicles, cosmetics, lights: vehicleLights });
 // R / crash respawns onto ground that hasn't streamed in wait there until it has (respawnhold.js)
@@ -374,23 +384,29 @@ bindWiderEarth(document.getElementById('wider-earth'), widerEarth, enabled => {
 document.body.classList.toggle('space-map-ready', typeof minimap.setSpaceAway === 'function');
 const spaceMapState = { shipPos: new THREE.Vector3(), targetId: null };
 let spaceMapElapsed = .25;
-const garage = createGarage({ cosmetics, vehicles, gliderColors, rewards: challenges.rewards,
-  canOpen: () => !sessionSpawn.blocked && challenges.state === 'idle',
+const backToStart = () => { if (sessionSpawn.ready) startScreen.choose(); };       // a panel opened from the start screen closed
+const garage = createGarage({ cosmetics, vehicles, gliderColors, rewards: challenges.rewards, stage: front,
+  canOpen: () => (!sessionSpawn.blocked || sessionSpawn.ready) && challenges.state === 'idle',
   onOpen: () => { settings.close(); vehicles.close(); challenges.closeMenu(); minimap.toggle(false); clearKeys(); },
-  onClose: () => clearKeys(),
+  onClose: () => { clearKeys(); backToStart(); },
 });
 
 // V picker (vehiclepicker.js) and its pictures, drawn offscreen in idle time once the warm-up is done (frame())
 const vehicleThumbs = createVehicleThumbs({ cosmetics });
-createVehiclePicker({ vehicles, thumbs: vehicleThumbs,
+createVehiclePicker({ vehicles, thumbs: vehicleThumbs, stage: front, onClose: () => backToStart(),
   onOpen: () => { settings.close(); garage.close(); challenges.closeMenu(); if (minimap.open) minimap.toggle(false); clearKeys(); },
   racing: () => challenges.state !== 'idle',      // types locked like the Garage's (a vehicle switch still ends the race)
   canOpen: () => sessionSpawn.pickerAllowed,
-  onGarage: garage.show, canGarage: () => challenges.state === 'idle' && !sessionSpawn.blocked,
+  onGarage: garage.show, canGarage: () => challenges.state === 'idle' && (!sessionSpawn.blocked || sessionSpawn.ready),
+  starting: () => sessionSpawn.choosing,
 });
 const vehiclesButton = document.getElementById('vehicles-button');
 vehiclesButton?.addEventListener('click', () => vehicles.show(vehiclesButton));
 if (vehiclesButton) vehiclesButton.disabled = false;
+const mapButton = document.getElementById('map-button'); mapButton.disabled = false; mapButton.addEventListener('click', () => minimap.toggle(true));
+// a race under way: Restart and Leave in the menu
+const raceItems = [['race-restart-button', () => challenges.start(challenges.current)], ['race-leave-button', () => challenges.quit()]].map(([id, act]) => { const b = document.getElementById(id); b.addEventListener('click', act); return b; });
+document.getElementById('menu-button').addEventListener('click', () => { const on = ['countdown', 'running'].includes(challenges.state) && !mp.inGame; raceItems.forEach(b => { b.hidden = !on; }); raceItems[1].hidden = !['countdown', 'running'].includes(challenges.state); mapButton.hidden = challenges.state !== 'idle'; }, true);
 const racesButton = document.getElementById('races-button');      // ☰ Menu → Races: the J race menu
 racesButton?.addEventListener('click', () => challenges.openMenu(undefined, { from: racesButton }));
 if (racesButton) racesButton.disabled = false;
@@ -485,7 +501,9 @@ const loadBackup = lazy(async () => (await import('./backuppanel.js')).createBac
   challenges.state !== 'idle' ? 'Finish or leave the race first.' : mp.inGame ? 'Leave the multiplayer game first.' : null }));
 settings.bindBackup(loadBackup);
 
-settings.ready(clearKeys, () => {
+// a panel opened from the start screen closed: back to it, or drive when a game was joined
+const panelClosed = () => { if (settings.open || !sessionSpawn.ready) return; if (mp.inGame) sessionSpawn.startOnline(); else startScreen.choose(); };
+settings.ready(() => { clearKeys(); panelClosed(); }, () => {
   builder.close(false);
   garage.close(); vehicles.close(); challenges.closeMenu(); if (minimap.open) minimap.toggle(false);
 });
@@ -532,6 +550,7 @@ const loadMultiplayer = lazy(async () => {
   mpCollisions = createCollisions({ mp: net, player: () => vehicles.current, vehicles: [vehicles.car, vehicles.bike, ...vehicles.aircraft],
     predictedState: remotes.predictedState, enabled: () => mpMenu.world.bump });
   createRaces({ challenges, car });
+  net.on('connected', () => setTimeout(() => { if (net.inGame && !net.isHost && sessionSpawn.ready) { settings.close(); panelClosed(); } }));     // let in from the start screen: drive
   mpButton.removeEventListener('click', openMultiplayer);
   Object.assign(window.game.multiplayer, { mp: net, chat, menu: mpMenu, collisions: mpCollisions });
   window.game.remotes = remotes;
@@ -550,6 +569,7 @@ addEventListener('keydown', e => {
   if (e.gameUI || builder.open || editingInput(e.target) || editingInput(document.activeElement)) return;
   // Repeat continues an owned press; it must not resurrect one after key-up or focus/UI clearing.
   if (e.repeat && !keys.has(e.code)) return;
+  if (e.code === 'Escape' && !e.defaultPrevented && escPlaying && gameFocus.playing() && challenges.state === 'idle') { document.getElementById('menu-button').click(); return; }
   keys.add(e.code);
   if (/^[a-z]$/i.test(e.key)) letters.set(e.code, 'Key' + e.key.toUpperCase());
   audio.start();
@@ -833,7 +853,7 @@ const vmsgEl = Object.assign(document.createElement('div'), { id: 'veh-msg' }); 
 new ResizeObserver(([e]) => document.body.style.setProperty('--strip', e.target.offsetHeight + 'px')).observe(document.getElementById('hud'));   // from the seat "Watch the replay" stays under the strip
 // bike / jet read-out (throttle, height, warnings…) sits above the speed, clear of the help text bottom-right
 const vlineEl = Object.assign(document.createElement('div'), { id: 'veh-line' });
-vlineEl.style.cssText = 'font-size:14px;font-weight:700;margin-bottom:4px;font-variant-numeric:tabular-nums;';
+const gearEl = document.getElementById('gear'), revsEl = document.getElementById('revs'), revsBar = revsEl.firstElementChild;
 speedEl.before(vlineEl);
 // speed number + unit label (km/h ⇄ mph). U and Settings change the display units.
 const speedNumEl = document.getElementById('speed-num'), speedUnitEl = document.getElementById('speed-unit');
@@ -854,8 +874,6 @@ onUnits(showUnits); showUnits();
 // screenshot it when a control doesn't work on their machine.
 const BUILD = '2026-11-14 cosmetics and street map';
 const dbgEl = Object.assign(document.createElement('pre'), { id: 'debug-readout' });
-dbgEl.style.cssText = 'position:fixed;left:8px;top:64px;z-index:50;margin:0;padding:8px 10px;max-width:min(560px,calc(100vw - 16px));' +
-  'background:rgba(0,0,0,.72);color:#e8f0e8;font:12px/1.45 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;border-radius:6px;pointer-events:none;';
 dbgEl.hidden = !/[?&]debug\b/.test(location.search);
 document.body.append(dbgEl);
 addEventListener('keydown', e => { if (e.code === 'F8' && !e.repeat) { dbgEl.hidden = !dbgEl.hidden; e.preventDefault(); } });
@@ -949,7 +967,10 @@ function frame(now) {
   if (!stage || mp.inGame) combat.update(dt);
   // the V picker and the race menu pause the game like the Garage (race clock too), except in multiplayer where the
   // others play on
-  const picking = (vehicles.open || challenges.menuOpen) && !mp.inGame, frozen = !!net?.watching || garage.open || picking || builder.open || !!stage;
+  // where the showroom is up, and what stands in it
+  const room = stage ? '' : garage.open ? 'paint' : vehicles.open ? 'garage' : sessionSpawn.home ? 'home' : '';
+  front.look(room, room === 'paint' ? garage.kind : room === 'garage' ? vehicles.shown.kind : vehicles.current.kind, room === 'garage' ? vehicles.shown.type : vehicles.getType(room === 'paint' ? garage.kind : vehicles.current.kind));
+  const picking = (vehicles.open || challenges.menuOpen || settings.open) && !mp.inGame, frozen = !!net?.watching || garage.open || picking || builder.open || !!stage;
   if (challenges.blocked || crossing) acc = 0;
   acc += crossing || sessionSpawn.blocked || frozen || respawnHold.blocked || challenges.blocked || earth.blocked ? 0 : dt;
   while (acc >= STEP && !crossing && !challenges.blocked && !respawnHold.blocked && !earth.blocked && !builder.open) { car.savePrev(); if (!combat.stopped) { autoland.step(STEP, input); car.step(STEP, input); if (earth.active && !space.away) challenges.constrain(); if (home) { builder.step(vehicles.current); mpCollisions?.step(STEP); challenges.constrain(); rim?.constrain(car); } } acc -= STEP; }
@@ -988,7 +1009,6 @@ function frame(now) {
     challenges.state === 'idle' && !mp.inGame && !stage && !document.hidden && !sessionSpawn.blocked && !respawnHold.blocked && !challenges.blocked && warmup.done
       && (minimap.open || settings.open || frozen || (car.vel.lengthSq() < 1 && car.mode !== 'air')), drawn3D && (minimap.open || sessionSpawn.blocked) && !mp.inGame && !sessionSpawn.loading);
   windView.update(dt);
-  garage.update(dt);
   audio.view(seatView, frozen || sessionSpawn.blocked || respawnHold.blocked || challenges.blocked || earth.blocked);
   if (!stage) audio.update(car, input, dt, atmosphere);
   if (camMode === 2 && !builder.open) ensureGroundInterior(vehicles.current.mesh, vehicles.current.kind, vehicles.current.type);
@@ -1029,12 +1049,14 @@ function frame(now) {
   remotes.update(dt);
   // vehicle shader warm-up / pictures: not while the full map is open (a shader compile is a long frame), except while
   // the chosen start point loads. Race loading owns scene compilation; defer unrelated vehicle warm-up.
-  const holdWarmup = !picturesReady || raceLoading || (minimap.open && !(sessionSpawn.loading && !mapBusy));
+  const holdWarmup = !picturesReady || raceLoading || (!!room && !sessionSpawn.loading) || (minimap.open && !(sessionSpawn.loading && !mapBusy));
   if (!holdWarmup) warmup.step();
   if (!holdWarmup && warmup.done && !vehicleThumbs.started) vehicleThumbs.start(['car', 'bike', 'jet'].map(k => [k, vehicles.getType(k)]));
   // the full map (M, or the spawn map) covers the screen: the 3D view, dimmed behind it, holds its last frame (one is
   // drawn if there is none yet: the spawn map opens before the first frame); in multiplayer ~4 times a second (mapview.js)
-  if (picturesReady && (raceLoading || draw3D({ open: minimap.open, drawn: drawn3D, multiplayer: mp.inGame, spawn: sessionSpawn.blocked, busy: mapBusy, now, last: last3D }))) {
+  if (challenges.menuOpen && !raceLoading) drawn3D = false;      // the race menu covers the whole window
+  else if (room) { front.draw(dt); drawn3D = false; }
+  else if (picturesReady && (raceLoading || draw3D({ open: minimap.open, drawn: drawn3D, multiplayer: mp.inGame, spawn: sessionSpawn.blocked, busy: mapBusy, now, last: last3D }))) {
     mirrors.frame(dt, vehicles.current.mesh, camMode === 2 && !builder.open && !stage && !space.away ? vehicles.current.mesh.userData.interior : null, graphics.level);
     drawView(() => { if (distant && horizon) horizon(camera, graphics, atmosphere, space); else space.render(camera); });
     drawn3D = true; last3D = now;
@@ -1063,7 +1085,12 @@ function frame(now) {
   if (spd !== speedNumEl._last) { speedNumEl.textContent = spd; speedNumEl._last = spd; }
   const unit = reading ? reading.unit : speedUnit();
   if (unit !== speedUnitEl._last) { speedUnitEl.textContent = unit; speedUnitEl._last = unit; }
-  const info = `${v.name}${car.drifting ? ' · DRIFT' : ''}`;
+  // the gear and the revs the sound is playing (audio/engines.js); vehicles without gears show none
+  const voice = audio.ctx?.state === 'running' && v.kind !== 'jet' ? audio.engine : null, motor = voice?.part?.p, gears = motor?.gears || 0;
+  const gear = gears > 1 ? (input.brake > 0 && !input.throttle && v.vel.dot(fw.set(0, 0, 1).applyQuaternion(v.quat)) < -.5 ? 'R' : String(voice.st.gear + 1)) : '';
+  if (gear !== gearEl._last) { gearEl.textContent = gear; gearEl.hidden = revsEl.hidden = !gear; gearEl._last = gear; }
+  if (gear) { const revs = Math.round(24 * Math.min(1, voice.st.rpm / motor.redline)); if (revs !== revsEl._last) { revsBar.style.width = `${revs / .24}%`; revsEl.classList.toggle('red', revs > 21); revsEl._last = revs; } }
+  const info = `<span>${v.name}</span>${car.drifting ? '<b> Drift</b>' : ''}`;
   if (info !== infoEl._last) { infoEl.innerHTML = info; infoEl._last = info; }
   const vline = v.hudInfo ? v.hudInfo().replace(/ · $/, '') : '';
   if (vline !== vlineEl._last) { vlineEl.innerHTML = promptText(vline); vlineEl._last = vline; }
@@ -1111,16 +1138,47 @@ if (spotLink) try {
 const nearTown = ({ x, z }) => minimap.towns.reduce((a, b) => (Math.hypot(b.x - x, b.z - z) < Math.hypot(a.x - x, a.z - z) ? b : a)).name;
 const sharedType = sharedSpot && typeInfo(sharedSpot.kind, sharedSpot.type).name;
 addEventListener('hashchange', () => { if (/^#(spot|join)=/.test(location.hash)) location.reload(); });      // a link opened in this same tab
-// The map gets one paint before the large textures compete for the network.
+// The start screen gets its car and one paint before the large textures compete for the network.
 // The spawn screen stays up through the last GPU upload and tree photograph.
-const pictures = realLook && new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+const pictures = realLook && new Promise(resolve => { const stop = onModel(() => { stop?.(); resolve(); }); setTimeout(resolve, 4000); if (modelReady('car', vehicles.getType('car'))) resolve(); })
+  .then(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
   .then(() => Promise.all([realLook.loadSurfaces(renderer), world.woods.loadPictures()]))
   .then(() => world.treeFX.warmup(renderer, camera, scene))
   .catch(error => console.warn('Detailed look preparation', error))
   .then(() => { picturesReady = true; });
+const startScreen = createStartScreen({ welcome: newPlayer });
+front.handle(startScreen.turn);
+const showVehicle = () => { const v = vehicles.current, type = typeInfo(v.kind, vehicles.getType(v.kind)); startScreen.vehicle(type.name, type.description); };
+// ◂ ▸ on the start screen: through every type of every vehicle
+function stepVehicle(step) {
+  const all = VEHICLES.flatMap(v => vehicleTypes(v.kind).map(t => [v.kind, t.id])), kind = vehicles.current.kind;
+  const [k, id] = all[(all.findIndex(([a, b]) => a === kind && b === vehicles.getType(kind)) + step + all.length) % all.length];
+  vehicles.setType(k, id); vehicles.switchTo(k, { place: false });
+}
+// the pictures on the start screen's plates: a race's route, two of the vehicles, the map
+async function startTiles() {
+  showVehicle();
+  const count = VEHICLES.reduce((n, v) => n + vehicleTypes(v.kind).length, 0), races = challenges.list;
+  const pic = await mapPicture('./assets/'), featured = races.find(r => r.pace === 'top') || races[0];
+  startScreen.tile('races', `${races.length} races`, c => drawRoutePreview(c, featured, pic));
+  if (pic) startScreen.tile('map', '', (c, w, h) => { const g = c.getContext('2d'), [mw, mh] = pic.meta.size, s = Math.max(w / mw, h / mh) * 2.2; pic.draw(g, pic.img, w / 2 - mw * s * .5, h / 2 - mh * s * .5, s); });
+  // the two below are pictures of the game's own vehicles (assets/ui/tile-*.webp): drawing them live would hold up the start
+  for (const [what, text, colour] of [['garage', `${count} vehicles`, '#59626e'], ['online', '', '#8b3a22']]) {
+    const img = new Image(); img.src = `./assets/ui/tile-${what}.webp`; await img.decode().catch(() => {});
+    startScreen.tile(what, text, (c, w, h) => {
+      const g = c.getContext('2d'), k = Math.max(w * .86 / 560, h * .8 / 340); g.fillStyle = colour; g.fillRect(0, 0, w, h);
+      if (img.naturalWidth) { g.imageSmoothingQuality = 'high'; g.drawImage(img, w * .5 - 280 * k, h * .42 - 170 * k, 560 * k, 340 * k); }
+    });
+  }
+}
+vehicles.onSwitch(showVehicle); vehicles.onTypeChange(showVehicle);
+addEventListener('resize', () => { if (sessionSpawn.ready) startTiles(); });
 sessionSpawn.start({ world, car, minimap, challenges, clearKeys, rim, vehicles, space, pictures,
-  screen: createStartScreen({ welcome: newPlayer }), progress: loadProgress,
-  carName: vehicleLabel('car'), place: lastPlace.saved, placeName: lastPlace.saved && `In your ${vehicleLabel(lastPlace.saved.kind)}.`,
+  screen: startScreen, progress: loadProgress,
+  panelOpen: () => settings.open || garage.open || vehicles.open || challenges.menuOpen || !!document.querySelector('dialog[open]'),
+  pages: { onShow: startTiles, onStep: stepVehicle, onRaces: () => challenges.openMenu(), onGarage: () => vehicles.show(document.getElementById('start-garage')),
+    onOnline: openMultiplayer, onSettings: () => document.getElementById('settings-button').click(), onHelp: () => document.getElementById('help-button').click() },
+  place: lastPlace.saved, placeName: lastPlace.saved && `In your ${vehicleLabel(lastPlace.saved.kind)}.`,
   shared: sharedSpot, sharedName: sharedSpot && `Near ${nearTown(sharedSpot)}. Vehicle: ${sharedType}.`, badLink: spotLink && !sharedSpot,
   // → a function that puts the chosen type back
   useVehicle(kind, type = null) {
@@ -1138,7 +1196,6 @@ sessionSpawn.start({ world, car, minimap, challenges, clearKeys, rim, vehicles, 
   // The streaming focus had no ground height. Start the chase view at the actual destination.
   onPlaced() { camY = camYaw = null; camPitch = 0; camCeiling = Infinity; jFollowing = false; },
 });
-openCars(vehicles.getType('car'));           // the start map is up: the car's own shape may be fetched now
 window.game.sessionSpawn = sessionSpawn; window.game.firstDrive = firstDrive; window.game.lastPlace = lastPlace;
 
 Object.assign(window.game, { weapons, combat, graphics, builder, wind, windView, clouds, farShadows, garage, cosmetics, atmosphere, drivingFX, vehicleLights, respawnHold, warmup, vehicleThumbs });
@@ -1152,7 +1209,7 @@ if (location.hash.startsWith('#join=')) {
   const hash = location.hash;
   clearHash();
   const ready = setInterval(() => {
-    if (sessionSpawn.blocked) return;
+    if (sessionSpawn.blocked && !sessionSpawn.ready) return;
     clearInterval(ready);
     loadMultiplayer().then(() => mpMenu.invite(hash)).catch(ignoreLoadError);
   }, 200);

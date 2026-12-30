@@ -1,5 +1,5 @@
-// Shared start-up for browser scripts (puppeteer pages): open the game, get past the spawn map like a player
-// (click campus), wait for the tiles, and optionally hold the car at a point the way H / goHome() does.
+// Shared start-up for browser scripts (puppeteer pages): open the game, get past the start screen like a player
+// (Drive, or a point on the map), wait for the tiles, and optionally hold the car at a point the way H / goHome() does.
 // Start-up from tools/river_shots.mjs; the click point from tools/spawn_test.mjs; holding from spawn.js move().
 //   import { GAME_URL, RELAY_URL, startGame, holdCar, watchErrors } from './lib/startgame.mjs';
 //   const errors = []; watchErrors(page, 'host', errors);
@@ -25,14 +25,18 @@ export async function startGame(page, { url = GAME_URL, relay = null, storage = 
   }, relay, storage);
   await page.goto(url, { waitUntil: 'load', timeout });
   await page.waitForFunction(() => window.game?.sessionSpawn, { timeout });
-  if (await page.evaluate(() => game.sessionSpawn.blocked)) {      // "Where do you want to start?": click the spawn point
-    await page.waitForSelector('#fullmap.open canvas', { visible: true, timeout: 30000 });
-    const at = await page.evaluate(async (x, z) => {               // world → screen on the full map (it opens at zoom 1)
+  if (await page.evaluate(() => game.sessionSpawn.blocked)) {      // the start screen: Drive starts at the campus, the map anywhere else
+    if (spawn === CAMPUS) await page.click('#start-drive');
+    else {
+    await page.click('#start-map'); await page.waitForSelector('#fullmap.open canvas', { visible: true, timeout: 30000 });
+    await page.click('#fullmap [data-z=fit]'); await new Promise(r => setTimeout(r, 400));
+    const at = await page.evaluate(async (x, z) => {               // world → screen on the whole map
       const m = await fetch('./assets/minimap.json').then(r => r.json()), im = { width: m.size[0], height: m.size[1] };
       const r = document.querySelector('#fullmap canvas').getBoundingClientRect(), s = Math.min(r.width / im.width, r.height / im.height);
       return [r.left + r.width / 2 + ((x - m.extent[0]) / m.mpp - im.width / 2) * s, r.top + r.height / 2 + ((z - m.extent[1]) / m.mpp - im.height / 2) * s];
     }, spawn.x, spawn.z);
     await page.mouse.click(...at);
+    }
     await page.waitForFunction(() => !game.sessionSpawn.blocked, { timeout });
   }
   await page.evaluate(() => {

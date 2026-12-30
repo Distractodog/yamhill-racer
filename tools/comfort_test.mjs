@@ -23,6 +23,6 @@ function lab(hex, m) {
 const worst = pairs => Math.min(...Object.values(SEEN).flatMap(m => pairs.map(([a, b]) => Math.hypot(...lab(signal(a), m).map((v, i) => v - lab(signal(b), m)[i])))));
 const pairs = [['next', 'later'], ['next', 'finish'], ['later', 'finish'], ['start', 'later'], ['start', 'finish'], ['next', 'way']];
 const clear = worst(pairs), letters = MEDALS.map(m => MEDAL_ICON[m]); assert(clear > 25, `closest pair ${clear}`); assert.equal(new Set(letters).size, 3);
-setComfort({ clear: false }, s); assert.equal(s.v[KEY], undefined, 'all usual: nothing saved'); const before = worst(pairs); assert(before < clear); assert.equal(signal('next'), '#35e0ff'); assert.equal(MEDAL_ICON.gold, '🥇'); stop();
+setComfort({ clear: false }, s); assert.equal(s.v[KEY], undefined, 'all usual: nothing saved'); const before = worst(pairs); assert(before < clear); assert.equal(signal('next'), '#35e0ff'); assert.match(MEDAL_ICON.gold, /medal gold/); stop();
 const main = readFileSync(new URL('../game/src/main.js', import.meta.url), 'utf8'); for (const line of main.split('\n').filter(l => /Math\.sin\(shakeT/.test(l))) assert(/shakeScale/.test(line) || /\* amp/.test(line), line);
 console.log(`PASS: saved options, damaged data; closest pair of colours for any eye ${clear.toFixed(0)} (usual colours ${before.toFixed(0)}); letters ${letters.join(' ')}`);

@@ -34,8 +34,6 @@ export function installPerf(renderer) {
   if (show) {
     el = document.createElement('pre');
     el.id = 'perf';
-    el.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:40;margin:0;padding:6px 8px;'
-      + 'background:rgba(0,0,0,.72);color:#e8f0e8;font:12px/1.4 ui-monospace,monospace;pointer-events:none;border-radius:6px;';
     document.body.append(el);
   }
   let last = 0, left = 0, frames = 0, acc = 0, avg = 16.7, slowFor = 0, fastFor = 0;

@@ -1,7 +1,8 @@
 import { validGhost, ghostCourse } from './ghostformat.js';
 import { defaultRelay, DEPLOYED_RELAY } from './mp/net.js';
 
-import { choice, read, valid, consent, style } from './sharing.js';
+import { choice, read, valid, consent } from './sharing.js';
+const CLOSE = '<svg class="ico" viewBox="0 0 20 20" aria-hidden="true"><path d="m4 4 12 12M16 4 4 16"/></svg>';
 const secret = 'yr-score-key-1';
 function key() {
   const value = read(secret) || crypto.randomUUID().replaceAll('-', '');
@@ -23,10 +24,9 @@ async function request(course, body, id) {
 }
 const unavailable = 'The times list is not available.';
 export async function board(c, race, fmt) {
-  style();
   const course = ghostCourse(c), dialog = document.createElement('dialog');
   dialog.id = 'scores';
-  dialog.innerHTML = '<button style="float:right">Close</button><h2></h2><p role="status">Loading times…</p><div></div>';
+  dialog.innerHTML = '<button class="room-close" aria-label="Close">' + CLOSE + '</button><h2></h2><p role="status">Loading times…</p><div></div>';
   dialog.querySelector('h2').textContent = c.name;
   dialog.querySelector('button').onclick = () => dialog.close();
   dialog.onclose = () => dialog.remove();
@@ -80,7 +80,6 @@ export function compact(run, splits) {
 }
 
 export function finishTools(root,c,run,splits,race,fmt) {
-  style();
   root.innerHTML = '<button>Fastest times</button><span role="status"></span>';
   root.firstChild.onclick = () => board(c,race,fmt);
   if (!run) { root.lastChild.textContent = 'No replay for this run.'; return; }

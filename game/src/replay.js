@@ -3,8 +3,6 @@
 import * as THREE from 'three';
 import { isKey, keyText, onKeys } from './keys.js';
 import { keepPose } from './replaybuffer.js';
-const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = new URL('./photomode.css', import.meta.url).href;
-document.head.append(css);
 const ANGLES = [['behind', 'Behind'], ['front', 'Front'], ['roadside', 'Roadside'], ['above', 'Above']];
 const STOP = 2.6, WAIT = 12;             // seconds of driving per roadside place; the longest wait for ground
 const clamp = THREE.MathUtils.clamp, UP = new THREE.Vector3(0, 1, 0);
@@ -14,7 +12,7 @@ export function createReplay({ camera, buffer, vehicle, ready, groundAt, trees, 
   const root = document.createElement('section');
   root.id = 'replay-view'; root.className = 'stage-panel'; root.hidden = true; root.setAttribute('role', 'dialog'); root.setAttribute('aria-label', 'Replay');
   root.innerHTML = `<div class="stage-row">${ANGLES.map(([id, name]) => `<button type="button" data-angle="${id}" aria-pressed="false">${name}</button>`).join('')}</div>
-    <div class="stage-row"><button type="button" class="replay-play">Pause</button><input class="replay-time" type="range" min="0" step="0.05" aria-label="Time in the replay"><output></output><button type="button" class="replay-slow" aria-pressed="false">Slow motion</button><button type="button" class="replay-done">Done</button></div>
+    <div class="stage-row"><button type="button" class="replay-play go">Pause</button><input class="replay-time" type="range" min="0" step="0.05" aria-label="Time in the replay"><output></output><button type="button" class="replay-slow" aria-pressed="false">Slow motion</button><button type="button" class="replay-done">Done</button></div>
     <p class="stage-help"></p><p class="stage-status" role="status"></p>`;
   document.body.append(root);
   const $ = c => root.querySelector(c), play = $('.replay-play'), slider = $('.replay-time'), slow = $('.replay-slow'), status = $('.stage-status');

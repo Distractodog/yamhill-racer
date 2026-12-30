@@ -4,7 +4,8 @@ import { Car, TUNING_DEFAULTS } from '../game/src/car.js';
 import { createChallenges } from '../game/src/challenges.js';
 const elements = new Map(), controls = new Map(), storage = new Map();
 const canvas={fillRect(){},beginPath(){},moveTo(){},lineTo(){},fill(){}};
-function element(){return {style:{},setAttribute(){},addEventListener(){},append(e){if(e.id)elements.set(e.id,e);},querySelectorAll(){return [];},getContext(){return canvas;},querySelector(selector){if(!controls.has(selector))controls.set(selector,{addEventListener(type,fn){this[type]=fn;}});return controls.get(selector);}};}
+function element(){return {style:{setProperty(){}},dataset:{},classList:{add(){},remove(){},toggle(){},contains(){return false;}},children:[],setAttribute(){},removeAttribute(){},toggleAttribute(){},focus(){},remove(){},replaceChildren(){},insertBefore(){},scrollIntoView(){},scrollTo(){},scrollBy(){},contains(){return false;},closest(){return null;},getBoundingClientRect(){return {left:0,top:0,right:0,bottom:0,width:0,height:0};},
+  addEventListener(type,fn){this[type]=fn;},append(...list){for(const e of list)if(e?.id)elements.set(e.id,e);},querySelectorAll(){return [];},getContext(){return canvas;},querySelector(selector){if(!controls.has(selector))controls.set(selector,element());return controls.get(selector);}};}
 globalThis.document={createElement:element,head:element(),body:element()};
 globalThis.localStorage={getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)};
 let keydown;globalThis.addEventListener=(type,fn)=>{if(type==='keydown')keydown=fn;};
@@ -15,12 +16,12 @@ const world={heightAt:()=>0,terrainAt:()=>0,groundAt:()=>0,surfaceAt:()=>3,water
 const car=new Car(world,{...TUNING_DEFAULTS});
 const challenges=await createChallenges({scene:new THREE.Scene(),world,car,minimap:{open:false}});
 async function finish(){await challenges.start(0);challenges.update(3.01);car.pos.z=9;challenges.update(.1);car.pos.z=11;challenges.update(.1);assert.equal(challenges.state,'finished');}
-await finish();assert(challenges.rewards.has('campus'));assert.match(elements.get('ch-done').innerHTML,/NEW LIVERY UNLOCKED/);
+await finish();assert(challenges.rewards.has('campus'));assert.match(elements.get('ch-done').innerHTML,/ch-reward/);
 for(const code of ['Enter','Space','NumpadEnter']){const e={code,target:{closest:()=>({})}};keydown(e);assert.equal(e.gameUI,true);assert.equal(challenges.state,'finished','native action key must not restart the race');}
 controls.get('[data-action="roam"]').click();assert.equal(challenges.state,'idle');
-await finish();assert.doesNotMatch(elements.get('ch-done').innerHTML,/NEW LIVERY UNLOCKED/);
+await finish();assert.doesNotMatch(elements.get('ch-done').innerHTML,/ch-reward/);
 controls.get('[data-action="races"]').click();assert(challenges.menuOpen);assert.equal(elements.get('ch-done').style.display,'none');
-challenges.closeMenu();assert.equal(elements.get('ch-done').style.display,'block');
+challenges.closeMenu();assert.equal(elements.get('ch-done').style.display,'grid');
 await controls.get('[data-action="retry"]').click();assert.equal(challenges.state,'countdown');
 challenges.quit();
 // medals on the finish screen: targets from challenges.json, the medal earned, personal best, the best medal saved, Next race

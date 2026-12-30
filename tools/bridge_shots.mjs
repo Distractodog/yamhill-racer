@@ -58,11 +58,7 @@ try {
   await page.goto(url, { waitUntil: 'load' });
   await page.waitForFunction(() => window.game?.sessionSpawn, { timeout: 120000 });
   if (await page.evaluate(() => window.game.sessionSpawn.blocked)) {
-    await page.waitForSelector('#fullmap.open canvas', { visible: true, timeout: 30000 });
-    const spawnMap = await page.$('#fullmap canvas');
-    const box = await spawnMap.boundingBox();
-    if (!box) throw new Error('Spawn map has no visible bounds');
-    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await page.click('#start-drive');
     await page.waitForFunction(() => !window.game.sessionSpawn.blocked, { timeout: 120000 });
   }
   await page.evaluate(() => {

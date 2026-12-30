@@ -266,7 +266,7 @@ export function createRaceCore({ mp, challenges, ui = {}, timers = globalThis, p
     const r = rows().filter(x => x.status !== 'dnf');
     const show = r.slice(0, 5), me = r.find(x => x.me);
     if (me && !show.includes(me)) show.push(me);
-    return `<div class="mp-places">${show.map(x => `<div class="${x.me ? 'me' : ''}">${ordinal(x.place)} ${esc(x.name)}${x.status === 'finished' ? ' ✓' : ''}</div>`).join('')}</div>`;
+    return `<div class="mp-places">${show.map(x => `<div class="${x.me ? 'me' : ''}">${ordinal(x.place)} ${esc(x.name)}${x.status === 'finished' ? ' · Finished' : ''}</div>`).join('')}</div>`;
   }
   function resultsHtml() {
     const r = rows(); if (!r.length) return '';

@@ -83,10 +83,8 @@ try {
     await page.evaluateOnNewDocument(() => { try { Object.defineProperty(navigator, 'getGamepads', { value: () => [] }); } catch {} });
     await page.goto(url, { waitUntil: 'load', timeout: 120000 });
     await page.waitForFunction(() => window.game?.sessionSpawn, { timeout: 120000 });
-    if (await page.evaluate(() => game.sessionSpawn.blocked)) {            // finish start-up through the spawn map
-      await page.waitForSelector('#fullmap.open canvas', { visible: true, timeout: 30000 });
-      const box = await (await page.$('#fullmap canvas')).boundingBox();
-      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    if (await page.evaluate(() => game.sessionSpawn.blocked)) {            // start at the campus
+      await page.click('#start-drive');
       await page.waitForFunction(() => !game.sessionSpawn.blocked, { timeout: 120000 });
     }
     await page.evaluate(() => {

@@ -49,7 +49,6 @@ export function spotControls(root,bar,list,current,choose,note) {
   try { store=favourites(globalThis.localStorage); } catch {}
   function button(parent,label,action) {
     const b=document.createElement('button'); b.type='button'; b.textContent=label;
-    b.style.cssText='padding:7px 10px;border:1px solid #ffffff40;border-radius:7px;background:#244c40;color:white;cursor:pointer;font:600 13px system-ui';
     b.addEventListener('click',()=>{
       try { action(); } catch { note('Could not save. Check browser storage or remove a favourite.'); }
     });
@@ -59,8 +58,8 @@ export function spotControls(root,bar,list,current,choose,note) {
   function show() {
     list.innerHTML=''; list.hidden=false;
     for(const p of [...(store?.list || []),...spots]) {
-      const row=document.createElement('div'); row.style.cssText='display:flex;gap:4px;margin:2px';
-      button(row,p.name,()=>{list.hidden=true;choose(p,false);}).style.flex='1';
+      const row=document.createElement('div'); row.className='pp-row';
+      button(row,p.name,()=>{list.hidden=true;choose(p,false);});
       if (!spots.includes(p)) {
         button(row,'Rename',()=>{store.rename(p,prompt('Name this favourite',p.name));show();});
         button(row,'Remove',()=>{store.remove(p);show();});
@@ -68,9 +67,7 @@ export function spotControls(root,bar,list,current,choose,note) {
       list.append(row);
     }
   }
-  list.style.maxHeight='55vh'; list.style.overflowY='auto';
   const actions=document.createElement('div'); actions.className='pp-actions';
-  actions.style.cssText='position:absolute;right:8px;top:8px;display:flex;gap:6px';
   root.append(actions);
   button(actions,'Places and favourites',()=>list.hidden ? show() : list.hidden=true);
   button(actions,'Surprise me',()=>{list.hidden=true;choose(surprise(),true);});

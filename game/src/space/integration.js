@@ -38,11 +38,6 @@ export function createSpaceIntegration({ renderer, scene, world, vehicles, home,
   // Draw the guide as a navigation overlay after foreground terrain, which lives
   // in a separate depth buffer and would otherwise cover the approach direction.
   spaceGuide.layers.set(1);
-  if (typeof document !== 'undefined') {
-    const style = document.createElement('style');
-    style.textContent = 'body.space-away:not(.space-map-ready) #fullmap, body.space-away #pin-hud, body.space-away .mm-route, body.space-away #ch-hud, body.space-away #ch-split { display:none !important; }';
-    document.head.append(style);
-  }
   function hideOverlays(away) {
     if (away === overlaysHidden) return;
     overlaysHidden = away;
@@ -277,9 +272,7 @@ export function createSpaceIntegration({ renderer, scene, world, vehicles, home,
     target = id; ship.autopilot.setTarget(id);
     if (id !== null && !nav && typeof document !== 'undefined') {
       nav = document.createElement('div'); nav.id = 'space-navigation';
-      nav.style.cssText = 'position:fixed;top:16px;left:50%;transform:translateX(-50%);text-align:center;color:white;font:14px sans-serif;text-shadow:0 1px 3px #000;pointer-events:none;z-index:10;';
       marker = document.createElement('div'); marker.id = 'space-target'; marker.textContent = '◇';
-      marker.style.cssText = 'position:fixed;color:white;font:24px sans-serif;transform:translate(-50%,-50%);pointer-events:none;';
       document.body.append(nav, marker);
     }
     if (id === null) {

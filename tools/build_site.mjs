@@ -112,11 +112,11 @@ const result = await emit(options);
 if (decode) process.exit(process.exitCode);
 for (const [name, path] of css) await cp(path, resolve(dir, name));
 for (const path of ['vendor/three/LICENSE', 'vendor/lil-gui/LICENSE.md']) await cp(resolve(game, path), resolve(out, path));
-const styles = await readFile(resolve(game, 'presentation.css'), 'utf8');
+const styles = await readFile(resolve(game, 'ui.css'), 'utf8');
 const bootstrap = await readFile(new URL('./site_bootstrap.js', import.meta.url), 'utf8');
 const html = (await readFile(resolve(game, 'index.html'), 'utf8'))
   .replace(/<script type="importmap">[\s\S]*?<\/script>\s*<link rel="modulepreload"[^>]*>/, '')
-  .replace('<link rel="stylesheet" href="presentation.css">', '<style>' + styles + '</style>')
+  .replace('<link rel="stylesheet" href="ui.css">', '<style>' + styles + '</style>')
   .replace(/<script type="module">[\s\S]*?<\/script>/, () => '<script type="module">' + bootstrap.replaceAll('CODE/', prefix + '/') + '</script>')
   .replace(/<script type="module" src="src\/(main|visits)\.js"><\/script>/g, '');
 await writeFile(resolve(out, 'index.html'), html);

@@ -8,9 +8,8 @@ export function createWindView({ scene, wind, current }) {
   for (const wing of wings) { wing.count = 0; wing.frustumCulled = false; scene.add(wing); }
   const dummy = new THREE.Object3D(), rotation = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
   const hud = document.createElement('div'); hud.id = 'wind-hud'; hud.hidden = true;
-  hud.style.cssText = 'font:600 14px system-ui;margin-top:4px;font-variant-numeric:tabular-nums;';
   const arrow = document.createElement('span'), label = document.createTextNode('');
-  arrow.textContent = '↑'; arrow.style.cssText = 'display:inline-block;margin-right:8px';
+  arrow.textContent = '↑';
   hud.append(arrow, label); document.getElementById('hud').append(hud);
   let columns = [], refresh = 0;
   return {

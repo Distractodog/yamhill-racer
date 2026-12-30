@@ -7,9 +7,9 @@ function session(options={}) {
   const spawn=createSpawn(), state={loaded:true,done:2,resets:[],quit:0,starts:0,kinds:[],times:[],said:[],problem:null,screen:null,...options};
   const car={pos:{y:10,set(x,y,z){this.x=x;this.y=y;this.z=z;}},vel:{set(){}},savePrev(){},interpolate(){},reset(...p){state.resets.push(p);}};
   const minimap={open:false,pickSpawn(fn,hint){state.pick=fn;state.hint=hint;this.open=!!fn;},toggle(v){this.open=v;}};
-  const screen={open:true,owns:()=>true,set(o){Object.assign(state,{drive:o.onDrive,again:o.onContinue,label:o.place,shared:o.shared,badLink:o.badLink,go:o.onShared});},
+  const screen={open:true,owns:()=>true,set(o){Object.assign(state,{drive:o.onDrive,again:o.onContinue,openMap:o.onMap,label:o.place,shared:o.shared,badLink:o.badLink,go:o.onShared});},
     choose(){state.screen='choose';},loading(t){state.screen=t;state.shown=[];},progress(p){state.shown.push(p.fraction);},
-    error(t,retry){state.screen='error';state.error=t;state.retry=retry;},close(){state.screen=null;}};
+    error(t,retry){state.screen='error';state.error=t;state.retry=retry;},close(){state.screen=null;},hide(){}};
   spawn.start({car,minimap,screen,world:{mapContains:x=>x>-2000,loadedAt:()=>state.loaded,spawnProgress:()=>({done:state.loaded?state.done:0,total:2})},
     clearKeys(){},challenges:{quit(){state.quit++;}},progress:{start(){},stop(){},read:t=>({fraction:t.done/t.total,problem:state.problem})},
     place:state.place,placeName:state.place&&'In your car.',useVehicle:k=>{state.kinds.push(k);},placeProblem:x=>x===110?'in a building':null,
@@ -34,15 +34,15 @@ for (const destination of ['drive', 'space', 'earth']) {
 { // a click on the map: refused outside, then waits for the ground
   const {spawn,state}=session({loaded:false});
   assert.equal(state.screen,'choose');assert.equal(state.label,undefined);
-  await state.pick(-5000,0);assert.equal(state.resets.length,0);assert(spawn.blocked);assert.equal(state.screen,'choose');
+  state.openMap();await state.pick(-5000,0);assert.equal(state.resets.length,0);assert(spawn.blocked);assert.equal(state.screen,'choose');
   const selecting=state.pick(3800,1400);assert(spawn.blocked);assert(spawn.loading);assert.equal(state.resets.length,0);
   state.loaded=true;state.done=1;await wait(150);assert(spawn.blocked,'the centre piece alone is not enough');assert.deepEqual(state.shown.at(-1),.5);
   state.done=2;await selecting;assert.deepEqual(spawn.point,[3800,1400]);assert.equal(state.starts,1);assert(!spawn.blocked);assert.equal(state.screen,null);
   await spawn.goHome();assert.equal(state.quit,1);assert.deepEqual(state.resets.at(-1),[3800,1400,0]);
 }
-{ // Drive: the campus, in the car, with one click
+{ // Drive: the campus, in the chosen vehicle, with one click
   const {spawn,state}=session();await state.drive();
-  assert.deepEqual(state.resets,[CAMPUS]);assert.deepEqual(state.kinds,['car']);assert.deepEqual(spawn.point,CAMPUS.slice(0,2));assert.equal(state.starts,1);
+  assert.deepEqual(state.resets,[CAMPUS]);assert.deepEqual(state.kinds,[],'the vehicle on the start screen stays');assert.deepEqual(spawn.point,CAMPUS.slice(0,2));assert.equal(state.starts,1);
 }
 { // Continue: place, heading, vehicle and time; no first drive
   const place={x:50,z:60,yaw:1.2,kind:'jet',time:700},{spawn,state}=session({place});assert.equal(state.label,'In your car.');
