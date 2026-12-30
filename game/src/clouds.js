@@ -28,9 +28,9 @@ export const LAYERS = [
     top: '#e4e8ec', under: '#78838e', glow: .25, grow: w => .75 + .35 * w.overcast, cover: w => w.sheet ? 0 : .95 * w.overcast },
   // mist: small soft patches lying on the terrain (lift: base above the lowest ground under it, m), only where that is
   // below alt[1] and fairly flat (steep: m of rise across the patch); true positions within radius (3D), fogged, no shell
-  { id: 'mist', shape: 'patch', variants: 3, cell: 220, radius: 1300, size: [100, 320], height: [18, 40], alt: [-20, 380], drift: .3,
-    lift: [-8, 6], steep: 35, top: '#f3f5f3', under: '#d6dcdb', glow: .5, opacity: .55, fade: [40, 250], far: [850, 1250],
-    cover: w => .6 * w.mist * (1 - w.rain) },
+  { id: 'mist', shape: 'patch', variants: 3, cell: 220, radius: 1300, size: [160, 395], height: [21, 44], alt: [-20, 380], drift: .3,
+    lift: [-8, 6], steep: 35, top: '#f3f5f3', under: '#d6dcdb', glow: .5, opacity: .64, fade: [44, 220], far: [850, 1250],
+    cover: w => .78 * w.mist * (1 - w.rain) },
 ];
 
 function hash(x, z, seed) {
@@ -225,7 +225,7 @@ export function createClouds({ scene, wind = null, atmosphere = null, quality = 
         if (low && hash(ix, iz, seed ^ 0x5bd1e995) < .5) continue;   // Low: half of them
         const cx = (ix + .15 + .7 * hash(ix, iz, seed ^ 71)) * cell + layer.driftX;
         const cz = (iz + .15 + .7 * hash(ix, iz, seed ^ 113)) * cell + layer.driftZ;
-        let dist = Math.hypot(cx - x, cz - z), cy;
+        let dist = Math.hypot(cx - x, cz - z), cy, fit = 1;
         if (def.lift) {
           // mist: on the lowest ground under the patch, only in flat-ish low ground; range is the true 3D distance
           if (dist > radius) continue;
@@ -237,11 +237,12 @@ export function createClouds({ scene, wind = null, atmosphere = null, quality = 
           }
           cy = lo + def.lift[0] + (def.lift[1] - def.lift[0]) * hash(ix, iz, seed ^ 401);
           if (!(hi - lo <= def.steep && cy >= def.alt[0] && cy <= def.alt[1])) continue;
+          fit = clamp((def.steep - (hi - lo)) / 9, 0, 1) * clamp((def.alt[1] - cy) / 35, 0, 1);
           dist = Math.hypot(dist, cy - y);
         }
         if (dist > radius) continue;
         // grow in as the weather raises the cover and shrink away at the rim instead of popping
-        const grow = clamp((cover - h0) / .06, 0, 1) * clamp((radius - dist) / rim, 0, 1);
+        const grow = clamp((cover - h0) / .06, 0, 1) * clamp((radius - dist) / rim, 0, 1) * fit;
         if (grow <= .02) continue;
         const h2 = hash(ix, iz, seed ^ 211), h3 = hash(ix, iz, seed ^ 307);
         const width = (def.size[0] + (def.size[1] - def.size[0]) * h2 ** 1.3) * (.4 + .6 * grow) * grown;

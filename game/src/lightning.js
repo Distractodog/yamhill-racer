@@ -19,6 +19,7 @@ export function createLightning({ scene, sun, hemi, ground = () => 0, calm = () 
   const mesh = new THREE.Mesh(geometry, material); mesh.name = 'lightning'; mesh.frustumCulled = false; mesh.visible = false; mesh.raycast = () => {}; scene.add(mesh);
   const fine = fxLook()?.bolt(scene, SEGMENTS);               // the detailed look's bolt along the same way
   const white = new THREE.Color('#cdd8f5'), side = new THREE.Vector3(), look = new THREE.Vector3(), sounds = [];
+  const source = new THREE.Vector3();
   let age = Infinity, next = 4, distance = 0, roof = null, bright = 1, thunder = () => {}, eye = null;
   function line(start, points, top, foot, width, wander, o) {
     let px = top[0], py = top[1], pz = top[2], pw = width;
@@ -39,6 +40,7 @@ export function createLightning({ scene, sun, hemi, ground = () => 0, calm = () 
     const x = eye.position.x + Math.sin(turn) * d, z = eye.position.z + Math.cos(turn) * d, g = ground(x, z), y = Number.isFinite(g) ? g : 0;
     side.set(Math.cos(turn), 0, -Math.sin(turn));
     const lean = (random() - .5) * 260, top = [x + side.x * lean, roof ?? Math.max(y + 620, 900), z + side.z * lean], foot = [x, y - 2, z], w = 1.2 + d * .0022, a = position.array;
+    source.fromArray(top);
     let n = line(0, POINTS, top, foot, w, 130, a);
     for (let k = 0; k < FORKS; k++) {                       // forks leave the main line part of the way down
       const i = (3 + Math.floor(random() * 5) + k * 2) * 18, from = [(a[i] + a[i + 3]) / 2, a[i + 1], (a[i + 2] + a[i + 5]) / 2], out = (random() < .5 ? -1 : 1) * (90 + 160 * random());
@@ -47,7 +49,7 @@ export function createLightning({ scene, sun, hemi, ground = () => 0, calm = () 
     fine?.strike(a, side); position.needsUpdate = true; age = 0; distance = d; sounds.push({ d, wait: d / SOUND });
   }
   return {
-    mesh, strike,
+    mesh, strike, source,
     get flash() { return calm() ? 0 : flashAt(age); }, get pending() { return sounds.length; },
     set onThunder(fn) { thunder = fn; },
     // the sky's brightness now (cloudcover.js lights its underside with it)
@@ -64,8 +66,8 @@ export function createLightning({ scene, sun, hemi, ground = () => 0, calm = () 
       if (fine) { fine.show(shown); mesh.visible = false; }
       if (f <= 0) return;
       const k = f * (1 - .6 * Math.min(1, distance / FAR)) * bright;
-      if (hemi) hemi.intensity += 2 * k;
-      scene.background?.lerp?.(white, .45 * k); scene.fog?.color.lerp(white, .4 * k);
+      if (hemi) hemi.intensity += 2.7 * k;
+      scene.background?.lerp?.(white, .22 * k); scene.fog?.color.lerp(white, .17 * k);
     },
     dispose() { fine?.dispose(); scene.remove(mesh); geometry.dispose(); material.dispose(); },
   };

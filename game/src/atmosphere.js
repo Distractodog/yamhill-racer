@@ -6,6 +6,7 @@ import { createRain, createSnowfall } from './weatherfx.js';
 import { createLightning } from './lightning.js';
 import { MIDDLE, createCloudCover } from './cloudcover.js';
 import { SEASONS, setSeason, setSnowCover } from './groundlook.js';
+import { roofSurfaceAt } from './roofs.js';
 import { roadWetness } from './wetgrip.js';
 import { ATMOSPHERE_PRESETS, DEFAULT_SETTINGS, PHASES, cleanSettings, createDayCycle } from './daycycle.js';
 export { ATMOSPHERE_PRESETS };
@@ -32,6 +33,19 @@ export function createAtmosphere({ scene, sun, sunDirection, world, storage = br
   const listeners = new Set();
   const changed = () => listeners.forEach(fn => { try { fn(); } catch (e) { console.warn('atmosphere:', e); } });
   const rain = createRain({ scene }), snow = createSnowfall({ scene });
+  let exposed = 1;
+  // Camera shelter affects the local particles only. Water still collects on
+  // the surrounding roads and the outdoor light and the clock never change.
+  function covered(x, y, z) {
+    const deck = world.heightAt?.(x, z);
+    if (deck > y + .35 && deck > world.heightAt(x, z, y - 3) + .01) return true;
+    const near = world.buildingsNear?.(x, z, 8);
+    if (near) for (let i = 0; i < near.length; i++) {
+      const b = near[i];
+      if (b.pts?.length && roofSurfaceAt(b, x, z, world) > y + .25) return true;
+    }
+    return false;
+  }
   const lightning = createLightning({ scene, hemi, ground: (x, z) => world.terrainAt?.(x, z), calm });
   const sheet = createCloudCover({ scene, sun, hemi, sunDirection });
   const starsGeometry = new THREE.BufferGeometry(), starsPos = [];
@@ -62,7 +76,7 @@ export function createAtmosphere({ scene, sun, sunDirection, world, storage = br
     sunDirection?.fromArray(o.light);
     starsMaterial.opacity = o.stars; stars.visible = o.stars > .005;
     const snowing = o.kind === 'snow' ? o.rain : 0;
-    rain.setAmount(o.streaks); snow.setAmount(o.flakes);
+    rain.setAmount(o.streaks * exposed); snow.setAmount(o.flakes * exposed);
     const winter = cycle.season === 'winter', lies = winter ? 1 : snowing;
     cover = lies > cover ? Math.min(lies, cover + dt / (winter ? WINTER_LIES : SNOW_LIES)) : Math.max(lies, cover - dt / SNOW_MELTS);
     setSnowCover(cover, snowing * dt);
@@ -98,6 +112,7 @@ export function createAtmosphere({ scene, sun, sunDirection, world, storage = br
     // what is shown now (the host's while a multiplayer guest follows it)
     get preset() { return cycle.settings.look; }, get settings() { return cycle.settings; }, get own() { return cycle.own; },
     get night() { return cycle.out.look.night; },
+    get roadWetness() { return roadWet; },
     get wetness() { return Math.round(cycle.out.look.wetness * 50) / 50; },     // vehicle finishes: 2% steps
     get time() { return cycle.time; }, get phase() { return cycle.phase; }, get rain() { return cycle.rain; }, get falls() { return cycle.out.kind; }, get cloudy() { return cycle.cover; }, get snowCover() { return cover; },
     // the ground as it would be after a while of this weather (pictures, tests)
@@ -122,9 +137,20 @@ export function createAtmosphere({ scene, sun, sunDirection, world, storage = br
       if (disposed) return;
       const eye = camera?.position || camera, here = !!eye && Number.isFinite(eye.x + eye.y + eye.z) && !away;
       if (here && !earth) { const at = sheet.stand(eye.x, eye.y, eye.z, cycle.cover); cycle.view(at.above, at.white); } else cycle.view(0, 0, !earth);
-      cycle.update(dt); apply(Number.isFinite(dt) ? Math.max(0, Math.min(1, dt)) : 0);
+      const elapsed = Number.isFinite(dt) ? Math.max(0, Math.min(1, dt)) : 0;
+      cycle.update(dt);
+      const wet = cycle.out.streaks + cycle.out.flakes > .01;
+      if (!wet || !here || earth) exposed = 1;
+      else exposed = covered(eye.x, eye.y, eye.z) ? 0 : Math.min(1, exposed + elapsed * 5);
+      apply(elapsed);
       const at = eye;
       if (!at) return;
+      // The viewer can see across the top of the valley fog from high ground.
+      // Above a shower the cloud deck already controls the view distance.
+      if (scene.fog && here && !earth && cycle.out.mist > 0) {
+        const clear = THREE.MathUtils.smoothstep(at.y, 75, 430);
+        scene.fog.far += 1700 * clear * cycle.out.mist * (1 - cycle.out.cover);
+      }
       if (stars.visible) stars.position.copy(at);
       for (const [mesh, body] of discs) {
         if (!mesh.visible) continue;
@@ -134,7 +160,7 @@ export function createAtmosphere({ scene, sun, sunDirection, world, storage = br
       rain.update(dt, camera); if (snow.active) snow.update(dt, at, hemi?.color && _light.copy(hemi.color).multiplyScalar(Math.min(1, .15 + .6 * hemi.intensity * _lum(hemi.color))));
       const O = cycle.out, layer = here && !earth;
       lightning.update(dt || 0, camera, away ? 0 : O.thunder, layer ? MIDDLE - 40 : null, O.above);
-      sheet.update(O, at.y, layer, low, lightning.glow);
+      sheet.update(O, at.y, layer, low, lightning.glow, lightning.source);
     },
     dispose() {
       if (disposed) return; disposed = true; listeners.clear();

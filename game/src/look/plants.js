@@ -59,7 +59,7 @@ void main() {
     if (grown <= 0.0) return;
     land = lkNatural(land, world);            // as the ground itself is coloured (materials.js)
   }
-  float turn = spot.w + position.z * ${shrub ? '(layer == ' + LAYER.fern + '.0 ? 1.2 : 1.05)' : '1.0472'}, high = trait.z * grown * (1.0 - ${shrub ? '0.25' : '0.45'} * snowCover), wide = trait.y * mix(0.6, 1.0, grown);
+  float turn = spot.w + position.z * ${shrub ? '(layer == ' + LAYER.fern + '.0 ? 1.2 : 1.05)' : '1.0472'}, high = trait.z * grown * (1.0 - ${shrub ? '0.25' : '1.0'} * snowCover), wide = trait.y * mix(0.6, 1.0, grown);
   vec2 along = vec2(cos(turn), sin(turn)), across = vec2(-along.y, along.x); float t = position.y;
   vec3 local; vec3 facing = up;
   ${shrub ? `if (layer == ${LAYER.fern}.0) {      // fronds: out from the middle in an arch

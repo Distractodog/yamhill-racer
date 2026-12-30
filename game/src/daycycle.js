@@ -3,16 +3,16 @@
 export const ATMOSPHERE_PRESETS = [
   { id: 'midday', name: 'Clear midday', sky: '#94c2e6', fog: '#bdd6e5', zenith: '#3f82c4', glow: '#fff1cf', shine: .55, near: 250, far: 1500, sun: '#fff1d6', power: 2.4, hemi: '#dfefff', ground: '#4a5a3a', ambient: 1.4, direction: [-0.45, .8, .35], night: 0 },
   { id: 'golden', name: 'Golden hour', sky: '#dcb9a6', fog: '#e8b690', zenith: '#6c8bb8', glow: '#ffc168', shine: .95, near: 320, far: 1800, sun: '#ffbd79', power: 2.9, hemi: '#e6c6af', ground: '#5d5143', ambient: 1.05, direction: [-.8, .32, .4], night: 0 },
-  { id: 'morning', name: 'Misty morning', sky: '#c6d4cd', fog: '#c6d4cd', zenith: '#a4bdca', glow: '#ffe6b8', shine: .5, near: 70, far: 850, sun: '#ffe8c4', power: 1.3, hemi: '#dae4e0', ground: '#657064', ambient: 1.5, direction: [.72, .4, -.4], night: 0 },
+  { id: 'morning', name: 'Misty morning', sky: '#ccd4d3', fog: '#d4d9d5', zenith: '#97b3c6', glow: '#ffe6b8', shine: .5, near: 42, far: 715, sun: '#ffe8c4', power: 1.13, hemi: '#dae4e0', ground: '#657064', ambient: 1.5, direction: [.72, .4, -.4], night: 0 },
   { id: 'dusk', name: 'Rose dusk', sky: '#8b7ca6', fog: '#cf9391', zenith: '#363e74', glow: '#ff8746', shine: 1, near: 220, far: 1300, sun: '#ffaf96', power: 1.1, hemi: '#b7bddc', ground: '#49495a', ambient: 1.25, direction: [-.9, .22, .3], night: .6 },
-  { id: 'rain', name: 'Valley rain', sky: '#889b9e', fog: '#9eafb0', zenith: '#73868b', glow: '#dfe8e8', shine: 0, near: 70, far: 950, sun: '#dae5e8', power: .8, hemi: '#d3e0df', ground: '#46534a', ambient: 1.5, direction: [-.4, .8, .4], night: 0, wetness: .8 },
+  { id: 'rain', name: 'Valley rain', sky: '#acb5bb', fog: '#b1babc', zenith: '#59636e', glow: '#dfe8e8', shine: 0, near: 36, far: 810, sun: '#dae5e8', power: .38, hemi: '#d3dde6', ground: '#495153', ambient: 1.56, direction: [-.4, .8, .4], night: 0, wetness: .8 },
   { id: 'night', name: 'Moonlit night', sky: '#141e38', fog: '#26344f', zenith: '#070c1d', glow: '#8ba6de', shine: .3, near: 180, far: 1050, sun: '#c4d7ff', power: .7, hemi: '#a4b9e3', ground: '#343b48', ambient: .95, direction: [.4, .7, -.5], night: 1 },
 ];
 
 // Rain's two harder brothers, laid over the time of day the same way
 const WEATHER_LOOKS = [
-  { id: 'snow', sky: '#b9c4cd', fog: '#ccd5db', zenith: '#a3b0bb', glow: '#ffffff', shine: 0, near: 120, far: 1800, sun: '#eef2f8', power: .9, hemi: '#e6edf5', ground: '#8a929a', ambient: 1.6, night: 0, wetness: 0 },
-  { id: 'storm', sky: '#5d6d76', fog: '#76878d', zenith: '#404e58', glow: '#dfe8e8', shine: 0, near: 70, far: 900, sun: '#cbd8de', power: .5, hemi: '#aebfc6', ground: '#39443e', ambient: 1.3, night: 0, wetness: .8 },
+  { id: 'snow', sky: '#c8d2d9', fog: '#d2dadf', zenith: '#9caaba', glow: '#ffffff', shine: 0, near: 16, far: 340, sun: '#eef2f8', power: .48, hemi: '#e6edf5', ground: '#919da9', ambient: 1.62, night: 0, wetness: 0 },
+  { id: 'storm', sky: '#788795', fog: '#829096', zenith: '#263341', glow: '#dfe8e8', shine: 0, near: 32, far: 680, sun: '#cbd8de', power: .26, hemi: '#aebfc6', ground: '#39443e', ambient: 1.3, night: 0, wetness: .8 },
   { id: 'cloudy', sky: '#b3bdc6', fog: '#c1cad1', zenith: '#8b98a4', glow: '#ffffff', shine: 0, near: 200, far: 1500, sun: '#eef1f4', power: .9, hemi: '#dde5ec', ground: '#4b5641', ambient: 1.5, night: 0, wetness: 0 },
   // a misty morning seen from over the clouds: the mist stays below
   { id: 'over', sky: '#a9c6e2', fog: '#f1d6be', zenith: '#5686bd', glow: '#ffd79c', shine: .85, near: 250, far: 1500, sun: '#ffdcae', power: 2.6, hemi: '#dce6f2', ground: '#5b5f5c', ambient: 1.2, night: 0, wetness: 0 },
@@ -210,7 +210,7 @@ export function createDayCycle({ settings = DEFAULT_SETTINGS, seed = 1, speed = 
   // What the camera sees. rain, kind: the weather on the ground; look, stars, sunUp, moonUp, streaks and flakes (what falls
   // around the camera), thunder: from where the camera is (view()). cover: 0..1 how far the sky is closed (cloudcover.js), overcast
   // the same for clouds.js; belly, bellyDark: colours of its underside; mist: misty-morning share of the look.
-  const out = { cover: 0, above: 0, white: 0, sheet: true, belly: [0, 0, 0], bellyDark: [0, 0, 0], streaks: 0, flakes: 0, thunder: 0,
+  const out = { cover: 0, above: 0, white: 0, sheet: true, belly: [0, 0, 0], bellyDark: [0, 0, 0], wetCloud: 0, streaks: 0, flakes: 0, thunder: 0,
     look: makeLook(), light: [0, 0, 0], sun: [0, 0, 0], moon: [0, 0, 0], sunUp: 0, moonUp: 0, stars: 0, rain: 0, kind: 'rain', mist: 0, overcast: 0, discs: false, glow: [0, 1, 0], glowUp: 1 };   // glow: where the sky glows (sun or moon) and how much
   const current = () => host || own;
   // what falls: chosen, or by season and count for a random shower; it keeps its kind until it has faded out
@@ -267,7 +267,7 @@ export function createDayCycle({ settings = DEFAULT_SETTINGS, seed = 1, speed = 
     const L = o.look;
     blendLook(clear, clear, 0, L); o.cover = o.overcast = cover;
     o.above = above; o.white = white; o.sheet = sheet;
-    o.streaks = o.flakes = o.thunder = 0;
+    o.wetCloud = o.streaks = o.flakes = o.thunder = 0;
     if (cover <= 0) return o;
     rainOver(clear, 1, under, 'cloudy');
     const steady = rainLook() && !(falls() && level > 0);
@@ -282,6 +282,7 @@ export function createDayCycle({ settings = DEFAULT_SETTINGS, seed = 1, speed = 
     // out in the open sky the sun, moon and stars are back, and nothing falls
     const hidden = smooth(clamp01((cover - .5) / .3)) * (1 - above), seen = (1 - hidden) * (1 - white), low = smooth(clamp01((cover - .45) / .35)) * (1 - above);
     o.sunUp *= seen; o.moonUp *= seen; o.stars *= seen;
+    o.wetCloud = (wet + storm + snow) * smooth(clamp01((cover - .45) / .35));
     o.streaks = (wet + storm) * low; o.flakes = snow * low; o.thunder = storm * smooth(clamp01((cover - .45) / .35));
     if (above > 0) blendLook(L, o.mist > 0 ? blendLook(clear, LOOKS.over, o.mist * smooth(clamp01((cover - .2) / .7)), other) : clear, above, L);
     if (white > 0) {
