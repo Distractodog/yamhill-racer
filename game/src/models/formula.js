@@ -62,15 +62,6 @@ function plateX(s, pts, x0, x1, col, capCol = col) {
   }
   s.poly(R[0], capCol, [Math.sign(x0 - x1), 0, 0]); s.poly(R[1], capCol, [Math.sign(x1 - x0), 0, 0]);
 }
-// convex polygon in (x, z) extruded from y0 up to y1
-function plateY(s, pts, y0, y1, col, topCol = col) {
-  const lo = pts.map(([x, z]) => [x, y0, z]), hi = pts.map(([x, z]) => [x, y1, z]), c = centre(lo);
-  for (let k = 0; k < pts.length; k++) {
-    const k2 = (k + 1) % pts.length, m = centre([lo[k], lo[k2]]);
-    s.quad(lo[k], hi[k], hi[k2], lo[k2], col, [m[0] - c[0], 0, m[2] - c[2]]);
-  }
-  s.poly(hi, topCol, [0, 1, 0]); s.poly(lo, col, [0, -1, 0]);
-}
 // a straight bar from a to b, w wide (across, kept level) and h thick: suspension arms, rods, stalks
 function rod(s, a, b, w, h, col) {
   const d = norm(sub(b, a)), across = Math.abs(d[1]) > .95 ? [1, 0, 0] : norm(cross(d, [0, 1, 0])), up = cross(across, d);
@@ -97,13 +88,25 @@ function tube(s, path, r, col, n = 6) {
 }
 // wing element: an inverted aerofoil (chord c, trailing edge raised by aoa) lofted across span stations
 // { x, y, z (leading edge), c, aoa }, flat ends capped
-const FOIL = [[0, 0], [.12, -.55], [.55, -.45], [1, 0], [.6, .3], [.15, .4]];
+// Blunt trailing edge so the foil still has a face even when viewed along its chord.
+const FOIL = [[0, -.2], [.12, -.55], [.55, -.45], [1, -.18], [1, .14], [.6, .3], [.15, .4], [0, .15]];
 function wing(s, stations, t, col) {
   const ring = ({ x, y, z, c, aoa }) => {
     const dz = -Math.cos(aoa), dy = Math.sin(aoa), nz = Math.sin(aoa), ny = Math.cos(aoa);
     return FOIL.map(([u, v]) => [x, y + u * c * dy + v * t * c * ny, z + u * c * dz + v * t * c * nz]);
   };
-  loft(s, stations.map(ring), () => col, { start: col, end: col });
+  // Stations run left to right in local X. Use the profile's winding on both
+  // triangles of each strip, including where the front flaps twist at the tips.
+  const rings = stations.map(ring);
+  for (let i = 1; i < rings.length; i++) {
+    const a = rings[i - 1], b = rings[i];
+    for (let j = 0; j < a.length; j++) {
+      const k = (j + 1) % a.length;
+      s.quad(a[j], a[k], b[k], b[j], col);
+    }
+  }
+  s.poly(rings[0], col, [-1, 0, 0]);
+  s.poly(rings.at(-1), col, [1, 0, 0]);
 }
 // a mesh's own triangles (already facing out), coloured per face: pick(centroid, normal) → colour
 function geoBy(s, g, pick, matrix) {
@@ -287,7 +290,9 @@ function sidepods(s, far) {
 // ---------------------------------------------------------------- floor, diffuser, crash structure
 const FLOOR = [[.30, 1.05], [.55, .75], [.70, .45], [.72, -.75], [.66, -1.0], [.60, -1.80]];
 function floor(s, far) {
-  plateY(s, [...FLOOR, ...FLOOR.slice().reverse().map(([x, z]) => [-x, z])], -.37, -.345, CARBON);
+  // Follow the narrowing floor in strips: a triangle fan would cross the inset at the rear.
+  loft(s, FLOOR.map(([x, z]) => [[-x, -.37, z], [x, -.37, z], [x, -.345, z], [-x, -.345, z]]),
+    () => CARBON, { start: CARBON, end: CARBON });
   // diffuser: a roof rising to the back between tall side walls
   plateX(s, [[-1.80, -.37], [-1.80, -.345], [-2.25, -.19], [-2.25, -.22]], -.58, .58, CARBON);
   if (far) return;
@@ -325,8 +330,8 @@ function frontWing(s, far) {
   }
 }
 function rearWing(s, far) {
-  wing(s, [-.62, .62].map(x => ({ x, y: .345, z: -1.98, c: .19, aoa: .18 })), .1, CARBON);
-  wing(s, [-.62, .62].map(x => ({ x, y: .405, z: -2.14, c: .15, aoa: .50 })), .1, TRIM);            // DRS flap
+  wing(s, [-.62, .62].map(x => ({ x, y: .275, z: -1.94, c: .25, aoa: .14 })), .19, CARBON);
+  wing(s, [-.62, .62].map(x => ({ x, y: .333, z: -2.15, c: .205, aoa: .88 })), .16, TRIM);            // DRS flap
   for (const sx of [1, -1]) {
     plateX(s, [[-1.92, .08], [-2.34, .08], [-2.36, .40], [-2.30, .50], [-2.02, .48], [-1.92, .38]], sx * .62, sx * .64, PAINT);
     if (!far) {
@@ -342,7 +347,7 @@ function rearWing(s, far) {
   if (far) return;
   wing(s, [-.50, .50].map(x => ({ x, y: .00, z: -2.02, c: .13, aoa: .22 })), .12, CARBON2);           // beam wing
   // DRS actuator pod between the elements
-  s.box(0, .43, -2.10, .03, .07, .05, CARBON);
+  s.box(0, .345, -2.13, .035, .085, .095, CARBON);
 }
 
 // ---------------------------------------------------------------- suspension
@@ -400,7 +405,7 @@ function wheelMeshes(r, w, side, mats) {
   const [dm] = deco.meshes({ fixed: mats.fixed });
   orient(dm.geometry); dm.geometry.computeVertexNormals();
   const t = new THREE.Mesh(tyre, mats.tyre), m = new THREE.Mesh(rim, mats.rim);
-  t.castShadow = true;
+  t.castShadow = m.castShadow = true;
   return [t, m, dm];
 }
 // ---------------------------------------------------------------- model
@@ -416,6 +421,7 @@ export function buildFormula(wheelPos, look) {
   const bodyPivot = new THREE.Group(); bodyPivot.name = 'formula-body'; root.add(bodyPivot);
   const fixed = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   const rimMat = new THREE.MeshLambertMaterial({ color: '#d9dce2', flatShading: true }); rimMat.userData.cosmeticRole = 'wheels';
+  rimMat.shadowSide = THREE.DoubleSide;
   const mats = { fixed, rim: rimMat, tyre: new THREE.MeshLambertMaterial({ color: '#1d1e22', flatShading: true }) };
 
   // wheels at the parked stance (car.js syncMesh moves them from there)

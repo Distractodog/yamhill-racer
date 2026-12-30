@@ -149,9 +149,10 @@ export const carLook = {
     const body = skin.n.length; g.userData.smooth = all => { const arms = all.attributes.normal.array.slice(body), part = { attributes: { position: { array: all.attributes.position.array.subarray(0, body) }, normal: all.attributes.normal } }; skin.smooth(part); all.attributes.normal.array.set(arms, body); all.attributes.normal.needsUpdate = true; };
     for (const m of [near, far]) { dress(m.geometry); m.material = material; }
     const tyre = new THREE.MeshStandardMaterial({ color: mats.tyre.color, roughness: .88 }), rim = new THREE.MeshStandardMaterial({ color: mats.rim.color, roughness: .28, metalness: .75 }); rim.userData.cosmeticRole = 'wheels';
+    rim.shadowSide = THREE.DoubleSide;
     wheels.forEach((w, i) => {
       const { r, w: wide, hub } = spec[i], side = Math.sign(hub[0]), old = [...w.spin.children], made = wheelParts(r, wide, side); for (const o of old) { o.removeFromParent(); o.geometry.dispose(); }
-      const t = new THREE.Mesh(made.tyre, tyre), k = new THREE.Mesh(made.rim, rim), d = decoration(r, made.hw, made.rimR, side, material); t.castShadow = true; w.spin.add(t, k, d);
+      const t = new THREE.Mesh(made.tyre, tyre), k = new THREE.Mesh(made.rim, rim), d = decoration(r, made.hw, made.rimR, side, material); t.castShadow = k.castShadow = d.castShadow = true; w.spin.add(t, k, d);
     });
   },
 };
