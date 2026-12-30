@@ -222,6 +222,13 @@ function* stripTriangleSteps(D, batch, far) {
       if (r.widen && Math.abs(o)<r.hw) return roadPoint(r,r.s,r.s[i],o,.02);
       const px=x[i]+lx[i]*o, pz=z[i]+lz[i]*o;
       let py=y[i]+c[i]*o+dy;
+      // The buried skirt must clear the barrel, even on the phone LOD.
+      // Leave pavement, kerbs, bridges and the road grade itself untouched.
+      if (dy===-3 && !r.bridge && D?.channel?.pipes.length) {
+        for (const [cx,cz,u,v,m,deck] of D.channel.pipes)
+          if (Math.abs((px-cx)*u+(pz-cz)*v)<m && Math.abs((pz-cz)*u-(px-cx)*v)<3.5)
+            py=Math.max(py,Math.min(deck-.61,y[i]+c[i]*o-.32));
+      }
       if (r.kind === 'trail' && D?.terrainAt) {
         // Skirts must reach the carved terrain even on steep switchbacks (some cuts exceed 6 m).
         if (dy < -1) py=Math.min(py,D.terrainAt(px,pz)-.15);

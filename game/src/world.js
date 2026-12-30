@@ -57,8 +57,6 @@ export async function loadWorld(renderer, detailIn = {}) {
   const W = await fetch(base + 'world.json').then(r => r.json());
   // names, limits and routes for the road signs, and paint on the roads (signs.js); without the file there are none
   const signs = fetch(base + 'signs.json').then(r => r.ok ? r.json() : null).catch(() => null);
-  const creek = new URLSearchParams(location.search).get('creek');
-  const sample = creek === 'a' ? await import('./creek.js') : null;
   W.lite = !!detail.lite;                         // phones: smaller meshes (tilemeshes.js)
   const world = makeWorld(W), closeTown = REAL && !W.lite ? (await import('./look/closetown.js')).createCloseTown() : null, workers = createTileWorkers(W.lite ? 20000 : 0, closeTown?.connect);
   const T = W.tile, HS = W.hstep;
@@ -67,6 +65,7 @@ export async function loadWorld(renderer, detailIn = {}) {
 
   // shared by every tile
   const stripMat = groundMaterial(null);
+  const bankMat = weathered(new THREE.MeshLambertMaterial({ vertexColors:true, side:THREE.DoubleSide, flatShading:true }), 'roof');
   const plantedTrees = plantedGeometries().map(shareCorners);
   const windTime = { value: 0 };
   // Sway only the upper canopy. Shader animation avoids rebuilding instance matrices.
@@ -102,6 +101,8 @@ export async function loadWorld(renderer, detailIn = {}) {
         transformed.y += (sin(wp.x * 0.35 + time * 1.7) * 0.035 + cos(wp.z * 0.42 + time * 1.3) * 0.035) * waveAmp;`);
     sh.vertexShader = towardsCamera(sh.vertexShader, 0.002);
     waterLook(sh);
+    sh.vertexShader='attribute float riverSky; varying float vRiverSky;\n'+sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvRiverSky=riverSky;');
+    sh.fragmentShader='varying float vRiverSky;\n'+sh.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight*=vRiverSky;\n#include <opaque_fragment>');
   };
   if (REAL) waterMat.transparent = false;          // the detailed look mirrors on it and paints its depth
   const roadside = REAL && !W.lite ? (await import('./look/roadside.js')).realProps() : null, propGeos = roadside?.geos || propGeometries();
@@ -241,11 +242,9 @@ export async function loadWorld(renderer, detailIn = {}) {
     }
     const paced = job.previous && !job.groundFirst;    // (fast and low the roads must be there in time: no waiting for uploads)
     const focus = { x: view.aheadX ?? view.x, z: view.aheadZ ?? view.z };
-    const channel = sample && !job.simple && tx === -3 && tz === 0 ? (yield* sample.prepare(td)) : null;
     const request = !job.simple && workers.meshes(td, W, job, focus);
     const pack = job.simple ? raw.simple || (yield* simpleChunks(W, tx, tz, td.H.buffer))
       : (request && (yield request)) || (yield* tileMeshes(td, W, focus));
-    if (channel) channel.attach(pack, out, quarterMats, restoreGeometry, waterMat);
     for (const chunk of pack.chunks) {
       const levels = [];
       for (const geo of chunk.levels) {
@@ -298,6 +297,18 @@ export async function loadWorld(renderer, detailIn = {}) {
       if (cell.close) closeTown?.add(out.buildingLods.at(-1), `${tx},${tz}`, cell);
       if (paced) yield* upload(far);
       yield 'buildings';
+    }
+    for (const block of pack.banks || []) {
+      const lod=new THREE.LOD(); lod.position.fromArray(block.center);
+      function level(geo, distance) {
+        const mesh=new THREE.Mesh(restoreGeometry(geo,W.lite),bankMat);
+        mesh.position.copy(lod.position).negate(); mesh.receiveShadow=true;
+        lod.addLevel(mesh,distance,.08);
+      }
+      level(block.near,0);
+      if (block.far) level(block.far,block.range);
+      else if (block.far===null) lod.addLevel(new THREE.Object3D(),block.range,.08);
+      g.add(lod);
     }
     if (pack.water) {                          // ponds + river pools (watermesh.js)
       const m = new THREE.Mesh(restoreGeometry(pack.water, W.lite), waterMat); m.receiveShadow = true; m.renderOrder = 1; g.add(m);

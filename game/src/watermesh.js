@@ -20,8 +20,8 @@ const STRIP = 10, TRI = 9, S1 = SUB + 1;    // numbers per piece; corners along 
 const mix = (a, b, c, d, u, v) => u + v <= 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v);
 
 
-const stripPieces = (r, i, out) => {        // one length of road and its sidewalks
-  const ex = r.x[i + 1] - r.x[i], ez = r.z[i + 1] - r.z[i], L = Math.hypot(ex, ez); if (r.bridge || L < 0.01) return;
+const stripPieces = (r, i, out, includeDecks=false) => {        // one length of road and its sidewalks
+  const ex = r.x[i + 1] - r.x[i], ez = r.z[i + 1] - r.z[i], L = Math.hypot(ex, ez); if (r.bridge && !includeDecks || L < 0.01) return;
   const left = r.widen ? Math.max(roadHalfWidth(r, i, 1), roadHalfWidth(r, i + 1, 1)) : r.hw;
   const right = r.widen ? Math.max(roadHalfWidth(r, i, -1), roadHalfWidth(r, i + 1, -1)) : r.hw;
   // a cross slope that changes along the piece: its mean, lower by what that can be off
@@ -35,19 +35,19 @@ const stripPieces = (r, i, out) => {        // one length of road and its sidewa
 };
 const triPiece = (a, b, c, out) => out.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
 
-const above = (a, b, nearer) => {            // a, b: the way to the road's edge
+const above = (a, b, nearer, reach) => {            // a, b: the way to the road's edge
   const way = Math.sqrt(a * a + b * b) - nearer, d = Math.max(0, way - REACH);
-  return way > FAR ? Infinity : d * (0.3 + 0.25 * d) - GAP;
+  return way > reach ? Infinity : d * (0.3 + 0.25 * d) - GAP;
 };
 // How high water may stand at (x, z) beside or under each piece: use(box, height). height(x, z, r): the least within r m
 // (tilt 0: only as if the road were r m nearer).
-function eachPiece({ strips, tris }, use) {
+export function eachPiece({ strips, tris }, use, reach=FAR) {
   for (let q = 0; q < strips.length; q += STRIP) {
     const x = strips[q], z = strips[q + 1], ex = strips[q + 2], ez = strips[q + 3], L = strips[q + 4], o0 = strips[q + 5], o1 = strips[q + 6];
     const y = strips[q + 7], along = strips[q + 8], across = strips[q + 9], w = Math.max(-o0, o1), x2 = x + ex * L, z2 = z + ez * L;
     use([Math.min(x, x2) - w, Math.min(z, z2) - w, Math.max(x, x2) + w, Math.max(z, z2) + w], (px, pz, m = 0, tilt = m) => {
       const s = (px - x) * ex + (pz - z) * ez, o = (px - x) * ez - (pz - z) * ex;
-      return y + along * s + across * o - tilt * (Math.abs(along) + Math.abs(across)) + above(Math.max(0, -s, s - L), Math.max(0, o0 - o, o - o1), m);
+      return y + along * s + across * o - tilt * (Math.abs(along) + Math.abs(across)) + above(Math.max(0, -s, s - L), Math.max(0, o0 - o, o - o1), m, reach);
     });
   }
   for (let q = 0; q < tris.length; q += TRI) {
@@ -62,7 +62,7 @@ function eachPiece({ strips, tris }, use) {
     use([Math.min(ax, bx, cx), Math.min(az, bz, cz), Math.max(ax, bx, cx), Math.max(az, bz, cz)], (px, pz, m = 0, tilt = m) => {
       const a = ((px - ax) * vz - (pz - az) * vx) / det, b = (ux * (pz - az) - uz * (px - ax)) / det;
       const d = a >= 0 && b >= 0 && a + b <= 1 ? 0 : Math.min(side(px, pz, ax, az, bx, bz), side(px, pz, bx, bz, cx, cz), side(px, pz, cx, cz, ax, az));
-      return y + gx * (px - ax) + gz * (pz - az) - tilt * (Math.abs(gx) + Math.abs(gz)) + above(d, 0, m);
+      return y + gx * (px - ax) + gz * (pz - az) - tilt * (Math.abs(gx) + Math.abs(gz)) + above(d, 0, m, reach);
     });
   }
 }
@@ -133,14 +133,14 @@ export function waterBesideRoads(W, x0, z0, near, size, roads, juncs, walkTris, 
 }
 
 // What waterMesh needs of a tile, small enough to hand to a worker: only the roads near its water. null: no water.
-export function waterInput(td, W) {
+export function waterInput(td, W, includeDecks=false) {
   const { pondId, NN } = td, cells = W.hn - 1, HM = W.hm, B = 4, BS = B * W.hstep, n = Math.ceil(cells / B) + 5;
-  if (!Object.keys(td.waterLevel || {}).length) return null;
+  if (!includeDecks && !Object.keys(td.waterLevel || {}).length) return null;
   // blocks of 16 m with water in them or up to two away: every road that may lower water (FAR + WIDE)
   const near = new Uint8Array(n * n);
   let any = false;
   for (let i = 0; i <= cells; i++) for (let j = 0, g = (i + HM) * NN + HM; j <= cells; j++, g++) {
-    if (!pondId[g]) continue;
+    if (!(includeDecks ? includeDecks[g] : pondId[g])) continue;
     const k = (Math.floor(i / B) + 2) * n + Math.floor(j / B) + 2;
     if (near[k] === 2) continue;
     any = true;
@@ -154,25 +154,46 @@ export function waterInput(td, W) {
   };
   const strips = [], tris = [];
   for (const r of td.roads) {
-    if (r.bridge) continue;
+    if (r.bridge && !includeDecks) continue;
     for (let i = 0, here = wet(r.x[0], r.z[0]); i < r.n - 1; i++) {
-      const next = wet(r.x[i + 1], r.z[i + 1]); if (here || next) stripPieces(r, i, strips);
+      const next = wet(r.x[i + 1], r.z[i + 1]); if (here || next) stripPieces(r, i, strips, includeDecks);
       here = next;
     }
   }
   const tri = (a, b, c) => { if (wet(a[0], a[1]) || wet(b[0], b[1]) || wet(c[0], c[1])) triPiece(a, b, c, tris); };
   for (const j of td.physicsJunctions) {
-    if (j.bridge) continue;
+    if (j.bridge && !includeDecks) continue;
     for (let k = 0; k < j.ring.length; k++) tri(j.c, j.ring[k], j.ring[(k + 1) % j.ring.length]);
     for (const { inner, outer } of j.walks || []) for (let k = 0; k + 1 < inner.length; k++) {
       tri(inner[k], inner[k + 1], outer[k + 1]); tri(inner[k], outer[k + 1], outer[k]);
     }
   }
-  return { pondId, levels: td.waterLevel, strips: Float64Array.from(strips), tris: Float64Array.from(tris) };
+  return { pondId, levels: td.channel ? td.pondLevel : td.waterLevel, strips: Float64Array.from(strips), tris: Float64Array.from(tris) };
 }
 
 // Positions (x, y, z per corner, three corners per triangle), or null when nothing is drawn.
 export function waterMesh(input, td, W) {
+  if (!td.channel) return pools(input,td,W);
+  const pond=input && Object.keys(input.levels).length ? pools(input,td,W) : null;
+  const { keys, slot, ground, water }=td.channel, { NN, gx0, gz0, x0, z0 }=td;
+  let n=pond?.length || 0;
+  const out=new Float32Array(n+keys.length*72);
+  if (pond) out.set(pond);
+  const put=(x,s,z)=>{ out[n++]=x; out[n++]=water[s]; out[n++]=z; };
+  for (let t=0;t<keys.length;t++) {
+    const k=keys[t], X=gx0+k%NN*4, Z=gz0+Math.floor(k/NN)*4;
+    if (X<x0 || Z<z0 || X>=x0+W.tile || Z>=z0+W.tile) continue;
+    for (let v=0;v<2;v++) for (let u=0;u<2;u++) {
+      const x=X+2*u, z=Z+2*v, a=slot[k]+3*v+u, b=a+1, c=a+3, d=a+4;
+      const mid=water[b]+.07>ground[b] || water[c]+.07>ground[c];
+      if (mid || water[a]+.07>ground[a]) { put(x,a,z); put(x,c,z+2); put(x+2,b,z); }
+      if (mid || water[d]+.07>ground[d]) { put(x+2,b,z); put(x,c,z+2); put(x+2,d,z+2); }
+    }
+  }
+  return n ? out.slice(0,n) : null;
+}
+
+function pools(input, td, W) {
   if (!input) return null;
   const { pondId, levels } = input, { H, NN, x0, z0 } = td, HM = W.hm, HS = W.hstep, cells = W.hn - 1, F = HS / SUB;
   // the level of every height corner, NaN outside the pools

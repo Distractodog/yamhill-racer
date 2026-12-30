@@ -1,364 +1,244 @@
-// Tindle Creek trial (?creek=a). One full-detail tile. Coordinates in metres,
-// sampled along OSM way 563423443, with a straight reach normal to the street.
-// The stations at either end meet existing pools of the same height.
-import * as THREE from 'three';
-import { meshGround } from './meshground.js';
-import { waterLook, weathered } from './groundlook.js';
+// Each river id covers the bed and the first 4 m ring of the bank. Fit the
+// channel to that footprint, not to the (often interrupted) submerged part.
+// All filters fit inside the tile's padded grid. No loaded neighbours needed.
+import { grades } from './rivergrades.js';
+import { padding } from './riverpadding.js';
+import { culverts } from './culverts.js';
+import { eachPiece, waterInput } from './watermesh.js';
 
-const line = [
-  [-166,-5472.9,-853.3,90.764], [-129,-5449.55,-824.46,90.68], [-86,-5428.56,-786.59,90.55],
-  [-37,-5428.95,-737.43,90.42], [-16,-5421.6,-712.1,90.34],
-  [0,-5405.73,-709.6,90.29], [16,-5389.9,-707.1,90.24],
-  [29,-5380.8,-696,90.08], [85,-5373.87,-641.21,89.56], [102,-5378.13,-625.32,89.48],
-  [130,-5370.84,-597.22,89.36], [166,-5353.6,-566.2,89.279],
-];
-const clamp = u => Math.min(1, Math.max(0, u));
-const mix = (a,b,t) => a + t*(b-a);
-const smooth = u => clamp(u)**2 * (3 - 2*clamp(u));
-function along(s, k) {
-  let i = 1;
-  while (i < line.length-1 && s > line[i][0]) i++;
-  const a = line[i-1], b = line[i];
-  return mix(a[k], b[k], (s-a[0])/(b[0]-a[0]));
+const mix = (a,b,t) => a + (b-a)*t;
+const clamp = t => t<0 ? 0 : t>1 ? 1 : t;
+const ease = t => (t=clamp(t), t*t*(3-2*t));
+const byTile = new Map();
+for (const p of culverts) {
+  for (let i=Math.floor((p[1]+940)/2000); i<=Math.floor((p[1]+1060)/2000); i++)
+    for (let j=Math.floor((p[0]+940)/2000); j<=Math.floor((p[0]+1060)/2000); j++) {
+      const id=i*256+j;
+      if (!byTile.has(id)) byTile.set(id,[]);
+      byTile.get(id).push(p);
+    }
 }
-// Smooth the sharp survey corners before offsetting. Keep the barrel straight.
-function smoothed(s, k) {
-  let v = 0, n = 0;
-  for (let i = -18; i <= 18; i++) {
-    const w = Math.exp(-i*i/128);
-    v += w*along(s+i,k); n += w;
+
+// Separable Gaussian samples at the corners and half-steps of a height cell.
+const kernels = [0,.5].map(offset => {
+  const a=[];
+  for (let d=-3;d<=3+offset*2;d++) a.push(Math.exp(-.5*(d-offset)**2/1.69));
+  const sum=a.reduce((s,w)=>s+w);
+  return a.map(w=>w/sum);
+});
+
+// Same diagonal as the ground. Heights and water share the 3 x 3 samples of
+// each refined cell. The centre lane under a pipe is buried by its headwalls.
+export function sample(field, k, u, v) {
+  if (u>=1) { u--; k++; }
+  if (v>=1) { v--; k+=3; }
+  return u+v<=1 ? field[k]+(field[k+1]-field[k])*u+(field[k+3]-field[k])*v
+    : field[k+4]+(field[k+3]-field[k+4])*(1-u)+(field[k+1]-field[k+4])*(1-v);
+}
+
+export function* shape(td, W, rivers) {
+  const { NN:n, H, gx0, gz0 }=td;
+  let pondId=td.pondId;
+  const id=td.tz*256+td.tx, halo=padding[id], sites=byTile.get(id) || [];
+  if (W.hstep!==4 || W.tile!==2000 || !rivers && !sites.length && !halo) return;
+  const level=new Float32Array(65536).fill(NaN);
+  for (const id in rivers) level[id]=rivers[id];
+  if (halo) {
+    pondId=pondId.slice();
+    let key=65535;
+    for (let i=0;i<halo.length;i+=2) {
+      const y=halo[i+1];
+      pondId[halo[i]]=y===0 ? 0 : key;
+      if (y>0) level[key]=(y-2)*.001;
+      key--;
+    }
   }
-  return v/n;
-}
-function centre(s,k) {
-  const sign=Math.sign(s), u=Math.abs(s), axis=k===1 ? .989 : .148;
-  const start=k===1 ? -5405.73 : -709.6;
-  if (u<=9) return start+axis*s;
-  if (u>=42) return smoothed(s,k);
-  // Ease into the straight pipe with room for both offset banks. The end
-  // tangents follow the pipe and the surveyed course respectively.
-  const a=start+axis*sign*9, b=a+axis*sign*(sign<0 ? 17.5:15), d=smoothed(sign*42,k);
-  const c=d-38*(smoothed(sign*42.1,k)-smoothed(sign*41.9,k));
-  const t=(u-9)/33, v=1-t;
-  return v*v*v*a+3*v*v*t*b+3*v*t*t*c+t*t*t*d;
-}
-export function section(s) {
-  const x = centre(s,1), z = centre(s,2), y = along(s,3);
-  const u = centre(s+.1,1)-centre(s-.1,1), v = centre(s+.1,2)-centre(s-.1,2), l = Math.hypot(u,v);
-  return { s, x, z, y, u:u/l, v:v/l, point: (d,h) => [x-v/l*d, y+h, z+u/l*d] };
-}
-
-// Triangle height lookup. One immutable local grid per surface; no raycasts
-// against scene objects. The highest triangle wins over the buried channel.
-function surface() {
-  const cells = new Map(), key = (i,j) => i + j*1024;
-  function add(a,b,c) {
-    const x = a[0], z = a[2], u = b[0]-x, v = b[2]-z, p = c[0]-x, q = c[2]-z;
-    const det = u*q-p*v;
-    if (Math.abs(det)<1e-8) return;
-    const tri = { x,z, y:a[1], u:u/det,v:v/det,p:p/det,q:q/det, h:b[1]-a[1], k:c[1]-a[1] };
-    for (let i=Math.floor(Math.min(x,b[0],c[0])/2); i<=Math.floor(Math.max(x,b[0],c[0])/2); i++)
-      for (let j=Math.floor(Math.min(z,b[2],c[2])/2); j<=Math.floor(Math.max(z,b[2],c[2])/2); j++) {
-        const id = key(i,j);
-        if (!cells.has(id)) cells.set(id, []);
-        cells.get(id).push(tri);
+  const active=new Uint8Array(n*n);
+  let any=false;
+  for (let k=0;k<pondId.length;k++) {
+    if (!pondId[k] || !Number.isFinite(level[pondId[k]])) continue;
+    any=true;
+    for (let j=k-n*2;j<=k+n;j+=n) if (j>=2 && j+2<active.length) active.fill(1,j-2,j+2);
+  }
+  if (!any && !sites.length) return;
+  // Grade the roof below the lowest pavement over its full footprint.
+  const pipes=sites.map(([x,z,a,b,m,deck,h])=>{
+    deck=grades[x+","+z] ?? deck;
+    for (let s=-m;s<=m;s++) for (let d=-3;d<=3;d++) {
+      const road=td.overlayAt(x+a*s-b*d,z+b*s+a*d,-Infinity);
+      if (Number.isFinite(road)) deck=Math.min(deck,road+.26);
+    }
+    return [x,z,a,b,m,deck,Math.min(h,deck-2.45)];
+  });
+  // Join each end of the straight barrel to its stream. Sample the transverse
+  // centre outside the carved road strip, not the often dry road centre.
+  const arms=[];
+  for (const [x,z,a,b,m,deck,h] of pipes) {
+    for (const sign of [-1,1]) {
+      const points=[];
+      let weight=0, offset=0, height=0;
+      for (let t=12;t<=23;t+=2) for (let d=-13;d<=13;d+=2) {
+        const i=Math.round((z+sign*b*(m+t)+a*d-gz0)/4), j=Math.round((x+sign*a*(m+t)-b*d-gx0)/4);
+        if (i<0 || j<0 || i>=n || j>=n) continue;
+        const y=level[pondId[i*n+j]];
+        if (!Number.isFinite(y) || Math.abs(y-h)>7) continue;
+        const w=1-d*d/225;
+        offset+=d*w; height+=y*w; weight+=w;
       }
-  }
-  function at(x,z) {
-    const list = cells.get(key(Math.floor(x/2),Math.floor(z/2)));
-    let y = -Infinity;
-    if (list) for (let i=0; i<list.length; i++) {
-      const t=list[i], dx=x-t.x, dz=z-t.z, a=dx*t.q-dz*t.p, b=dz*t.u-dx*t.v;
-      if (a>=-1e-6 && b>=-1e-6 && a+b<=1.000001) y=Math.max(y,t.y+a*t.h+b*t.k);
-    }
-    return y;
-  }
-  return { add, at };
-}
-
-function batch(hit) {
-  const pos=[], rgb=[], fade=[], color = new THREE.Color();
-  function tri(a,b,c,hex) {
-    pos.push(...a,...b,...c);
-    if (hex !== undefined) for (const h of (Array.isArray(hex) ? hex : [hex,hex,hex])) {
-      color.setHex(h); rgb.push(color.r,color.g,color.b);
-    }
-    fade.push(a.tint??1,b.tint??1,c.tint??1);
-    hit?.add(a,b,c);
-  }
-  function quad(a,b,c,d,h) { tri(a,b,c,h); tri(a,c,d,h); }
-  function mesh(mat) {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos,3));
-    if (rgb.length) g.setAttribute('color', new THREE.Float32BufferAttribute(rgb,3));
-    g.setAttribute('bankWeight',new THREE.Float32BufferAttribute(fade,1));
-    g.computeVertexNormals(); const m = new THREE.Mesh(g,mat); m.receiveShadow = true;
-    return m;
-  }
-  return { tri,quad,mesh };
-}
-
-const stoneShape = new THREE.IcosahedronGeometry(1).attributes.position;
-function stone(batch, [x,y,z], r, color, spin) {
-  const u=Math.cos(spin), v=Math.sin(spin);
-  function point(i) {
-    const a=stoneShape.getX(i)*r, b=stoneShape.getZ(i)*r*.72;
-    return [x+u*a-v*b,y+stoneShape.getY(i)*r*.57,z+v*a+u*b];
-  }
-  for (let i=0; i<stoneShape.count; i+=3) batch.tri(point(i),point(i+1),point(i+2),color);
-}
-function reeds(batch, [x,y,z], r, random) {
-  for (let k=0; k<13; k++) {
-    const a=random()*6.28, h=r*(.48+.62*random()), l=.08+random()*.24;
-    const u=Math.cos(a), v=Math.sin(a), bx=x+u*l*.42, bz=z+v*l*.42;
-    batch.tri([bx-v*.025,y-.08,bz+u*.025],[bx+v*.025,y-.08,bz-u*.025],
-      [bx+u*l,y+h,bz+v*l],[0x536030,0x667337,k%3 ? 0xb5b954 : 0xe1bb69]);
-  }
-}
-
-const mouth = 8;
-// A continuous open barrel with a submerged invert. Darken the inside by
-// distance from daylight, independently of the direction of the sun.
-function crossing(detail, random) {
-  for (const sign of [-1,1]) {
-    const q=section(sign*mouth), pt=(d,h,a=0) => {
-      const p=q.point(d,h); p[0]+=.989*a*sign; p[2]+=.148*a*sign; return p;
-    };
-    const ring = (i,r,a) => {
-      const t=i*Math.PI/24;
-      return pt(r*Math.cos(t),.55+r*Math.sin(t)+along(sign*(mouth+a),3)-q.y,a);
-    };
-    const frame = i => {
-      // Snap four rays to the corners so the square fill has no pinholes.
-      if (i===4 || i===20) return pt(i===4 ? 2.55:-2.55,2.21);
-      if (i===27 || i===45) return pt(i===45 ? 2.55:-2.55,-.65);
-      const t=i*Math.PI/24, x=Math.cos(t), y=Math.sin(t);
-      const r=Math.min(2.55/Math.abs(x),(y>0?1.66:1.2)/Math.abs(y));
-      return pt(x*r,.55+y*r);
-    };
-    for (let i=0; i<48; i++) {
-      detail.quad(frame(i),frame(i+1),ring(i+1,1.19,0),ring(i,1.19,0),0x635841);
-      for (let j=0; j<22; j++) {
-        const a= .72-j*.08, b=a-.08, r=1.1+.034*(j%2), t=1.134-.034*(j%2);
-        const col=j<11 ? (j%2 ? 0x687579:0x99a4a4) : (j%2 ? 0x353e42:0x465256);
-        detail.quad(ring(i,r,a),ring(i+1,r,a),ring(i+1,t,b),ring(i,t,b),col);
-        if (j<10) detail.quad(ring(i,r+.064,a),ring(i+1,r+.064,a),ring(i+1,t+.064,b),ring(i,t+.064,b),col);
+      // Near a tile edge the other core may not have the whole approach.
+      if (Math.abs(x-2000*Math.round(x/2000))>950 || Math.abs(z-2000*Math.round(z/2000))>950) weight=0;
+      const end=weight ? offset/weight : 0, far=weight ? height/weight : h;
+      for (let t=0;t<=22;t+=2) {
+        const f=ease(t/18);
+        points.push([x+sign*a*(m+t)-b*end*f,z+sign*b*(m+t)+a*end*f,mix(h,far,f),t]);
       }
-      detail.quad(ring(i,1.085,.72),ring(i+1,1.085,.72),ring(i+1,1.19,.72),ring(i,1.19,.72),0xc2c9bf);
-      const a=ring(i,1.1,-1.04), b=ring(i+1,1.1,-1.04), c=ring(i+1,1.1,-3.1), d=ring(i,1.1,-3.1);
-      detail.tri(a,b,c,[0x354043,0x354043,0x070d0f]);
-      detail.tri(a,c,d,[0x354043,0x070d0f,0x070d0f]);
-      detail.quad(d,c,ring(i+1,1.1,-mouth),ring(i,1.1,-mouth),0x070d0f);
+      // Retain the reference survey through the sharp turn at Tindle Creek.
+      if (x===-5405.73 && sign<0) points.splice(1,points.length-1,
+        [-5418,-711.7,90.33,4],[-5421.8,-713.7,90.36,8],[-5425,-718,90.39,13],
+        [-5427,-724,90.41,19],[-5428.5,-733,90.43,28],[-5429,-745,90.46,40],[-5429,-753,90.48,48]);
+      arms.push({x,z,a,b,m,deck,h,sign,points,length:points.at(-1)[3]});
     }
-    for (let i=0; i<54; i++) {
-      const t=i*.071-.33, r=1.45+random()*.32;
-      stone(detail,pt(Math.cos(t)*r,.51+Math.sin(t)*r,.08+random()*.23),.24+random()*.28,
-        [0x757260,0x9b917e,0x605c52,0x847864][i%4],i);
-    }
-    // Rubble retaining the soil at the corners of the mouth. Bed the stones
-    // in staggered courses so the upper ones meet the road embankment.
-    for (const side of [-1,1]) for (let i=0;i<4;i++) for (let j=0;j<3;j++) {
-      const d=1.49+j*.46+.14*(i%2), h=.68+i*.42;
-      stone(detail,pt(side*d,h,.13+random()*.15),.40+random()*.14,
-        [0x837764,0x6e695e,0x8b7f70,0x6d6358][(j+2*i)%4],i*3+j);
-    }
-    for (const side of [-1,1]) for (let i=0;i<20;i++) {
-      const d=1.37+random()*1.21;
-      stone(detail,pt(side*d,(d-1.3)*1.1*random(),.1+random()*1.08),.32+random()*.42,
-        [0x767065,0x94897c,0x686258][i%3],i);
-    }
+    const r=m+(x===-5405.73 ? 52 : 28);
+    for (let i=Math.max(0,Math.floor((z-gz0-r)/4));i<n && i*4<=z-gz0+r;i++)
+      active.fill(1,i*n+Math.max(0,Math.floor((x-gx0-r)/4)),i*n+Math.min(n,Math.ceil((x-gx0+r)/4)));
   }
-}
-
-// The usual 3 m road skirt (roads.js) would plug the barrel even though
-// the pavement itself clears it. Trim only its buried bottom row, in both
-// road detail levels. Positions in a packed road block are local.
-function clearBarrel(road, x, y, z) {
-  x+=road.position[0]; y+=road.position[1]; z+=road.position[2];
-  const p=road.geometry?.attributes.position[0];
-  if (p) for (let i=0; i<p.length; i+=3) {
-    if (p[i+1]+y>91) continue;
-    const dx=p[i]+x+5405.73, dz=p[i+2]+z+709.6;
-    if (Math.abs(.989*dx+.148*dz)<7 && Math.abs(.989*dz-.148*dx)<7) p[i+1]=92.44-y;
+  yield 'river';
+  const keys=[], slot=new Int32Array(n*n);
+  for (let i=5;i<n-6;i++) for (let k=i*n+5;k<(i+1)*n-6;k++) if (active[k]) {
+    keys.push(k); slot[k]=keys.length*9;
   }
-  for (const child of road.children) clearBarrel(child,x,y,z);
-}
-
-export function* prepare(td) {
-  const ground=surface(), wet=surface(), land=batch(ground), water=batch(wet), detail=batch();
-  const fringe=Array.from({length:5},()=>batch());
-  const old=td.terrainAt, pool=td.waterLevelAt, kind=td.surfaceAt;
-  const cut=new Map();
-  let seed=782;
-  const random=()=> (seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296;
-  let prev, lastWater, lastTop;
-  for (let s=-166; s<=166; s++) {
-    if (s%32===0) yield 'creek';
-    const q=section(s), a=Math.abs(s), open=smooth((a-8)/7), end=smooth((a-157)/9);
-    // Only replace pool ids within this stream. The original ground stays
-    // available to the tree/road worker until it finishes building the tile.
-    const i=Math.round((q.z-td.gz0)/4), j=Math.round((q.x-td.gx0)/4);
-    for (let dz=-2; dz<=2; dz++) for (let dx=-2; dx<=2; dx++) {
-      const k=(i+dz)*td.NN+j+dx;
-      const r=Math.hypot(td.gx0+(j+dx)*4-q.x,td.gz0+(i+dz)*4-q.z);
-      if (r<8 && a<=153) td.pondId[k]=0;
-      if (r<6.6 && a<=154 || r<3 && a<=160) cut.set(k,q.y-1.1);
-    }
-    const w=mix(.94,2.05+.19*Math.sin(.19*s)+.11*Math.sin(.073*s),open);
-    const row=[];
-    function fill(p) {
-      const road=td.overlayAt(p[0],p[2]);
-      const orig=Number.isFinite(road)?road-.065:old(p[0],p[2]);
-      return mix(q.y+2.21,orig,smooth((8-a)/2.8));
-    }
-    for (let b=-8;b<=8;b++) {
-      const side=Math.sign(b), k=Math.abs(b), rough=.5+.5*Math.sin(s*.45+side*3.8);
-      const d=[0,w*.57,w,w+.29+rough*.13,mix(2.55,w+.8+rough*.25,open),3.9,5.5,8.6,12.6][k];
-      const p=q.point(d*side,0), orig=old(p[0],p[2])-q.y;
-      const lip=[-.42,-.25,0,.095,.24,.5,.75,1,1][k];
-      const edge=q.point(8*side,0), rise=Math.max(.48,old(edge[0],edge[2])-q.y);
-      const h=mix(lip, Math.max(lip,rise*(d-w)/(8-w)), smooth((d-2)/4));
-      const top=mix(2.21,orig,smooth((d-2.55)/5));
-      const face=mix(lip,top,smooth((d-1.45)/2.4));
-      let y=mix(face,h,open);
-      if (a<=mouth) {
-        // Ground outside the headwall rises to the top of the road fill.
-        // Keep the two central lanes of triangles below the open barrel.
-        if (k>=4) y=fill(p)-q.y;
-        else y=k>=2 ? -.07:lip;
-      }
-      if (a>mouth && k>=4) y=mix(top,y,smooth((a-mouth)/2.7));
-      y=mix(y,orig+open*(k===8?-.23:.12),smooth((d-5)/5));
-      p[1]+=mix(y,orig-.18,end);
-      p.tint=(1-smooth((d-3.2)/3.7))*(1-end);
-      const colors=[0x51483a,0x655442,0x634932,0x7b6244,0x807447,0x75803c,0x838f43,0x84934d,0x899956];
-      row.push({p,c:colors[k]});
-    }
-    if (prev) for (let b=0;b<16;b++) {
-      const A=prev[b], B=prev[b+1], C=row[b+1], D=row[b];
-      land.tri(A.p,B.p,C.p,[A.c,B.c,C.c]); land.tri(A.p,C.p,D.p,[A.c,C.c,D.c]);
-    }
-    prev=row;
-    if (a<=mouth) {
-      const top=[-2.55,0,2.55].map(d=>{
-        const p=q.point(d,2.21);
-        p[1]=fill(p);
-        return p;
-      });
-      if (lastTop) for (let k=0;k<2;k++) land.quad(lastTop[k],lastTop[k+1],top[k+1],top[k],0x8b9846);
-      lastTop=top;
-    }
-    const span=w+.09, level= s<0 ? Math.min(0,90.76-q.y) : Math.max(0,89.282-q.y);
-    const sheet=[q.point(-span,level),q.point(span,level)];
-    if (lastWater) water.quad(lastWater[0],lastWater[1],sheet[1],sheet[0]);
-    lastWater=sheet;
-    if (a>10 && a<153) for (const side of [-1,1]) {
-      const margin=fringe[Math.floor((s+165)/66)];
-      const count=random()<.25 ? 5:1;
-      for (let k=0;k<count;k++) {
-        const back=random()*.8, p=q.point(side*(w-.16+random()*.93),0);
-        p[0]-=back*q.u; p[2]-=back*q.v;
-        p[1]=ground.at(p[0],p[2]);
-        if (!Number.isFinite(p[1])) continue;
-        if (k===0 && random()<.62) reeds(margin,p,.35+random()*.6,random);
-        else stone(margin,p,.06+random()*.24,[0x726a5a,0x857969,0xaaa08a][k%3],s+k);
+  const size=(keys.length+1)*9;
+  const ground=new Float32Array(size), water=new Float32Array(size), tint=new Uint8Array(size);
+  const cap=new Float32Array(size).fill(Infinity);
+  // Keep every triangle touching the road below it. Include the hypotenuse
+  // of a 2 m face in the clearance, and its cross and longitudinal slopes.
+  const input=waterInput(td,W,active);
+  if (input) eachPiece(input, ([ax,az,bx,bz],height)=>{
+    const j0=Math.max(5,Math.floor((ax-gx0-6)/4)), j1=Math.min(n-7,Math.floor((bx-gx0+6)/4));
+    for (let i=Math.max(5,Math.floor((az-gz0-6)/4));i<n-6 && i*4<=bz-gz0+6;i++) for(let j=j0;j<=j1;j++) {
+      let s=slot[i*n+j]; if (!s) continue;
+      for(let v=0;v<2;v++) for(let u=0;u<2;u++) {
+        const h=height(gx0+j*4+u*2,gz0+i*4+v*2,1.3,2.9), q=s+3*v+u;
+        if (h<cap[q]) cap[q]=h;
       }
     }
+  },1.6);
+  yield 'river';
+  function fit(k,s,u,v) {
+    const x=gx0+(k%n)*4+u*2, z=gz0+Math.floor(k/n)*4+v*2;
+    const old=u && v ? .5*(H[k+1]+H[k+n]) : u ? .5*(H[k]+H[k+1]) : v ? .5*(H[k]+H[k+n]) : H[k];
+    const X=kernels[u], Z=kernels[v];
+    let mass=0, total=0, dx=0, dz=0, xx=0, xz=0, zz=0, pond=0;
+    for (let i=0;i<Z.length;i++) {
+      const b=4*(i-3)-2*v, row=k+(i-3)*n-3;
+      for (let j=0;j<X.length;j++) {
+        const id=pondId[row+j]; if (!id) continue;
+        const y=level[id], w=Z[i]*X[j];
+        if (y!==y) { pond+=w; continue; }
+        const a=4*(j-3)-2*u;
+        mass+=w; total+=w*y; dx+=a*w; dz+=b*w;
+        xx+=a*a*w; xz+=a*b*w; zz+=b*b*w;
+      }
+    }
+    let bed=old, y=mass>0 ? total/mass : old-1, paint=0;
+    if (mass>.14) {
+      // A narrow stream's local transverse axis is the short axis of its
+      // footprint. Use that centre estimate below the width of two cells.
+      dx/=mass; dz/=mass; xx=xx/mass-dx*dx; zz=zz/mass-dz*dz; xz=xz/mass-dx*dz;
+      const gap=Math.sqrt((xx-zz)**2+4*xz*xz), small=.5*(xx+zz-gap);
+      const across=Math.sqrt(Math.max(0,(dx*dx*(zz-small)+dz*dz*(xx-small)-2*dx*dz*xz)/Math.max(.01,gap)));
+      const narrow=across*1.58-2.3;
+      const wide=(.79-mass)*16;
+      const d=mix(wide,narrow,ease((gap-6)/8)*ease((.96-mass)/.14)*ease((mass-.27)/.27));
+      const blend=ease((mass-.19)/.36)*(1-ease(pond*6));
+      const lip=d<0 ? Math.max(-1.85,d*.245-1.02*ease((mass-.93)/.07)) : .24*d+.024*d*d;
+      bed=mix(old,y+lip,blend);
+      paint=clamp(1-Math.abs(d-.3)/4.2)*blend;
+    }
+    // The original car grade and all contact heights are kept around roads.
+    const ceiling=cap[s];
+    if (ceiling<Infinity) {
+      if (ceiling<Math.max(old,bed)+.35) { bed=old; paint=0; }
+      else bed=Math.min(bed,old);
+      y=Math.min(y,ceiling);
+    }
+    for (let r=0;r<arms.length;r++) {
+      const arm=arms[r], {x:cx,z:cz,a,b,m,deck,h,sign,points,length}=arm;
+      const along=sign*((x-cx)*a+(z-cz)*b), cross=Math.abs((z-cz)*a-(x-cx)*b);
+      if (along<0 || along>m+length+8 || cross>length+8) continue;
+      let t=along-m, dist=cross, target=h;
+      if (t>0) {
+        let best=Infinity;
+        for (let j=1;j<points.length;j++) {
+          const p=points[j-1], q=points[j], dx=q[0]-p[0],dz=q[1]-p[1];
+          const f=clamp(((x-p[0])*dx+(z-p[1])*dz)/(dx*dx+dz*dz));
+          const d=(x-p[0]-dx*f)**2+(z-p[1]-dz*f)**2;
+          if (d<best) { best=d; t=mix(p[3],q[3],f); target=mix(p[2],q[2],f); }
+        }
+        dist=Math.sqrt(best);
+      }
+      if (dist>8) continue;
+      const f=ease((length-t)/10)*ease((8-dist)/4), open=ease(t/9);
+      const d=dist-mix(1.55,2.36,open);
+      const lip=d<0 ? Math.max(-.5,d*.43-.15) : Math.min(deck-h-.35,d*(.95-.68*open));
+      bed=mix(bed,target+lip,f);
+      y=mix(y,target,f);
+      paint=mix(paint,clamp(1-(dist-2)/4),f);
+    }
+    if (ceiling<Infinity) { bed=Math.min(old,bed); y=Math.min(y,ceiling); }
+    if (mass<.2 && !paint) y=Math.min(y,bed-.1);
+    ground[s]=bed; water[s]=y; tint[s]=Math.round(255*paint);
   }
-  yield 'creek';
-  crossing(detail,random);
-  // Small thrown stones, sedge and grass around the two stone aprons.
-  for (const sign of [-1,1]) for (const side of [-1,1]) {
-    for (let n=0;n<42;n++) {
-      const s=sign*(8.25+random()*3.7), r=random(), q=section(s);
-      const p=q.point(side*(1.12+r*1.38),0);
-      p[1]=ground.at(p[0],p[2]);
-      if (!Number.isFinite(p[1]) || p[1]>q.y+.5) continue;
-      if (n%5===1) reeds(detail,p,.35+random()*.4,random);
-      else stone(detail,p,.06+random()*.18,[0x726657,0x857e73,0x63594f][n%3],n);
+  let count=0;
+  for (const k of keys) {
+    const s=slot[k];
+    fit(k,s,0,0); fit(k,s+1,1,0); fit(k,s+3,0,1); fit(k,s+4,1,1);
+    if (++count%384===0) yield 'river';
+  }
+  // The perimeter meets unmodified ground. Copy shared samples exactly.
+  for (const k of keys) {
+    const s=slot[k];
+    for (let v=0;v<3;v++) for (let u=0;u<3;u++) {
+      const q=k+(v>>1)*n+(u>>1), t=s+v*3+u, from=slot[q]+(v%2)*3+u%2;
+      if (!slot[q] || !(u%2) && !slot[q-1] || !(v%2) && !slot[q-n] || !(u%2+v%2) && !slot[q-n-1]) {
+        ground[t]=u%2 ? .5*(H[q]+H[q+1]) : v%2 ? .5*(H[q]+H[q+n]) : H[q];
+        water[t]=ground[t]-.25; tint[t]=0;
+      } else if (t!==from) { ground[t]=ground[from]; water[t]=water[from]; tint[t]=tint[from]; }
     }
   }
-  yield 'creek';
-  function install() {
-    // normalAt normally samples terrain two metres to either side of an
-    // asphalt contact. Preserve that exact gradient over the crossing even
-    // though the invisible fill beneath the asphalt now has a tunnel.
-    const gx0=-5436, gz0=-740, NN=17, H=new Float32Array(NN*NN);
-    for (let i=0; i<NN; i++) for (let j=0; j<NN; j++) H[i*NN+j]=old(gx0+j*4,gz0+i*4);
-    const before=meshGround({ H, NN, gx0, gz0, hs:4 }), deck=td.deckNormal;
-    td.deckNormal=(x,z,y,out)=>{
-      if (deck(x,z,y,out)) return true;
-      if (Math.abs(x+5406)>16 || Math.abs(z+710)>24 || td.overlayAt(x,z,y)===-Infinity) return false;
-      out.set(before(x-2,z)-before(x+2,z),4,before(x,z-2)-before(x,z+2));
-      out.multiplyScalar(.25);
-      return true;
-    };
-    for (const [k,h] of cut) td.H[k]=h;
-    const near=(x,z)=>x>-5490 && x<-5335 && z>-870 && z<-550;
-    td.terrainAt=(x,z)=>near(x,z) ? Math.max(old(x,z),ground.at(x,z)):old(x,z);
-    td.heightAt=(x,z,y)=>Math.max(td.terrainAt(x,z),td.overlayAt(x,z,y));
-    td.waterLevelAt=(x,z)=>{
-      if (!near(x,z)) return pool(x,z);
-      const h=Math.max(wet.at(x,z),pool(x,z));
-      return h>td.heightAt(x,z) ? h:-Infinity;
-    };
-    td.surfaceAt=(x,z,y)=>{
-      const cls=kind(x,z,y);
-      if (!near(x,z) || ground.at(x,z)===-Infinity || td.overlayAt(x,z,y)>-Infinity) return cls;
-      if (td.waterLevelAt(x,z)>-Infinity) return 5;
-      return cls===5 ? 0:cls;
-    };
-  }
-  function attach(pack,out,mats,restore,waterMat) {
-    install();
-    for (const road of pack.roads) clearBarrel(road,0,0,0);
-    // Keep the affected 500 m patch on its 4 m grid so coarse triangles
-    // cannot span the cut. All other patches keep their ordinary LODs.
-    const index=pack.chunks.findIndex(c=>c.cx===-5250 && c.cz===-750);
-    if (index<0) throw new Error('Missing Tindle Creek terrain patch');
-    const [chunk]=pack.chunks.splice(index,1), g=restore(chunk.levels[0]), p=g.attributes.position;
-    for (let i=0;i<p.count;i++) p.setY(i,old(p.getX(i),p.getZ(i)));
-    const base=mats[chunk.quarter], patch=new THREE.Mesh(g,base); patch.receiveShadow=true;
-    out.group.add(patch);
-    const soil=base.clone();
-    soil.onBeforeCompile=(sh,renderer)=>{
-      base.onBeforeCompile(sh,renderer);
-      sh.vertexShader='attribute vec3 color; attribute float bankWeight; varying vec4 vBank;\n'+sh.vertexShader
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBank=vec4(color,bankWeight);');
-      sh.fragmentShader='varying vec4 vBank;\n'+sh.fragmentShader
-        .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb=mix(diffuseColor.rgb,vBank.rgb,vBank.a);');
-    };
-    const banks=land.mesh(soil), geo=banks.geometry, positions=geo.attributes.position;
-    const uv=new Float32Array(positions.count*2);
-    for (let i=0;i<positions.count;i++) {
-      uv[i*2]=(positions.getX(i)+6000)/1000; uv[i*2+1]=(positions.getZ(i)+1000)/1000;
+  const channel=td.channel={ slot, keys:Int32Array.from(keys), ground, water, tint, pipes };
+  const base=td.terrainAt, pool=td.waterLevelAt, surface=td.surfaceAt, normal=td.deckNormal;
+  function terrain(x,z) {
+    const u=(x-gx0)*.25, v=(z-gz0)*.25, i=Math.floor(v), j=Math.floor(u), s=slot[i*n+j];
+    if (!s) return base(x,z);
+    let h=sample(ground,s,2*(u-j),2*(v-i));
+    for (let l=0;l<pipes.length;l++) {
+      const p=pipes[l], dx=x-p[0], dz=z-p[1];
+      if (Math.abs(dx*p[2]+dz*p[3])<=p[4] && Math.abs(dz*p[2]-dx*p[3])<=3)
+        h=Math.max(h,p[5]-.55);
     }
-    geo.setAttribute('uv',new THREE.BufferAttribute(uv,2));
-    geo.setAttribute('edgeNormal',geo.attributes.normal);
-    const mat=weathered(new THREE.MeshLambertMaterial({ vertexColors:true,side:THREE.DoubleSide,flatShading:true }), 'roof');
-    const liquid=waterMat.clone();
-    liquid.onBeforeCompile=shader=>{
-      waterLook(shader);
-      // Skylight fades inside the barrel. Keep both ends at full brightness.
-      shader.vertexShader='varying vec2 vChannel;\n'+shader.vertexShader.replace('#include <begin_vertex>',
-        '#include <begin_vertex>\nvChannel=position.xz-vec2(-5405.73,-709.6);');
-      shader.fragmentShader='varying vec2 vChannel;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',
-        'outgoingLight*=mix(.035,1.,smoothstep(5.,9.2,length(vChannel)));\n#include <opaque_fragment>');
-    };
-    const surface=water.mesh(liquid); surface.renderOrder=1;
-    const objects=detail.mesh(mat); objects.castShadow=true;
-    out.materials.push(mat,liquid,soil);
-    out.group.add(banks,objects,surface);
-    // A piece at a time, like the road blocks. No tiny grass blades or
-    // pebble shadows submitted from the air or across the valley.
-    fringe.forEach((batch,i)=>{
-      const q=section((i-2)*66), lod=new THREE.LOD(), close=batch.mesh(mat);
-      lod.position.set(q.x,q.y,q.z);
-      close.position.copy(lod.position).negate();
-      lod.addLevel(close,0);
-      lod.addLevel(new THREE.Object3D(),100,.08);
-      out.group.add(lod);
-    });
+    return h;
   }
-  return { attach };
+  td.terrainAt=terrain;
+  td.heightAt=(x,z,y)=>Math.max(terrain(x,z),td.overlayAt(x,z,y));
+  td.waterLevelAt=(x,z)=>{
+    const u=(x-gx0)*.25, v=(z-gz0)*.25, i=Math.floor(v), j=Math.floor(u), s=slot[i*n+j];
+    if (!s) return pool(x,z);
+    const id=pondId[Math.round(v)*n+Math.round(u)];
+    if (id && level[id]!==level[id]) return pool(x,z);
+    const y=sample(water,s,2*(u-j),2*(v-i));
+    return y>terrain(x,z) && td.overlayAt(x,z,-Infinity)===-Infinity ? y : -Infinity;
+  };
+  td.surfaceAt=(x,z,y)=>{
+    const cls=surface(x,z,y);
+    if (!slot[Math.floor((z-gz0)*.25)*n+Math.floor((x-gx0)*.25)] || td.overlayAt(x,z,y)>-Infinity) return cls;
+    return td.waterLevelAt(x,z)>-Infinity ? 5 : cls===5 ? 0 : cls;
+  };
+  td.deckNormal=(x,z,y,out)=>{
+    if (normal(x,z,y,out)) return true;
+    if (!slot[Math.floor((z-gz0)*.25)*n+Math.floor((x-gx0)*.25)] || td.overlayAt(x,z,y)===-Infinity) return false;
+    out.set(base(x-2,z)-base(x+2,z),4,base(x,z-2)-base(x,z+2)).multiplyScalar(.25);
+    return true;
+  };
+  return channel;
 }

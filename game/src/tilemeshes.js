@@ -8,6 +8,7 @@ import { terrainGeometry, TERRAIN_CHUNK, TERRAIN_STEPS } from './terrainmesh.js'
 import { FAR_AT as ROAD_FAR_AT, roadLODSteps, roadBatches, drawnJunctions, buildJunctions } from './roads.js';
 import { mergeRoadBatches, placeRoadBlockSteps } from './meshmerge.js';
 import { placeProps } from './props.js';
+import { riverDetail } from './riverdetail.js';
 import { flatNormals, waterInput, waterMesh } from './watermesh.js';
 import { dropProps, signBlocks, stopSigns, tagPaint } from './signs.js';
 import { floorOf } from './townbuild.js';
@@ -189,6 +190,14 @@ export function* tileMeshes(td, W, focus) {
   const water = waterMesh(td.water === undefined ? waterInput(td, W) : td.water, td, W);
   if (water) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(water, 3));
+    const sky=new Uint8Array(water.length/3).fill(255);
+    for (const [cx,cz,u,v,m] of td.channel?.pipes || []) for (let i=0;i<water.length;i+=3) {
+      const x=water[i]-cx, z=water[i+2]-cz;
+      if (Math.abs(z*u-x*v)>3) continue;
+      const depth=m-Math.abs(x*u+z*v);
+      if (depth>0) sky[i/3]=255-Math.min(245,Math.round(100*depth));
+    }
+    g.setAttribute('riverSky',new THREE.BufferAttribute(sky,1,true));
     g.setAttribute('normal', new THREE.BufferAttribute(flatNormals(water), 3)); g.computeBoundingSphere(); out.water = packGeometry(g);
   }
   yield 'water';
@@ -278,5 +287,6 @@ export function* tileMeshes(td, W, focus) {
   yield 'props';
   out.signs = signBlocks(td.signs?.paint.s, td.signs?.texts, td.terrainAt, names).map(b => ({ ...b, geometry: packGeometry(b.geometry) }));
   yield 'props';
+  if (td.channel) yield* riverDetail(td,out,packGeometry);
   return out;
 }
