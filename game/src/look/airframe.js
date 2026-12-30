@@ -45,6 +45,20 @@ function fitSeat(ud,eye) {
 
 function controls(ud,kit,bones) {
   const turns = kit.bones.map(({name,axis},i) => ({name, dir:vector(axis).normalize(), o:bones[i+1]}));
+  // Retraction carries the axles and their steering forks with the strut. The
+  // wheel spins are still the ones integrated at the game's three contact points.
+  const gear = [], wheels = [];
+  kit.bones.forEach(({name,wheel},i) => {
+    const o = bones[i+1];
+    if (name.startsWith('gear')) gear.push(o);
+    if (!wheel) return;
+    const [parent,index] = wheel, leg = bones[1+kit.bones.findIndex(b => b.name === parent)];
+    o.position.sub(leg.position); leg.add(o);
+    wheels.push({o,index});
+  });
+  if (gear.length) ud.setGear = amount => {
+    for (const leg of gear) leg.scale.set(1,Math.max(.001,amount),1);
+  };
   let brake = 0, flap = 0;
   ud.setSpeedBrake = a => { brake = a; };
   ud.setFlaps = p => { flap = flapAngle(p); };
@@ -55,13 +69,17 @@ function controls(ud,kit,bones) {
         case 'flap1': case 'flap-1': angle = -flap - brake*.30; break;
         case 'roll1': angle = ud.aileronL.rotation.x + brake*.45; break;
         case 'roll-1': angle = ud.aileronR.rotation.x + brake*.45; break;
-        case 'tail1': case 'tail-1': angle = ud.elevator.rotation.x; break;
+        case 'tail1': case 'tail-1': angle = ud.elevator.rotation.x - (kit.fittings.elevons ? flap*.6 : 0); break;
         case 'rudder1': case 'rudder-1': angle = ud.rudder.rotation.y; break;
         default: continue;
       }
       o.quaternion.setFromAxisAngle(dir,angle);
     }
-    for (let i=0;i<ud.wheels.length;i++) ud.wheels[i].spin.rotation.x = v.wheels[i].spin;
+    if (kit.fittings.gear) for (let i=0;i<ud.wheels.length;i++) ud.wheels[i].spin.rotation.x = v.wheels[i].spin;
+    for (const {o,index} of wheels) {
+      o.rotation.order = 'YXZ'; o.rotation.x = v.wheels[index].spin;
+      if (!index) o.rotation.y = ud.noseWheel.rotation.y;
+    }
   };
 }
 
