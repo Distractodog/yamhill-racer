@@ -2,8 +2,8 @@
 
 | Files | Used for | Source | Licence |
 |---|---|---|---|
-| `banks/race.webm`, `banks/race.json` | Race car | Chris Weaver: [F1 Cars at corner, Silverstone](https://archive.org/details/aporee_33732_38802), `F1CarsatcornerSilverstoneJuly2012.wav`, stretches between 10 and 95 s. Edited. | Public domain mark |
-| `banks/race.webm` (idle) | Race car idling | Homonihilis: [Alonsos car tested in garage](https://commons.wikimedia.org/wiki/File:Alonsos_car_tested_in_garage.ogv) (Renault R29, 2009), 11.2–29 s. Edited. | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
+| `banks/race.webm`, `banks/race.json` | Formula and prototype | Chris Weaver: [F1 Cars at corner, Silverstone](https://archive.org/details/aporee_33732_38802), `F1CarsatcornerSilverstoneJuly2012.wav`, stretches between 10 and 95 s. Edited. | Public domain mark |
+| `banks/race.webm` (idle) | Formula and prototype idling | Homonihilis: [Alonsos car tested in garage](https://commons.wikimedia.org/wiki/File:Alonsos_car_tested_in_garage.ogv) (Renault R29, 2009), 11.2–29 s. Edited. | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
 | `banks/sports.webm`, `banks/sports.json` | Sports car (Lamborghini V10) | Auto-chippen.nl (chiptuning): [Lamborghini Huracan Performante LOUD Straight pipes exhaust powered by DTMobility](https://www.youtube.com/watch?v=2kZ3XTsrgbA), copy on [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Lamborghini_Huracan_Performante_with_modified_exhaust_-_engine_and_exhaust_sound_(YouTube_2kZ3XTsrgbA).opus), stretches between 0.2 and 39.4 s. Edited. | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
 | `banks/sport.webm`, `banks/sport.json` | Sport bike (Kawasaki ZX-6R) | Lextek Products: [Lextek XP13C Exhaust Sound: Kawasaki ZX-6R 2014](https://www.youtube.com/watch?v=ZRK0qvR8_pw), copy on [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Lextek_XP13C_Exhaust_Sound-_Kawasaki_ZX-6R_2014.ogg), stretches between 15.3 and 35.6 s. Edited (cut and levelled, rumble under 40 Hz removed). | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
 | `banks/jet.webm`, `banks/jet.json` | Fighter (F-16 engine) | Andrew Moseley, U.S. Air Force: [General Electric F110-GE-100, 177th Fighter Wing gas turbine engine testing](https://commons.wikimedia.org/wiki/File:General_Electric_F110-GE-100_-_177th_Fighter_Wing_gas_turbine_engine_testing.ogv), stretches between 242 and 326 s. Edited. | Public domain |
@@ -27,6 +27,11 @@
 | `engines/race_*.wav` (flat-plane V8), `engines/sports_*.wav` (V10), `engines/suv_*.wav` (V6), `engines/truck_*.wav` (cross-plane V8 diesel), `engines/dirt_*.wav` (2-stroke single), `engines/sport_*.wav` (inline-4), `engines/prop_*.wav` (flat-4 aircraft), `engines/stunt_*.wav` (flat-6 aircraft) | Fallback engines if a recording cannot be played: race car, sports car, SUV, big truck and tank, dirt bike, sport bike, prop plane, stunt plane | Synthesised for this game by `tools/make_engine_sounds.py` (exhaust-pulse model; no recordings) | CC0 1.0 (public domain) |
 | (no files) | Jet turbine and afterburner fallback, afterburner light-up boom, helicopter rotor fallback and turbine, propeller buzz, gear clunk, exhaust crackle, turbo whistle | Synthesised in the browser from noise and oscillators (`game/src/audio/engines.js`) | Part of the game's code |
 | (no files) | Tyre squeal and gravel under the tyres (`game/src/audio/soundworklet.js`), and their simpler stand-ins, crash and rain stand-ins, grass swish, wind, rain body drops, water splash and wading spray, metal crunch, landing thumps | Synthesised in the browser (`game/src/audio/effects.js`): original procedural synthesis; buffers are generated after audio starts, mono, cached per AudioContext and shared by local and remote voices | CC0 1.0 (public domain) |
+
+The game layers these recordings with original procedural sound from `game/src/audio/motors.js`.
+The two racing cars use different sections of the pitch range and firing patterns. The sports car
+pairs the lower revs of the recorded engine with a six-cylinder exhaust model. Each V8 has its own
+firing accents and resonances. Aircraft add blade pressure or jet wash.
 
 The `banks/` hold stretches of real engines, not loops: mono Opus in WebM at 48 kHz, with the measured pitch beside them.
 The game reads them at the speed that gives the wanted revs and joins them on the fly. They are made with

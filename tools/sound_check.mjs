@@ -12,10 +12,10 @@ import puppeteer from 'puppeteer-core';
 const args = process.argv.slice(2), out = args.includes('--out') ? args[args.indexOf('--out') + 1] : '/tmp/yr-sound';
 const URL0 = process.env.YR_URL || 'http://127.0.0.1:8173/';
 fs.mkdirSync(out, { recursive: true });
-const TYPES = { car: ['race', 'sports', 'hatch', 'rally', 'tank', 'suv', 'truck'], bike: ['dirt', 'sport'], jet: ['fighter', 'stealth', 'blackbird', 'airliner', 'prop', 'stunt', 'heli'] };
+const TYPES = { car: ['race', 'formula', 'sports', 'muscle', 'classic', 'rally', 'truck', 'tank'], bike: ['dirt', 'sport'], jet: ['fighter', 'stealth', 'blackbird', 'airliner', 'prop', 'stunt', 'heli'] };
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  headless: 'new', args: ['--window-size=1280,800', '--enable-gpu', '--ignore-gpu-blocklist', '--use-angle=metal', '--autoplay-policy=no-user-gesture-required'] });
+  headless: 'new', args: ['--window-size=1280,800', '--enable-gpu', '--ignore-gpu-blocklist', '--use-angle=metal', '--mute-audio'] });
 const errors = [], failed = [], warnings = [], results = [];
 let effectResults = null;
 let ok = true;

@@ -11,7 +11,7 @@ import { lufs } from './lib/sounddsp.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), args = process.argv.slice(2), at = args.indexOf('--out');
 const out = at < 0 ? '/tmp/yr-sound-render' : args.splice(at, 2)[1];
-const ENG = ['race', 'sports', 'sport', 'fighter', 'truck', 'tank', 'dirt', 'hatch', 'suv', 'rally', 'heli', 'airliner', 'prop', 'stunt', 'stealth', 'blackbird'];
+const ENG = ['race', 'sports', 'sport', 'fighter', 'truck', 'tank', 'dirt', 'formula', 'muscle', 'classic', 'rally', 'heli', 'airliner', 'prop', 'stunt', 'stealth', 'blackbird'];
 const IDS = [...ENG, 'squeal', 'gravel', 'crash', 'knock', 'wind', ...['drive', 'flatout', 'cruise'].flatMap(k => ENG.map(id => `${k}-${id}`)), 'all', 'all2'];
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.webm': 'video/webm', '.wav': 'audio/wav' };
 fs.mkdirSync(out, { recursive: true });

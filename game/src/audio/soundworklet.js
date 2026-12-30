@@ -4,6 +4,8 @@
 // when that no longer fits (revs, throttle, end of the stretch, or simply after a while) it picks another fitting one,
 // partly at random, lines it up with the old one and crossfades. Squeal and Gravel are computer-made: rubber sticking and
 // slipping, and single stones knocking. tools/engine_sound_test.mjs runs the same classes in Node.
+import { Motor } from './motors.js';
+
 const BANK_RATE = 48000, TAU = 2 * Math.PI;
 
 // small fast random generator, 0..1
@@ -56,7 +58,7 @@ export class GrainEngine {
     const { at, seg, lf, slope: sl, segs, hop, tone } = this.b, tw = this.cur && this.cur.want === load ? this.tw : 0, was = this.tone, far = .15 * BANK_RATE, want = Math.log(fc), top = this.top, cost = this.cost, near = .22 * BANK_RATE / hop, r = this.r;
     cost.fill(1e9); top.fill(0);
     for (let c = 0; c < at.length; c++) {
-      const miss = Math.abs(want - lf[c]); let q = miss * (miss > this.max ? 2.2 : 1) + Math.abs(segs[seg[c]].load - load) * .55 + Math.min(3 * this.sw, Math.abs(sl[c] - slope) * this.sw) + .035 * r();
+      const miss = Math.abs(want - lf[c]); let q = miss * (miss > this.max ? 4 : 1) + Math.abs(segs[seg[c]].load - load) * .55 + Math.min(3 * this.sw, Math.abs(sl[c] - slope) * this.sw) + .035 * r();
       if (tw) q += Math.min(.15, tw * Math.abs(tone[c] - was));
       if (q >= cost[5]) continue;
       if (this.apart) { const x = segs[seg[c]].start + at[c] * hop; if (close(this.cur, x, far) || this.pal && (close(this.pal.cur, x, far) || this.pal.fade > 0 && close(this.pal.old, x, far))) q += .5; }
@@ -97,9 +99,11 @@ export class GrainEngine {
       const end = this.smooth ? .55 * BANK_RATE : 2600;
       if (!v || v.p > v.len - end || v.age > v.life || v.age > .09 * this.rate && (Math.abs(Math.log(fc / this.pitch(v))) > this.max * v.slack || Math.abs(v.load - load) > .45 && Math.abs(v.want - load) > .3)) { this.next(fc, load, slope); v = this.cur; }
     }
-    let y = this.read(v); v.p = Math.min(v.len - 4, v.p + this.dt * fc / this.pitch(v)); v.age++;
+    // A rapid launch can cross a gap in the samples during a single
+    // crossfade. Keep the texture near its native rate through that gap.
+    let y = this.read(v); v.p = Math.min(v.len - 4, v.p + this.dt * Math.max(.72, Math.min(1.4, fc / this.pitch(v)))); v.age++;
     if (this.fade > 0) {
-      const o = this.old, w = .5 - .5 * Math.cos(Math.PI * this.fade / this.F), z = this.read(o); o.p = Math.min(o.len - 4, o.p + this.dt * fc / this.pitch(o));
+      const o = this.old, w = .5 - .5 * Math.cos(Math.PI * this.fade / this.F), z = this.read(o); o.p = Math.min(o.len - 4, o.p + this.dt * Math.max(.72, Math.min(1.4, fc / this.pitch(o))));
       y = (y * (1 - w) + z * w) / Math.sqrt(1 - 2 * w * (1 - w) * (1 - this.corr)); this.fade--;
     }
     return y;
@@ -121,17 +125,24 @@ export class EngineSound {
       if (voice.double) this.wet2 = make(wet, seed + 23); if (voice.double > 1) this.dry2 = make(dry, seed + 31, { maxRatio: 1.05, slopeWeight: .05 });
       for (const [a, b] of [[this.wet, this.wet2], [this.dry, this.dry2]]) if (b) { a.pal = b; b.pal = a; }
     } else this.dry = new GrainEngine(bank, rate, { seed, ...voice.grains });
-    this.g1 = 1 - Math.exp(-1 / (rate * (voice.jet ? .052 : .0174))); this.g2 = 1 - Math.exp(-1 / (rate * .0035)); this.g3 = 1 - Math.exp(-1 / (rate * .2)); this.lagK = 1 - Math.exp(-1 / (rate * .06));
+    this.motor = voice.motor && new Motor(voice.motor, rate, noise(seed + 91));
+    this.tone = this.open = 0;
+    this.g1 = 1 - Math.exp(-1 / (rate * (voice.jet ? .052 : .0174))); this.g2 = 1 - Math.exp(-1 / (rate * .009)); this.g3 = 1 - Math.exp(-1 / (rate * .2)); this.lagK = 1 - Math.exp(-1 / (rate * .06));
   }
   render(out, revs, th, cut, burner, on) {
     const { b, v } = this, N = out.length, n0 = this.n, dn = (revs - n0) / N, L = v.level;
     // light throttle: the recorded cruise where there is one. A little stickiness keeps a half-held trigger from flapping
     const edge = this.load === 1 ? .45 : .5, light = this.load === (v.shut ?? 0) ? .22 : .18;
     this.load = revs < .012 && !(th > .5) ? .3 : th > edge ? 1 : th > light ? v.cruise ?? .3 : v.shut ?? 0;
-    const db = v.jet ? L[1] + L[2] * revs + L[3] * burner : revs < .02 ? L[0] : L[1] + L[2] * revs - L[3] * (1 - Math.min(1, th * 1.3)), goal = on * 10 ** (db / 20) * (v.gain ?? 1), burn = burner * Math.PI / 2;
-    const w0 = this.sw || 1, w1 = this.sw = 1 + .004 * Math.max(-1.5, Math.min(1.5, this.sway.run()));
+    const idle = Math.max(0, 1 - revs * 8) * (1 - th);
+    const running = L[1] + L[2] * revs - L[3] * (1 - Math.min(1, th * 1.3));
+    const db = v.jet ? L[1] + L[2] * revs + L[3] * burner : running + idle * (L[0] - running);
+    const goal = on * 10 ** (db / 20) * (v.gain ?? 1), burn = burner * Math.PI / 2;
+    const bandwidth = (v.hz || 6000) * (v.jet ? .8 + .2 * revs : .28 + .47 * th + .25 * revs);
+    const open = 1 - Math.exp(-TAU * bandwidth / this.rate);
+    const w0 = this.sw || 1, w1 = this.sw = 1 + (.001 + .003 * idle) * Math.max(-1.5, Math.min(1.5, this.sway.run()));
     for (let i = 0; i < N; i++) {
-      const f = (b.f0 + (b.f1 - b.f0) * (n0 + dn * i)) * (w0 + (w1 - w0) * i / N), l = Math.log(f); this.lag += (l - this.lag) * this.lagK;
+      const n = n0 + dn * i, f = (b.f0 + (b.f1 - b.f0) * n * (v.range ?? 1)) * (w0 + (w1 - w0) * i / N), l = Math.log(f); this.lag += (l - this.lag) * this.lagK;
       const slope = (l - this.lag) / .06; this.gain += (goal - this.gain) * this.g1; this.dip += (cut - this.dip) * this.g2;
       let y;
       if (v.jet) {
@@ -139,6 +150,11 @@ export class EngineSound {
         if (this.burn < 1.5688) y = (this.dry2 ? (this.dry.step(f, 0, slope) + this.dry2.step(f, 0, slope)) * Math.SQRT1_2 : this.dry.step(f, 0, slope)) * Math.cos(this.burn);
         if (this.burn > .002) y += (this.wet2 ? (this.wet.step(b.f1, 1, 0) + this.wet2.step(b.f1, 1, 0)) * Math.SQRT1_2 : this.wet.step(b.f1, 1, 0)) * Math.sin(this.burn);
       } else y = this.dry.step(f, this.load, slope);
+      if (this.motor) {
+        this.open += (open - this.open) * this.g1;
+        this.tone += this.open * (y - this.tone);
+        y = this.tone * (v.mix ?? 1) + this.motor.step(n, th, burner, cut);
+      }
       out[i] = y * this.gain * this.dip;
     }
     this.n = revs;
