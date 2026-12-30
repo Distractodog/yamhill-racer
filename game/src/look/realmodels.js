@@ -8,7 +8,7 @@ import { prepareJet, fitJet } from './realjet.js';
 import { preparePlane, fitPlane } from './airframe.js';
 
 const MODELS = { 'jet/stealth': { file: 'stealth.bin', prepare: prepareJet, fit: fitJet } };
-for (const type of ['fighter','blackbird','airliner','prop','stunt']) MODELS['jet/'+type] = { file:type+'.bin', prepare:preparePlane, fit:fitPlane };
+for (const type of ['fighter','blackbird','airliner','prop','stunt','heli']) MODELS['jet/'+type] = { file:type+'.bin', prepare:preparePlane, fit:fitPlane };
 const kits = new Map(), waiting = new Map(), listeners = new Set();
 
 export const fitted = name => kits.has(name);

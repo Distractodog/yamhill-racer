@@ -4,7 +4,8 @@ const MODELS = [{ title: 'F22 Raptor FREE', by: 'NLM', link: 'https://sketchfab.
   { title: 'Lockheed SR-71 "Blackbird"', by: 'KOG_THORNS (ioai25312)', link: 'https://sketchfab.com/3d-models/lockheed-sr-71-blackbird-e2400e6119f5414c89e075654a82d30a', as: 'SR-71 Blackbird', changed: 'simplified, rescaled, repainted and animated without source textures' },
   { title: 'Air France Boeing 747-400', by: 'zairiqzairiq', link: 'https://sketchfab.com/3d-models/air-france-boeing-747-400-58113c1d27984d90bd1f49cb1ff90db4', as: 'Jumbo jet', changed: 'simplified, rescaled, repainted and animated without source textures' },
   { title: 'Cessna172', by: 'KOG_THORNS (ioai25312)', link: 'https://sketchfab.com/3d-models/cessna172-d1b15841c29c43d0862667300bad55a4', as: 'Prop plane', changed: 'simplified, rescaled, repainted and animated without source textures' },
-  { title: 'Extra 330sc - Aerobatic Aircraft', by: 'PODSHOOT', link: 'https://sketchfab.com/3d-models/extra-330sc-aerobatic-aircraft-bf7133064c934c3fa38834f22dbdbf96', as: 'Stunt plane', changed: 'simplified, rescaled, repainted and animated without source textures' }];
+  { title: 'Extra 330sc - Aerobatic Aircraft', by: 'PODSHOOT', link: 'https://sketchfab.com/3d-models/extra-330sc-aerobatic-aircraft-bf7133064c934c3fa38834f22dbdbf96', as: 'Stunt plane', changed: 'simplified, rescaled, repainted and animated without source textures' },
+  { title: 'EC 135', by: 'GRIP420', link: 'https://sketchfab.com/3d-models/ec-135-ec30f802c6ac43a8843948fbadb674d2', as: 'Helicopter', changed: 'simplified, rescaled, repainted and animated without source textures' }];
 const LICENCE = 'https://creativecommons.org/licenses/by/4.0/';
 
 export function showCredits() {

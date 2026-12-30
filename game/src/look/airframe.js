@@ -106,7 +106,7 @@ export function fitPlane(model,kit,lite) {
   const ud = model.userData, f = kit.fittings, hidden = seatBlockers.get(model);
   ud.breakup?.drop();
   fitSeat(ud,f);
-  const keep = new Set([ud.flame,ud.propeller?.disc]), roles = new Map(), gone = [];
+  const keep = new Set([ud.flame,ud.propeller?.disc,ud.disc,ud.tailDisc]), roles = new Map(), gone = [];
   if (f.gear) ud.wheels.forEach((w,i) => {
     keep.add(w.leg);
     const [x,z] = f.gear[i]; w.leg.position.x = x; w.leg.position.z = z;
@@ -143,7 +143,13 @@ export function fitPlane(model,kit,lite) {
     if (name.startsWith('seat ')) hidden.push(mesh);
     ud.nearTriangles += (g.userData.n || g.index.count)/3;
   }
-  controls(ud,kit,bones);
+  if (ud.mainRotor) {
+    // Keep the existing throttle, blur and cyclic tilt animation for local and remote pilots.
+    ud.mainRotor.position.copy(bones[1].position); ud.tailRotor.position.copy(bones[2].position);
+    ud.head.add(bones[1]); ud.tailRotor.add(bones[2]);
+    bones[1].position.setScalar(0); bones[2].position.setScalar(0);
+    ud.disc.scale.setScalar(5.1/5); ud.tailDisc.scale.setScalar(.58/.72);
+  } else controls(ud,kit,bones);
   if (ud.flame) {
     ud.flame.geometry.dispose(); ud.flame.geometry = view(kit.flame[+lite]);
     ud.flame.position.set(0,0,f.burners[2]);
